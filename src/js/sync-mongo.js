@@ -413,7 +413,7 @@ async function mongoRetryBoot() {
   MONGO.tokenTried = false
   const sd = await mongoBootDoc(S.doc)
   if (!sd || !MONGO.on) { renderStatus(); return false }
-  S.doc = sd; S.carried = null
+  S.doc = sd; S.carried = null; S.detached = false
   if (!pageById(S.pageId)) S.pageId = S.doc.home
   renderAll(); setHash(S.pageId, true)
   if (MONGO.draftPending) { MONGO.draftPending = false; S.savedRev = S.rev - 1; void flush() }
@@ -421,11 +421,18 @@ async function mongoRetryBoot() {
 }
 
 async function mongoCreateForNewDoc(doc) {
+  const prevId = MONGO.docId
   MONGO.docId = doc.docId
-  await mongoApi(`/api/docs/${encodeURIComponent(doc.docId)}/import`, { method: 'POST', json: { doc } })
-  const assembled = await mongoApi(`/api/docs/${encodeURIComponent(doc.docId)}`)
-  const normalized = normalizeDoc(assembled.doc)
-  if (normalized) mongoResetBaselines(assembled, normalized)
+  try {
+    await mongoApi(`/api/docs/${encodeURIComponent(doc.docId)}/import`, { method: 'POST', json: { doc } })
+    const assembled = await mongoApi(`/api/docs/${encodeURIComponent(doc.docId)}`)
+    const normalized = normalizeDoc(assembled.doc)
+    if (normalized) mongoResetBaselines(assembled, normalized)
+  } catch (err) {
+    MONGO.docId = prevId
+    if (prevId) mongoAdoptHandle()
+    throw err
+  }
   S.detached = false
   mongoAdoptHandle()
   lsSet(LAST_DOC_KEY, doc.docId)

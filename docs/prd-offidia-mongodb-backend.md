@@ -6,7 +6,7 @@
 - Date: 2026-12-15.
 - Intent source: user request in chat, 2026-12-15 (Bengali, translated): store all Offidia data in a new `offidia` database on the host MongoDB, disable Dropbox and Google Drive everywhere, backend on Bun with Mongoose, realtime save with version history, easy deactivation, CPU- and query-optimized. Follow-up: deepen plan per feature; every feature's data must store in MongoDB; no manual "store what was written" prompt may appear.
 - Decisions locked in chat: reuse host `mongod` on 27017 with database `offidia`; per-page storage; disable Dropbox + Google Drive only; Bun + Elysia + Mongoose (house default, unanswered in form); token required when exposed beyond loopback (unanswered in form, default taken).
-- Revision log: r1 2026-12-15 initial from approved chat plan plus two read-only research waves (12 subagents). r2 2026-12-15 notebook switching (FR-11) and tunnel backend repoint to port 8788. r3 2026-12-15 English-only sources: tt literals and comments converted to English (functional Korean keywords/regex kept).
+- Revision log: r1 2026-12-15 initial from approved chat plan plus two read-only research waves (12 subagents). r2 2026-12-15 notebook switching (FR-11) and tunnel backend repoint to port 8788. r3 2026-12-15 English-only sources: tt literals and comments converted to English (functional Korean keywords/regex kept). r4 2026-12-15 server-mode new notebook creates its MongoDB document immediately (no local-file detach, no save dialog).
 
 ## 2. Problem and intent
 

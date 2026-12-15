@@ -44,7 +44,7 @@ function renderStatus() {
     cls = dirty() || linked === 'pending' ? 'busy' : 'ok'
     text = dirty() ? tt('Saving…') : linked === 'pending'
       ? tt('Saved on device · sync pending') : tt('Saved')
-  } else if (!F.handle && MONGO.down) {
+  } else if (!F.handle && MONGO.auth) {
     cls = 'bad'; text = tt('Mongo server unreachable · temporary browser storage only')
     if (dirty()) text += ' · ' + tt('Unsaved changes (Ctrl+S)')
   } else if (!F.handle) {
@@ -61,7 +61,7 @@ function renderStatus() {
   ui.status.className = 'status edit-only ' + cls
   ui.status.title = F.handle ? tt('Edits are saved to {name} in real time', { name: handleLabel(F.handle) })
     : window.offidiaMobile ? tt('Document settings')
-    : MONGO.down ? tt('Click to reconnect to the MongoDB server')
+    : MONGO.auth ? tt('Click to reconnect to the MongoDB server')
     : DAV.state === 'yes' ? tt('Click to connect to the server this note came from, or the cloud') : hasFsa ? tt('Click to connect to this HTML file or the cloud') : tt('Connect to server')
   ui.status.style.cursor = 'pointer'
   if (F.handle) ui.status.setAttribute('aria-haspopup', 'menu')
@@ -74,7 +74,7 @@ function onStatusClick() {
   if (F.handle?.mongo) { openDocumentMenu(ui.status); return }
   if (F.handle) { openConnMenu(); return }
   if (window.offidiaMobile) { openDocumentMenu(ui.status); return }
-  if (MONGO.down && /^https?:$/.test(location.protocol)) { void mongoRetryBoot(); return }
+  if (MONGO.auth && /^https?:$/.test(location.protocol)) { void mongoRetryBoot().then((ok) => { if (!ok && !dirty()) toast(tt('Mongo server unreachable · temporary browser storage only'), 5000) }); return }
   if (hasFsa || davMaybe()) connectFlow()
   else cloudConnectFlow(cloudLink())
 }
@@ -82,7 +82,7 @@ function onStatusClick() {
 function openConnMenu() {
   const hd = F.handle
   openMenu(ui.status.getBoundingClientRect(), [
-    hd.mongo ? { label: tt('Disconnect from server'), icon: '⛓', hint: handleLabel(hd), action: () => { disconnect(true); toast(tt('Disconnected from the server. Changes are now kept only in this browser.'), 5000) } }
+    hd.mongo ? { label: tt('Notebooks'), icon: 'library', hint: handleLabel(hd), action: () => openDocumentMenu(ui.status) }
       : hd.cloud ? cloudMenuItem()
       : hd.dav ? { label: tt('Disconnect from server'), icon: '⛓', hint: handleLabel(hd), action: () => {
         disconnect(true)

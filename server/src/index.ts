@@ -346,8 +346,13 @@ const app = new Elysia()
   .get('/mobile/ota.json', () => Bun.file(new URL('../../mobile/www/ota.json', import.meta.url).pathname))
   .get('/mobile/ota.html', () => Bun.file(new URL('../../mobile/www/ota.html', import.meta.url).pathname))
   .get('/api/docs', async () => {
-    const docs = await DocumentModel.find({}).select('title modified rev updatedAt').sort({ updatedAt: -1 }).limit(100).lean();
-    return { docs: docs.map((d: any) => ({ docId: d._id, title: d.title || '', modified: d.modified, rev: d.rev })) };
+    const docs = await DocumentModel.find({}).select('title icon modified rev updatedAt').sort({ updatedAt: -1 }).limit(100).lean();
+    const counts = await PageModel.aggregate([
+      { $match: { docId: { $in: docs.map((d: any) => d._id) }, state: 'live' } },
+      { $group: { _id: '$docId', n: { $sum: 1 } } },
+    ]);
+    const byId = new Map(counts.map((c: any) => [c._id, c.n]));
+    return { docs: docs.map((d: any) => ({ docId: d._id, title: d.title || '', icon: d.icon || '', modified: d.modified, rev: d.rev, pageCount: byId.get(d._id) ?? 0 })) };
   })
   .get('/api/docs/:id', async ({ params }: any) => {
     const out = await assembleDoc(params.id);
@@ -356,7 +361,7 @@ const app = new Elysia()
   })
   .delete('/api/docs/:id', async ({ params }: any) => {
     if (!(await DocumentModel.exists({ _id: params.id }))) fail(404, 'NOT_FOUND', 'Document not found');
-    // 문서를 먼저 지운다: 중간에 실패하면 빈 문서가 되살아나지 않고 남은 행은 목록에 보이지 않는다
+    // Delete the document first: on mid-failure an empty document is not resurrected and remaining rows stay unlisted
     await DocumentModel.findByIdAndDelete(params.id).lean();
     await PageModel.deleteMany({ docId: params.id }).lean();
     await VersionModel.deleteMany({ docId: params.id }).lean();

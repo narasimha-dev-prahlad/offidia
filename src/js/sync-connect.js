@@ -314,6 +314,7 @@ async function cloudLinkFlow(why) {
  */
 async function connectFlow(why = 'connect', davAsked = false) {
   if (MONGO.on || (F.handle && F.handle.mongo)) return true
+  if (MONGO.auth && /^https?:$/.test(location.protocol) && !F.handle) { if (await mongoRetryBoot()) return true; if (!dirty()) toast(tt('Mongo server unreachable · temporary browser storage only'), 5000); return null }
   if (S.detached) return newDocSaveFlow(why)
   // Page opened over http(s): if that server accepts WebDAV writes, connect to this file on the server instead of this file (sync-dav.js)
   if (davAsked ? DAV.state === 'yes' : await davDetect(true)) return davConnectFlow(why)

@@ -1,11 +1,11 @@
-// ---- 더 보기 메뉴, Markdown 내보내기 ---------------------------------------------
-let mdRawTags = false // 파일로 내보낼 때: Markdown에 없는 밑줄·형광펜을 <u> <mark>로 남긴다(가져올 때 되살아난다)
-/** 글자 그대로여야 할 기호가 서식으로 읽힐 때만 \를 붙인다(가져오기의 mdInline이 그대로 읽으면 건드리지 않는다). */
+// ---- More menu, Markdown export ---------------------------------------------
+let mdRawTags = false // when exporting to a file: keep underline/highlighter, which Markdown lacks, as <u> <mark> (restored on import)
+/** Escape with \ only when a symbol that must stay literal would be read as formatting (leave untouched if import's mdInline reads it literally as-is). */
 function mdEsc(t) {
   if (!/[\\`*_[\]$~<]/.test(t) || mdInline(t, true) === sanitizeInline(escapeHtml(t))) return t
   return t.replace(/[\\`*_[\]$~<]/g, '\\$&')
 }
-/** 문단의 첫머리가 제목·목록·인용·구분선·코드 울타리로 읽히지 않게. list: 목록 항목의 글(할 일 표기만 막는다) */
+/** Prevent a paragraph start from being read as a heading, list, quote, divider, or code fence. list: list-item text (blocks only to-do notation) */
 function mdLineEsc(t, list = false) {
   return (list ? /^\[[ xX]?\]\s/ : /^(#{1,6}\s|[-*+]\s|\d+[.)]\s|>|\[[ xX]?\]\s|`{3,}|~{3,}|\$\$|!\[|(-{3,}|\*{3,}|_{3,})\s*$)/).test(t) ? t.replace(/^(\d+)?/, '$1\\') : t
 }
@@ -13,7 +13,7 @@ function inlineMd(html) {
   const d = INERT.createElement('div')
   d.innerHTML = html || ''
   const wrap = { B: '**', I: '*', S: '~~' }
-  // hard: 감싼 서식 기호(** * ~~) 안에서는 같은 기호를 늘 글자로 적는다(**a*b** 가 잘못 닫히지 않게)
+  // hard: inside wrapping format symbols (** * ~~) always write the same symbol as literal text (so **a*b** does not close wrongly)
   const text = (t, hard) => { const e = mdEsc(t); return e !== t || !hard ? e : t.replace(new RegExp(`[${hard}]`, 'g'), '\\$&') }
   const walk = (n, hard = '') => Array.from(n.childNodes).map((c) => {
     if (c.nodeType === 3) return text(c.data, hard)
@@ -65,7 +65,7 @@ function blocksToMarkdown(list) {
   }
   return out.join('\n')
 }
-/** 다른 앱에 붙여 넣을 HTML. 이어지는 목록은 <ul>/<ol>로 묶고 들여쓰기는 안쪽 목록으로. */
+/** HTML to paste into other apps. Consecutive lists are grouped into <ul>/<ol>; indentation becomes nested lists. */
 function blocksToHtml(list) {
   list = flattenBoxes(exportFlatten(list))
   const base = list.length ? Math.min(...list.map(indentOf)) : 0
@@ -129,9 +129,8 @@ function hiddenDocumentMenuItem(anchor) {
 function openDocumentMenu(anchor) {
   const rect = (anchor === ui.wsName ? anchor.closest('.ws') : anchor).getBoundingClientRect()
   const items = [
+    { control: docStrip(anchor) },
     { section: tt('Document') },
-    { label: tt('Rename'), icon: '✎', action: beginDocRename },
-    S.mode === 'edit' && { label: tt('Change icon'), icon: 'smile', action: () => pickDocIcon(anchor === ui.wsName ? ui.wsIcon : anchor) },
     S.mode === 'edit' && peopleOf().length && { label: tt('Members…'), icon: 'users', hint: tt('Edit names'), action: () => void openPeopleDialog() },
     { section: tt('Settings') },
     ...moreMenuExtra(anchor),
@@ -139,17 +138,16 @@ function openDocumentMenu(anchor) {
     mermaidCdnItem(),
     { section: tt('Document actions') },
     !MONGO.on && { label: tt('New document…'), icon: 'square-pen', hint: tt('Blank · standalone file'), action: startNewDocument },
-    MONGO.on && { section: tt('Notebooks') },
-    MONGO.on && { label: tt('Notebook list…'), action: () => void openNotebookListMenu(rect) },
-    MONGO.on && { label: tt('New notebook…'), icon: 'square-pen', action: () => void startNewDocument() },
+    MONGO.on && { section: tt('Notebooks'), sectionRight: { icon: 'plus', title: tt('New notebook…'), action: () => void startNewDocument() } },
+    MONGO.on && { label: tt('Notebook list…'), icon: 'library', action: () => void openNotebookModal() },
     { label: tt('Download a copy'), icon: 'save', hint: tt('A new HTML file with the current content'), action: downloadCopy },
     S.mode === 'edit' && { label: tt('Split document…'), icon: 'copy', hint: tt('Move some notes to new HTML files'), action: () => void splitFlow() },
     { label: tt('Export…'), icon: 'upload', hint: 'Markdown · HTML · PDF', action: openExportDialog },
     { label: tt('Import…'), icon: 'download', hint: tt('Markdown · Notion (zip · API) · Word · Evernote · offidia document'), action: openImportDialog },
     ...moreMenuDocX(),
     ((!F.handle && cloudLink()) || (S.mode === 'view' && F.handle?.cloud)) && { label: cloudLocalEditLabel(), icon: 'cloud-off', action: cloudEditLocally },
-    // 잇기만 여기에. 파일을 쓸 수 있는 브라우저나 WebDAV 서버가 내준 페이지는 연결 안내(파일 선택 · 서버 · 클라우드…), 아니면 바로 클라우드.
-    // 이은 뒤의 메뉴(끊기 · 열 때 바로 연결)는 오른쪽 위 상태 표시를 눌러 연다(sync-file.js의 openConnMenu).
+    // Connect only here. A page from a file-writable browser or a WebDAV server shows the connection guide (file select · server · cloud…); otherwise go straight to cloud.
+    // The menu after connecting (disconnect · connect on open) opens from the top-right status indicator (sync-file.js openConnMenu).
     (!F.handle || window.offidiaMobile) && !MONGO.on && { label: tt('Connect to server'), icon: 'cloud', hint: tt('Saves in real time'), action: () => {
       const connections = window.offidiaMobile?.connectionMenu() ?? [
         { label: tt('Connect to server'), icon: 'cloud', action: async () => {
@@ -168,43 +166,69 @@ function openDocumentMenu(anchor) {
   if (opened) anchor.setAttribute('aria-expanded', 'true')
 }
 
-async function openNotebookListMenu(rect) {
-  let docs = []
-  try { docs = (await mongoApi('/api/docs')).docs || [] } catch { toast(tt('Could not load the notebook list'), 4000); return }
-  const items = [
-    { section: tt('Notebooks') },
-    ...docs.map((nb) => ({ label: nb.title || tt('Untitled'), checked: nb.docId === S.doc.docId, hint: nb.modified ? new Date(nb.modified).toLocaleDateString(UI_LOCALE) : '', action: () => openNotebookActionMenu(rect, nb) })),
-    { label: tt('New notebook…'), icon: 'square-pen', action: () => void startNewDocument() },
+function docStrip(anchor) {
+  const sbtn = (icon, title, action) => h('button', { class: 'nb-strip-btn', type: 'button', title, 'aria-label': title,
+    onclick: (e) => { e.stopPropagation(); closeMenu(); action() } }, svgIcon(icon))
+  const kids = [
+    h('button', { class: 'nb-strip-main', type: 'button', title: MONGO.on ? tt('Notebook list…') : null, 'aria-label': S.doc.title || tt('Untitled'),
+      onclick: () => { if (MONGO.on) void openNotebookModal() } },
+      h('span', { class: 'nb-strip-icon' }, iconNode(str(S.doc.icon) || DOC_ICON_DEFAULT)),
+      h('span', { class: 'nb-strip-text' }, h('span', { class: 'nb-strip-name' }, S.doc.title || tt('Untitled')),
+        h('small', null, MONGO.on ? tt('Current notebook') : tt('Document')))),
+    sbtn('pencil', tt('Rename'), () => void beginDocRename()),
   ]
-  openMenu(rect, items, { keyboard: true, cls: 'doc-menu', minWidth: ui.sidebar.offsetWidth - 16 })
+  if (S.mode === 'edit') kids.push(sbtn('smile', tt('Change icon'), () => pickDocIcon(anchor === ui.wsName ? ui.wsIcon : anchor)))
+  if (MONGO.on) kids.push(sbtn('plus', tt('New notebook…'), () => void startNewDocument()))
+  return h('div', { class: 'nb-strip' }, kids)
 }
-function openNotebookActionMenu(rect, nb) {
+async function openNotebookModal() {
+  const list = h('div', { class: 'nb-list' }, h('div', { class: 'nb-loading' }, tt('Loading notebooks…')))
+  let closeModal = () => {}
+  modal({ title: tt('Notebooks'), body: list, actions: [{ label: tt('Close') }],
+    onOpen: ({ el, close }) => { closeModal = close; el.querySelector('.modal')?.classList.add('nb-modal') } })
+  let docs = []
+  try { docs = (await mongoApi('/api/docs')).docs || [] } catch { closeModal(); toast(tt('Could not load the notebook list'), 4000); return }
+  if (!list.isConnected) return
+  list.textContent = ''
+  for (const nb of docs) list.append(notebookCard(nb, closeModal))
+  list.append(h('button', { class: 'nb-new', type: 'button', onclick: () => { closeModal(); void startNewDocument() } },
+    svgIcon('plus'), h('span', null, tt('New notebook…'))))
+}
+function notebookCard(nb, close) {
   const cur = nb.docId === S.doc.docId
-  const items = [
-    { section: nb.title || tt('Untitled') },
-    !cur && { label: tt('Open'), action: () => void mongoSwitchDoc(nb.docId) },
-    { label: tt('Rename'), icon: 'pencil', action: () => void renameNotebook(nb, rect) },
-    { label: tt('Delete…'), icon: 'trash-2', danger: true, action: () => void deleteNotebookFlow(nb, rect) },
-  ].filter(Boolean)
-  openMenu(rect, items, { keyboard: true, cls: 'doc-menu', minWidth: ui.sidebar.offsetWidth - 16 })
+  const rawIcon = cur ? str(S.doc.icon) : str(nb.icon)
+  const iconEl = !cur && rawIcon.startsWith('asset:') ? emojiNode(DOC_ICON_DEFAULT) : iconNode(rawIcon || DOC_ICON_DEFAULT)
+  const meta = [tt('{n} pages', { n: nb.pageCount || 0 }), nb.modified ? new Date(nb.modified).toLocaleDateString(UI_LOCALE) : ''].filter(Boolean).join(' · ')
+  const switchTo = () => { close(); if (!cur) void mongoSwitchDoc(nb.docId) }
+  const card = h('div', { class: 'nb-card' + (cur ? ' sel' : ''), dataset: { docId: nb.docId }, tabindex: '0', role: 'button',
+    'aria-label': nb.title || tt('Untitled'), onclick: switchTo,
+    onkeydown: (e) => { if (e.target === card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); switchTo() } } },
+    h('span', { class: 'nb-card-icon' }, iconEl),
+    h('span', { class: 'nb-card-mid' }, h('div', { class: 'nb-card-title' }, nb.title || tt('Untitled')), h('div', { class: 'nb-card-meta' }, meta)),
+    cur ? h('span', { class: 'nb-badge' }, tt('Current')) : null,
+    h('button', { class: 'nb-cbtn', type: 'button', title: tt('Rename'), 'aria-label': tt('Rename'),
+      onclick: (e) => { e.stopPropagation(); close(); void renameNotebook(nb) } }, svgIcon('pencil')),
+    h('button', { class: 'nb-cbtn danger', type: 'button', title: tt('Delete…'), 'aria-label': tt('Delete…'),
+      onclick: (e) => { e.stopPropagation(); close(); void deleteNotebookFlow(nb) } }, svgIcon('trash-2')))
+  return card
 }
-async function renameNotebook(nb, rect) {
+async function renameNotebook(nb) {
   const input = h('input', { type: 'text', value: nb.title || '', spellcheck: 'false', 'aria-label': tt('New name') })
   const ok = await modal({ title: tt('Rename'), body: h('div', { class: 'x-form' }, input),
     actions: [{ label: tt('Cancel') }, { label: tt('Save'), value: true, primary: true }],
     onOpen: () => { input.focus(); input.select() } })
-  if (!ok) return
+  if (!ok) { void openNotebookModal(); return }
   const title = input.value.trim()
-  if (!title || title === nb.title) { void openNotebookListMenu(rect); return }
+  if (!title || title === nb.title) { void openNotebookModal(); return }
   if (nb.docId === S.doc.docId && dirty()) await flush()
   try {
     const assembled = await mongoApi(`/api/docs/${encodeURIComponent(nb.docId)}`)
     const meta = mongoMetaOf(assembled.doc); meta.title = title; meta.assetsManifest = assembled.assetsManifest || {}
     await mongoApi(`/api/docs/${encodeURIComponent(nb.docId)}/meta`, { method: 'PUT', json: { baseRev: assembled.rev, meta } })
     if (nb.docId === S.doc.docId) { S.doc.title = title; MONGO.metaHash = mongoMetaHash(S.doc); renderAll() }
-  } catch { toast(tt('Could not rename the notebook'), 4000); return }
+  } catch { toast(tt('Could not rename the notebook'), 4000); void openNotebookModal(); return }
   toast(tt('Saved'), 3000)
-  void openNotebookListMenu(rect)
+  void openNotebookModal()
 }
 async function freshNotebook() {
   const home = newPage('')
@@ -212,17 +236,18 @@ async function freshNotebook() {
   endRun(); checkpoint()
   closeMenu(); closePop(); hideFmt(); clearBlockSel(); hideGutter()
   if (PEEK) dropPeek()
+  MONGO.switching = true
+  try { await mongoCreateForNewDoc(fresh) } finally { MONGO.switching = false } // Create in MongoDB first; on failure it restores the previous handle and throws before any swap
   S.doc = fresh; S.undo = []; S.redo = []; S.carried = null; S.detached = false
   S.rev++; S.savedRev = S.rev; S.expanded = new Set([home.id]); S.pageId = home.id
   F.error = null; F.conflict = null
-  await mongoCreateForNewDoc(fresh)
   renderAll(); go(home.id, { replace: true })
 }
-async function deleteNotebookFlow(nb, rect) {
+async function deleteNotebookFlow(nb) {
   const name = nb.title || tt('Untitled')
   const yes = await modal({ title: tt('Delete notebook'), body: h('p', null, tt('Delete notebook “{name}”? All notes in this notebook will be deleted.', { name })),
     actions: [{ label: tt('Cancel') }, { label: tt('Delete'), value: true, danger: true }] })
-  if (!yes) return
+  if (!yes) { void openNotebookModal(); return }
   const cur = nb.docId === S.doc.docId
   try {
     if (cur) {
@@ -239,15 +264,15 @@ async function deleteNotebookFlow(nb, rect) {
         rest = ((await mongoApi('/api/docs')).docs || []).filter((d) => d.docId !== nb.docId)
       } catch { rest = null }
       MONGO.switching = false
-      if (rest && rest.length && await mongoSwitchDoc(rest[0].docId)) { /* 다른 노트북으로 전환 완료 */ }
+      if (rest && rest.length && await mongoSwitchDoc(rest[0].docId)) { /* switch to another notebook complete */ }
       else await freshNotebook()
     } else {
       await mongoApi(`/api/docs/${encodeURIComponent(nb.docId)}`, { method: 'DELETE' })
       lsSet('offidia:draft:' + nb.docId, null)
       if (lsGet(LAST_DOC_KEY, '') === nb.docId) lsSet(LAST_DOC_KEY, S.doc.docId)
-      void openNotebookListMenu(rect)
+      void openNotebookModal()
     }
     toast(tt('Notebook deleted'), 3000)
-  } catch { try { mongoAdoptHandle() } catch { /* 무시 */ } toast(tt('Could not delete the notebook'), 4000) }
+  } catch { try { mongoAdoptHandle() } catch { /* ignore */ } toast(tt('Could not delete the notebook'), 4000) }
 }
 

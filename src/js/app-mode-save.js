@@ -15,7 +15,7 @@ async function enterEdit() {
   if (window.offidiaMobile && !F.handle) { await window.offidiaMobile.enterEdit(); return }
   if (F.handle) { setMode('edit'); return }
   if (MONGO.on) { setMode('edit'); return }
-  if (MONGO.down && /^https?:$/.test(location.protocol)) { if (await mongoRetryBoot()) setMode('edit'); return }
+  if (MONGO.auth && /^https?:$/.test(location.protocol)) { if (await mongoRetryBoot()) setMode('edit'); else if (!dirty()) toast(tt('Mongo server unreachable · temporary browser storage only'), 5000); return }
   if (cloudLink()) { // File connected to cloud
     if (cloudDraftPending()) { toast(tt('Restore or discard the draft above to reconnect to the cloud'), 5000); setMode('edit'); return }
     if (cloudResuming) { // Already connecting (pressed [Connect] in banner or auto-connect): wait for it. Even if connect fails, continue editing with autosave copy
@@ -88,6 +88,16 @@ async function discardCarried() {
  */
 async function startNewDocument() {
   if (window.offidiaMobile) return window.offidiaMobile.newDocument()
+  if (MONGO.on || MONGO.auth) {
+    if (!MONGO.on && !(await mongoRetryBoot())) { if (!dirty()) { draftPut(); toast(tt('Mongo server unreachable · temporary browser storage only'), 5000) } return }
+    endRun()
+    clearTimeout(F.timer); clearTimeout(draftTimer)
+    if (dirty() && !F.conflict) { try { await flush() } catch { /* draftPut below */ } }
+    if (dirty() || F.conflict || F.error) { draftPut(); toast(tt('Could not save, so the notebook was not switched'), 4000); return }
+    try { await freshNotebook(); toast(tt('New document started. Saved to MongoDB.'), 4000) }
+    catch { toast(tt('Could not create the new notebook'), 4000) }
+    return
+  }
   const target = F.handle ? handleLabel(F.handle) : ''
   const keep = target ? tt('The current document stays as saved in {target}.', { target })
     : dirty() ? tt('Unsaved changes to the current document are kept as a draft in this browser; reopen this HTML file to recover them.')
@@ -126,6 +136,7 @@ async function saveNow() {
   endRun()
   if (F.handle) { await flush(); if (!dirty() && !F.conflict) toast(tt('Saved')); return }
   if (window.offidiaMobile) return window.offidiaMobile.finishSave(true)
+  if (MONGO.auth && /^https?:$/.test(location.protocol)) { if (await mongoRetryBoot()) { if (S.mode !== 'edit') setMode('edit'); await flush() } else if (!dirty()) toast(tt('Mongo server unreachable · temporary browser storage only'), 5000); return }
   if (hasFsa || davMaybe()) {
     // Pick in connect guide: connect to file (live save) · download copy · cancel (does nothing)
     const r = await connectFlow('save')

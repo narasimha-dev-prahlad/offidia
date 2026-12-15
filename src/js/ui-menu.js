@@ -1,23 +1,23 @@
 // ===================================================================
-// E. 팝업: 메뉴, 슬래시 명령, 서식 도구, 블록 메뉴, 드래그 이동, 이미지, 이모지
+// E. Popups: menus, slash commands, format toolbar, block menu, drag move, images, emoji
 // ===================================================================
 let menu = null
 
-// ---- 펼친 팝업의 여는 단추를 다시 누르면 닫기만 한다 ---------------------------------------------
-// 팝업(메뉴 · 팝오버 · 아이콘 고르기 · 수식 창)은 바깥을 누르는 mousedown에 닫히고, 여는 단추는 click(손잡이는 pointerup)에서
-// 연다. 그래서 펼친 채 여는 단추를 다시 누르면 닫혔다가 곧바로 다시 열려 펼침 움직임만 되풀이됐다.
-// 누름으로 연 팝업은 그 단추 자리(rect)를 적어 두고(popOpened), 팝업이 떠 있는 동안 그 자리를 다시 누르면 그 누름 끝에서
-// 같은 자리로 여는 것을 막는다(popRepress — 바깥 누름 처리가 이미 닫았거나, 여는 쪽이 닫는다).
-// 고르기 칸 · 날짜 칸은 저마다 처리하므로(ui-select.js selSkip · ui-datetime.js dtSkip) 입력 칸을 누른 것은 보지 않는다.
-const POP_OPENED = [] // { el: 팝업, rect: 연 단추 자리, layer: 단추가 든 팝업(본문이면 null) }
+// ---- Pressing the opener button of an expanded popup again only closes it ---------------------------------------------
+// Popups (menu · popover · icon picker · equation window) close on an outside mousedown, and the opener button opens on click (handle on pointerup)
+// So pressing the opener again while open closed it, then immediately reopened it, repeating only the expand motion.
+// A popup opened by a press records that button's rect (popOpened); while the popup is up, pressing that spot again,
+// at the end of that press, prevents opening at the same spot (popRepress — outside-press handling already closed it, or the opener closes it).
+// Select and date fields handle themselves (ui-select.js selSkip · ui-datetime.js dtSkip), so presses on input fields are ignored.
+const POP_OPENED = [] // { el: popup, rect: opener button spot, layer: popup containing the button (null for body) }
 const POP_LAYER = '.menu, .dbpop, .texpop, .fmtbar, .modal-back'
-let popDown = null // 이번 누름의 시작: { layer }
-let popEnd = null // 지금 처리 중인 누름 끝(pointerup · click): { x, y, layer }
-let popPress = null // 이번 누름이 떠 있는 팝업의 여는 단추를 다시 누른 것: { rect, x, y }
+let popDown = null // start of this press: { layer }
+let popEnd = null // end of the press being handled (pointerup · click): { x, y, layer }
+let popPress = null // this press re-pressed the opener of the visible popup: { rect, x, y }
 const popIn = (r, x, y) => x >= r.left - 1 && x <= r.right + 1 && y >= r.top - 1 && y <= r.bottom + 1
 const popSame = (a, b) => Math.abs(a.left - b.left) < 3 && Math.abs(a.top - b.top) < 3 && Math.abs(a.width - b.width) < 3 && Math.abs(a.height - b.height) < 3
 function popInit() {
-  // window의 capture: 문서의 바깥 누름 처리(팝업 닫기)보다 먼저 본다
+  // window capture: look before the document's outside-press handling (popup closing)
   addEventListener('pointerdown', (e) => {
     popPress = null
     for (let i = POP_OPENED.length - 1; i >= 0; i--) if (!POP_OPENED[i].el.isConnected) POP_OPENED.splice(i, 1)
@@ -31,7 +31,7 @@ function popInit() {
   const end = (e) => {
     const t = e.target instanceof Element ? e.target : null
     let x = e.clientX, y = e.clientY, layer = popDown ? popDown.layer : null
-    if (e.type === 'click' && e.detail === 0 && t) { // 키보드(Enter · Space)로 누른 단추: 단추의 가운데를 누른 것으로
+    if (e.type === 'click' && e.detail === 0 && t) { // button pressed by keyboard (Enter · Space): treat as a press at the button's center
       const b = t.getBoundingClientRect()
       x = b.left + b.width / 2; y = b.top + b.height / 2; layer = t.closest(POP_LAYER)
     }
@@ -41,8 +41,8 @@ function popInit() {
   addEventListener('pointerup', end, true)
   addEventListener('click', end, true)
 }
-/** 팝업 el을 rect 자리에 연다: 누름으로 열었으면(누른 곳이 rect 안) 여는 단추로 적어 둔다.
- *  팝업 안의 항목으로 같은 자리에 다시 열면(켜고 끄는 항목 뒤 메뉴 다시 열기 등) 앞의 것을 잇는다. */
+/** Open popup el at rect: if opened by a press (press inside rect), record it as the opener button.
+ *  Reopening at the same spot via an item inside the popup (e.g. reopening the menu after a toggle item) continues the previous entry. */
 function popOpened(el, rect) {
   const i = POP_OPENED.findIndex((o) => o.el === el)
   if (i >= 0) POP_OPENED.splice(i, 1)
@@ -53,7 +53,7 @@ function popOpened(el, rect) {
   if (!popIn(r, e.x, e.y)) { const prev = POP_OPENED.find((o) => !o.el.isConnected && popSame(o.rect, r)); if (!prev) return; layer = prev.layer }
   POP_OPENED.push({ el, rect: r, layer })
 }
-/** 이 열기가 떠 있던 팝업의 여는 단추를 다시 누른 것인가. 그렇다면 열지 않는다(부른 쪽이 남은 팝업을 닫고 돌아간다). */
+/** Is this opening a re-press of the visible popup's opener? If so, do not open (the caller closes the remaining popup and returns). */
 function popRepress(rect) {
   const p = popPress
   if (!p || !popEnd || !rect || !popIn(rect, p.x, p.y) || !popSame(rect, p.rect)) return false
@@ -69,10 +69,10 @@ function placePopup(el, rect) {
   let y = rect.bottom + 6
   if (y + ht > innerHeight - 8) y = Math.max(8, rect.top - ht - 6)
   el.style.left = x + 'px'; el.style.top = y + 'px'
-  moOrigin(el, rect) // 연 자리에서 펼쳐지게
+  moOrigin(el, rect) // expand from the opening spot
   popOpened(el, rect)
 }
-/** 여는 단추를 다시 눌러 닫은 것이면 null(메뉴를 열지 않는다) */
+/** Null if closed by re-pressing the opener (do not open the menu) */
 function openMenu(rect, items, { onClose, keyboard = false, cls = '', minWidth = 0 } = {}) {
   if (popRepress(rect)) { closeMenu(); return null }
   closeMenu()
@@ -84,11 +84,16 @@ function openMenu(rect, items, { onClose, keyboard = false, cls = '', minWidth =
 }
 function fillMenu(items) {
   const m = menu
-  if (m.items.length) m.el.classList.remove('mo-in') // 걸러 다시 채우면 차례 등장 없이 바로
+  if (m.items.length) m.el.classList.remove('mo-in') // when re-filled after filtering, show immediately without staggered appearance
   m.el.textContent = ''
   m.items = []
   for (const it of items) {
-    if (it.section) { m.el.append(h('div', { class: 'sec' }, it.section)); continue }
+    if (it.section) {
+      const sec = h('div', { class: 'sec' }, it.section)
+      if (it.sectionRight) sec.append(h('button', { class: 'sec-btn', type: 'button', title: it.sectionRight.title || '', 'aria-label': it.sectionRight.title || '',
+        onmousedown: (e) => e.preventDefault(), onclick: (e) => { e.stopPropagation(); closeMenu(); if (it.sectionRight.action) it.sectionRight.action() } }, svgIcon(it.sectionRight.icon || 'plus')))
+      m.el.append(sec); continue
+    }
     const idx = m.items.length
     if (it.control) {
       it.control.addEventListener('focusin', () => setActive(idx))
@@ -96,7 +101,7 @@ function fillMenu(items) {
       m.el.append(it.control)
       continue
     }
-    // 고른 상태는 오른쪽 ✓ 아이콘으로: it.checked, 또는 글 끝의 '  ✓'(예전 표기)
+    // Checked state is the right-side ✓ icon: it.checked, or '  ✓' at the end of the label (old notation)
     let label = it.label, checked = !!it.checked
     if (typeof label === 'string' && /\s+✓$/.test(label)) { label = label.replace(/\s+✓$/, ''); checked = true }
     const hint = it.hint && shortcutLabel(it.hint)
@@ -121,7 +126,7 @@ function setActive(i) {
 function pickMenu(i) {
   const it = menu && menu.items[i]
   if (!it || it.off) return
-  if (it.control) { it.control.querySelector('input').focus(); return }
+  if (it.control) { it.control.querySelector('input')?.focus(); return }
   closeMenu()
   if (it.action) it.action()
 }
@@ -143,6 +148,7 @@ function menuKeydown(e) {
   const n = menu.items.length
   if (e.key === 'ArrowDown') { e.preventDefault(); if (n) setActive((menu.active + 1) % n); return true }
   if (e.key === 'ArrowUp') { e.preventDefault(); if (n) setActive((menu.active - 1 + n) % n); return true }
+  if (e.key === 'Enter' && menu.items[menu.active]?.control?.contains(e.target) && e.target.closest('button')) return false // focused strip button keeps native Enter click
   if (e.key === 'Enter' || e.key === 'Tab') { if (!n) { closeMenu(); return false } e.preventDefault(); pickMenu(menu.active); return true }
   if (e.key === 'Escape') { e.preventDefault(); closeMenu(); return true }
   return false
