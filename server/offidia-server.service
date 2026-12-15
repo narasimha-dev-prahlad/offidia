@@ -1,0 +1,17 @@
+[Unit]
+Description=Offidia server (Bun + Elysia + MongoDB)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/PROJECTS/offidia/server
+EnvironmentFile=-%h/.config/offidia/server.env
+Environment=PORT=8788
+Environment=HOST=127.0.0.1
+Environment=MONGODB_URI=mongodb://127.0.0.1:27017/offidia
+ExecStart=%h/.bun/bin/bun --smol run src/index.ts
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

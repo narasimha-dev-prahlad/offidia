@@ -145,7 +145,7 @@ function openDateChipPop(chip) {
       h('label', { class: 'row' }, ck, ' ' + tt('시간 포함'), ti),
       h('label', { class: 'row' }, h('span', { class: 'lb' }, ico(tt('🔔 알림'))),
         popSel([['', tt('없음')], ...(time ? REMIND_TIME : REMIND_DAY)], rm || '', (v) => apply(iso, v || null))),
-      rm && canNotify ? popBtn(tt('브라우저 알림도 받기…'), () => { Promise.resolve(Notification.requestPermission()).then(() => { rebuildPop(); checkReminders() }, () => {}) }, 'wide') : null,
+      rm && canNotify ? popBtn(tt('브라우저 알림도 받기…'), () => { Promise.resolve(Notification.requestPermission()).then((p) => { rebuildPop(); checkReminders(); if (p === 'granted') fcmInit() }, () => {}) }, 'wide') : null,
       h('div', { class: 'acts' },
         popBtn(tt('오늘로'), () => { view = null; apply(withTime(today), rm) }),
         popBtn(tt('🗑 삭제'), () => { closePop(); if (cur()) { domEdit(el, () => chip.remove()); checkReminders(); if (el.isContentEditable) el.focus({ preventScroll: true }) } }, 'danger')))
@@ -174,7 +174,7 @@ function collectReminders() {
     for (const b of p.blocks || []) {
       if (b.type === 'todo' && b.checked) continue // 끝난 할 일은 칩·구조화 알림 모두 끈다
       const tr = b.type === 'todo' && typeof cleanRemind === 'function' ? cleanRemind(b.remind) : null
-      if (tr) { const bt = htmlToText(b.html || '').replace(/\s+/g, ' ').trim(); out.push({ key: `${b.id}|${tr.date}|${tr.rm}|todo`, pageId: p.id, blockId: b.id, iso: tr.date, rm: tr.rm, at: remindAt(tr.date, tr.rm).getTime(), text: bt.length > 60 ? bt.slice(0, 60) + '…' : bt }) }
+      if (tr) { const bt = htmlToText(b.html || '').replace(/\s+/g, ' ').trim(); dup.add(`${tr.date}|${tr.rm}|${bt}`); out.push({ key: `${b.id}|${tr.date}|${tr.rm}|todo`, pageId: p.id, blockId: b.id, iso: tr.date, rm: tr.rm, at: remindAt(tr.date, tr.rm).getTime(), text: bt.length > 60 ? bt.slice(0, 60) + '…' : bt }) }
       for (const html of blockHtmls(b)) { // 글 · 캡션 · 표의 칸
     if (typeof html !== 'string' || !html.includes('data-remind')) continue
     const d = INERT.createElement('div')

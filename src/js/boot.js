@@ -1,5 +1,6 @@
 // ---- 부팅 --------------------------------------------------------------------
 async function resumeConnection(wantEdit, drafted = false) {
+  if (MONGO.on) { if (wantEdit) setMode('edit'); return }
   if (cloudLink()) {
     // 클라우드에 이어 둔 파일. 이으면 화면이 클라우드 내용으로 바뀌므로 띠에서 먼저 묻는다(자동 연결을 허락했으면
     // 묻지 않고 잇되, 진행 상황과 [중단]을 띠에 보인다). 이 브라우저에 올리지 못한 임시본이 남아 있으면
@@ -21,10 +22,12 @@ async function resumeConnection(wantEdit, drafted = false) {
     else toast(tt('편집을 이어가려면 ✏️ 편집을 누르세요'), 4000)
   }
 }
-function boot(mobile) {
+async function boot(mobile) {
   let doc = null
   const broken = !mobile?.doc && !!BOOT_BLOCK && !(doc = bootDoc())
-  S.doc = mobile?.doc || doc || starterDoc(broken ? uuid() : 'new-' + cyrb53(location.origin + location.pathname).toString(36))
+  const embedded = mobile?.doc || doc || starterDoc(broken ? uuid() : 'new-' + cyrb53(location.origin + location.pathname).toString(36))
+  S.doc = embedded
+  if (!mobile && !broken) { const sd = await mongoBootDoc(embedded); if (sd) S.doc = sd }
   cloudHome = S.doc.docId // 이 HTML 파일이 이어 붙을 클라우드 파일을 찾는 열쇠
   S.expanded = new Set(lsGet(expandKey(), [S.doc.home]))
   applyTheme()
@@ -40,6 +43,7 @@ function boot(mobile) {
   renderAll()
   flushBlockJump()
   changeHooks.push(onDocChanged)
+  if (MONGO.draftPending) { MONGO.draftPending = false; void flush() }
   initInputExtras()
   if (mobile) return
   if (broken) {

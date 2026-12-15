@@ -336,14 +336,15 @@ aiAddTools([
     name: 'list_versions', label: tt('버전 기록 보기'), icon: 'history',
     description: 'List the saved versions of a page (newest first). With version_id it returns that version\'s content as Markdown.',
     parameters: { type: 'object', required: ['page_id'], properties: { page_id: { type: 'string' }, version_id: { type: 'string' } } },
-    run(a) {
+    async run(a) {
       const p = aiLivePage(a.page_id), list = histOf(p.id).slice().reverse()
       if (str(a.version_id)) {
-        const s = list.find((x) => x.id === str(a.version_id))
-        if (!s) throw aiErr('No such version of this page.')
+        const found = list.find((x) => x.id === str(a.version_id))
+        if (!found) throw aiErr('No such version of this page.')
+        const s = await mongoEnsureSnapBlocks(found)
         return { version_id: s.id, at: s.at, title: s.title, markdown: aiClip(blocksToMarkdown(s.blocks || []), AI_READ_CHARS) }
       }
-      return { page_id: p.id, versions: list.slice(0, 50).map((s) => ({ version_id: s.id, at: s.at, kind: s.kind, title: s.title, blocks: (s.blocks || []).length })) }
+      return { page_id: p.id, versions: list.slice(0, 50).map((s) => ({ version_id: s.id, at: s.at, kind: s.kind, title: s.title, blocks: s.blocks ? s.blocks.length : (s.nBlocks || 0) })) }
     },
     done: (r) => (r.versions ? tt('버전 {n}개', { n: r.versions.length }) : tt('{when} 버전 읽음', { when: fmtWhen(r.at) })),
   },
@@ -372,7 +373,7 @@ aiAddTools([
       if (!s) throw aiErr('No such version of this page. list_versions shows them.')
       return {
         title: tt('버전 되돌리기'), target: `${aiQuote(p)} · ${fmtWhen(s.at)}`, ask: true, old: p.blocks.slice(0, 100), blocks: (s.blocks || []).slice(0, 100),
-        apply() { if (!restoreVersion(s.id)) throw aiErr('Could not restore the version.'); return { ok: true, page_id: p.id } },
+        async apply() { if (!(await restoreVersion(s.id))) throw aiErr('Could not restore the version.'); return { ok: true, page_id: p.id } },
         done: () => tt('{page}을(를) {when} 버전으로 되돌림', { page: aiQuote(p), when: fmtWhen(s.at) }),
         page: () => p.id,
       }

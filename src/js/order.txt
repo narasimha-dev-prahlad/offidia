@@ -116,11 +116,9 @@ block-equation.js
 sync-file.js
 sync-connect.js
 sync-dav.js
+sync-mongo.js
+prefs-sync.js
 app-mode-save.js
-cloud-core.js
-cloud-dropbox.js
-cloud-gdrive.js
-cloud-ui.js
 app-update.js
 ui-dialog.js
 search.js
@@ -140,5 +138,7 @@ doc-split.js
 drop-files.js
 events.js
 motion.js
+firebase-config.js
+fcm-push.js
 boot.js
 api.js

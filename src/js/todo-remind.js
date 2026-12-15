@@ -8,7 +8,8 @@ function cleanRemind(v) {
   if (!isObj(v)) return null
   const date = validDateAttr(v.date)
   if (!date) return null
-  return { date, rm: validRemind(v.rm, date) || (REMIND_MIN[str(v.rm)] != null ? str(v.rm) : '0') } // 시간 없는 날짜엔 '1h'도 허용(그날 09:00 기준)
+  const rm = str(v.rm)
+  return { date, rm: ['0', '5m', '10m', '15m', '30m', '1h', '2h', '1d', '2d', '1w'].includes(rm) ? rm : '0' } // 시간 없는 날짜에도 시간·일 단위 허용(그날 09:00 기준). mention-date 상수에 기대지 않는다(초기화 순서)
 }
 /** 알림 고르기 팝오버: 날짜 글자(내일 15:00처럼 친 것도 읽음) · 시간 포함 · 알림 간격. apply({date, rm}|null) */
 function openRemindPop(anchor, cur, apply) {
@@ -64,9 +65,10 @@ function todoRemindBadge(b, edit) {
   const rm = cleanRemind(b.remind)
   if (!rm || b.checked) return null
   const due = remindAt(rm.date, rm.rm) <= new Date()
+  const pid = curPage() && curPage().id, bid = b.id
   return h('button', { class: 'todo-remind-badge' + (due ? ' due' : ''), type: 'button', tabindex: '-1',
     title: fmtDate(rm.date) + ' · ' + tt('알림: {when}', { when: remindText(rm.date, rm.rm) }),
-    onclick: edit ? (e) => { e.stopPropagation(); openRemindPop(e.currentTarget, rm, (v) => commit(() => { if (v) b.remind = v; else delete b.remind })) } : null }, '🔔 ' + dateLabel(rm.date))
+    onclick: edit ? (e) => { e.stopPropagation(); openRemindPop(e.currentTarget, rm, (v) => commit(() => { const q = pageById(pid), blk = q && blockById(bid, q); if (!blk) return; if (v) blk.remind = v; else delete blk.remind })) } : null }, '🔔 ' + dateLabel(rm.date))
 }
 /** 새 할 일 페이지: 데이터베이스 행이 아니라 체크박스 할 일 블록만 있는 보통 페이지. */
 function createTodoPage() {

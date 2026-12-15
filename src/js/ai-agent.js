@@ -108,6 +108,7 @@ function aiJsonBlocks(list, ctx) {
     const base = newBlock(type)
     if (type === 'synced' && raw.sync) delete base.orig // sync를 주면 그 묶음의 사본(내용은 원본에서 온다), 없으면 새 원본
     const nb = normalizeBlock({ ...base, ...raw, type }, uid('b'))
+    if (b.remind != null && !nb.remind) throw aiErr(`blocks[${i}]: "remind" needs a todo block and a valid date ("date": "YYYY-MM-DD[THH:MM]").`)
     aiBlockRefs(nb, `blocks[${i}]`)
     return nb
   })
@@ -402,6 +403,7 @@ const AI_TOOLS = [
         }
         for (const [key, v] of Object.entries(set)) { if (v === null) delete next[key]; else next[key] = v }
         const nb = normalizeBlock(next, cur.id)
+        if ('remind' in set && set.remind !== null && !nb.remind) throw aiErr(`changes[${k}]: "remind" needs a todo block and a valid date ("date": "YYYY-MM-DD[THH:MM]").`)
         aiBlockRefs(nb, `changes[${k}]`, 'views' in set || 'actions' in set)
         aiTame([nb], ctx)
         return { id, old: cur, nb, shift: indentOf(nb) - indentOf(cur), keys: [...(type !== cur.type ? ['type'] : []), ...Object.keys(set)] }
@@ -441,6 +443,7 @@ const AI_TOOLS = [
       if (bid && !b) throw aiErr(`No block ${bid} on page "${titleOf(p)}". Read the page again to get current block ids.`)
       if (bid && b.type !== 'todo') throw aiErr('A reminder block_id must point to a todo block.')
       if (a.date === undefined) throw aiErr('date is required: YYYY-MM-DD[THH:MM], or null to clear.')
+      if (a.rm != null && !['0', '5m', '10m', '15m', '30m', '1h', '2h', '1d', '2d'].includes(str(a.rm))) throw aiErr('rm must be one of 0, 5m, 10m, 15m, 30m, 1h, 2h, 1d, 2d.')
       const v = a.date === null ? null : cleanRemind({ date: a.date, rm: a.rm || '0' })
       if (a.date !== null && !v) throw aiErr('date must be YYYY-MM-DD or YYYY-MM-DDTHH:MM.')
       const target = bid ? `${aiQuote(p)} · “${aiClip(blockPlain(b).trim() || b.type, 32)}”` : aiQuote(p)
@@ -448,8 +451,10 @@ const AI_TOOLS = [
       return {
         title: tt('알림 설정'), target, note,
         apply() {
-          aiCommit(() => { const t = bid ? b : p; if (v) t.remind = v; else delete t.remind; aiStamp(p) })
-          return { ok: true, page_id: p.id, ...(bid ? { block_id: bid } : {}), reminder: v }
+          const cur = pageById(p.id); if (!cur) throw aiErr(`Page "${p.id}" is gone.`)
+          const blk = bid ? cur.blocks[blockIndex(bid, cur)] : null; if (bid && !blk) throw aiErr(`Block ${bid} is gone.`)
+          aiCommit(() => { const t = bid ? blk : cur; if (v) t.remind = v; else delete t.remind; aiStamp(cur) })
+          return { ok: true, page_id: cur.id, ...(bid ? { block_id: bid } : {}), reminder: v }
         },
         done: () => tt('{page} 알림 바꿈', { page: aiQuote(p) }),
         page: () => p.id,

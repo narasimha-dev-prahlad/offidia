@@ -31,10 +31,10 @@ const pace = () => {
   return F.size < BIG_PACE.at ? p : { ...p, write: Math.max(p.write, BIG_PACE.write), max: Math.max(p.max, BIG_PACE.max), again: Math.max(p.again, BIG_PACE.again) }
 }
 /** 상태 · 알림에 보일 저장 대상 이름: 로컬은 파일 이름, 클라우드는 "Dropbox · 파일 이름", 서버는 "호스트 · 파일 이름" */
-const handleLabel = (hd) => (!hd ? '' : hd.cloud ? CLOUD[hd.cloud].name + ' · ' + hd.name
+const handleLabel = (hd) => (!hd ? '' : hd.mongo ? 'MongoDB · ' + ((S.doc && S.doc.title) || hd.name) : hd.cloud ? CLOUD[hd.cloud].name + ' · ' + hd.name
   : hd.dav ? (hd.davTarget ? new URL(hd.davTarget).host : location.host) + ' · ' + hd.name : hd.name)
 /** 저장 대상의 종류에 맞는 글을 고른다: 클라우드 · 서버(WebDAV) · 로컬 파일 */
-const byKind = (hd, cloud, dav, disk) => (hd.cloud ? cloud : hd.dav ? dav : disk)
+const byKind = (hd, cloud, dav, disk) => (hd.mongo ? dav : hd.cloud ? cloud : hd.dav ? dav : disk)
 
 function renderStatus() {
   if (!ui.status) return
@@ -58,7 +58,7 @@ function renderStatus() {
   ui.status.className = 'status edit-only ' + cls
   ui.status.title = F.handle ? tt('편집 내용이 {name}에 실시간으로 저장됩니다', { name: handleLabel(F.handle) })
     : window.offidiaMobile ? tt('문서 설정')
-    : DAV.state === 'yes' ? tt('눌러서 이 페이지를 내준 서버나 클라우드에 연결') : hasFsa ? tt('눌러서 이 HTML 파일이나 클라우드에 연결') : tt('눌러서 클라우드(Dropbox · Google Drive)에 연결')
+    : DAV.state === 'yes' ? tt('눌러서 이 페이지를 내준 서버나 클라우드에 연결') : hasFsa ? tt('눌러서 이 HTML 파일이나 클라우드에 연결') : tt('서버에 연결')
   ui.status.style.cursor = 'pointer'
   if (F.handle) ui.status.setAttribute('aria-haspopup', 'menu')
   else ui.status.removeAttribute('aria-haspopup')
@@ -76,7 +76,8 @@ function onStatusClick() {
 function openConnMenu() {
   const hd = F.handle
   openMenu(ui.status.getBoundingClientRect(), [
-    hd.cloud ? cloudMenuItem()
+    hd.mongo ? { label: tt('서버 연결 끊기'), icon: '⛓', hint: handleLabel(hd), action: () => { disconnect(true); toast(tt('서버 연결을 끊었습니다. 이후 편집 내용은 이 브라우저에 임시로 보관됩니다'), 5000) } }
+      : hd.cloud ? cloudMenuItem()
       : hd.dav ? { label: tt('서버 연결 끊기'), icon: '⛓', hint: handleLabel(hd), action: () => {
         disconnect(true)
         toast(tt('서버 연결을 끊었습니다. 이후 편집 내용은 이 브라우저에 임시로 보관되고, 다음에 열 때도 서버에 저절로 잇지 않습니다'), 5000)
@@ -107,10 +108,12 @@ async function writeNow() {
   renderStatus()
   try {
     // 저장할 데이터: 작은 문서는 HTML 글 하나, 큰 문서는 Blob(문서 블록 + 자산 블록들 — 문자열 하나로 합치지 않는다)
-    const o = docOut(F.shell, S.doc), data = await docOutData(o)
+    const o = handle.mongo ? null : docOut(F.shell, S.doc), data = handle.mongo ? null : await docOutData(o)
     if (F.handle !== handle) return
     let after
-    if (handle.save) {
+    if (handle.mongo) {
+      after = await handle.save(null, F.stamp)
+    } else if (handle.save) {
       // 클라우드 · 서버: 미리 확인하지 않고 "마지막으로 본 버전일 때만" 쓴다. 그 사이 바뀌었으면 ConflictError(아래 catch)
       after = await handle.save(data, F.stamp)
     } else {
@@ -123,14 +126,11 @@ async function writeNow() {
     }
     if (F.handle !== handle) return
     F.stamp = F.seen = stampOf(after)
-    F.shell = o.shell
-    F.lastBody = o.body
-    F.lastAssets = o.lastAssets
-    F.size = o.size
+    if (o) { F.shell = o.shell; F.lastBody = o.body; F.lastAssets = o.lastAssets; F.size = o.size }
     F.error = null
     F.savedAt = new Date()
     if (S.rev === rev) { S.savedRev = rev; F.firstPending = 0; clearDraft() } // 쓰는 동안 들어온 변경은 다음 쓰기로(임시본도 그때 지운다)
-    docSizeSeen(o.size) // 문서 하나에 담을 수 있는 크기에 가까우면 알린다(doc-split.js)
+    if (o) docSizeSeen(o.size) // 문서 하나에 담을 수 있는 크기에 가까우면 알린다(doc-split.js)
   } catch (err) {
     if (F.handle !== handle) return
     if (err && err.name === 'ConflictError') { // 클라우드 · 서버: 다른 곳에서 먼저 저장했다 → 외부 변경과 같은 처리
@@ -217,6 +217,7 @@ function pollDisk() {
     F.pollQueued = false
     const handle = F.handle
     if (!handle) return
+    if (handle.mongo) { await mongoPoll().catch((err) => { F.error = err; renderStatus() }); return }
     let file
     try { file = await handle.getFile() } catch (err) {
       if (handle.save && err && err.name === 'NotAllowedError') { // 로그인이 풀렸거나 서버가 읽기를 막았다: 끊고 임시본으로

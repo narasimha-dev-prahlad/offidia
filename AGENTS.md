@@ -47,6 +47,7 @@ Order inside `src/js/order.txt` is execution order — when in doubt, grep the s
 - New to-do page: sidebar `+` menu (`view-shell.js: openSideNewMenu`) → `createTodoPage` in `todo-remind.js` (normal page, todo blocks only, no database).
 - Collection/due logic: `collectReminders()` / `checkReminders()` in `mention-date.js` — all three sources feed the same inbox/banner/notification.
 - AI: `set_reminder` tool + `remind` params in `ai-agent.js`; to-do blocks accept `remind` in insert/update.
+- Push (app closed): FCM web push — config in `src/js/firebase-config.js`, registration in `src/js/fcm-push.js` (starts when the user grants browser notifications; token via `window.offidia.pushToken()`), and `firebase-messaging-sw.js` at repo root (must be served from origin root; single-file downloads degrade to in-app reminders only). Sending needs a server with FCM HTTP v1 credentials (`cloudmessaging.messages.create`).
 - Validation: `cleanRemind()` drops bad dates, bad offsets become `'0'`; non-todo blocks lose `remind` in `normalizeBlock`.
 
 ## Tests

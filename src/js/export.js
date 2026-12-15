@@ -218,7 +218,7 @@ function exportBlocksHtml(blocks, ctx) {
   const kids = (n) => (n.kids.length ? `<div class="kids">${list(n.kids)}</div>` : '')
   const item = (n) => {
     const b = n.b, sub = n.kids.length ? list(n.kids) : ''
-    if (b.type === 'todo') return `<li${col(b, b.checked ? 'done' : '')}><input type="checkbox" disabled${b.checked ? ' checked' : ''}><span>${inline(b.html)}</span>${sub}</li>`
+    if (b.type === 'todo') return `<li${col(b, b.checked ? 'done' : '')}><input type="checkbox" disabled${b.checked ? ' checked' : ''}><span>${inline(b.html)}</span>${b.remind ? `<time data-date="${b.remind.date}"${b.remind.rm && b.remind.rm !== '0' ? ` data-remind="${b.remind.rm}"` : ''}>${b.remind.date}</time>` : ''}${sub}</li>`
     return `<li${col(b)}>${inline(b.html)}${sub}</li>`
   }
   function list(nodes) {
@@ -373,6 +373,7 @@ async function exportPdf(o) {
   window.print()
 }
 async function runExport(o) {
+  if (MONGO.on) await mongoMaterializeAssets()
   o = exportOpts(o)
   try {
     if (o.format === 'pdf') { await exportPdf(o); return }

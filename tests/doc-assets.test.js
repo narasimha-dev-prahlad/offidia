@@ -195,42 +195,18 @@ window.__putImages = (imgs, svg) => {
   eq('build: the kept file opens with all its assets', await P4.evaluate((ks) => ks.filter((k) => !!window.offidia.doc().assets[k]).length, keys), 4)
   await P4.close()
 
-  // ---- 11. 서버 · 클라우드 쓰기는 Blob을 그대로 보낸다 ----
+  // ---- 11. 서버 쓰기는 Blob을 그대로 보낸다 ----
   const dav = await page.evaluate(() => window.__ev(`(async () => {
     const real = window.fetch, seen = []
     window.fetch = async (u, o = {}) => { seen.push({ method: o.method, blob: o.body instanceof Blob }); return new Response(o.method === 'GET' ? new Blob(['<html>x</html>']) : '', { status: o.method === 'PUT' ? 201 : 200, headers: { etag: '"e1"' } }) }
     try {
       const w = await davWrite(new Blob(['0123456789']), null)
-      const r = await davRead('blob')
+      const r = await davRead(null, 'blob')
       return { seen, size: w.size, read: r.text instanceof Blob, len: utf8Len(new Blob(['abc'])) }
     } finally { window.fetch = real }
   })()`))
   eq('dav: PUT sends the Blob, size from the Blob, read as Blob', dav, { seen: [{ method: 'PUT', blob: true }, { method: 'GET', blob: false }], size: 10, read: true, len: 3 })
 
-  // Dropbox는 한 번에 150MB까지만 받는다: 그보다 크면 나눠 올린다(upload session). 조각 크기를 10바이트로 낮춰 본다
-  const dbx = await page.evaluate(() => window.__ev(`(async () => {
-    const real = window.fetch, realAccess = cloudAccess, seen = []
-    cloudAccess = async () => 'tok'
-    DBX_UP.chunk = 10
-    window.fetch = async (u, o = {}) => {
-      const ep = u.split('/2/files/')[1]
-      seen.push({ ep, arg: JSON.parse(o.headers['Dropbox-API-Arg']), text: o.body instanceof Blob ? await o.body.text() : o.body })
-      const j = ep === 'upload_session/start' ? { session_id: 'S1' } : { id: 'id:1', name: 'a.html', path_display: '/a.html', rev: 'r-' + ep, size: 25, server_modified: new Date().toISOString() }
-      return new Response(JSON.stringify(j), { status: 200 })
-    }
-    try {
-      const big = await dbxUpload({ path: '/a.html', mode: { '.tag': 'overwrite' } }, new Blob(['abcdefghijKLMNOPQRSTuvwxy']), 'test')
-      const small = await dbxUpload({ path: '/b.html' }, 'tiny', 'test')
-      return { seen, big: big.rev, small: small.rev }
-    } finally { window.fetch = real; cloudAccess = realAccess; DBX_UP.chunk = 128 << 20 }
-  })()`))
-  eq('dropbox: a big file goes up in pieces (start · append · finish with the commit), a small one in one call', dbx, {
-    seen: [
-      { ep: 'upload_session/start', arg: { close: false }, text: 'abcdefghij' },
-      { ep: 'upload_session/append_v2', arg: { cursor: { session_id: 'S1', offset: 10 }, close: false }, text: 'KLMNOPQRST' },
-      { ep: 'upload_session/finish', arg: { cursor: { session_id: 'S1', offset: 20 }, commit: { path: '/a.html', mode: { '.tag': 'overwrite' } } }, text: 'uvwxy' },
-      { ep: 'upload', arg: { path: '/b.html' }, text: 'tiny' }],
-    big: 'r-upload_session/finish', small: 'r-upload' })
 
   ok(!T.errs.length, 'no console errors', T.errs)
   await H.closeAll()

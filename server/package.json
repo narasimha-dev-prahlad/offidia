@@ -1,0 +1,16 @@
+{
+  "name": "offidia-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "bun --smol run src/index.ts",
+    "dev": "bun --watch run src/index.ts",
+    "db:drop": "bun run src/drop.ts"
+  },
+  "dependencies": {
+    "elysia": "^1.4.32",
+    "mongodb": "^7.2.0",
+    "mongoose": "^9.13.1"
+  }
+}

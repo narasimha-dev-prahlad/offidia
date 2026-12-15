@@ -27,7 +27,7 @@ function aiLoadChats() {
       messages: c.messages.filter((m) => isObj(m) && (m.role === 'user' || m.role === 'assistant' || (m.role === 'tool' && typeof m.tool_call_id === 'string')))
         .map((m) => ({ ...m, content: str(m.content), ...(m.role === 'assistant' && m.tool_calls ? { tool_calls: aiCleanCalls(m.tool_calls) } : null) })) }))
 }
-function aiStoreChats(list) { lsSet(aiChatsKey(), list.length ? list.slice(0, AI_MAX_CHATS) : null) }
+function aiStoreChats(list) { const sliced = list.slice(0, AI_MAX_CHATS); lsSet(aiChatsKey(), sliced.length ? sliced : null); mongoSyncChats(sliced) }
 /** 대화 하나를 맨 앞에 저장한다(메시지가 없으면 빼기만) */
 function aiSaveChat(chat) {
   const list = aiLoadChats().filter((c) => c.id !== chat.id)

@@ -9,13 +9,14 @@ const HIST_EVERY = 10 * 60 * 1000
 const HIST_PAGE_BYTES = 1.5e6 // 페이지 하나의 기록
 const HIST_ALL_BYTES = 6e6 // 문서 전체의 기록
 const HIST_SIZE = new WeakMap() // 스냅샷은 고치지 않고 새로 만들므로 크기를 기억해 둔다
-const snapSize = (s) => { let n = HIST_SIZE.get(s); if (n == null) { n = JSON.stringify(s).length; HIST_SIZE.set(s, n) } return n }
-const HIST_KINDS = { auto: tt('자동 저장'), manual: tt('직접 저장'), restore: tt('복원 전') } // 키(kind)만 문서에 저장되고 값은 화면 글
+const snapSize = (s) => { let n = HIST_SIZE.get(s); if (n == null) { n = s.bytes || JSON.stringify(s).length; HIST_SIZE.set(s, n) } return n }
+const HIST_KINDS = { auto: tt('자동 저장'), manual: tt('직접 저장'), restore: tt('복원 전'), conflict: tt('충돌 사본') } // 키(kind)만 문서에 저장되고 값은 화면 글
 const H = { open: null, dirty: new Map() } // open: 지금 연 페이지의 { id, key, at, used } · dirty: 페이지 id → 타이머
 const histKey = (p) => JSON.stringify([p.title || '', p.icon || '', p.blocks || [], p.props || null])
+const histHashOf = (state) => String(cyrb53(histKey(state)))
 const histOf = (pageId) => historyOf().filter((s) => s.page === pageId)
 const histPage = (id) => { const p = pageById(id); return p && !p.db && !tplEditIds().has(p.id) ? p : null } // DB 페이지와 템플릿 편집용 페이지는 기록하지 않는다
-const histBytes = () => { const all = histForSave(S.doc); return all.length ? new Blob([JSON.stringify(all)]).size : 0 }
+const histBytes = () => histForSave(S.doc).reduce((t, s) => t + snapSize(s), 0)
 const blankState = (st) => !st.title && (st.blocks || []).every((b) => b.type === 'p' && !b.html)
 /** 솎아내기: 하루가 지난 자동 버전은 날마다 하나, 30일이 지난 것은 주마다 하나만 남긴다. 그래도 개수(HIST_MAX)나 용량(HIST_PAGE_BYTES)이
  *  넘치면 오래된 것부터(직접 저장한 것은 나중에, 가장 최근 둘은 남긴다). 문서 전체 용량(HIST_ALL_BYTES)이 넘치면 다른 페이지의 오래된 것도 지운다. */
@@ -56,15 +57,21 @@ function thinHistory(list, pageId) {
 /** 스냅샷 하나를 쌓는다(저장 예약은 부르는 쪽이). 마지막 버전과 같으면 쌓지 않고 null. */
 function pushSnapshot(pageId, kind, state, at = nowIso()) {
   const mine = histOf(pageId), last = mine[mine.length - 1]
-  if (last && histKey(last) === histKey(state)) {
+  const same = last && (last.blocks ? histKey(last) === histKey(state) : last.histHash === histHashOf(state))
+  if (same) {
     if (kind !== 'manual' || last.kind === 'manual') return null
     const up = { ...last, kind: 'manual' } // 같은 내용을 직접 저장: 솎아내지 않게 표시만 바꾼다
     setExtra('history', historyOf().map((s) => (s === last ? up : s)))
+    mongoPostVersion(up)
     return up
   }
   const snap = { id: uid('h'), page: pageId, at, kind, title: state.title || '', icon: state.icon || '', blocks: cloneJson(state.blocks || []) }
   if (state.props) snap.props = cloneJson(state.props)
+  snap.nBlocks = snap.blocks.length
+  snap.histHash = histHashOf(snap)
+  snap.bytes = JSON.stringify(snap).length
   setExtra('history', thinHistory([...historyOf(), snap], pageId))
+  mongoPostVersion(snap)
   return snap
 }
 function addSnapshot(p, kind) {
@@ -74,8 +81,10 @@ function addSnapshot(p, kind) {
 }
 function dropSnapshots(pred) {
   if (!needEdit()) return false
-  const left = historyOf().filter((s) => !pred(s))
-  if (left.length === historyOf().length) return false
+  const all = historyOf()
+  const left = all.filter((s) => !pred(s))
+  if (left.length === all.length) return false
+  for (const s of all) if (!left.includes(s)) mongoDeleteVersion(s.id)
   setExtra('history', left)
   quietTouch()
   return true
@@ -127,9 +136,10 @@ function saveVersionNow(pageId = S.pageId) {
   return snap || histOf(p.id).pop() || null
 }
 /** 이 버전으로 복원(실행 취소 가능). 복원 전의 지금 상태도 버전으로 남긴다. */
-function restoreVersion(snapId) {
-  const s = historyOf().find((x) => x.id === snapId), p = s && histPage(s.page)
-  if (!s || !p || !needEdit()) return false
+async function restoreVersion(snapId) {
+  const found = historyOf().find((x) => x.id === snapId)
+  const s = found ? await mongoEnsureSnapBlocks(found) : null, p = s && histPage(s.page)
+  if (!s || !s.blocks || !p || !needEdit()) return false
   if (pageLocked(p)) { toast(tt('잠긴 페이지입니다. 잠금을 해제한 뒤 복원하세요.')); return false }
   endRun()
   if (!blankState(p) && pushSnapshot(p.id, 'restore', p)) quietTouch()
@@ -206,11 +216,12 @@ function openHistory(pageId = S.pageId) {
       h('button', { class: 'xb primary', style: 'width:100%;margin-bottom:8px', disabled: !edit(), title: edit() ? shortcutLabel('Ctrl+Alt+S') : tt('편집 모드에서만 할 수 있습니다'),
         onclick: () => { const s = saveVersionNow(p.id); if (s) sel = s.id; paint() } }, ico(tt('📌 지금 버전 저장'))),
       item(null, tt('현재'), tt('지금 페이지의 모습')),
-      ...mine.map((s) => item(s.id, fmtWhen(s.at), `${HIST_KINDS[s.kind] || HIST_KINDS.auto} · ` + tt('블록 {n}개', { n: s.blocks.length }))))
+      ...mine.map((s) => item(s.id, fmtWhen(s.at), `${HIST_KINDS[s.kind] || HIST_KINDS.auto} · ` + tt('블록 {n}개', { n: s.blocks ? s.blocks.length : (s.nBlocks || 0) }))))
     if (!mine.length) listEl.append(h('div', { class: 'xp-empty' }, tt('저장된 버전이 없습니다. 편집을 이어가면 10분마다, 그리고 페이지를 떠날 때 자동으로 쌓입니다.')))
     view.textContent = ''
+    if (cur && !cur.blocks) mongoEnsureSnapBlocks(cur).then(() => { if (sel === cur.id) paint() }).catch(() => {})
     const state = cur || p
-    const rows = cur && showDiff ? diffBlocks(cur.blocks, p.blocks) : state.blocks.map((b) => ({ b, d: '' }))
+    const rows = cur && showDiff ? (cur.blocks ? diffBlocks(cur.blocks, p.blocks) : []) : (state.blocks || []).map((b) => ({ b, d: '' }))
     const count = (d) => rows.filter((r) => r.d === d).length
     const titleChanged = !!cur && showDiff && (cur.title !== p.title || cur.icon !== p.icon)
     const marks = new Map(rows.map((r) => [r.b, r.d]))
@@ -221,7 +232,7 @@ function openHistory(pageId = S.pageId) {
       h('b', { class: 'grow' }, cur ? `${fmtWhen(cur.at)} · ${HIST_KINDS[cur.kind] || ''}` : tt('현재')),
       cur && h('label', { class: 'hist-toggle' }, toggle, tt('현재와의 차이 강조')),
       cur && h('button', { class: 'xb primary', disabled: !edit(), title: edit() ? tt('지금 상태를 버전으로 남긴 뒤 이 버전의 내용으로 바꿉니다') : tt('편집 모드에서만 할 수 있습니다'),
-        onclick: () => { if (restoreVersion(cur.id)) P.close() } }, tt('이 버전으로 복원')),
+        onclick: () => { restoreVersion(cur.id).then((ok) => { if (ok) P.close() }) } }, tt('이 버전으로 복원')),
       cur && h('button', { class: 'xb danger', disabled: !edit(), onclick: () => { dropSnapshots((s) => s.id === cur.id); paint() } }, tt('삭제'))))
     if (cur && showDiff) view.append(h('div', { class: 'hist-legend' },
       h('span', { class: 'd-add' }, tt('지금은 없음 {n}', { n: count('add') })), h('span', { class: 'd-del' }, tt('이 버전엔 없음 {n}', { n: count('del') })), h('span', { class: 'd-chg' }, tt('내용 다름 {n}', { n: count('chg') })),

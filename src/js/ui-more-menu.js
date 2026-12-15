@@ -47,7 +47,7 @@ function blocksToMarkdown(list) {
       case 'h3': line = '### ' + t; break
       case 'bullet': case 'toggle': line = pad + '- ' + mdLineEsc(t, true); list = true; break
       case 'number': line = pad + '1. ' + mdLineEsc(t, true); list = true; break
-      case 'todo': line = pad + `- [${b.checked ? 'x' : ' '}] ` + t; list = true; break
+      case 'todo': line = pad + `- [${b.checked ? 'x' : ' '}] ` + t + (b.remind ? ` 📅 ${b.remind.date}` : ''); list = true; break
       case 'quote': line = pad + '> ' + t; break
       case 'callout': line = pad + `> ${iconText(b.icon, '💡')} ` + t; break
       case 'code': line = '```' + (b.lang || '') + '\n' + (b.text || '') + '\n```' + (b.caption ? '\n\n' + inlineMd(b.caption) : ''); break
@@ -147,10 +147,10 @@ function openDocumentMenu(anchor) {
     ((!F.handle && cloudLink()) || (S.mode === 'view' && F.handle?.cloud)) && { label: cloudLocalEditLabel(), icon: 'cloud-off', action: cloudEditLocally },
     // 잇기만 여기에. 파일을 쓸 수 있는 브라우저나 WebDAV 서버가 내준 페이지는 연결 안내(파일 선택 · 서버 · 클라우드…), 아니면 바로 클라우드.
     // 이은 뒤의 메뉴(끊기 · 열 때 바로 연결)는 오른쪽 위 상태 표시를 눌러 연다(sync-file.js의 openConnMenu).
-    (!F.handle || window.offidiaMobile) && { label: tt('클라우드 / 파일 / WebDAV에 연결…'), icon: 'cloud', hint: tt('실시간 저장'), action: () => {
+    (!F.handle || window.offidiaMobile) && { label: tt('서버에 연결'), icon: 'cloud', hint: tt('실시간 저장'), action: () => {
       const connections = window.offidiaMobile?.connectionMenu() ?? [
-        { label: tt('클라우드 / 파일에 연결…'), icon: 'cloud', action: async () => {
-          if (await (hasFsa || davMaybe() ? connectFlow() : cloudConnectFlow(cloudLink()))) setMode('edit')
+        { label: tt('서버에 연결'), icon: 'cloud', action: async () => {
+          if (await connectFlow()) setMode('edit')
         } },
         { label: tt('WebDAV 주소로 연결'), icon: 'cloud', action: async () => {
           if (await davConnectAddress()) setMode('edit')

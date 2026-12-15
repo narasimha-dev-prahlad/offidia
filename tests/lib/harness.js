@@ -89,7 +89,8 @@ function targetHtml({ empty = false, hook = false } = {}) {
     s = s.slice(0, a) + '\n' + s.slice(b)
   }
   if (hook) {
-    const j = s.lastIndexOf(BOOT); if (j < 0) throw new Error('boot() 자리를 찾지 못했습니다')
+    const bv = s.lastIndexOf('void ' + BOOT) // 'void boot()'도: 'boot()'만 찾으면 void 뒤에 끼워 넣어 문법이 깨진다
+    const j = bv > -1 ? bv : s.lastIndexOf(BOOT); if (j < 0) throw new Error('boot() 자리를 찾지 못했습니다')
     s = s.slice(0, j) + 'window.__ev = window.__x = (s) => eval(s)\n' + s.slice(j)
   }
   return s

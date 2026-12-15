@@ -41,8 +41,11 @@ window.offidia = Object.freeze({
   zip: (files) => zipBuild(files),
   ...xApi(), // isTrashed · livePages · trash · templates · history
   setMode: (m) => (m === 'edit' ? enterEdit() : exitEdit()),
-  status: () => ({ mode: S.mode, connected: !!F.handle, file: F.handle ? F.handle.name : null, cloud: F.handle && F.handle.cloud ? F.handle.cloud : null, dav: !!(F.handle && F.handle.dav), dirty: dirty(),
+  status: () => ({ mode: S.mode, connected: !!F.handle, file: F.handle ? F.handle.name : null, cloud: F.handle && F.handle.cloud ? F.handle.cloud : null, dav: !!(F.handle && F.handle.dav), mongo: !!(F.handle && F.handle.mongo), dirty: dirty(),
     conflict: F.conflict ? F.conflict.kind : null, error: F.error ? String(F.error) : null, rev: S.rev, savedRev: S.savedRev, detached: S.detached }),
+  /** FCM 푸시 토큰(등록 전이면 null)과 등록 시작. 발송 서버는 이 토큰으로 보낸다. */
+  pushToken: () => fcmToken(),
+  pushRegister: () => fcmInit(),
 })
 
-boot()
+void boot()

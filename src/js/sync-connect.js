@@ -313,6 +313,7 @@ async function cloudLinkFlow(why) {
  * 돌려주는 값: true 연결됨 · false 다른 길을 골랐다(연결 없이 편집 · 사본 다운로드) · null 취소
  */
 async function connectFlow(why = 'connect', davAsked = false) {
+  if (F.handle && F.handle.mongo) return true
   if (S.detached) return newDocSaveFlow(why)
   // http(s)로 연 페이지: 그 서버가 WebDAV 쓰기를 받으면 이 파일 대신 서버의 이 파일에 잇는다(sync-dav.js)
   if (davAsked ? DAV.state === 'yes' : await davDetect(true)) return davConnectFlow(why)
@@ -386,6 +387,7 @@ function disconnect(forget) {
   if (old && F.own && F.lastBody != null) ownBody = F.lastBody // 이 페이지 자신의 파일: 끊은 뒤 다시 이을 때 알아보게
   Object.assign(F, { handle: null, shell: null, stamp: null, seen: null, lastBody: null, lastAssets: null, size: 0, conflict: null, error: null, firstPending: 0, own: false })
   hideBanner()
+  if (old && old.mongo) MONGO.on = false
   if (forget && old) {
     if (old.cloud) cloudForget()
     else if (old.dav && !old.davTarget) davSetOff(true)

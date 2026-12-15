@@ -54,7 +54,7 @@ const H = require('./lib/harness'), { ok, eq } = H
     const disk = await page.evaluate(() => window.__disks['mine.html'].text)
     ok(disk.includes('"p-last"') && disk.includes(first.docId), 'the original file got the last change and keeps its own document')
     ok(await page.evaluate(() => document.activeElement && document.activeElement.dataset.edit === 'title'), 'the caret is in the page title')
-    ok(await page.evaluate((id) => !!localStorage.getItem('offidia:cloud-link:' + id), first.docId), 'the original file’s cloud link is kept for next time')
+    ok((await st()).cloud === null, 'a legacy cloud link key is ignored (cloud storage removed)', s)
     await page.keyboard.press('Control+z'); await page.waitForTimeout(80)
     ok((await doc()).docId === d.docId && (await doc()).pages.length === 1, 'undo does not bring the old document back')
 

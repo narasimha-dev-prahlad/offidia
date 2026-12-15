@@ -7,6 +7,7 @@ const PH = { p: tt("'/'를 입력해 명령어 사용"), h1: tt('제목 1'), h2:
 const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v) } catch { return d } }
 const lsSet = (k, v) => {
   try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)) } catch { /* 용량 초과 등 */ }
+  try { prefsEnqueue(k, v) } catch { /* prefs-sync.js 로드 전 */ }
   window.offidiaMobile?.rememberSetting(k, v)
 }
 

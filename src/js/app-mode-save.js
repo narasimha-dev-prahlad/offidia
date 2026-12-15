@@ -14,6 +14,7 @@ async function enterEdit() {
   if (S.mode === 'edit') return
   if (window.offidiaMobile && !F.handle) { await window.offidiaMobile.enterEdit(); return }
   if (F.handle) { setMode('edit'); return }
+  if (MONGO.on) { setMode('edit'); return }
   if (cloudLink()) { // 클라우드에 이어 둔 파일
     if (cloudDraftPending()) { toast(tt('위의 임시본을 복구하거나 버리면 클라우드에 다시 연결합니다'), 5000); setMode('edit'); return }
     if (cloudResuming) { // 이미 잇는 중이다(띠에서 [연결]을 눌렀거나 자동 연결): 그것을 기다린다. 못 이어도 편집은 임시본으로 이어간다
@@ -98,9 +99,6 @@ async function startNewDocument() {
   endRun()
   if (F.handle && dirty() && !F.conflict) { try { await flush() } catch { /* 못 쓴 변경은 아래 임시본으로 남긴다 */ } }
   if (dirty()) { clearTimeout(draftTimer); draftPut() } // 이 파일을 다시 열면 복구 띠가 뜬다
-  const job = cloudResuming
-  if (job) { job.ctl.abort(); job.stop() } // 클라우드에 다시 잇던 중이면 멈춘다(이 파일의 연결은 기억한 채)
-  cloudWantEdit = false
   disconnect(false) // 지금 문서의 연결은 기억한 채 끊는다: 이 HTML 파일을 다시 열면 원래대로 이어진다
   if (PEEK) dropPeek()
   closeMenu(); closePop(); hideFmt(); hideGutter()
@@ -116,6 +114,11 @@ async function startNewDocument() {
   S.pageId = home.id
   if (S.mode !== 'edit') setMode('edit') // 보기 모드라도 연결을 묻지 않고 바로 편집한다
   go(home.id, { replace: true, focusTitle: true })
+  if (MONGO.on) {
+    try { await mongoCreateForNewDoc(S.doc); toast(tt('새 문서를 시작했습니다. MongoDB에 저장했습니다.'), 4000) }
+    catch { toast(tt('새 문서를 시작했습니다. 서버에 저장하지 못했습니다'), 4000) }
+    return
+  }
   toast(tt('새 문서를 시작했습니다. 저장하려면 Ctrl+S를 누르세요.'), 4000)
 }
 async function saveNow() {
@@ -136,6 +139,7 @@ async function downloadCopy() {
     void window.offidiaMobile.downloadCopy().catch(error => toast(error.message, 5000))
     return
   }
+  if (MONGO.on) await mongoMaterializeAssets()
   let o, data
   try { o = docOut(F.shell || pristineShell(), S.doc); data = await docOutData(o) } catch (err) {
     if (docTooBigErr(err)) { void docTooBig('save'); return } // 문서 하나에 담을 수 있는 크기를 넘었다(doc-split.js)
@@ -159,14 +163,18 @@ const draftKey = () => 'offidia:draft:' + S.doc.docId
 let draftTimer = 0
 /** 임시본을 남긴다. 큰 문서(자산을 자산 블록에 담는 문서 — core-fileformat.js)는 자산을 빼고 글만: 이 브라우저의 저장소에 들어가지 않는다.
  *  그 임시본을 복구하면 자산은 파일에서 온다(저장하지 못한 새 그림 · 파일은 잃는다). 글도 저장소보다 크면 남지 않는다(lsSet이 조용히 실패) */
-function draftPut() { lsSet(draftKey(), { at: Date.now(), body: docText(S.doc, docAssetTotal(S.doc) > DOC_LIMIT.inline) }) }
+function draftPut() {
+  if (MONGO.on) { mongoDraftPut(); return }
+  lsSet(draftKey(), { at: Date.now(), body: docText(S.doc, docAssetTotal(S.doc) > DOC_LIMIT.inline) })
+}
 function scheduleDraft() {
   clearTimeout(draftTimer)
   draftTimer = setTimeout(() => { if (draftWanted() && dirty()) draftPut() }, 800)
 }
-function clearDraft() { clearTimeout(draftTimer); lsSet(draftKey(), null) }
+function clearDraft() { clearTimeout(draftTimer); lsSet(draftKey(), null); if (MONGO.on) mongoDraftClear() }
 /** 남은 임시본이 있으면 복구할지 묻는 띠를 띄운다. 띄웠으면 true */
 function checkDraft() {
+  if (MONGO.on) return false // 서버 초안은 부팅 때 조용히 적용된다 (sync-mongo.js)
   const d = lsGet(draftKey(), null)
   if (!d || typeof d.body !== 'string') return false
   const doc = parseDocText(d.body)
