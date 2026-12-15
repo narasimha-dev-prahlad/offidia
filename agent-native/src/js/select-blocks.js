@@ -1,0 +1,363 @@
+// ---- Block selection ---------------------------------------------------------------
+// BS.ids: selected blocks (screen order). Selecting a block also counts its children (following blocks indented deeper) as selected.
+// While selecting, an invisible textarea (sink) holds focus and receives keys and copy·cut·paste there.
+const BS = { ids: [], anchor: null, focus: null }
+let sink = null
+/** List of model ranges [start, end) covered by the selection. Adjacent ranges are merged. */
+function selRanges() {
+  const p = curPage()
+  if (!p || !BS.ids.length) return []
+  const out = []
+  for (const i of BS.ids.map((id) => blockIndex(id, p)).filter((i) => i >= 0).sort((a, b) => a - b)) {
+    const last = out[out.length - 1]
+    if (last && i < last[1]) continue // Child of the preceding block
+    const end = subtreeEnd(p.blocks, i)
+    if (last && i === last[1]) last[1] = end; else out.push([i, end])
+  }
+  return out
+}
+/** Among selected blocks, those that are not a child of another selected block: targets for turn-into·color·indent. */
+function selHeads() {
+  const p = curPage()
+  if (!p) return []
+  const out = []
+  let end = -1
+  for (const i of BS.ids.map((id) => blockIndex(id, p)).filter((i) => i >= 0).sort((a, b) => a - b)) {
+    if (i < end) continue
+    out.push(p.blocks[i].id)
+    end = subtreeEnd(p.blocks, i)
+  }
+  return out
+}
+function selCovered() {
+  const s = new Set(), blocks = curPage() ? curPage().blocks : []
+  for (const [a, b] of selRanges()) for (let i = a; i < b; i++) s.add(blocks[i].id)
+  return s
+}
+const selectedBlocks = () => { const blocks = curPage().blocks; return selRanges().flatMap(([a, b]) => blocks.slice(a, b)) }
+function paintBlockSel() {
+  if (!ui.blocks) return
+  const on = selCovered()
+  for (const row of blockRows()) row.classList.toggle('bsel', on.has(row.dataset.id))
+  syncUiUpdate()
+}
+function focusSink() {
+  if (!sink) {
+    sink = h('textarea', { class: 'sel-sink', 'aria-hidden': 'true', tabindex: '-1', spellcheck: 'false' })
+    document.body.append(sink)
+    bindSink(sink)
+  }
+  sink.value = ' '
+  sink.focus({ preventScroll: true })
+  sink.select()
+}
+function bindSink(s) {
+  s.addEventListener('copy', (e) => { if (!BS.ids.length) return; e.preventDefault(); writeClipboard(e.clipboardData, selectedBlocks()) })
+  s.addEventListener('cut', (e) => {
+    if (!BS.ids.length) return
+    e.preventDefault()
+    writeClipboard(e.clipboardData, selectedBlocks())
+    if (S.mode === 'edit' && !pageLocked()) deleteSelection()
+  })
+  s.addEventListener('paste', (e) => { e.preventDefault(); if (S.mode === 'edit' && BS.ids.length && !pageLocked()) pasteIntoSelection(e.clipboardData) })
+  s.addEventListener('beforeinput', (e) => { if (!/Composition/.test(e.inputType)) e.preventDefault() })
+  s.addEventListener('compositionend', () => { s.value = ' '; s.select() })
+  s.addEventListener('blur', () => setTimeout(() => {
+    if (document.hasFocus() && document.activeElement !== s && document.activeElement !== blockCmd?.input) clearBlockSel()
+  }, 0))
+}
+function selectBlocks(ids, { anchor, focus, keepFocus = false, scroll = true } = {}) {
+  ids = ids.filter((id) => blockById(id))
+  if (!ids.length) return clearBlockSel()
+  endRun(); closeSlash(); hideFmt()
+  BS.ids = ids
+  BS.anchor = anchor && blockById(anchor) ? anchor : ids[0]
+  BS.focus = focus && blockById(focus) ? focus : ids[ids.length - 1]
+  paintBlockSel()
+  if (!keepFocus) focusSink()
+  if (scroll) { const row = rowEl(BS.focus); if (row) row.scrollIntoView({ block: 'nearest' }) }
+}
+/** Select from a to b as visible on screen. */
+function selectRange(a, b, opts = {}) {
+  const rows = blockRows(), i = rows.findIndex((r) => r.dataset.id === a), j = rows.findIndex((r) => r.dataset.id === b)
+  if (i < 0 || j < 0) return
+  selectBlocks(rows.slice(Math.min(i, j), Math.max(i, j) + 1).map((r) => r.dataset.id), { anchor: a, focus: b, ...opts })
+}
+function selectAllBlocks() { selectBlocks(blockRows().map((r) => r.dataset.id), { scroll: false }) }
+function clearBlockSel() {
+  if (!BS.ids.length) return
+  BS.ids = []
+  BS.anchor = BS.focus = null
+  paintBlockSel()
+  if (sink && document.activeElement === sink) sink.blur()
+}
+function blockSelKeydown(e) {
+  if (!BS.ids.length || S.mode !== 'edit' || e.isComposing || e.keyCode === 229) return false
+  const k = e.key, mod = (e.ctrlKey || e.metaKey) && !e.altKey, low = k.length === 1 ? k.toLowerCase() : k
+  const ro = pageLocked() // Locked page: only selection·copy·move work; keys that change blocks are swallowed
+  if ((e.ctrlKey || e.metaKey) && e.altKey && /^Digit\d$/.test(e.code)) {
+    e.preventDefault()
+    const t = TURN_KEYS[e.code.slice(5)]
+    if (t && !ro) { turnInto(selHeads(), t); focusSink() }
+    return true
+  }
+  if (mod) {
+    if (low === 'c' || low === 'x' || low === 'v') return true // Default behavior → the sink's copy/cut/paste events
+    if (low === 'a') { e.preventDefault(); selectAllBlocks(); return true }
+    if (low === 'd') { e.preventDefault(); if (!ro) duplicateSelection(); return true }
+    if (e.shiftKey && low === 'm') { e.preventDefault(); cmOpenForBlock(selHeads()[0]); return true }
+    if (e.shiftKey && (k === 'ArrowUp' || k === 'ArrowDown')) { e.preventDefault(); if (!ro) moveSelection(k === 'ArrowUp' ? -1 : 1); return true }
+    return false
+  }
+  const rows = blockRows(), cov = selCovered()
+  const on = rows.map((r, i) => (cov.has(r.dataset.id) ? i : -1)).filter((i) => i >= 0)
+  switch (k) {
+    case 'Escape': e.preventDefault(); clearBlockSel(); return true
+    case 'Enter': {
+      e.preventDefault()
+      const id = BS.focus
+      const b = blockById(id)
+      clearBlockSel()
+      if (b && b.type === 'page') { rowEl(id)?.querySelector('.plink')?.click(); return true }
+      const el = editableEl(id)
+      if (el && el.isContentEditable) setCaret(el, 'end')
+      return true
+    }
+    case 'Backspace': case 'Delete': e.preventDefault(); if (!ro) deleteSelection(); return true
+    case 'Tab': e.preventDefault(); if (!ro) indentSelection(e.shiftKey ? -1 : 1); return true
+    case 'ArrowUp': case 'ArrowDown': {
+      e.preventDefault()
+      const up = k === 'ArrowUp'
+      if (e.shiftKey) {
+        const fi = rows.findIndex((r) => r.dataset.id === BS.focus), n = rows[fi + (up ? -1 : 1)]
+        if (n) selectRange(BS.anchor, n.dataset.id)
+      } else if (on.length) {
+        const n = rows[up ? on[0] - 1 : on[on.length - 1] + 1]
+        if (n) selectBlocks([n.dataset.id])
+      }
+      return true
+    }
+  }
+  if (k.length === 1 && !e.altKey) { e.preventDefault(); return true } // Ignore text input
+  return false
+}
+function deleteSelection() {
+  const ranges = selRanges()
+  if (!ranges.length) return
+  const rows = blockRows(), cov = selCovered()
+  const fi = rows.findIndex((r) => cov.has(r.dataset.id))
+  const prev = fi > 0 ? rows[fi - 1].dataset.id : null
+  const blocks = curPage().blocks
+  commit(() => {
+    BS.ids = [] // Selected blocks must remain at the undo checkpoint (undoing reselects them)
+    for (const [a, b] of ranges.slice().reverse()) blocks.splice(a, b - a)
+    if (!blocks.length) blocks.push(newBlock('p'))
+  })
+  const el = prev && editableEl(prev)
+  if (el && el.isContentEditable) setCaret(el, 'end')
+  else if (sink && document.activeElement === sink) sink.blur()
+}
+const cloneBlocks = (list) => list.map((b) => ({ ...JSON.parse(JSON.stringify(b)), id: uid('b') }))
+function duplicateSelection() {
+  const ranges = selRanges()
+  if (!ranges.length) return
+  const blocks = curPage().blocks, heads = new Set(selHeads())
+  const src = ranges.flatMap(([a, b]) => blocks.slice(a, b)), copies = cloneBlocks(src)
+  cmStripBlocks(copies)
+  const newHeads = copies.filter((c, i) => heads.has(src[i].id)).map((c) => c.id)
+  BS.ids = []
+  commit(() => blocks.splice(ranges[ranges.length - 1][1], 0, ...copies))
+  selectBlocks(newHeads)
+}
+function indentSelection(d) {
+  const heads = selHeads()
+  if (!heads.some((id) => canShift(id, d))) return
+  commit(() => { for (const id of heads) if (canShift(id, d)) shiftIndent(id, d) })
+}
+function moveSelection(dir) {
+  const ranges = selRanges()
+  if (ranges.length === 1) moveChunk(ranges[0][0], ranges[0][1], dir)
+}
+/** Blocks to the clipboard: between offidia apps, JSON as-is (images included); to other apps, HTML and Markdown. */
+function writeClipboard(dt, list) {
+  if (!list.length) return
+  const assets = {}, pages = {}
+  for (const b of list) {
+    const k = b.type === 'image' && str(b.src).startsWith('asset:') ? b.src.slice(6) : null
+    if (k && S.doc.assets[k]) assets[k] = S.doc.assets[k]
+    mediaClipAssets(b, assets)
+    if (b.type === 'page') { const p = pageById(b.page); if (p) pages[b.page] = { title: p.title, icon: p.icon } }
+    if (b.type === 'database') { const p = pageById(b.db); if (p) pages[b.db] = { title: p.title, icon: p.icon } }
+  }
+  dt.setData(CLIP_TYPE, JSON.stringify({ format: 'offidia/blocks', blocks: list, assets, pages }))
+  dt.setData('text/html', blocksToHtml(list))
+  dt.setData('text/plain', blocksToMarkdown(list))
+}
+function pasteIntoSelection(dt) {
+  const r = readClipboard(dt), ranges = selRanges()
+  if (!r || !ranges.length) return
+  cmStripPasted(r)
+  const blocks = curPage().blocks, [a, end] = ranges[ranges.length - 1]
+  if (r.files) { insertImages(r.files, blocks[end - 1].id); return }
+  const list = r.blocks || mdToBlocks(r.text)
+  if (!list.length) return
+  const base = indentOf(blocks[a]), min = Math.min(...list.map(indentOf))
+  for (const nb of list) setIndent(nb, indentOf(nb) - min + base)
+  BS.ids = []
+  commit(() => blocks.splice(end, 0, ...list))
+  selectBlocks(list.map((b) => b.id))
+  afterPasteImages(list)
+}
+
+// ---- Selecting with the mouse: Shift+click, dragging text to another block, dragging from empty space (rectangle) ------------
+function onScrollerMouseDown(e) {
+  if (S.mode !== 'edit' || e.button !== 0 || BD) return
+  if (pageLocked()) return
+  const t = e.target, sc = ui.scroller
+  if (ui.gutter.contains(t)) {
+    // So that starting a drag just left of a line still makes a rectangle selection, like Notion: dragging from ＋ makes a rectangle, releasing plainly is a ＋ click.
+    // (Dragging from ⋮⋮ moves the block — onHandleDown)
+    if (t.closest('.g-add')) startRubber(e)
+    return
+  }
+  if (t === sc && e.clientX > sc.getBoundingClientRect().left + sc.clientWidth) return // Scroll bar
+  const toggleId = blockToggleClickId(e)
+  if (toggleId) {
+    e.preventDefault()
+    const ids = BS.ids.includes(toggleId) ? BS.ids.filter((id) => id !== toggleId) : [...BS.ids, toggleId]
+    selectBlocks(ids, { focus: ids.includes(toggleId) ? toggleId : undefined, scroll: false })
+    return
+  }
+  const ed = editableOf(t)
+  if (ed && ui.page.contains(ed)) {
+    const row = ed.closest('.blk'), id = row ? row.dataset.id : null
+    if (e.shiftKey && id) {
+      const c = !BS.ids.length && captureCaret()
+      const from = BS.ids.length ? BS.anchor : c && c.key !== 'title' ? c.key.split(':')[0] : null
+      if (from && from !== id && rowEl(from)) { e.preventDefault(); selectRange(from, id); return }
+    }
+    if (BS.ids.length) clearBlockSel()
+    if (id) watchTextDrag(id)
+    return
+  }
+  if (t.closest('.db,.db-props')) { if (BS.ids.length) clearBlockSel(); return }
+  if (rubberOk(t)) startRubber(e)
+}
+/** Empty space where a rectangle selection may start: inside the scroll area, somewhere that is not text·button·link·checkbox·image. */
+function blockToggleClickId(e) {
+  const mac = /Mac/i.test(navigator.platform)
+  const toggle = e.shiftKey && !e.ctrlKey && (mac ? e.metaKey && !e.altKey : e.altKey && !e.metaKey)
+  if (!toggle || S.mode !== 'edit' || pageLocked() || e.target.closest('.db,input,button,select,textarea')) return null
+  return e.target.closest('.blk')?.dataset.id
+}
+const NO_RUBBER = 'input,button,a,select,textarea,summary,[contenteditable],figure,img,.c-icon,.lang,.page-icon,.add-hint,.db,.db-props,.backlinks,[data-norubber]'
+function rubberOk(t) { return t.nodeType === 1 && ui.scroller.contains(t) && !t.closest(NO_RUBBER) }
+/** If a text selection started inside a block touches another block, switch to block selection (each block has its own edit area). */
+function watchTextDrag(id) {
+  let active = false, lastY = 0, lastX = null
+  const update = () => {
+    const row = rowNear(lastY, lastX)
+    if (!active) {
+      if (!row || row.dataset.id === id) return
+      active = true
+      document.body.classList.add('sel-dragging')
+      hideGutter()
+    }
+    if (row) selectRange(id, row.dataset.id, { keepFocus: true, scroll: false })
+    const s = getSelection()
+    if (s.rangeCount) s.removeAllRanges()
+  }
+  const move = (ev) => {
+    if (!(ev.buttons & 1)) return stop()
+    lastY = ev.clientY
+    lastX = ev.clientX
+    update()
+    if (active) autoScrollAt(lastY, update)
+  }
+  const stop = () => {
+    window.removeEventListener('mousemove', move)
+    window.removeEventListener('mouseup', stop)
+    stopAutoScroll()
+    if (!active) return
+    document.body.classList.remove('sel-dragging')
+    if (BS.ids.length) focusSink()
+  }
+  window.addEventListener('mousemove', move)
+  window.addEventListener('mouseup', stop)
+}
+/** Dragging from empty space selects the lines the rectangle touches. Releasing without dragging clears the selection. */
+function startRubber(e) {
+  e.preventDefault() // So text selection does not start (the editing block's focus is also kept)
+  const sc = ui.scroller, x0 = e.clientX, y0 = e.clientY - sc.getBoundingClientRect().top + sc.scrollTop
+  const had = BS.ids.length > 0
+  let x = x0, y = e.clientY, box = null
+  const update = () => {
+    const r = sc.getBoundingClientRect(), top0 = y0 + r.top - sc.scrollTop
+    const top = Math.min(top0, y), bottom = Math.max(top0, y), left = Math.min(x0, x), right = Math.max(x0, x)
+    const vt = Math.max(r.top, top), vb = Math.min(r.bottom, bottom)
+    Object.assign(box.style, { left: left + 'px', top: vt + 'px', width: right - left + 'px', height: Math.max(0, vb - vt) + 'px' })
+    const ids = []
+    const scan = (box, inCol) => {
+      for (const row of box.children) {
+        const rr = row.getBoundingClientRect()
+        if (!(rr.bottom >= top && rr.top <= bottom) || (inCol && !(rr.right >= left && rr.left <= right))) continue
+        const boxes = rowBoxes(row)
+        // Multi-column: if the rectangle covers it whole, select the multi-column itself; if only part touches, select the lines in the touched column
+        if (boxes.length && !(top <= rr.top && bottom >= rr.bottom)) boxes.forEach((c) => scan(c, true))
+        else ids.push(row.dataset.id)
+      }
+    }
+    scan(ui.blocks, false)
+    if (ids.length) selectBlocks(ids, { keepFocus: true, scroll: false })
+    else if (BS.ids.length) { BS.ids = []; paintBlockSel() }
+  }
+  const move = (ev) => {
+    x = ev.clientX
+    y = ev.clientY
+    if (!box) {
+      if (Math.abs(x - x0) + Math.abs(y - e.clientY) < 5) return
+      box = h('div', { class: 'rubber' })
+      document.body.append(box)
+      document.body.classList.add('sel-dragging')
+      hideGutter(); closeMenu(); hideFmt()
+    }
+    update()
+    autoScrollAt(y, update)
+  }
+  const up = () => {
+    window.removeEventListener('mousemove', move)
+    window.removeEventListener('mouseup', up)
+    stopAutoScroll()
+    if (!box) { if (had) clearBlockSel(); return }
+    box.remove()
+    document.body.classList.remove('sel-dragging')
+    if (BS.ids.length) focusSink()
+    // Swallow the click that follows the end of a drag once, so it is not handled as "Click empty space → New block"
+    const swallow = (ev) => { ev.stopPropagation(); ev.preventDefault() }
+    window.addEventListener('click', swallow, true)
+    setTimeout(() => window.removeEventListener('click', swallow, true), 0)
+  }
+  window.addEventListener('mousemove', move)
+  window.addEventListener('mouseup', up)
+}
+// While dragging, if the mouse nears the top/bottom edge of the scroll area, it auto-scrolls
+// sc: the scroll area on the side where the drag started (if a side window is open and you drag from the back screen, the back screen). If none, the edit area.
+const AS = { v: 0, raf: 0, cb: null, sc: null }
+function autoScrollAt(y, cb, sc = null) {
+  AS.sc = sc && sc.isConnected ? sc : ui.scroller
+  const r = AS.sc.getBoundingClientRect(), edge = 48
+  const v = y < r.top + edge ? -(r.top + edge - y) / 3 : y > r.bottom - edge ? (y - r.bottom + edge) / 3 : 0
+  AS.v = Math.max(-40, Math.min(40, Math.round(v)))
+  AS.cb = cb
+  if (AS.v && !AS.raf) AS.raf = requestAnimationFrame(stepAutoScroll)
+}
+function stepAutoScroll() {
+  AS.raf = 0
+  if (!AS.v) return
+  const sc = AS.sc || ui.scroller, before = sc.scrollTop
+  sc.scrollTop += AS.v
+  if (sc.scrollTop !== before && AS.cb) AS.cb()
+  AS.raf = requestAnimationFrame(stepAutoScroll)
+}
+function stopAutoScroll() { AS.v = 0; AS.cb = null; AS.sc = null; cancelAnimationFrame(AS.raf); AS.raf = 0 }
+

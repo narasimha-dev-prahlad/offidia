@@ -1,0 +1,76 @@
+// ---- Global events ---------------------------------------------------------------
+function bindEvents() {
+  bindDbEvents()
+  bindBlockEvents()
+  ui.page.addEventListener('input', onInput)
+  ui.page.addEventListener('compositionstart', () => { composing = true })
+  ui.page.addEventListener('compositionend', (e) => {
+    composing = false
+    const el = editableOf(e.target)
+    setTimeout(() => { // Skip when the next character's composition has just started (it returns when that composition ends)
+      if (composing || !el || !document.contains(el) || S.mode !== 'edit') return
+      const b = blockById(el.dataset.edit)
+      if (b && b.type === 'code') { syncEditable(el); highlightLive(el, b) }
+    }, 0)
+  })
+  ui.page.addEventListener('keydown', onKeydown)
+  ui.page.addEventListener('paste', onPaste)
+  ui.page.addEventListener('click', onPageClick)
+  ui.page.addEventListener('dragstart', (e) => { if (S.mode === 'edit' && e.target.nodeType === 1 && e.target.closest('img')) e.preventDefault() }) // Blocks move by their handle
+  ui.page.addEventListener('beforeinput', (e) => {
+    if (e.target.tagName === 'INPUT') return
+    if (e.inputType === 'historyUndo') { e.preventDefault(); undo() }
+    else if (e.inputType === 'historyRedo') { e.preventDefault(); redo() }
+    else preInput = captureCaret()
+  })
+  ui.scroller.addEventListener('mousedown', onScrollerMouseDown)
+  ui.scroller.addEventListener('mousemove', onScrollerMove)
+  document.addEventListener('selectionchange', syncUiUpdate) // Border and bar on the synced block holding the caret
+  ui.scroller.addEventListener('mouseleave', () => hideGutter())
+  ui.tree.addEventListener('pointerdown', onTreePointerDown)
+  bindSideEvents()
+  window.addEventListener('dragover', (e) => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; showDropCover() } })
+  window.addEventListener('drop', onWindowDrop)
+  window.addEventListener('hashchange', onHashChange)
+  window.addEventListener('popstate', onHashChange)
+  window.addEventListener('resize', () => { closeMenu(); hideGutter() })
+  ui.scroller.addEventListener('scroll', () => {
+    if (!document.activeElement?.matches('.viewer-zoom-control input')) closeMenu()
+    if (!BD) hideGutter()
+    if (fmtEl && !fmtLink) updateFmt()
+  }, { passive: true })
+  let fmtFrame = 0
+  document.addEventListener('selectionchange', () => { cancelAnimationFrame(fmtFrame); fmtFrame = requestAnimationFrame(updateFmt) })
+  document.addEventListener('mousedown', (e) => {
+    if (menu && !menu.el.contains(e.target) && e.target !== blockCmd?.input) closeMenu()
+    if (fmtEl && fmtLink && !fmtEl.contains(e.target)) hideFmt()
+  })
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) pollDisk() })
+  document.addEventListener('keydown', (e) => {
+    if ($('.modal-back')) return
+    if (e.target === blockCmd?.input && (e.isComposing || e.keyCode === 229)) return
+    const mod = (e.ctrlKey || e.metaKey) && !e.altKey, k = (e.key || '').toLowerCase()
+    if (mod && k === 's' && !e.shiftKey) { e.preventDefault(); saveNow(); return } // Ctrl+Shift+S is strikethrough
+    if (mod && (k === 'p' || (k === 'k' && !e.defaultPrevented))) { e.preventDefault(); openSearch(); return }
+    if (mod && e.key === '\\') { e.preventDefault(); toggleSidebar(); return }
+    if (globalShortcut(e)) return
+    if (S.mode === 'edit' && mod && (k === 'z' || k === 'y') && e.target.tagName !== 'INPUT') {
+      e.preventDefault()
+      if (k === 'y' || e.shiftKey) redo(); else undo()
+      return
+    }
+    if (e.defaultPrevented) return
+    if (menuKeydown(e)) return
+    if (e.key === 'Escape' && pop) { e.preventDefault(); closePop(); return }
+    if (sink && e.target === sink && blockSelKeydown(e)) return
+    if (dbKeydown(e)) return
+    if (e.key === 'Escape') hideFmt()
+  })
+  window.addEventListener('beforeunload', (e) => {
+    if (!dirty() || S.reloading) return // S.reloading: a language change left a change behind and is reopening
+    if (F.handle) flush()
+    e.preventDefault()
+    e.returnValue = ''
+  })
+}
+

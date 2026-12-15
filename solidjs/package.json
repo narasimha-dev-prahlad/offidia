@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "lucide-solid": "^1.92.0",
     "solid-js": "^1.9.15"
   },
   "devDependencies": {

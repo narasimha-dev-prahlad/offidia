@@ -1,0 +1,418 @@
+// ---- Chart view ------------------------------------------------------------------------
+// Drawn as SVG with no external library. Colors: groups/slices use option colors when "auto" (the same color as pills), or else
+// the chart palette (--ch-1...8, order verified for color-vision distinction) in order. Series beyond eight fold into "Other" (colors are not reused).
+const CHART_KINDS = { bar: { label: tt('Vertical bar'), icon: 'chart-column' }, hbar: { label: tt('Horizontal bar'), icon: 'chart-bar' }, line: { label: tt('Line'), icon: 'chart-line' }, donut: { label: tt('Donut'), icon: 'chart-pie' } }
+const CHART_AGGS = { sum: tt('Sum'), avg: tt('Average'), min: tt('Min'), max: tt('Max') }
+const CHART_UNITS = { day: tt('Day', null, 'unit'), week: tt('Week', null, 'unit'), month: tt('Month', null, 'unit'), year: tt('Year', null, 'unit') }
+const CHART_SORTS = { default: tt('Default order'), value_desc: tt('Value, descending'), value_asc: tt('Value, ascending'), name_asc: tt('Name, ascending'), name_desc: tt('Name, descending') }
+const CHART_HEIGHTS = { small: [tt('Small'), 240], medium: [tt('Medium'), 340], large: [tt('Large'), 460] }
+const CHART_MAX_SERIES = 8
+function chartCfg(dbp, view) {
+  const c = { kind: 'bar', x: '', xUnit: 'month', y: 'count', agg: 'sum', group: '', sort: 'default', omitEmpty: false, legend: true, values: true, grid: true, palette: 'auto', height: 'medium', ...(isObj(view.chart) ? view.chart : {}) }
+  const props = dbp.db.props
+  if (!CHART_KINDS[c.kind]) c.kind = 'bar'
+  if (!props.some((p) => p.id === c.x)) c.x = (props.find((p) => p.type === 'status') || props.find((p) => hasOptions(p)) || props.find((p) => p.type !== 'title') || props[0]).id
+  if (c.y !== 'count' && !props.some((p) => p.id === c.y && opKind(p) === 'number')) c.y = 'count'
+  if (!props.some((p) => p.id === c.group) || c.group === c.x) c.group = ''
+  if (!CHART_AGGS[c.agg]) c.agg = 'sum'
+  if (!CHART_UNITS[c.xUnit]) c.xUnit = 'month'
+  if (!CHART_SORTS[c.sort]) c.sort = 'default'
+  if (!CHART_HEIGHTS[c.height]) c.height = 'medium'
+  if (c.palette !== 'auto' && c.palette !== 'chart' && !COLOR_NAMES.includes(c.palette)) c.palette = 'auto'
+  return c
+}
+function dateBucket(d, unit) {
+  const [y, m, dd] = [d.slice(0, 4), +d.slice(5, 7), +d.slice(8, 10)]
+  if (unit === 'year') return { k: y, label: fmtYear(y), ord: y }
+  if (unit === 'month') return { k: d.slice(0, 7), label: fmtYM(y, m), ord: d.slice(0, 7) }
+  if (unit === 'week') { const n = dayNum(d), s = dayStr(n - dayDate(n).getUTCDay()); return { k: s, label: tt('Week of {date}', { date: fmtYMD(+s.slice(0, 4), +s.slice(5, 7), +s.slice(8, 10)) }), ord: s } }
+  return { k: d, label: fmtYMD(y, m, dd), ord: d }
+}
+/** Group(s) a row belongs to. Read by value shape (option, date, number, text), not branched on property type. */
+function chartKeys(row, p, unit, byGroup = false) {
+  const v = propVal(row, p)
+  if (byGroup && p.type === 'status') { // Group by status group (to do, in progress, done)
+    const o = optOf(p, v), g = o && statusGroup(o)
+    return g ? [{ k: 'g:' + g, label: STATUS_GROUPS[g], color: { todo: 'default', doing: 'blue', done: 'green' }[g], ord: Object.keys(STATUS_GROUPS).indexOf(g) }] : []
+  }
+  if (PERSON_TYPES.has(p.type)) return (Array.isArray(v) ? v : []).map((id) => ({ k: 'u:' + id, label: personName(id), color: personColor(id), ord: null })) // Per person
+  if (hasOptions(p)) {
+    return (Array.isArray(v) ? v : v ? [v] : []).map((id) => { const i = p.options.findIndex((o) => o.id === id), o = p.options[i]; return o ? { k: 'o:' + id, label: o.name || ' ', color: o.color, ord: i } : null }).filter(Boolean)
+  }
+  if (p.type === 'relation') return relRows(row, p).map((r) => ({ k: 'r:' + r.id, label: r.title || tt('Untitled'), ord: null })) // Relation: per linked row
+  if (p.type === 'files') return fileList(row, p).map((f) => ({ k: 'f:' + f.name, label: f.name, ord: null }))
+  if (p.type === 'button') return []
+  if (opKind(p) === 'date') { const d = dateOf(row, p); return d ? [dateBucket(d, unit)] : [] }
+  if (effType(p) === 'checkbox') return [v ? { k: 'b:1', label: tt('Checked'), ord: 0 } : { k: 'b:0', label: tt('Unchecked'), ord: 1 }]
+  if (opKind(p) === 'number') { const n = Number(v); return v === '' || v == null || !Number.isFinite(n) ? [] : [{ k: 'n:' + n, label: valText(row, p) || String(n), ord: n }] }
+  const t = valText(row, p)
+  return t ? [{ k: 't:' + t, label: t, ord: null }] : []
+}
+function chartAgg(vals, n, agg, count) {
+  if (count) return n
+  if (!vals.length) return null
+  if (agg === 'avg') return vals.reduce((a, b) => a + b, 0) / vals.length
+  if (agg === 'min') return Math.min(...vals)
+  if (agg === 'max') return Math.max(...vals)
+  return vals.reduce((a, b) => a + b, 0)
+}
+/** View rows -> { cats: [{k,label,color,total,rows,cells: Map(series k -> {v, rows})}], series: [{k,label,color}], ... } */
+function chartData(dbp, rows, c) {
+  const xp = propById(dbp, c.x), yp = c.y === 'count' ? null : propById(dbp, c.y), gp = c.group && c.kind !== 'donut' ? propById(dbp, c.group) : null
+  const count = !yp, additive = count || c.agg === 'sum'
+  const yLabel = count ? tt('Count') : tt('{agg} of {prop}', { prop: yp.name, agg: CHART_AGGS[c.agg] })
+  const cats = new Map(), series = new Map()
+  let seq = 0
+  for (const row of rows) {
+    let n = 1
+    if (yp) { const raw = propVal(row, yp); n = typeof raw === 'number' ? raw : parseNum(valText(row, yp)); if (n == null || !Number.isFinite(n)) continue }
+    let xs = chartKeys(row, xp, c.xUnit, !!c.byGroup)
+    if (!xs.length) { if (c.omitEmpty) continue; xs = [{ k: '', label: tt('No {prop}', { prop: xp.name }), ord: null, empty: true }] }
+    let ss = gp ? chartKeys(row, gp, c.xUnit, !!c.byGroup) : [{ k: '', label: yLabel, ord: 0 }]
+    if (!ss.length) ss = [{ k: '', label: tt('No {prop}', { prop: gp.name }), ord: null, empty: true }]
+    for (const x of xs) {
+      let cat = cats.get(x.k)
+      if (!cat) { cat = { ...x, seq: seq++, cells: new Map(), rows: [], vals: [] }; cats.set(x.k, cat) }
+      cat.rows.push(row); cat.vals.push(n)
+      for (const s of ss) {
+        if (!series.has(s.k)) series.set(s.k, { ...s, seq: seq++, vals: [], n: 0 })
+        const sr = series.get(s.k); sr.vals.push(n); sr.n++
+        let cell = cat.cells.get(s.k)
+        if (!cell) { cell = { rows: [], vals: [] }; cat.cells.set(s.k, cell) }
+        cell.rows.push(row); cell.vals.push(n)
+      }
+    }
+  }
+  const natural = (a, b) => (a.empty ? 1 : 0) - (b.empty ? 1 : 0) || (a.ord != null && b.ord != null ? cmpKeys(a.ord, b.ord, false) : 0) || a.seq - b.seq
+  let ser = Array.from(series.values()).sort(natural)
+  for (const s of ser) s.total = chartAgg(s.vals, s.n, c.agg, count)
+  // Too many series: fold smallest values into "Other" first
+  let other = null
+  if (ser.length > CHART_MAX_SERIES) {
+    const keep = new Set(ser.slice().sort((a, b) => Math.abs(b.total || 0) - Math.abs(a.total || 0)).slice(0, CHART_MAX_SERIES - 1).map((s) => s.k))
+    other = { k: '~other', label: tt('Other'), other: true }
+    const folded = new Set(ser.filter((s) => !keep.has(s.k)).map((s) => s.k))
+    ser = [...ser.filter((s) => keep.has(s.k)), other]
+    for (const cat of cats.values()) {
+      const merged = { rows: [], vals: [] }
+      for (const [k, cell] of Array.from(cat.cells)) if (folded.has(k)) { merged.rows.push(...cell.rows); merged.vals.push(...cell.vals); cat.cells.delete(k) }
+      if (merged.rows.length) { merged.rows = Array.from(new Set(merged.rows)); cat.cells.set(other.k, merged) }
+    }
+  }
+  let list = Array.from(cats.values())
+  for (const cat of list) {
+    for (const cell of cat.cells.values()) cell.v = chartAgg(cell.vals, cell.rows.length, c.agg, count)
+    cat.rows = Array.from(new Set(cat.rows))
+    // With grouping, one row in several series (multi-select): stacked height is the sum of the cells
+    cat.total = gp && additive ? Array.from(cat.cells.values()).reduce((a, x) => a + (x.v || 0), 0) : chartAgg(cat.vals, cat.rows.length, c.agg, count)
+  }
+  const byName = (a, b) => cmpText(a.label, b.label)
+  list.sort({ value_desc: (a, b) => (b.total || 0) - (a.total || 0) || natural(a, b), value_asc: (a, b) => (a.total || 0) - (b.total || 0) || natural(a, b), name_asc: byName, name_desc: (a, b) => byName(b, a) }[c.sort] || natural)
+  // Donut: more than eight slices fold the smallest into "Other"
+  if (c.kind === 'donut') {
+    list = list.filter((x) => x.total > 0)
+    if (list.length > CHART_MAX_SERIES) {
+      const keep = new Set(list.slice().sort((a, b) => b.total - a.total).slice(0, CHART_MAX_SERIES - 1))
+      const rest = list.filter((x) => !keep.has(x))
+      const o = { k: '~other', label: tt('Other'), other: true, rows: Array.from(new Set(rest.flatMap((x) => x.rows))), cells: new Map() }
+      o.total = additive ? rest.reduce((a, x) => a + x.total, 0) : chartAgg(rest.flatMap((x) => x.vals), o.rows.length, c.agg, count)
+      list = [...list.filter((x) => keep.has(x)), o]
+    }
+  }
+  const fmt = (v) => (v == null ? '' : count ? String(v) : fmtNumber(Math.round(v * 100) / 100, yp.format))
+  // Colors: with a single series, per-group (X) option colors may be used
+  const mono = COLOR_NAMES.includes(c.palette) ? c.palette : ''
+  const optColored = (items) => c.palette === 'auto' && items.some((x) => x.color && x.color !== 'default')
+  const paint = (items) => {
+    const useOpt = optColored(items)
+    items.forEach((it, i) => {
+      if (it.other) it.fill = 'var(--t-gray)'
+      else if (mono) it.fill = items.length <= 1 ? `var(--t-${mono})` : `color-mix(in srgb,var(--t-${mono}) ${Math.round(100 - i * (60 / (items.length - 1)))}%,var(--bg))`
+      else if (useOpt) it.fill = it.color && it.color !== 'default' ? `var(--t-${it.color})` : 'var(--t-gray)'
+      else it.fill = `var(--ch-${(i % CHART_MAX_SERIES) + 1})`
+    })
+  }
+  const multi = !!gp
+  if (multi) paint(ser)
+  else {
+    ser[0] && (ser[0].fill = mono ? `var(--t-${mono})` : 'var(--ch-1)')
+    if (c.kind === 'donut') paint(list)
+    else if (optColored(list) && !mono) paint(list)
+    else for (const x of list) x.fill = ser[0] ? ser[0].fill : 'var(--ch-1)'
+  }
+  return { cats: list, series: ser, multi, additive, count, yLabel, xName: xp.name, gName: gp ? gp.name : '', fmt }
+}
+// Text width estimate (12px basis): Hangul and Han characters are wide
+const textW = (s, fs = 12) => { let w = 0; for (const ch of String(s)) w += ch.charCodeAt(0) > 0x2e7f ? fs : fs * 0.58; return w }
+function fitText(s, maxW, fs = 12) {
+  s = String(s)
+  if (textW(s, fs) <= maxW) return s
+  let out = ''
+  for (const ch of s) { if (textW(out + ch + '…', fs) > maxW) break; out += ch }
+  return out + '…'
+}
+function niceTicks(min, max, n = 5) {
+  if (min === max) { if (max === 0) max = 1; else if (max > 0) min = 0; else max = 0 }
+  const span = max - min, raw = span / n, mag = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / mag
+  const step = (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * mag
+  const lo = Math.floor(min / step) * step, hi = Math.ceil(max / step) * step, out = []
+  for (let v = lo; v <= hi + step / 2; v += step) out.push(Math.round(v / step) * step)
+  return out.map((v) => +v.toPrecision(12))
+}
+const tickText = (v) => (Math.abs(v) >= 10000 ? v.toLocaleString(UI_LOCALE, { notation: 'compact', maximumFractionDigits: 1 }) : v.toLocaleString(UI_LOCALE, { maximumFractionDigits: 2 }))
+/** Bar rounded at one end only (the value end). dir: direction the value extends */
+function barPath(x, y, w, hh, r, dir) {
+  r = Math.max(0, Math.min(r, w / 2, hh / 2))
+  if (!r) return `M${x},${y}h${w}v${hh}h${-w}z`
+  if (dir === 'up') return `M${x},${y + hh}V${y + r}q0,${-r} ${r},${-r}H${x + w - r}q${r},0 ${r},${r}V${y + hh}z`
+  if (dir === 'down') return `M${x},${y}V${y + hh - r}q0,${r} ${r},${r}H${x + w - r}q${r},0 ${r},${-r}V${y}z`
+  if (dir === 'right') return `M${x},${y}H${x + w - r}q${r},0 ${r},${r}V${y + hh - r}q0,${r} ${-r},${r}H${x}z`
+  return `M${x + w},${y}H${x + r}q${-r},0 ${-r},${r}V${y + hh - r}q0,${r} ${r},${r}H${x + w}z`
+}
+// Tooltip (one, reused)
+let chTip = null
+function showChartTip(e, info) {
+  if (!chTip) { chTip = h('div', { class: 'ch-tip', role: 'tooltip' }); document.body.append(chTip) }
+  chTip.replaceChildren(h('div', { class: 'tt' }, info.title),
+    ...info.lines.map((l) => h('div', { class: 'tl' + (l.on ? ' on' : '') }, h('i', { style: `background:${l.fill}` }), h('span', { class: 'tn' }, l.label), h('b', null, l.value))),
+    info.rows && info.rows.length ? h('div', { class: 'th' }, tt('Click to see rows')) : null)
+  const r = chTip.getBoundingClientRect()
+  let x = e.clientX + 14, y = e.clientY + 14
+  if (x + r.width > innerWidth - 8) x = e.clientX - r.width - 10
+  if (y + r.height > innerHeight - 8) y = e.clientY - r.height - 10
+  chTip.style.left = Math.max(4, x) + 'px'; chTip.style.top = Math.max(4, y) + 'px'
+}
+function hideChartTip() { if (chTip) { chTip.remove(); chTip = null } }
+document.addEventListener('pointermove', (e) => { if (chTip && !(e.target.closest && e.target.closest('.ch-mark'))) hideChartTip() })
+document.addEventListener('pointerdown', hideChartTip, true)
+/** Bars, dots, slices: hover tooltip; pressing (Enter) lists the rows */
+function bindMark(el, info) {
+  el.classList.add('ch-mark')
+  el.setAttribute('tabindex', '0')
+  el.setAttribute('role', 'button')
+  el.setAttribute('aria-label', `${info.title}: ${info.lines.filter((l) => l.on || info.lines.length === 1).map((l) => `${l.label} ${l.value}`).join(', ')}`)
+  el.addEventListener('pointermove', (e) => showChartTip(e, info))
+  el.addEventListener('pointerleave', hideChartTip)
+  const open = () => { hideChartTip(); openRowsPop(el, info.popTitle || info.title, info.rows.map((r) => r.id)) }
+  el.addEventListener('click', open)
+  el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open() } })
+  return el
+}
+function openRowsPop(anchor, title, rowIds) {
+  const root = anchor.closest && anchor.closest('.db'), src = root ? { dbId: root.dataset.db, viewId: root.dataset.view || '' } : null // Follows the view's "open mode"
+  openPop(anchor, () => {
+    const rows = rowIds.map((id) => pageById(id)).filter(Boolean)
+    const box = h('div', { class: 'rpop' }, h('div', { class: 'sec' }, tt('{title} · {n} rows', { title, n: rows.length })))
+    for (const r of rows.slice(0, 200)) { const b = popBtn([h('span', { class: 'pi' }, pageIcon(r)), ' ', r.title || h('span', { class: 'faint' }, tt('Untitled'))], () => { closePop(); openRow(r.id, src) }, 'wide rowlink'); b.dataset.row = r.id; box.append(b) }
+    if (rows.length > 200) box.append(h('div', { class: 'faint pad' }, tt('+{n} more', { n: rows.length - 200 })))
+    if (!rows.length) box.append(h('div', { class: 'faint pad' }, tt('No rows')))
+    return box
+  }, { focus: '.rowlink' })
+}
+function markInfo(d, cat, onKey) {
+  const lines = d.multi ? d.series.filter((s) => cat.cells.has(s.k)).map((s) => ({ fill: s.fill, label: s.label, value: d.fmt(cat.cells.get(s.k).v), on: s.k === onKey }))
+    : [{ fill: cat.fill, label: d.yLabel, value: d.fmt(cat.total), on: true }]
+  if (d.multi && d.additive && lines.length > 1) lines.push({ fill: 'transparent', label: tt('Sum', null, 'total'), value: d.fmt(cat.total) })
+  const cell = d.multi && onKey != null ? cat.cells.get(onKey) : null, s = cell && d.series.find((x) => x.k === onKey)
+  return { title: cat.label, lines, rows: cell ? cell.rows : cat.rows, popTitle: s ? `${cat.label} · ${s.label}` : cat.label }
+}
+/** Vertical bars . lines */
+function drawCartesian(c, d, w, H) {
+  const n = d.cats.length, line = c.kind === 'line', stacked = d.multi && !line
+  let lo = 0, hi = 0
+  for (const cat of d.cats) {
+    if (stacked) { let p = 0, q = 0; for (const cell of cat.cells.values()) { if (cell.v >= 0) p += cell.v; else q += cell.v } hi = Math.max(hi, p); lo = Math.min(lo, q) }
+    else if (d.multi) for (const cell of cat.cells.values()) { hi = Math.max(hi, cell.v || 0); lo = Math.min(lo, cell.v || 0) }
+    else { hi = Math.max(hi, cat.total || 0); lo = Math.min(lo, cat.total || 0) }
+  }
+  const ticks = niceTicks(lo, hi, H < 280 ? 4 : 5)
+  lo = ticks[0]; hi = ticks[ticks.length - 1]
+  const mL = Math.ceil(Math.max(...ticks.map((t) => textW(tickText(t), 11)))) + 12, mR = 14, mT = 22
+  const minBand = line ? 26 : 18
+  const W = Math.max(w, mL + mR + n * minBand), band = (W - mL - mR) / n
+  const maxLab = Math.max(...d.cats.map((x) => textW(x.label, 11)))
+  const rot = maxLab > band - 6
+  const mB = rot ? Math.min(84, Math.ceil(maxLab * 0.66) + 18) : 26
+  const pH = H - mT - mB, y = (v) => mT + (hi - v) / (hi - lo) * pH, y0 = y(0)
+  const svg = sv('svg', { class: 'ch-svg', width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': tt('{kind} chart of {y} by {x}', { x: d.xName, y: d.yLabel, kind: CHART_KINDS[c.kind].label }) })
+  const g = sv('g', { class: 'ch-axis' })
+  for (const t of ticks) {
+    if (c.grid && t !== 0) g.append(sv('line', { class: 'ch-grid', x1: mL, x2: W - mR, y1: y(t), y2: y(t) }))
+    g.append(sv('text', { class: 'ch-tick', x: mL - 6, y: y(t) + 4, 'text-anchor': 'end' }, tickText(t)))
+  }
+  g.append(sv('line', { class: 'ch-base', x1: mL, x2: W - mR, y1: y0, y2: y0 }))
+  const step = Math.max(1, Math.ceil((rot ? 16 : Math.min(maxLab + 8, 60)) / band))
+  d.cats.forEach((cat, i) => {
+    if (i % step) return
+    const cx = mL + band * (i + 0.5), ty = H - mB + 16
+    g.append(rot ? sv('text', { class: 'ch-tick', x: cx, y: ty - 4, 'text-anchor': 'end', transform: `rotate(-40 ${cx} ${ty - 4})` }, fitText(cat.label, (mB - 14) / 0.66, 11), sv('title', null, cat.label))
+      : sv('text', { class: 'ch-tick', x: cx, y: ty, 'text-anchor': 'middle' }, fitText(cat.label, band * step - 4, 11)))
+  })
+  svg.append(g)
+  const showVals = c.values && (d.additive || !stacked)
+  const valOk = (t) => textW(t, 11) <= band - 2
+  if (line) {
+    for (const s of d.series) {
+      const pts = d.cats.map((cat, i) => {
+        const cell = d.multi ? cat.cells.get(s.k) : { v: cat.total }
+        const v = cell && cell.v != null ? cell.v : d.additive ? 0 : null
+        return v == null ? null : { x: mL + band * (i + 0.5), y: y(v), v, cat, has: !!cell }
+      })
+      let path = '', pen = false
+      for (const p of pts) { if (!p) { pen = false; continue } path += `${pen ? 'L' : 'M'}${p.x.toFixed(1)},${p.y.toFixed(1)}`; pen = true }
+      const fill = d.multi ? s.fill : (d.series[0] || {}).fill
+      svg.append(sv('path', { class: 'ch-line', d: path, style: `stroke:${fill}` }))
+      for (const p of pts) {
+        if (!p) continue
+        const dot = sv('g', null, sv('circle', { class: 'ch-hit', cx: p.x, cy: p.y, r: Math.min(14, Math.max(8, band / 2)) }), sv('circle', { class: 'ch-dot', cx: p.x, cy: p.y, r: 4, style: `fill:${fill}` }))
+        svg.append(bindMark(dot, markInfo(d, p.cat, d.multi ? (p.has ? s.k : null) : null)))
+        if (showVals && !d.multi) { const t = d.fmt(p.v); if (valOk(t)) svg.append(sv('text', { class: 'ch-val', x: p.x, y: p.y - 9, 'text-anchor': 'middle' }, t)) }
+      }
+    }
+    return svg
+  }
+  const bw = Math.max(4, Math.min(band * 0.68, 56))
+  d.cats.forEach((cat, i) => {
+    const x = mL + band * i + (band - bw) / 2
+    if (!d.multi) {
+      const v = cat.total || 0, top = Math.min(y(v), y0), hh = Math.max(Math.abs(y(v) - y0), v ? 1.5 : 0)
+      const gEl = sv('g', null, sv('rect', { class: 'ch-hit', x: mL + band * i, y: mT, width: band, height: pH }), sv('path', { class: 'ch-bar', d: barPath(x, top, bw, hh, 4, v >= 0 ? 'up' : 'down'), style: `fill:${cat.fill}` }))
+      svg.append(bindMark(gEl, markInfo(d, cat, null)))
+      if (showVals) { const t = d.fmt(cat.total); if (valOk(t)) svg.append(sv('text', { class: 'ch-val', x: x + bw / 2, y: v >= 0 ? top - 5 : top + hh + 13, 'text-anchor': 'middle' }, t)) }
+      return
+    }
+    let p = 0, q = 0
+    const segs = d.series.filter((s) => cat.cells.has(s.k) && cat.cells.get(s.k).v).map((s) => ({ s, v: cat.cells.get(s.k).v }))
+    const lastPos = segs.filter((z) => z.v > 0).pop(), lastNeg = segs.filter((z) => z.v < 0).pop()
+    for (const z of segs) {
+      const a = z.v > 0 ? p : q, b = a + z.v
+      if (z.v > 0) p = b; else q = b
+      let top = Math.min(y(a), y(b)), hh = Math.abs(y(a) - y(b))
+      // 2px gap between stacked slices (background color)
+      if (a !== 0 && hh > 3) { if (z.v > 0) hh -= 2; else { top += 2; hh -= 2 } }
+      const end = z === lastPos || z === lastNeg
+      svg.append(bindMark(sv('path', { class: 'ch-bar', d: barPath(x, top, bw, Math.max(hh, 1), end ? 4 : 0, z.v > 0 ? 'up' : 'down'), style: `fill:${z.s.fill}` }), markInfo(d, cat, z.s.k)))
+    }
+    if (showVals && d.additive) { const t = d.fmt(cat.total); if (valOk(t)) svg.append(sv('text', { class: 'ch-val', x: x + bw / 2, y: y(p) - 5, 'text-anchor': 'middle' }, t)) }
+  })
+  return svg
+}
+/** Horizontal bars: height matches the number of groups */
+function drawHBars(c, d, w) {
+  const n = d.cats.length, rowH = 30, bh = 18
+  let lo = 0, hi = 0
+  for (const cat of d.cats) {
+    if (d.multi) { let p = 0, q = 0; for (const cell of cat.cells.values()) { if (cell.v >= 0) p += cell.v; else q += cell.v } hi = Math.max(hi, p); lo = Math.min(lo, q) }
+    else { hi = Math.max(hi, cat.total || 0); lo = Math.min(lo, cat.total || 0) }
+  }
+  const ticks = niceTicks(lo, hi, w < 480 ? 3 : 5)
+  lo = ticks[0]; hi = ticks[ticks.length - 1]
+  const showVals = c.values && (d.additive || !d.multi)
+  const mL = Math.ceil(Math.min(Math.max(...d.cats.map((x) => textW(x.label))) + 12, w * 0.34, 240))
+  const mR = showVals ? Math.ceil(Math.max(...d.cats.map((x) => textW(d.fmt(x.total), 11)))) + 14 : 16, mT = 6, mB = 24
+  const H = mT + n * rowH + mB, pW = Math.max(40, w - mL - mR), x = (v) => mL + (v - lo) / (hi - lo) * pW, x0 = x(0)
+  const svg = sv('svg', { class: 'ch-svg', width: w, height: H, viewBox: `0 0 ${w} ${H}`, role: 'img', 'aria-label': tt('Horizontal bar chart of {y} by {x}', { x: d.xName, y: d.yLabel }) })
+  const g = sv('g', { class: 'ch-axis' })
+  for (const t of ticks) {
+    if (c.grid && t !== 0) g.append(sv('line', { class: 'ch-grid', x1: x(t), x2: x(t), y1: mT, y2: H - mB }))
+    g.append(sv('text', { class: 'ch-tick', x: x(t), y: H - mB + 16, 'text-anchor': 'middle' }, tickText(t)))
+  }
+  g.append(sv('line', { class: 'ch-base', x1: x0, x2: x0, y1: mT, y2: H - mB }))
+  svg.append(g)
+  d.cats.forEach((cat, i) => {
+    const top = mT + rowH * i + (rowH - bh) / 2
+    svg.append(sv('text', { class: 'ch-cat', x: mL - 8, y: top + bh / 2 + 4, 'text-anchor': 'end' }, fitText(cat.label, mL - 12), sv('title', null, cat.label)))
+    let endX
+    if (!d.multi) {
+      const v = cat.total || 0, left = Math.min(x(v), x0), ww = Math.max(Math.abs(x(v) - x0), v ? 1.5 : 0)
+      const gEl = sv('g', null, sv('rect', { class: 'ch-hit', x: mL, y: mT + rowH * i, width: pW, height: rowH }), sv('path', { class: 'ch-bar', d: barPath(left, top, ww, bh, 4, v >= 0 ? 'right' : 'left'), style: `fill:${cat.fill}` }))
+      svg.append(bindMark(gEl, markInfo(d, cat, null)))
+      endX = Math.max(x(v), x0)
+    } else {
+      let p = 0, q = 0
+      const segs = d.series.filter((s) => cat.cells.has(s.k) && cat.cells.get(s.k).v).map((s) => ({ s, v: cat.cells.get(s.k).v }))
+      const lastPos = segs.filter((z) => z.v > 0).pop(), lastNeg = segs.filter((z) => z.v < 0).pop()
+      for (const z of segs) {
+        const a = z.v > 0 ? p : q, b = a + z.v
+        if (z.v > 0) p = b; else q = b
+        let left = Math.min(x(a), x(b)), ww = Math.abs(x(a) - x(b))
+        if (a !== 0 && ww > 3) { if (z.v > 0) { left += 2; ww -= 2 } else ww -= 2 }
+        const end = z === lastPos || z === lastNeg
+        svg.append(bindMark(sv('path', { class: 'ch-bar', d: barPath(left, top, Math.max(ww, 1), bh, end ? 4 : 0, z.v > 0 ? 'right' : 'left'), style: `fill:${z.s.fill}` }), markInfo(d, cat, z.s.k)))
+      }
+      endX = x(p)
+    }
+    if (showVals) svg.append(sv('text', { class: 'ch-val', x: endX + 6, y: top + bh / 2 + 4 }, d.fmt(cat.total)))
+  })
+  return svg
+}
+function drawDonut(c, d, w, H) {
+  const total = d.cats.reduce((a, x) => a + x.total, 0)
+  const pad = c.values ? 30 : 8, R = Math.max(40, Math.min(w / 2 - (c.values ? 54 : 8), H / 2 - pad)), r = R * 0.62, cx = w / 2, cy = H / 2
+  const svg = sv('svg', { class: 'ch-svg', width: w, height: H, viewBox: `0 0 ${w} ${H}`, role: 'img', 'aria-label': tt('Donut chart of {y} by {x}', { x: d.xName, y: d.yLabel }) })
+  const pt = (rad, a) => [cx + rad * Math.sin(a), cy - rad * Math.cos(a)]
+  let a0 = 0
+  for (const cat of d.cats) {
+    const frac = cat.total / total, a1 = a0 + frac * Math.PI * 2
+    let path
+    if (frac > 0.9995) path = `M${cx},${cy - R}A${R},${R} 0 1 1 ${cx - 0.01},${cy - R}ZM${cx},${cy - r}A${r},${r} 0 1 0 ${cx + 0.01},${cy - r}Z`
+    else {
+      const [x1, y1] = pt(R, a0), [x2, y2] = pt(R, a1), [x3, y3] = pt(r, a1), [x4, y4] = pt(r, a0), big = a1 - a0 > Math.PI ? 1 : 0
+      path = `M${x1},${y1}A${R},${R} 0 ${big} 1 ${x2},${y2}L${x3},${y3}A${r},${r} 0 ${big} 0 ${x4},${y4}Z`
+    }
+    const pct = Math.round(frac * 1000) / 10
+    const info = { title: cat.label, lines: [{ fill: cat.fill, label: d.yLabel, value: `${d.fmt(cat.total)} (${pct}%)`, on: true }], rows: cat.rows }
+    svg.append(bindMark(sv('path', { class: 'ch-slice', d: path, 'fill-rule': 'evenodd', style: `fill:${cat.fill}` }), info))
+    if (c.values && frac >= 0.04) {
+      const mid = (a0 + a1) / 2, [lx, ly] = pt(R + 12, mid)
+      svg.append(sv('text', { class: 'ch-val', x: lx, y: ly + 4, 'text-anchor': Math.sin(mid) > 0.25 ? 'start' : Math.sin(mid) < -0.25 ? 'end' : 'middle' }, `${pct}%`))
+    }
+    a0 = a1
+  }
+  if (d.additive) svg.append(sv('text', { class: 'ch-center', x: cx, y: cy + 2, 'text-anchor': 'middle' }, d.fmt(total)), sv('text', { class: 'ch-tick', x: cx, y: cy + 22, 'text-anchor': 'middle' }, d.count ? tt('Total') : d.yLabel))
+  else svg.append(sv('text', { class: 'ch-tick', x: cx, y: cy + 4, 'text-anchor': 'middle' }, d.yLabel))
+  return svg
+}
+function chartView(dbp, view, rows, edit) {
+  const body = h('div', { class: 'db-body db-chart' })
+  const c = chartCfg(dbp, view), d = chartData(dbp, rows, c)
+  body.append(h('div', { class: 'ch-head' },
+    h('span', { class: 'ch-title' }, tt('{y} by {x}', { x: d.xName, y: d.yLabel }), d.gName ? h('span', { class: 'faint' }, ' · ' + tt('Grouped by {group}', { group: d.gName })) : null),
+    edit && h('button', { class: 'ch-set', type: 'button', onclick: (e) => openViewSettings(dbp.id, view.id, e.currentTarget, 'layout') }, ico(tt('⚙ Chart settings')))))
+  if (!d.cats.length) { body.append(h('div', { class: 'db-empty' }, rows.length ? tt('Nothing to show. Check the axes in ⋯ View settings.') : tt('No rows'))); return body }
+  const plot = h('div', { class: 'ch-plot k-' + c.kind })
+  const H = CHART_HEIGHTS[c.height][1]
+  if (c.kind !== 'hbar') plot.style.minHeight = H + 'px'
+  onSized(plot, (w) => { hideChartTip(); plot.replaceChildren(c.kind === 'hbar' ? drawHBars(c, d, w) : c.kind === 'donut' ? drawDonut(c, d, w, H) : drawCartesian(c, d, w, H)) })
+  body.append(plot)
+  const items = c.kind === 'donut' ? d.cats : d.multi ? d.series : []
+  if (c.legend && items.length) {
+    const total = d.cats.reduce((a, x) => a + (x.total || 0), 0)
+    body.append(h('div', { class: 'ch-legend', 'aria-label': tt('Legend') }, items.map((it) => h('span', { class: 'lg' }, h('i', { style: `background:${it.fill}` }), h('span', { class: 'ln' }, it.label),
+      c.kind === 'donut' ? h('span', { class: 'faint' }, ` ${d.fmt(it.total)}${total ? ` · ${Math.round(it.total / total * 1000) / 10}%` : ''}`) : null))))
+  }
+  body.append(h('div', { class: 'db-count' }, tt('{n} rows', { n: rows.length }) + ' · ' + tt('{n} categories', { n: d.cats.length })))
+  return body
+}
+function chartSettings(box, dbp, view, dbId, viewId) {
+  const c = chartCfg(dbp, view), props = dbp.db.props
+  const set = (patch) => popCommit(() => { const d = dbPageOf(dbId), v = viewOf(dbId, viewId); if (v) v.chart = { ...chartCfg(d, v), ...patch } })
+  const xp = propById(dbp, c.x)
+  box.append(h('div', { class: 'sec' }, tt('Chart type')),
+    h('div', { class: 'layouts' }, Object.entries(CHART_KINDS).map(([k, x]) => h('button', { class: 'lay' + (k === c.kind ? ' on' : ''), type: 'button', dataset: { kind: k }, onmousedown: (e) => e.preventDefault(), onclick: () => set({ kind: k }) }, h('span', null, svgIcon(x.icon)), x.label))),
+    h('div', { class: 'sec' }, tt('Data')),
+    setRow(c.kind === 'donut' ? tt('Slice by') : tt('X axis'), popSel(propPairs(props.filter((p) => p.type !== 'button')), c.x, (x) => set({ x }))))
+  if (opKind(xp) === 'date') box.append(setRow(tt('Date grouping'), popSel(Object.entries(CHART_UNITS), c.xUnit, (xUnit) => set({ xUnit }))))
+  if (xp.type === 'status' || (propById(dbp, c.group) || {}).type === 'status') box.append(setToggle(tt('Group by status group (To-do · In progress · Done)'), !!c.byGroup, (byGroup) => set({ byGroup })))
+  box.append(setRow(c.kind === 'donut' ? tt('Value') : tt('Y axis'), popSel([['count', tt('Count')], ...propPairs(props.filter((p) => opKind(p) === 'number'))], c.y, (y) => set({ y }))))
+  if (c.y !== 'count') box.append(setRow(tt('Calculate'), popSel(Object.entries(CHART_AGGS), c.agg, (agg) => set({ agg }))))
+  if (c.kind !== 'donut') box.append(setRow(tt('Group by'), popSel([['', tt('None')], ...propPairs(props.filter((p) => p.id !== c.x && p.type !== 'button'))], c.group, (group) => set({ group }))))
+  box.append(setRow(tt('Sort'), popSel(Object.entries(CHART_SORTS), c.sort, (sort) => set({ sort }))),
+    setToggle(tt('Omit empty values'), c.omitEmpty, (omitEmpty) => set({ omitEmpty })),
+    h('div', { class: 'sec' }, tt('Style')),
+    setRow(tt('Color'), popSel([['auto', tt('Auto (option colors)')], ['chart', tt('Chart palette')], ...COLOR_NAMES.map((n) => [n, tt('{color} monochrome', { color: COLOR_LABEL[n] })])], c.palette, (palette) => set({ palette }))))
+  if (c.kind !== 'hbar') box.append(setRow(tt('Height'), popSel(Object.entries(CHART_HEIGHTS).map(([k, x]) => [k, x[0]]), c.height, (height) => set({ height }))))
+  box.append(setToggle(tt('Legend'), c.legend, (legend) => set({ legend })), setToggle(tt('Show values'), c.values, (values) => set({ values })))
+  if (c.kind !== 'donut') box.append(setToggle(tt('Gridlines'), c.grid, (grid) => set({ grid })))
+}
+

@@ -1,0 +1,7 @@
+/* ---- assistant: agent-native shell delta (topbar entry, panel token restatement) ---- */
+.ai-fab{display:none}
+.topbar .ai-top-btn[aria-pressed="true"]{background:var(--sel);color:var(--accent)}
+.ai-panel{--background:var(--bg);--foreground:var(--fg);--border:var(--line);--primary:var(--accent);--card:var(--bg);--popover:var(--bg);--destructive:var(--danger);--ring:var(--accent)}
+/* Topbar crowding: update badge drops label before status text gets squeezed */
+@media (max-width:1200px){.upd-badge span{display:none}.upd-badge{padding:4px 6px}}
+.topbar .status{max-width:32vw}

@@ -1,0 +1,40 @@
+/* ---- People (people.js): faces · person chips (database cells · comments · page info) · person mentions in text · person picker ---- */
+.pf{display:inline-grid;place-items:center;flex:none;width:20px;height:20px;border-radius:50%;font-size:11px;font-weight:600;line-height:1;color:#fff;background:var(--pfc,var(--t-gray)) center/cover no-repeat;user-select:none}
+.pf[data-c=brown]{--pfc:var(--t-brown)}
+.pf[data-c=orange]{--pfc:var(--t-orange)}
+.pf[data-c=yellow]{--pfc:var(--t-yellow)}
+.pf[data-c=green]{--pfc:var(--t-green)}
+.pf[data-c=blue]{--pfc:var(--t-blue)}
+.pf[data-c=purple]{--pfc:var(--t-purple)}
+.pf[data-c=pink]{--pfc:var(--t-pink)}
+.pf[data-c=red]{--pfc:var(--t-red)}
+.pf.img{background-color:var(--line)}
+.person{display:inline-flex;align-items:center;gap:6px;max-width:100%;min-width:0;vertical-align:middle}
+.person .pn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.person.missing .pn{color:var(--faint)}
+.person.sm{gap:4px}
+.person.sm .pf{width:16px;height:16px;font-size:9px}
+.pills.people{display:inline-flex;flex-wrap:wrap;gap:4px 10px;min-width:0}
+.cm-meta .person{color:var(--fg);font-weight:500}
+.cm-meta .pf{width:18px;height:18px;font-size:10px}
+.txt span.pmention{color:var(--muted);font-weight:500;border-radius:3px;white-space:nowrap}
+.txt span.pmention.missing{color:var(--faint)}
+.ppop .person-pill{display:inline-flex;align-items:center;gap:4px}
+.ppop .person-pill .pf{width:16px;height:16px;font-size:9px}
+.ppop .oi .person{flex:1}
+/* Edit people (document menu › People…) */
+/* People window: shrinks within the window width (so inputs do not overflow), only the list scrolls. Lines above and below show where the list is clipped */
+.modal.pd-modal{width:min(600px,100%);max-height:88vh;display:flex;flex-direction:column}
+.modal.pd-modal>h2,.modal.pd-modal>.acts{flex:none}
+.pd{display:flex;flex-direction:column;min-width:0;min-height:0;flex:1 1 auto}
+.pd>.x-note{flex:none;margin-top:0;word-break:keep-all}
+.pd-list{display:flex;flex-direction:column;gap:2px;min-height:0;flex:1 1 auto;overflow:auto;margin:8px -6px 0;padding:6px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.pd-row{display:flex;align-items:flex-start;gap:10px;padding:8px 6px;border-radius:6px}
+.pd-row:hover{background:var(--hover)}
+.pd-row .pf{width:28px;height:28px;font-size:13px;margin-top:2px}
+.pd-main{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0}
+.pd-name{width:100%;font:inherit;padding:4px 8px;border:1px solid var(--line);border-radius:5px;background:var(--bg);color:var(--fg)}
+.pd-row.nameless .pd-name{border-color:var(--t-orange)}
+.pd-facts,.pd-recent{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pd-recent{color:var(--faint)}
+

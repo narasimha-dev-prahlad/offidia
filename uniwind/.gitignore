@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.expo/
+android/app/build/
+android/.gradle/
+*.apk
+signing/*.keystore
+signing/signing.properties

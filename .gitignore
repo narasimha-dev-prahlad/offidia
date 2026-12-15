@@ -5,3 +5,4 @@ palette_usage.json
 /offidia.html
 /mobile/android/app/*.jks
 /mobile/android/keystore.properties
+/.vite/

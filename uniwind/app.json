@@ -1,0 +1,16 @@
+{
+  "expo": {
+    "name": "Offidia",
+    "slug": "offidia-uniwind",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "splash": { "backgroundColor": "#ffffff" },
+    "ios": { "supportsTablet": true },
+    "android": {
+      "package": "tc.wo.limdh.offidia",
+      "permissions": ["INTERNET", "POST_NOTIFICATIONS", "SCHEDULE_EXACT_ALARM", "VIBRATE"]
+    },
+    "web": { "bundler": "metro" }
+  }
+}

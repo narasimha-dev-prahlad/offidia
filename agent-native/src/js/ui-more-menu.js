@@ -1,0 +1,278 @@
+// ---- More menu, Markdown export ---------------------------------------------
+let mdRawTags = false // when exporting to a file: keep underline/highlighter, which Markdown lacks, as <u> <mark> (restored on import)
+/** Escape with \ only when a symbol that must stay literal would be read as formatting (leave untouched if import's mdInline reads it literally as-is). */
+function mdEsc(t) {
+  if (!/[\\`*_[\]$~<]/.test(t) || mdInline(t, true) === sanitizeInline(escapeHtml(t))) return t
+  return t.replace(/[\\`*_[\]$~<]/g, '\\$&')
+}
+/** Prevent a paragraph start from being read as a heading, list, quote, divider, or code fence. list: list-item text (blocks only to-do notation) */
+function mdLineEsc(t, list = false) {
+  return (list ? /^\[[ xX]?\]\s/ : /^(#{1,6}\s|[-*+]\s|\d+[.)]\s|>|\[[ xX]?\]\s|`{3,}|~{3,}|\$\$|!\[|(-{3,}|\*{3,}|_{3,})\s*$)/).test(t) ? t.replace(/^(\d+)?/, '$1\\') : t
+}
+function inlineMd(html) {
+  const d = INERT.createElement('div')
+  d.innerHTML = html || ''
+  const wrap = { B: '**', I: '*', S: '~~' }
+  // hard: inside wrapping format symbols (** * ~~) always write the same symbol as literal text (so **a*b** does not close wrongly)
+  const text = (t, hard) => { const e = mdEsc(t); return e !== t || !hard ? e : t.replace(new RegExp(`[${hard}]`, 'g'), '\\$&') }
+  const walk = (n, hard = '') => Array.from(n.childNodes).map((c) => {
+    if (c.nodeType === 3) return text(c.data, hard)
+    if (c.nodeName === 'BR') return '  \n'
+    if (c.nodeName === 'CODE') return '`' + c.textContent + '`'
+    if (mdRawTags && (c.nodeName === 'U' || c.nodeName === 'MARK')) { const t = c.nodeName.toLowerCase(); return `<${t}>${walk(c, hard)}</${t}>` }
+    if (c.nodeName === 'SPAN' && c.hasAttribute('data-tex')) return '$' + c.getAttribute('data-tex') + '$'
+    if (wrap[c.nodeName]) return wrap[c.nodeName] + walk(c, hard + (c.nodeName === 'S' ? '~' : '*')) + wrap[c.nodeName]
+    if (c.nodeName === 'A') { const p = c.getAttribute('data-page') && pageById(c.getAttribute('data-page')); return `[${p ? p.title || tt('Untitled') : walk(c, hard)}](${c.getAttribute('href')})` }
+    return walk(c, hard)
+  }).join('')
+  return walk(d)
+}
+function pageToMarkdown(p) {
+  const head = '# ' + (p.title || tt('Untitled')) + '\n\n'
+  if (p.db) return head + dbToMarkdown(p) + '\n'
+  const props = isRowPage(p) ? rowPropsMarkdown(p) : ''
+  return head + (props ? props + '\n\n' : '') + blocksToMarkdown(p.blocks) + '\n'
+}
+function blocksToMarkdown(list) {
+  list = flattenBoxes(exportFlatten(list))
+  const base = list.length ? Math.min(...list.map(indentOf)) : 0, all = list
+  const out = []
+  let prevList = false
+  for (const b of list) {
+    const pad = '  '.repeat(Math.max(0, indentOf(b) - base)), t = inlineMd(b.html)
+    let line, list = false
+    switch (b.type) {
+      case 'h1': line = '# ' + t; break
+      case 'h2': line = '## ' + t; break
+      case 'h3': line = '### ' + t; break
+      case 'bullet': case 'toggle': line = pad + '- ' + mdLineEsc(t, true); list = true; break
+      case 'number': line = pad + '1. ' + mdLineEsc(t, true); list = true; break
+      case 'todo': line = pad + `- [${b.checked ? 'x' : ' '}] ` + t + (b.remind ? ` 📅 ${b.remind.date}` : ''); list = true; break
+      case 'quote': line = pad + '> ' + t; break
+      case 'callout': line = pad + `> ${iconText(b.icon, '💡')} ` + t; break
+      case 'code': line = '```' + (b.lang || '') + '\n' + (b.text || '') + '\n```' + (b.caption ? '\n\n' + inlineMd(b.caption) : ''); break
+      case 'divider': line = '---'; break
+      case 'button': line = pad + '`[' + buttonText(b) + ']`'; break
+      case 'image': line = /^(https?:|[^:]*$)/.test(b.src || '') ? `![${htmlToText(b.caption)}](${b.src})` : tt('*(Image: {caption})*', { caption: htmlToText(b.caption) || tt('attachment') }); break
+      case 'bookmark': case 'video': case 'audio': case 'file': case 'pdf': case 'embed': line = pad + mediaMarkdown(b); break
+      case 'page': { const q = pageById(b.page); line = `[${q ? q.title || tt('Untitled') : tt('Deleted note')}](#p/${b.page})`; break }
+      case 'database': { const d = blockDb(b); line = d ? (d.title ? `**${d.title}**\n\n` : '') + dbToMarkdown(d, Array.isArray(b.views) ? b.id : '') : ''; break }
+      default: { const def = BLOCK_DEFS[b.type]; line = def ? (def.md ? def.md(b, pad, all) : null) : pad + mdLineEsc(t) }
+    }
+    if (line == null) continue
+    out.push((out.length && !(list && prevList) ? '\n' : '') + line)
+    prevList = list
+  }
+  return out.join('\n')
+}
+/** HTML to paste into other apps. Consecutive lists are grouped into <ul>/<ol>; indentation becomes nested lists. */
+function blocksToHtml(list) {
+  list = flattenBoxes(exportFlatten(list))
+  const base = list.length ? Math.min(...list.map(indentOf)) : 0
+  const stack = []
+  let out = ''
+  const closeTo = (ind, tag) => {
+    while (stack.length) {
+      const top = stack[stack.length - 1]
+      if (top.ind > ind || (top.ind === ind && top.tag !== tag)) out += `</${stack.pop().tag}>`
+      else break
+    }
+  }
+  for (const b of list) {
+    const ind = Math.max(0, indentOf(b) - base), html = b.html || ''
+    const tag = b.type === 'number' ? 'ol' : LIST_TYPES.has(b.type) ? 'ul' : ''
+    if (tag) {
+      closeTo(ind, tag)
+      if (!stack.length || stack[stack.length - 1].ind < ind) { out += `<${tag}>`; stack.push({ tag, ind }) }
+      out += `<li>${b.type === 'todo' ? (b.checked ? '[x] ' : '[ ] ') : ''}${html}</li>`
+      continue
+    }
+    closeTo(-1)
+    switch (b.type) {
+      case 'h1': case 'h2': case 'h3': out += `<${b.type}>${html}</${b.type}>`; break
+      case 'quote': out += `<blockquote>${html}</blockquote>`; break
+      case 'callout': out += `<aside>${escapeHtml(iconText(b.icon, '💡'))} ${html}</aside>`; break
+      case 'code': out += `<pre><code${b.lang ? ` class="language-${escapeHtml(b.lang)}"` : ''}>${escapeHtml(b.text || '')}</code></pre>${b.caption ? `<p><small>${b.caption}</small></p>` : ''}`; break
+      case 'divider': out += '<hr>'; break
+      case 'button': out += `<p>[${escapeHtml(buttonText(b))}]</p>`; break
+      case 'image': { const src = resolveSrc(b.src); if (src) out += `<figure><img src="${escapeHtml(src)}"${imageExportAttrs(b)}>${b.caption ? `<figcaption>${b.caption}</figcaption>` : ''}</figure>`; break }
+      case 'bookmark': case 'video': case 'audio': case 'file': case 'pdf': case 'embed': out += mediaHtml(b); break
+      case 'page': { const q = pageById(b.page); out += `<p>📄 ${escapeHtml(q ? q.title || tt('Untitled') : tt('Deleted note'))}</p>`; break }
+      case 'database': { const d = blockDb(b); if (d) out += (d.title ? `<h3>${escapeHtml(d.title)}</h3>` : '') + dbToHtml(d, Array.isArray(b.views) ? b.id : ''); break }
+      default: { const def = BLOCK_DEFS[b.type]; out += def ? (def.html ? def.html(b, list) : '') : `<p>${html}</p>` }
+    }
+  }
+  closeTo(-1)
+  return out
+}
+function openMoreMenu(anchor) {
+  if (trashMoreMenu(anchor)) return
+  openMenu(anchor.getBoundingClientRect(), [
+    ...pageToolItems(curPage(), S.mode === 'edit' && !pageLocked(curPage()), anchor),
+    ...pageLookItems(anchor),
+    { section: tt('Note', null, 'menu') },
+    moreMenuFav(),
+    { label: tt('Search notes'), icon: '🔍', hint: 'Ctrl+P', action: openSearch },
+    { label: tt('View comments'), icon: '💬', hint: cmCountHint(), action: () => cmOpenPanel(anchor) },
+    { label: tt('Copy note as Markdown'), icon: 'M', action: () => copyText(pageToMarkdown(curPage()), tt('Copied Markdown.')) },
+    ...moreMenuPageX(),
+    hiddenDocumentMenuItem(anchor),
+  ].filter(Boolean), { keyboard: true })
+  decorateMoreMenu(anchor)
+}
+
+function hiddenDocumentMenuItem(anchor) {
+  if (document.body.classList.contains('side-hidden')) {
+    return { label: tt('Document settings'), icon: 'settings', action: () => openDocumentMenu(anchor) }
+  }
+}
+function openDocumentMenu(anchor) {
+  const rect = (anchor === ui.wsName ? anchor.closest('.ws') : anchor).getBoundingClientRect()
+  const items = [
+    { control: docStrip(anchor) },
+    { section: tt('Document') },
+    S.mode === 'edit' && peopleOf().length && { label: tt('Members…'), icon: 'users', hint: tt('Edit names'), action: () => void openPeopleDialog() },
+    { section: tt('Settings') },
+    ...moreMenuExtra(anchor),
+    { label: tt('Privacy Policy'), icon: 'lock', action: () => window.open('https://cr545l.github.io/offidia/privacy.html', '_blank', 'noopener') },
+    MONGO.on && AUTH.mode === 'firebase' && { label: tt('Sign out of Google'), icon: 'lock', hint: AUTH.email || '', action: async () => { await googleSignOut(); location.reload() } },
+    mermaidCdnItem(),
+    { section: tt('Document actions') },
+    !MONGO.on && { label: tt('New document…'), icon: 'square-pen', hint: tt('Blank · standalone file'), action: startNewDocument },
+    MONGO.on && { section: tt('Notebooks'), sectionRight: { icon: 'plus', title: tt('New notebook…'), action: () => void startNewDocument() } },
+    MONGO.on && { label: tt('Notebook list…'), icon: 'library', action: () => void openNotebookModal() },
+    { label: tt('Download a copy'), icon: 'save', hint: tt('A new HTML file with the current content'), action: downloadCopy },
+    S.mode === 'edit' && { label: tt('Split document…'), icon: 'copy', hint: tt('Move some notes to new HTML files'), action: () => void splitFlow() },
+    { label: tt('Export…'), icon: 'upload', hint: 'Markdown · HTML · PDF', action: openExportDialog },
+    { label: tt('Import…'), icon: 'download', hint: tt('Markdown · Notion (zip · API) · Word · Evernote · offidia document'), action: openImportDialog },
+    ...moreMenuDocX(),
+    ((!F.handle && cloudLink()) || (S.mode === 'view' && F.handle?.cloud)) && { label: cloudLocalEditLabel(), icon: 'cloud-off', action: cloudEditLocally },
+    // Connect only here. A page from a file-writable browser or a WebDAV server shows the connection guide (file select · server · cloud…); otherwise go straight to cloud.
+    // The menu after connecting (disconnect · connect on open) opens from the top-right status indicator (sync-file.js openConnMenu).
+    !F.handle && !MONGO.on && !window.offidiaMobile && { label: tt('Connect to server'), icon: 'cloud', hint: tt('Saves in real time'), action: () => {
+      const connections = [
+        { label: tt('Connect to server'), icon: 'cloud', action: async () => {
+          if (await connectFlow()) setMode('edit')
+        } },
+        { label: tt('Connect by WebDAV URL'), icon: 'cloud', action: async () => {
+          if (await davConnectAddress()) setMode('edit')
+        } },
+      ]
+      openMenu(rect, connections.filter(Boolean), { keyboard: true, cls: 'doc-menu' })
+    } },
+  ]
+  const opened = openMenu(rect, items.filter(Boolean), { keyboard: true, cls: 'doc-menu', minWidth: ui.sidebar.offsetWidth - 16,
+    onClose: () => anchor.setAttribute('aria-expanded', 'false') })
+  if (opened) anchor.setAttribute('aria-expanded', 'true')
+}
+
+function docStrip(anchor) {
+  const sbtn = (icon, title, action) => h('button', { class: 'nb-strip-btn', type: 'button', title, 'aria-label': title,
+    onclick: (e) => { e.stopPropagation(); closeMenu(); action() } }, svgIcon(icon))
+  const kids = [
+    h('button', { class: 'nb-strip-main', type: 'button', title: MONGO.on ? tt('Notebook list…') : null, 'aria-label': S.doc.title || tt('Untitled'),
+      onclick: () => { if (MONGO.on) void openNotebookModal() } },
+      h('span', { class: 'nb-strip-icon' }, iconNode(str(S.doc.icon) || DOC_ICON_DEFAULT)),
+      h('span', { class: 'nb-strip-text' }, h('span', { class: 'nb-strip-name' }, S.doc.title || tt('Untitled')),
+        h('small', null, MONGO.on ? tt('Current notebook') : tt('Document')))),
+    sbtn('pencil', tt('Rename'), () => void beginDocRename()),
+  ]
+  if (S.mode === 'edit') kids.push(sbtn('smile', tt('Change icon'), () => pickDocIcon(anchor === ui.wsName ? ui.wsIcon : anchor)))
+  if (MONGO.on) kids.push(sbtn('plus', tt('New notebook…'), () => void startNewDocument()))
+  return h('div', { class: 'nb-strip' }, kids)
+}
+async function openNotebookModal() {
+  const list = h('div', { class: 'nb-list' }, h('div', { class: 'nb-loading' }, tt('Loading notebooks…')))
+  let closeModal = () => {}
+  modal({ title: tt('Notebooks'), body: list, actions: [{ label: tt('Close') }],
+    onOpen: ({ el, close }) => { closeModal = close; el.querySelector('.modal')?.classList.add('nb-modal') } })
+  let docs = []
+  try { docs = (await mongoApi('/api/docs')).docs || [] } catch { closeModal(); toast(tt('Could not load the notebook list'), 4000); return }
+  if (!list.isConnected) return
+  list.textContent = ''
+  for (const nb of docs) list.append(notebookCard(nb, closeModal))
+  list.append(h('button', { class: 'nb-new', type: 'button', onclick: () => { closeModal(); void startNewDocument() } },
+    svgIcon('plus'), h('span', null, tt('New notebook…'))))
+}
+function notebookCard(nb, close) {
+  const cur = nb.docId === S.doc.docId
+  const rawIcon = cur ? str(S.doc.icon) : str(nb.icon)
+  const iconEl = !cur && rawIcon.startsWith('asset:') ? emojiNode(DOC_ICON_DEFAULT) : iconNode(rawIcon || DOC_ICON_DEFAULT)
+  const meta = [tt('{n} pages', { n: nb.pageCount || 0 }), nb.modified ? new Date(nb.modified).toLocaleDateString(UI_LOCALE) : ''].filter(Boolean).join(' · ')
+  const switchTo = () => { close(); if (!cur) void mongoSwitchDoc(nb.docId) }
+  const card = h('div', { class: 'nb-card' + (cur ? ' sel' : ''), dataset: { docId: nb.docId }, tabindex: '0', role: 'button',
+    'aria-label': nb.title || tt('Untitled'), onclick: switchTo,
+    onkeydown: (e) => { if (e.target === card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); switchTo() } } },
+    h('span', { class: 'nb-card-icon' }, iconEl),
+    h('span', { class: 'nb-card-mid' }, h('div', { class: 'nb-card-title' }, nb.title || tt('Untitled')), h('div', { class: 'nb-card-meta' }, meta)),
+    cur ? h('span', { class: 'nb-badge' }, tt('Current')) : null,
+    h('button', { class: 'nb-cbtn', type: 'button', title: tt('Rename'), 'aria-label': tt('Rename'),
+      onclick: (e) => { e.stopPropagation(); close(); void renameNotebook(nb) } }, svgIcon('pencil')),
+    h('button', { class: 'nb-cbtn danger', type: 'button', title: tt('Delete…'), 'aria-label': tt('Delete…'),
+      onclick: (e) => { e.stopPropagation(); close(); void deleteNotebookFlow(nb) } }, svgIcon('trash-2')))
+  return card
+}
+async function renameNotebook(nb) {
+  const input = h('input', { type: 'text', value: nb.title || '', spellcheck: 'false', 'aria-label': tt('New name') })
+  const ok = await modal({ title: tt('Rename'), body: h('div', { class: 'x-form' }, input),
+    actions: [{ label: tt('Cancel') }, { label: tt('Save'), value: true, primary: true }],
+    onOpen: () => { input.focus(); input.select() } })
+  if (!ok) { void openNotebookModal(); return }
+  const title = input.value.trim()
+  if (!title || title === nb.title) { void openNotebookModal(); return }
+  if (nb.docId === S.doc.docId && dirty()) await flush()
+  try {
+    const assembled = await mongoApi(`/api/docs/${encodeURIComponent(nb.docId)}`)
+    const meta = mongoMetaOf(assembled.doc); meta.title = title; meta.assetsManifest = assembled.assetsManifest || {}
+    await mongoApi(`/api/docs/${encodeURIComponent(nb.docId)}/meta`, { method: 'PUT', json: { baseRev: assembled.rev, meta } })
+    if (nb.docId === S.doc.docId) { S.doc.title = title; MONGO.metaHash = mongoMetaHash(S.doc); renderAll() }
+  } catch { toast(tt('Could not rename the notebook'), 4000); void openNotebookModal(); return }
+  toast(tt('Saved'), 3000)
+  void openNotebookModal()
+}
+async function freshNotebook() {
+  const home = newPage('')
+  const fresh = normalizeDoc({ format: FORMAT, version: 1, docId: uuid(), title: tt('New document'), home: home.id, modified: nowIso(), pages: [home] })
+  endRun(); checkpoint()
+  closeMenu(); closePop(); hideFmt(); clearBlockSel(); hideGutter()
+  if (PEEK) dropPeek()
+  MONGO.switching = true
+  try { await mongoCreateForNewDoc(fresh) } finally { MONGO.switching = false } // Create in MongoDB first; on failure it restores the previous handle and throws before any swap
+  S.doc = fresh; S.undo = []; S.redo = []; S.carried = null; S.detached = false
+  S.rev++; S.savedRev = S.rev; S.expanded = new Set([home.id]); S.pageId = home.id
+  F.error = null; F.conflict = null
+  renderAll(); go(home.id, { replace: true })
+}
+async function deleteNotebookFlow(nb) {
+  const name = nb.title || tt('Untitled')
+  const yes = await modal({ title: tt('Delete notebook'), body: h('p', null, tt('Delete notebook “{name}”? All notes in this notebook will be deleted.', { name })),
+    actions: [{ label: tt('Cancel') }, { label: tt('Delete'), value: true, danger: true }] })
+  if (!yes) { void openNotebookModal(); return }
+  const cur = nb.docId === S.doc.docId
+  try {
+    if (cur) {
+      if (dirty()) await flush()
+      if (dirty() || F.conflict || F.error) { draftPut(); toast(tt('Could not save, so the notebook was not deleted'), 4000); return }
+      mongoFlushChats()
+      lsSet(LAST_DOC_KEY, null)
+      MONGO.epoch++; clearInterval(F.poll); clearTimeout(F.timer); clearTimeout(MONGO.chatsTimer); clearTimeout(draftTimer)
+      MONGO.switching = true
+      let rest = null
+      try {
+        await mongoApi(`/api/docs/${encodeURIComponent(nb.docId)}`, { method: 'DELETE' })
+        lsSet('offidia:draft:' + nb.docId, null)
+        rest = ((await mongoApi('/api/docs')).docs || []).filter((d) => d.docId !== nb.docId)
+      } catch { rest = null }
+      MONGO.switching = false
+      if (rest && rest.length && await mongoSwitchDoc(rest[0].docId)) { /* switch to another notebook complete */ }
+      else await freshNotebook()
+    } else {
+      await mongoApi(`/api/docs/${encodeURIComponent(nb.docId)}`, { method: 'DELETE' })
+      lsSet('offidia:draft:' + nb.docId, null)
+      if (lsGet(LAST_DOC_KEY, '') === nb.docId) lsSet(LAST_DOC_KEY, S.doc.docId)
+      void openNotebookModal()
+    }
+    toast(tt('Notebook deleted'), 3000)
+  } catch { try { mongoAdoptHandle() } catch { /* ignore */ } toast(tt('Could not delete the notebook'), 4000) }
+}
+

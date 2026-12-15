@@ -1,0 +1,28 @@
+/* Block · text colors (Notion palette). Only names (red, red_bg …) are stored in the document. */
+:root{
+  --t-gray:#787774;--t-brown:#9f6b53;--t-orange:#d9730d;--t-yellow:#cb912f;--t-green:#448361;--t-blue:#337ea9;--t-purple:#9065b0;--t-pink:#c14c8a;--t-red:#d44c47;
+  --b-gray:#f1f1ef;--b-brown:#f4eeee;--b-orange:#fbecdd;--b-yellow:#fbf3db;--b-green:#edf3ec;--b-blue:#e7f3f8;--b-purple:#f6f3f9;--b-pink:#faf1f5;--b-red:#fdebec;
+}
+@media (prefers-color-scheme:dark){:root{
+  --t-gray:#9b9b9b;--t-brown:#ba856f;--t-orange:#c77d48;--t-yellow:#ca9849;--t-green:#529e72;--t-blue:#5e87c9;--t-purple:#9d68d3;--t-pink:#d15796;--t-red:#df5452;
+  --b-gray:#2f2f2f;--b-brown:#4a3228;--b-orange:#5c3b23;--b-yellow:#564328;--b-green:#243d30;--b-blue:#143a4e;--b-purple:#3c2d49;--b-pink:#4e2c3c;--b-red:#522e2a;
+}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;overscroll-behavior:none}
+body{background:var(--bg);color:var(--fg);font:16px/1.5 var(--font);-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit}
+/* UI used for navigation and operation. Reading content in the document body and panels can be selected. */
+:where(button,select,[role="button"],[role="tab"],[role="menuitem"]):not(:where(.page *)),
+:where(.sidebar,.topbar,.banner,.toast,.fmtbar,.menu,.hint-tip,.modal.search,.peek-bar,.db-bar,.ai-top,.cm-row,
+  .modal>h2,.modal label,.xp-head,.dbpop label,.dbpop .sec,.dbpop .row>.lb,.dbpop .oi,.dbpop .ptog){
+  -webkit-user-select:none;user-select:none;
+}
+:where(input,textarea,[contenteditable=""],[contenteditable="true"],[contenteditable="plaintext-only"]){
+  -webkit-user-select:text;user-select:text;
+}
+::selection{background:var(--sel)}
+/* Height is the currently visible viewport (dvh). On mobile 100vh is the height when the address bar is hidden, so it is taller than the screen, the whole document scrolls, and
+   the narrow-screen drawer (sidebar) is pushed up by that much, cutting off the header line and leaving an empty band below. Browsers that do not know dvh use 100vh */
+#app{display:flex;height:100vh;height:100dvh;overflow:hidden}
+

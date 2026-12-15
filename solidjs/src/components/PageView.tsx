@@ -1,9 +1,10 @@
-import { For, Show, createMemo } from 'solid-js'
-import type { Page } from '../types'
-import { addBlock, editing, patchPage, resolveAsset } from '../store'
+import { For, Show, createEffect, createMemo, createSignal } from 'solid-js'
+import type { Block, Page } from '../types'
+import { addBlock, doc, editing, lastCaret, navigate, pageById, patchPage, resolveAsset, restoreHistory, saveAsTemplate, saveHistory, saveRowTemplate, uid } from '../store'
 import BlockView from './BlockView'
 import DatabaseView from './DatabaseView'
 import IconView from './IconView'
+import EmojiPicker from './EmojiPicker'
 
 const ADD_TYPES: { type: string; label: string; html?: string; text?: string }[] = [
   { type: 'p', label: '+ Text', html: '' },
@@ -23,6 +24,28 @@ const isToggle = (b: { type: string; toggle?: boolean }) =>
 
 export default function PageView(props: { page: Page }) {
   const p = () => props.page
+  let articleEl: HTMLElement | undefined
+  createEffect(() => {
+    const key = p().blocks.map((b) => b.html || '').join('')
+    void key
+    requestAnimationFrame(() => {
+      articleEl?.querySelectorAll('span[data-person]').forEach((sp) => {
+        if (sp.querySelector('.pf')) return
+        const pg = doc.pages.find((x) => x.id === sp.getAttribute('data-person'))
+        const name = pg?.title || (sp.textContent || '').replace(/^@/, '') || 'Person'
+        const icon = pg?.icon
+        const pf = document.createElement('span')
+        pf.className = 'pf'
+        pf.textContent = icon && !icon.startsWith('asset:') && !icon.startsWith('icon:') ? icon : name.slice(0, 1).toUpperCase()
+        const pn = document.createElement('span')
+        pn.className = 'pn'
+        pn.textContent = '@' + name.replace(/^@/, '')
+        sp.textContent = ''
+        sp.append(pf, pn)
+        sp.setAttribute('title', name)
+      })
+    })
+  })
   const edit = () => editing() && !p().locked
 
   const hidden = createMemo(() => {
@@ -44,25 +67,82 @@ export default function PageView(props: { page: Page }) {
 
   const numbers = createMemo(() => {
     const m = new Map<string, number>()
-    let run = 0
-    let runIndent: number | null = null
+    const counters = new Map<number, number>()
     for (const b of p().blocks) {
-      if (b.type === 'number' && (b.indent || 0) === runIndent) run++
-      else if (b.type === 'number') {
-        run = 1
-        runIndent = b.indent || 0
+      if (hidden().has(b.id)) continue
+      const ind = b.indent || 0
+      if (b.type === 'number') {
+        const n = (counters.get(ind) || 0) + 1
+        counters.set(ind, n)
+        m.set(b.id, n)
+        for (const k of Array.from(counters.keys())) if (k > ind) counters.delete(k)
       } else {
-        run = 0
-        runIndent = null
+        for (const k of Array.from(counters.keys())) if (k >= ind) counters.delete(k)
       }
-      if (b.type === 'number') m.set(b.id, run)
     }
     return m
   })
 
   const visible = createMemo(() => p().blocks.filter((b) => !hidden().has(b.id)))
-  const coverSrc = () => (p().cover && !p().cover.startsWith('preset:') ? resolveAsset(p().cover) : undefined)
-  const coverPreset = () => (p().cover?.startsWith('preset:') ? p().cover.slice(7) : undefined)
+  type RowItem = { kind: 'block'; block: Block } | { kind: 'columns'; cols: { w?: number; blocks: Block[] }[] }
+  const grouped = createMemo<RowItem[]>(() => {
+    const items: RowItem[] = []
+    let cols: { w?: number; blocks: Block[] }[] | null = null
+    let cur: { w?: number; blocks: Block[] } | null = null
+    for (const b of visible()) {
+      if (b.type === 'columns') {
+        cols = []
+        cur = null
+        items.push({ kind: 'columns', cols })
+        continue
+      }
+      if (b.type === 'column' && cols) {
+        cur = { w: b.w, blocks: [] }
+        cols.push(cur)
+        continue
+      }
+      if (cols && cur && (b.indent || 0) >= 1) {
+        cur.blocks.push(b)
+        continue
+      }
+      cols = null
+      cur = null
+      items.push({ kind: 'block', block: b })
+    }
+    return items.filter((it) => it.kind !== 'columns' || it.cols.length > 0)
+  })
+  const backlinks = createMemo(() =>
+    doc.pages.filter(
+      (pg) => pg.id !== p().id && (pg.blocks ?? []).some((b) => b.page === p().id || (b.html || '').includes(`data-page="${p().id}"`)),
+    ),
+  )
+  const historyEntries = createMemo(() => ((doc.history ?? []) as any[]).filter((h) => h.page === p().id).slice().reverse())
+  const [showEmoji, setShowEmoji] = createSignal(false)
+  const [replyText, setReplyText] = createSignal<Record<string, string>>({})
+  const [newComment, setNewComment] = createSignal('')
+  const escT = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  const addReply = (threadId: string) => {
+    const t = (replyText()[threadId] || '').trim()
+    if (!t) return
+    const comments = (p().comments ?? []).map((th: any) =>
+      th.id === threadId ? { ...th, items: [...(th.items ?? []), { id: uid('cm'), text: escT(t), created: new Date().toISOString() }] } : th,
+    )
+    patchPage(p(), { comments } as any)
+    setReplyText((m) => ({ ...m, [threadId]: '' }))
+  }
+  const toggleResolved = (threadId: string) => {
+    const comments = (p().comments ?? []).map((th: any) => (th.id === threadId ? { ...th, resolved: !th.resolved } : th))
+    patchPage(p(), { comments } as any)
+  }
+  const addTopComment = () => {
+    const t = newComment().trim()
+    if (!t) return
+    const thread = { id: uid('th'), items: [{ id: uid('cm'), text: escT(t), created: new Date().toISOString() }] }
+    patchPage(p(), { comments: [...(p().comments ?? []), thread] } as any)
+    setNewComment('')
+  }
+  const coverSrc = () => { const c = p().cover; return c && !c.startsWith('preset:') ? resolveAsset(c) : undefined }
+  const coverPreset = () => { const c = p().cover; return c?.startsWith('preset:') ? c.slice(7) : undefined }
 
   return (
     <>
@@ -74,6 +154,7 @@ export default function PageView(props: { page: Page }) {
         </div>
       </Show>
       <article
+        ref={(el) => { articleEl = el }}
         class={
           'page' +
           (p().font === 'serif' ? ' f-serif' : p().font === 'mono' ? ' f-mono' : '') +
@@ -88,10 +169,7 @@ export default function PageView(props: { page: Page }) {
               class="page-icon"
               title={edit() ? 'Change icon (emoji)' : undefined}
               style={edit() ? 'cursor:pointer' : undefined}
-              onClick={edit() ? () => {
-                const v = window.prompt('Page icon (emoji, empty to remove)', p().icon || '')
-                if (v != null) patchPage(p(), { icon: v })
-              } : undefined}
+              onClick={edit() ? () => setShowEmoji((v) => !v) : undefined}
             >
               <Show when={p().icon} fallback={<span style="color:var(--faint);font-size:20px">Add icon</span>}>
                 <IconView icon={p().icon} />
@@ -102,7 +180,25 @@ export default function PageView(props: { page: Page }) {
             class="page-title"
             {...{ 'data-ph': 'Untitled' }}
             spellcheck={false}
-            contentEditable={edit() ? 'true' : 'false'}
+            contentEditable={edit()}
+            onInput={(e: any) => {
+              try {
+                const sel = window.getSelection()
+                if (sel && sel.rangeCount && sel.anchorNode) {
+                  const offOf = (node: Node, off: number) => {
+                    const r = sel.getRangeAt(0).cloneRange()
+                    r.selectNodeContents(e.currentTarget)
+                    r.setEnd(node, off)
+                    return r.toString().length
+                  }
+                  const a = offOf(sel.anchorNode, sel.anchorOffset)
+                  const f = sel.focusNode ? offOf(sel.focusNode, sel.focusOffset) : a
+                  lastCaret.key = '__title__'
+                  lastCaret.offset = Math.min(a, f)
+                  lastCaret.end = Math.max(a, f)
+                }
+              } catch { /* ignore */ }
+            }}
             onBlur={(e: any) => {
               const t = e.currentTarget.textContent.replace(/\n/g, ' ').trim()
               if (t !== (p().title || '')) patchPage(p(), { title: t })
@@ -128,7 +224,25 @@ export default function PageView(props: { page: Page }) {
           when={p().db}
           fallback={
             <div class="blocks">
-              <For each={visible()}>{(b) => <BlockView block={b} page={p()} num={numbers().get(b.id)} />}</For>
+              <For each={grouped()}>
+                {(it) =>
+                  it.kind === 'block' ? (
+                    <BlockView block={it.block} page={p()} num={numbers().get(it.block.id)} />
+                  ) : (
+                    <div class="solid-columns">
+                      <For each={it.cols}>
+                        {(col) => (
+                          <div class="solid-column" style={`flex:${col.w || 1} 1 0`}>
+                            <For each={col.blocks}>
+                              {(b) => <BlockView block={{ ...b, indent: Math.max(0, (b.indent || 0) - 2) }} page={p()} num={numbers().get(b.id)} />}
+                            </For>
+                          </div>
+                        )}
+                      </For>
+                    </div>
+                  )
+                }
+              </For>
             </div>
           }
         >
@@ -150,22 +264,91 @@ export default function PageView(props: { page: Page }) {
           </div>
         </Show>
 
-        <Show when={p().comments?.length}>
+        <Show when={p().comments?.length || edit()}>
           <h3 style="margin-top:36px">Comments</h3>
           <For each={p().comments ?? []}>
-            {(th) => (
+            {(th: any) => (
               <div class="solid-fallback" style="margin:8px 0">
                 <For each={th.items ?? []}>
-                  {(it) => (
-                    <div>
+                  {(it: any) => (
+                    <div style="margin:4px 0">
                       <div innerHTML={it.text} />
                       <small style="color:var(--faint)">{it.created ? new Date(it.created).toLocaleString() : ''}</small>
                     </div>
                   )}
                 </For>
+                <Show when={th.resolved}><small style="color:var(--ok)">Resolved</small></Show>
+                <Show when={edit()}>
+                  <div class="solid-comment-row">
+                    <input
+                      type="text"
+                      placeholder="Reply…"
+                      aria-label="Reply to comment"
+                      value={replyText()[th.id] || ''}
+                      onInput={(e) => setReplyText((m) => ({ ...m, [th.id]: e.currentTarget.value }))}
+                      onKeyDown={(e) => { if (e.key === 'Enter') addReply(th.id) }}
+                    />
+                    <button type="button" onClick={() => addReply(th.id)}>Reply</button>
+                    <button type="button" onClick={() => toggleResolved(th.id)}>{th.resolved ? 'Reopen' : 'Resolve'}</button>
+                  </div>
+                </Show>
               </div>
             )}
           </For>
+          <Show when={edit()}>
+            <div class="solid-comment-row">
+              <input
+                type="text"
+                placeholder="Add a comment…"
+                aria-label="New comment"
+                value={newComment()}
+                onInput={(e) => setNewComment(e.currentTarget.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') addTopComment() }}
+              />
+              <button type="button" onClick={addTopComment}>Comment</button>
+            </div>
+          </Show>
+        </Show>
+
+        <Show when={showEmoji()}>
+          <EmojiPicker
+            onPick={(e) => { patchPage(p(), { icon: e }); setShowEmoji(false) }}
+            onRemove={() => { patchPage(p(), { icon: '' }); setShowEmoji(false) }}
+          />
+        </Show>
+        <Show when={backlinks().length}>
+          <h3 style="margin-top:28px">Linked from</h3>
+          <For each={backlinks()}>
+            {(pg) => (
+              <div>
+                <a href={'#p/' + pg.id} onClick={(e) => { e.preventDefault(); navigate(pg.id) }}>{pg.title || 'Untitled'}</a>
+              </div>
+            )}
+          </For>
+        </Show>
+
+        <Show when={historyEntries().length || edit()}>
+          <h3 style="margin-top:28px">Version history</h3>
+          <Show when={edit()}>
+            <div class="solid-addbar" style="margin:0 0 8px">
+              <button type="button" onClick={() => saveHistory(p())}>Save version</button>
+              <Show when={pageById(p().parent)?.db}>
+                <button type="button" onClick={() => { if (saveRowTemplate(p())) window.alert('Saved as a row template. Use it from the database page toolbar.') }}>Save as row template</button>
+              </Show>
+              <button type="button" onClick={() => { saveAsTemplate(p()); window.alert('Saved as template. Open Templates in the sidebar to use it.') }}>Save as template</button>
+            </div>
+          </Show>
+          <For each={historyEntries()}>
+            {(h: any) => (
+              <div class="solid-history-row">
+                <span>{h.at ? new Date(h.at).toLocaleString() : ''} · {h.title || 'Untitled'}</span>
+                <Show when={edit()}>
+                  <button type="button" onClick={() => restoreHistory(h.id)}>Restore</button>
+                </Show>
+              </div>
+            )}
+          </For>
+          <Show when={!historyEntries().length}><div class="solid-hint">No saved versions yet.</div></Show>
         </Show>
       </article>
     </>

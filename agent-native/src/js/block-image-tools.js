@@ -1,0 +1,179 @@
+// ---- Images: resize · align · fullscreen · download -------------------------------------------
+// Model: b.width (display width px, original size if absent) · b.align ('center' | 'right', left if absent).
+const IMG_ALIGN = [['left', tt('Align left'), 1], ['center', tt('Align center'), 4], ['right', tt('Align right'), 7]]
+const alignIcon = (x) => `<svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><rect x="1" y="2" width="14" height="2" rx="1"/><rect x="${x}" y="7" width="8" height="2" rx="1"/><rect x="1" y="12" width="14" height="2" rx="1"/></svg>`
+/** Frame renderBlock image (handles·tools); set w·align  */
+function imageExtras(el, fig, img, b, edit) {
+  if (b.align) el.dataset.ialign = b.align
+  const frame = h('div', { class: 'img-frame' + (b.width ? ' sized' : '') })
+  if (b.width) frame.style.width = b.width + 'px'
+  img.replaceWith(frame)
+  frame.append(img)
+  // Align uses alignIcon SVG; rest symbols
+  const btn = (label, title, onclick, on) => h('button', { type: 'button', tabindex: '-1', title, class: on ? 'on' : null, html: label.startsWith('<') ? label : null,
+    onmousedown: (e) => e.preventDefault(), onclick }, label.startsWith('<') ? null : ico(label))
+  const cur = b.align || 'left'
+  frame.append(h('div', { class: 'img-tools' },
+    edit && IMG_ALIGN.map(([a, label, x]) => btn(alignIcon(x), label, () => setImageAlign(b.id, a), cur === a)),
+    btn('⤢', tt('View full screen'), () => openLightbox(b.id)),
+    btn('⬇', tt('Download'), () => downloadImage(b.id)),
+    edit && btn('⋯', tt('Image menu (caption · replace · embed in file …)'), (e) => { selectBlocks([b.id]); openBlockMenu(e.currentTarget) })))
+  if (edit) {
+    for (const side of ['l', 'r']) frame.append(h('div', { class: 'img-rs ' + side, title: tt('Drag to resize'), onpointerdown: (e) => startImageResize(e, b.id, frame, side), onmousedown: (e) => e.stopPropagation() }))
+    img.addEventListener('dblclick', () => openLightbox(b.id))
+  } else {
+    img.classList.add('zoomable')
+    img.addEventListener('click', () => openLightbox(b.id))
+  }
+}
+function setImageAlign(id, a) {
+  const b = blockById(id)
+  if (!b || b.type !== 'image' || S.mode !== 'edit' || pageLocked()) return
+  commit(() => { if (a === 'center' || a === 'right') b.align = a; else delete b.align })
+  if (BS.ids.length) focusSink()
+}
+/** Drag edge handle:width Centered:both-side. Esc:cancel */
+function startImageResize(e, id, frame, side) {
+  const b = blockById(id)
+  if (!b || e.button !== 0 || S.mode !== 'edit' || pageLocked()) return
+  e.preventDefault()
+  e.stopPropagation()
+  closeMenu(); hideFmt(); hideGutter()
+  const x0 = e.clientX, w0 = frame.getBoundingClientRect().width
+  const max = Math.max(80, frame.parentElement.getBoundingClientRect().width)
+  const k = (side === 'l' ? -1 : 1) * (b.align === 'center' ? 2 : 1)
+  const tip = h('div', { class: 'img-size' })
+  frame.append(tip)
+  frame.classList.add('resizing', 'sized')
+  document.body.classList.add('img-resizing')
+  let w = Math.round(w0)
+  const move = (ev) => {
+    w = Math.round(Math.max(60, Math.min(max, w0 + k * (ev.clientX - x0))))
+    frame.style.width = w + 'px'
+    tip.textContent = w + 'px'
+  }
+  const done = (save) => {
+    window.removeEventListener('pointermove', move)
+    window.removeEventListener('pointerup', up)
+    window.removeEventListener('pointercancel', cancel)
+    window.removeEventListener('keydown', key, true)
+    document.body.classList.remove('img-resizing')
+    const blk = blockById(id)
+    if (save && blk && w !== Math.round(w0)) commit(() => { blk.width = w })
+    else if (blk) refreshRow(blk)
+  }
+  const up = () => done(true), cancel = () => done(false)
+  const key = (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); done(false) } }
+  window.addEventListener('pointermove', move)
+  window.addEventListener('pointerup', up)
+  window.addEventListener('pointercancel', cancel)
+  window.addEventListener('keydown', key, true)
+}
+function imageMenuItems(b) {
+  if (!b || b.type !== 'image' || !resolveSrc(b.src)) return []
+  const cur = b.align || 'left'
+  return [
+    ...IMG_ALIGN.map(([a, label]) => ({ label: label + (cur === a ? '  ✓' : ''), icon: h('span', { html: alignIcon(IMG_ALIGN.find((x) => x[0] === a)[2]), style: 'display:grid' }), action: () => setImageAlign(b.id, a) })),
+    b.width && { label: tt('Original size'), icon: '↔', hint: tt('Current width {width}px', { width: b.width }), action: () => { commit(() => { delete b.width }); if (BS.ids.length) focusSink() } },
+    { label: tt('Caption'), icon: '✎', action: () => { clearBlockSel(); focusEditable(b.id + ':caption', 'end') } },
+    { label: tt('View full screen'), icon: '⤢', action: () => openLightbox(b.id) },
+    { label: tt('Download'), icon: '⬇', action: () => downloadImage(b.id) },
+  ].filter(Boolean)
+}
+const IMG_DL_EXT = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/gif': '.gif', 'image/svg+xml': '.svg', 'image/avif': '.avif', 'image/bmp': '.bmp' }
+/** Download as file. Cross-site image: if allowed; else new tab  */
+async function downloadImage(id) {
+  const b = blockById(id), src = b && resolveSrc(b.src)
+  if (!src) return
+  const name = (htmlToText(b.caption).trim() || 'image').replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 60)
+  const save = (href, ext) => { const a = h('a', { href, download: name + ext, style: 'display:none' }); document.body.append(a); a.click(); a.remove() }
+  if (/^data:/i.test(src)) { save(src, IMG_DL_EXT[(src.match(/^data:([^;,]+)/) || [])[1]] || '.png'); return }
+  const urlExt = (src.split(/[?#]/)[0].match(/\.(png|jpe?g|gif|webp|svg|avif|bmp)$/i) || [''])[0].toLowerCase()
+  if (!isRemote(src)) { save(src, name === 'image' ? urlExt || '.png' : urlExt); return } // Images beside HTML file
+  try {
+    const res = await fetch(src, { mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer' })
+    if (!res.ok) throw new Error(String(res.status))
+    const blob = await res.blob()
+    const url = URL.createObjectURL(blob)
+    save(url, IMG_DL_EXT[blob.type] || urlExt || '.png')
+    setTimeout(() => URL.revokeObjectURL(url), 2000)
+  } catch {
+    window.open(src, '_blank', 'noopener')
+    toast(tt("The source site doesn't allow downloads, so it was opened in a new tab"), 4000)
+  }
+}
+// Fullscreen view (lightbox): Esc · outside click closes; image click · wheel · ＋/－ zooms.
+let lightbox = null
+function closeLightbox() {
+  if (!lightbox) return
+  const lb = lightbox
+  lightbox = null
+  document.removeEventListener('keydown', lb.key, true)
+  lb.el.remove()
+  if (lb.back && document.contains(lb.back) && lb.back.isContentEditable) lb.back.focus({ preventScroll: true })
+}
+function openLightbox(id) {
+  const b = blockById(id), src = b && resolveSrc(b.src)
+  if (!src) return
+  closeLightbox(); closeMenu(); closePop(); hideFmt()
+  let zoom = 1, fitW = 0 // zoom 1 = fit screen
+  const img = h('img', { src, alt: htmlToText(b.caption), draggable: 'false' })
+  const pct = h('span', { class: 'lb-pct' }, tt('Fit'))
+  const stage = h('div', { class: 'lb-stage' }, img)
+  const setZoom = (z, at) => {
+    z = Math.max(1, Math.min(8, Math.round(z * 100) / 100))
+    if (zoom === 1) fitW = img.getBoundingClientRect().width
+    if (z === zoom || !fitW) return
+    // Adjust scroll so pointed spot (screen center if none) stays same after zoom
+    const r0 = img.getBoundingClientRect(), box = stage.getBoundingClientRect()
+    const px = at ? at.clientX : box.left + box.width / 2, py = at ? at.clientY : box.top + box.height / 2
+    const fx = r0.width ? (px - r0.left) / r0.width : 0.5, fy = r0.height ? (py - r0.top) / r0.height : 0.5
+    zoom = z
+    img.classList.toggle('zoomed', z > 1)
+    img.style.width = z > 1 ? Math.round(fitW * z) + 'px' : ''
+    pct.textContent = z > 1 ? Math.round(z * 100) + '%' : tt('Fit')
+    const r1 = img.getBoundingClientRect()
+    stage.scrollLeft += r1.left + fx * r1.width - px
+    stage.scrollTop += r1.top + fy * r1.height - py
+  }
+  const btn = (label, title, onclick) => h('button', { type: 'button', title, onclick: (e) => { e.stopPropagation(); onclick() } }, ico(label))
+  const cap = htmlToText(b.caption).trim()
+  const el = h('div', { class: 'lightbox', tabindex: '-1', role: 'dialog', 'aria-modal': 'true', 'aria-label': tt('Full-screen image view'), 'data-transient': '' },
+    stage,
+    h('div', { class: 'lb-bar', onclick: (e) => e.stopPropagation() },
+      btn('－', tt('Zoom out (-)'), () => setZoom(zoom / 1.5)), pct, btn('＋', tt('Zoom in (+)'), () => setZoom(zoom * 1.5)),
+      btn('⬇', tt('Download'), () => downloadImage(id)), btn('✕', tt('Close (Esc)'), closeLightbox)),
+    cap ? h('div', { class: 'lb-cap' }, cap) : null)
+  img.addEventListener('click', (e) => { e.stopPropagation(); setZoom(zoom > 1 ? 1 : 2, e) })
+  stage.addEventListener('click', (e) => { if (e.target === stage) closeLightbox() })
+  el.addEventListener('click', (e) => { if (e.target === el) closeLightbox() })
+  el.addEventListener('wheel', (e) => { e.preventDefault(); setZoom(zoom * (e.deltaY < 0 ? 1.25 : 0.8), e) }, { passive: false })
+  const key = (e) => {
+    if (e.key === 'Escape') closeLightbox()
+    else if (e.key === '+' || e.key === '=') setZoom(zoom * 1.5)
+    else if (e.key === '-') setZoom(zoom / 1.5)
+    else if (e.key === '0') setZoom(1)
+    else { if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) e.stopPropagation(); return } // So keys do not leak to editor · shortcuts behind (browser actions like refresh stay)
+    e.preventDefault()
+    e.stopPropagation()
+  }
+  document.addEventListener('keydown', key, true)
+  document.body.append(el)
+  const back = document.activeElement
+  el.focus({ preventScroll: true })
+  lightbox = { el, key, back }
+}
+/** HTML export: width and align as <img> attributes (width attribute too, so they survive pasting into other apps). */
+function imageExportAttrs(b) {
+  const w = b.width ? `width:${b.width}px;max-width:100%;height:auto;` : ''
+  const m = b.align === 'center' ? 'margin-left:auto;margin-right:auto;' : b.align === 'right' ? 'margin-left:auto;' : ''
+  return (b.width ? ` width="${b.width}"` : '') + (b.align ? ` data-align="${b.align}"` : '') + (w || m ? ` style="display:block;${w}${m}"` : '')
+}
+/** Import/paste HTML: read exported <img> w·align(ignore foreign w)    */
+function imageImportProps(el) {
+  const out = {}, a = el.getAttribute('data-align'), w = Math.round(Number(el.getAttribute('width')))
+  if (a === 'center' || a === 'right') out.align = a
+  if (w >= 40 && w <= 4000 && /(^|;)\s*width:\s*\d+px/.test(el.getAttribute('style') || '')) out.width = w
+  return out
+}
+
