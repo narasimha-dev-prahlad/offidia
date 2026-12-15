@@ -34,7 +34,7 @@ const H = require('./lib/harness'), { ok, eq } = H
   ok(l.a === '1' && l.fold === '1' && l.bg !== 'rgba(0, 0, 0, 0)', '머리 줄: 마우스를 올리면 바탕 · 화살표 · 단Add 나온다', l)
   eq('Favorites 머리: ↗ · •••', l.btns, ['Open in Library', 'Section options'])
   await page.hover(head('pages')); await page.waitForTimeout(200)
-  eq('Page 머리: ↗ · ••• · +', (await look('pages')).btns, ['Open in Library', 'Section options', 'New page'])
+  eq('Page 머리: ↗ · ••• · +', (await look('pages')).btns, ['Open in Library', 'Section options', 'New note'])
 
   // 페이지 구획 접기 · 펴기(브라우저에 기억)
   await page.click(head('pages'))
@@ -144,14 +144,14 @@ const H = require('./lib/harness'), { ok, eq } = H
 
   // 페이지 머리의 +: 최상위에 새 페이지
   const n0 = await app('S.doc.pages.length')
-  await page.hover(head('pages')); await page.click(`${head('pages')} [title="New page"]`)
-  ok(await app('S.doc.pages.length') === n0 + 1 && await app('!curPage().parent'), '+: Top level에 New page를 만들어 연다')
+  await page.hover(head('pages')); await page.click(`${head('pages')} [title="New note"]`)
+  ok(await app('S.doc.pages.length') === n0 + 1 && await app('!curPage().parent'), '+: Top level에 New note를 만들어 연다')
 
   // 보기 모드: +는 숨고 ↗ · •••는 그대로
   await ev(() => offidia.setMode('view'))
   await page.waitForFunction(() => offidia.status().mode === 'view')
   await page.hover(head('pages')); await page.waitForTimeout(150)
-  eq('Views 모드: New page 단추는 숨는다', (await look('pages')).btns, ['Open in Library', 'Section options'])
+  eq('Views 모드: New note 단추는 숨는다', (await look('pages')).btns, ['Open in Library', 'Section options'])
   await ev(() => offidia.setMode('edit'))
 
   ok(!errs.length, 'no page errors', errs)

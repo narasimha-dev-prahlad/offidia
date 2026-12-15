@@ -4,7 +4,7 @@
 // flowchart/graph(방향, 노드 모양, 화살표·라벨, subgraph)와 sequenceDiagram의 자주 쓰는 문법.
 // 더 보기 메뉴에서 "온라인 렌더러"를 켜면(기본 꺼짐, 이 브라우저에만 기억) CDN의 mermaid를 불러와 덧그린다. 실패하면 내장 결과 그대로.
 const isMermaid = (b) => b.type === 'code' && str(b.lang).toLowerCase().trim() === 'mermaid'
-const MMD_MODES = [['code', tt('코드')], ['split', tt('나란히')], ['preview', tt('미리보기')]]
+const MMD_MODES = [['code', tt('Code')], ['split', tt('Split')], ['preview', tt('Preview')]]
 /** 빈 블록 안내의 예시 코드: 문법은 그대로, 노드 글만 화면 언어로 */
 const MMD_EXAMPLE = { ko: 'graph TD; A[시작] --> B{확인}', zh: 'graph TD; A[开始] --> B{检查}', ja: 'graph TD; A[開始] --> B{確認}' }[UI_LANG] || 'graph TD; A[Start] --> B{Check}' // i18n-ignore — 예시 코드
 const MMD_CDN_KEY = 'offidia:mermaid-cdn'
@@ -46,9 +46,9 @@ function mermaidPaint(view, text) {
 }
 function mermaidCdnItem() {
   const on = mmdCdnOn()
-  return { label: on ? tt('Mermaid 온라인 렌더러 끄기') : tt('Mermaid 온라인 렌더러 켜기'), icon: '◇', hint: on ? tt('지금: CDN의 mermaid로 그림 (모든 문법)') : tt('지금: 내장 렌더러 (flowchart · sequence)'), action: () => {
+  return { label: on ? tt('Turn off Mermaid online renderer') : tt('Turn on Mermaid online renderer'), icon: '◇', hint: on ? tt('Now: drawn with mermaid from the CDN (all syntax)') : tt('Now: built-in renderer (flowchart · sequence)'), action: () => {
     lsSet(MMD_CDN_KEY, on ? null : true)
-    toast(on ? tt('Mermaid 다이어그램을 내장 렌더러로만 그립니다') : tt('온라인일 때 cdn.jsdelivr.net에서 mermaid를 불러와 그립니다. 다이어그램 내용은 밖으로 보내지 않습니다.'), 5000)
+    toast(on ? tt('Mermaid diagrams are drawn with the built-in renderer only') : tt('When online, mermaid is loaded from cdn.jsdelivr.net to draw diagrams. Diagram content is never sent out.'), 5000)
     renderAll()
   } }
 }
@@ -86,18 +86,18 @@ function mmdLines(text) {
 }
 function mmdRender(text) {
   const lines = mmdLines(text)
-  if (!lines.length) return { msg: tt('다이어그램 코드를 입력하세요. 예) {example}', { example: MMD_EXAMPLE }) }
+  if (!lines.length) return { msg: tt('Enter diagram code. e.g. {example}', { example: MMD_EXAMPLE }) }
   const head = lines[0]
   try {
     const m = head.match(/^(?:graph|flowchart)(?:\s+(TB|TD|BT|LR|RL))?\s*;?\s*(.*)$/i)
     if (m) return { svg: mmdFlowSvg(mmdFlowParse([m[2], ...lines.slice(1)], (m[1] || 'TD').toUpperCase())) }
     if (/^sequenceDiagram\b/i.test(head)) return { svg: mmdSeqSvg(mmdSeqParse(lines.slice(1))) }
   } catch (err) {
-    return { msg: tt('다이어그램을 그릴 수 없습니다: {error}', { error: (err && err.message) || err }), error: true }
+    return { msg: tt("Can't draw the diagram: {error}", { error: (err && err.message) || err }), error: true }
   }
   const kind = head.split(/[\s:;-]/)[0]
-  return { msg: tt('지원하지 않는 다이어그램입니다 ({kind}).\n내장 렌더러는 flowchart/graph와 sequenceDiagram을 그립니다.', { kind })
-    + (mmdCdnOn() ? '' : tt('\n더 보기(⋯) 메뉴에서 “Mermaid 온라인 렌더러”를 켜면 다른 문법도 그릴 수 있습니다.')) }
+  return { msg: tt('Unsupported diagram ({kind}).\nThe built-in renderer draws flowchart/graph and sequenceDiagram.', { kind })
+    + (mmdCdnOn() ? '' : tt('\nTurn on “Mermaid online renderer” in the More (⋯) menu to draw other syntax too.')) }
 }
 /** 라벨 글: 따옴표를 벗기고 <br>은 줄바꿈으로, 나머지 태그는 버린다. */
 function mmdLabel(t) {
@@ -235,7 +235,7 @@ function mmdFlowParse(lines, dir) {
       prev = next
     }
   }
-  if (!g.nodes.size) throw new Error(tt('노드가 없습니다'))
+  if (!g.nodes.size) throw new Error(tt('No nodes'))
   return g
 }
 function mmdNodeSize(n) {
@@ -434,7 +434,7 @@ function mmdSeqParse(lines) {
     else if (/^(title|box|link|links|properties|create|destroy|accTitle|accDescr)\b/i.test(st)) continue
     else if ((m = st.match(MMD_SEQ_ARROW))) items.push({ k: 'msg', from: part(m[1]), to: part(m[4]), arrow: m[2], act: m[3] || '', text: mmdLabel(m[5] || '') })
   }
-  if (!P.length) throw new Error(tt('참여자가 없습니다'))
+  if (!P.length) throw new Error(tt('No participants'))
   return { P, items, auto }
 }
 function mmdSeqSvg(d) {

@@ -22,7 +22,7 @@ const { open, check, fails } = require('./lib/blocks-env')
     check('paste md inline math', bl[3].html === 'inline <span data-tex="x^2">x^2</span> and <span data-tex="y*z*w">y*z*w</span> costs $5 and $10', bl[3].html)
     // Markdown 내보내기
     const md = await page.evaluate(() => { const els = [...document.querySelectorAll('.menu')]; return null })
-    await page.click('.tb-btn[title="More"]'); await page.click('.menu .item:has-text("Copy page as Markdown")')
+    await page.click('.tb-btn[title="More"]'); await page.click('.menu .item:has-text("Copy note as Markdown")')
     await page.waitForTimeout(100)
     const clipRaw = await page.evaluate(() => navigator.clipboard.readText()).catch((e) => 'ERR ' + e.message)
     const clip = clipRaw.replace(/\r\n/g, '\n') // Windows 클립Board는 줄 끝을 CRLF 로 돌려준다

@@ -232,7 +232,7 @@ const ok = H.check
 
   // ---- 잠금 ----
   await page.click(more)
-  await page.click('.menu .item:has-text("Lock page")')
+  await page.click('.menu .item:has-text("Lock note")')
   await page.keyboard.press('Escape')
   p = await cur(); ok('Lock save', p.locked === true)
   ok('Locked Show', await page.isVisible('.lock-badge') && (await page.textContent('.lock-badge')).includes('Locked'))
@@ -248,7 +248,7 @@ const ok = H.check
   await page.click('.page-icon'); ok('잠긴 동안 Icons 고르기 안 열림', !(await page.locator('.menu.epick').count()))
   await page.hover('figure.page-cover'); ok('잠긴 동안 커버 Tool None', !(await page.locator('.cover-tools').count()))
   await page.click(more)
-  ok('잠긴 동안 Style 숨김', !(await page.locator('.pl-fonts').count()) && (await page.locator('.menu .item:has-text("Lock page") .tgl.on').count()) === 1)
+  ok('잠긴 동안 Style 숨김', !(await page.locator('.pl-fonts').count()) && (await page.locator('.menu .item:has-text("Lock note") .tgl.on').count()) === 1)
   await page.keyboard.press('Escape')
   await shot('locked')
   await page.click('.lock-badge')

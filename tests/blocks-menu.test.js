@@ -50,7 +50,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-doc', title: 'T'
   // ---- 블록 메뉴 항목 ----
   await hoverHandle('b1')
   const labels = await menuLabels()
-  ok(['Comment', 'Copy link to block', 'Move to', 'Turn into page', 'Page'].every((l) => labels.includes(l)), 'block menu has new items', labels)
+  ok(['Comment', 'Copy link to block', 'Move to', 'Turn into note', 'Note'].every((l) => labels.includes(l)), 'block menu has new items', labels)
 
   // ---- 블록 링크 복사 ----
   await menuPick('Copy link to block')
@@ -250,7 +250,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-doc', title: 'T'
   await page.locator('.cm-panel .cm-tab').nth(0).click()
   await page.waitForTimeout(50)
   const wheres = await page.$$eval('.cm-panel .cm-where', (e) => e.map((x) => x.textContent))
-  ok(wheres.length === 4 && wheres[0].includes('Page discussion') && wheres[1].includes('lo world f'), 'open list ordered', wheres)
+  ok(wheres.length === 4 && wheres[0].includes('Note discussion') && wheres[1].includes('lo world f'), 'open list ordered', wheres)
   await page.locator('.cm-panel .cm-where').nth(3).click()
   await page.waitForTimeout(100)
   ok(await page.locator('.cm-panel').count() === 0 && await page.locator('.blk[data-id="b7"].blk-flash').count() === 1, 'panel jump to block')
@@ -274,7 +274,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-doc', title: 'T'
 
   // ---- Markdown 제외 ----
   await page.locator('.topbar button[title="More"]').click()
-  await menuPick('Copy page as Markdown')
+  await menuPick('Copy note as Markdown')
   await page.waitForTimeout(50)
   const md = await page.evaluate(() => window.__clip())
   ok(md.includes('hello **world** foo!!') && !md.includes('note') && !md.includes('data-comment'), 'markdown excludes comments', md)
@@ -316,7 +316,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-doc', title: 'T'
   // ---- 페이지로 전환 ----
   const nPages = (await doc()).pages.length
   await hoverHandle('b4')
-  await menuPick('Turn into page')
+  await menuPick('Turn into note')
   await page.waitForTimeout(100)
   let d = await doc()
   A = d.pages.find((p) => p.id === 'pA')
@@ -329,7 +329,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-doc', title: 'T'
   ok(d.pages.length === nPages && d.pages[0].blocks.find((b) => b.id === 'b4').type === 'bullet', 'turn into page undone')
   // 전환 메뉴의 "Pages"
   await hoverHandle('b7')
-  await page.locator('.menu .item:has(.lb:text-is("Page"))').first().click()
+  await page.locator('.menu .item:has(.lb:text-is("Note"))').first().click()
   await page.waitForTimeout(100)
   d = await doc()
   ok(d.pages.length === nPages + 1 && d.pages[0].blocks.find((b) => b.id === 'b7').type === 'page', 'turn menu Page item')

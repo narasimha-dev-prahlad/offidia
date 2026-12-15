@@ -9,7 +9,7 @@ const path = require('path'), fs = require('fs')
   const fav = () => ev(() => document.querySelector('link[rel=icon]').getAttribute('href'))
   const isLogo = (v) => decodeURIComponent(v).includes('viewBox="263.5 168 716 716"')
   const wsIcon = () => ev(() => { const b = document.querySelector('.ws .ws-icon'); return b && { hidden: b.hidden, disabled: b.disabled, empty: b.classList.contains('empty'), img: (b.querySelector('img') || {}).className || '', src: (b.querySelector('img') || {}).src || '', alt: (b.querySelector('img') || {}).alt || '', opacity: getComputedStyle(b).opacity } })
-  const newPage = async () => { await page.click('.side-new'); await page.click('.side-new-menu .item:has-text("New page")'); await page.waitForFunction(() => !document.querySelector('.page-icon')) }
+  const newPage = async () => { await page.click('.side-new'); await page.click('.side-new-menu .item:has-text("New note")'); await page.waitForFunction(() => !document.querySelector('.page-icon')) }
 
   // ---- 처음: 기본 📒, 사이드바에 앱 로고 없음 ----
   ok((await doc()).icon === '📒', 'Starts with Document의 Workspace icon은 Default 📒', (await doc()).icon)

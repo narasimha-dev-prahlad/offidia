@@ -5,11 +5,11 @@ const favPages = () => { const tplEd = tplEditIds(); return S.doc.pages.filter((
 function toggleFav(id) {
   const p = pageById(id)
   if (!p) return
-  if (S.mode !== 'edit') { toast(tt('즐겨찾기는 편집 모드에서 바꿀 수 있습니다')); return }
+  if (S.mode !== 'edit') { toast(tt('You can change favorites in edit mode')); return }
   const c = captureCaret()
   const on = !isFav(p)
   commit(() => { if (on) p.fav = favPages().reduce((m, q) => Math.max(m, q.fav), 0) + 1; else delete p.fav }, { focus: c ? [c.key, c.offset] : null })
-  toast(on ? tt('즐겨찾기에 추가했습니다') : tt('즐겨찾기에서 제거했습니다'), 1600)
+  toast(on ? tt('Added to favorites') : tt('Removed from favorites'), 1600)
 }
 /** 즐겨찾기 id를 목록의 k번째 자리(끌기 전 기준) 앞으로 옮긴다. */
 function reorderFav(id, k) {

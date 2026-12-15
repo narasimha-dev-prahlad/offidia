@@ -1,26 +1,26 @@
 // ---- 열 계산 --------------------------------------------------------------------
 // view.calc = { 속성 id: 계산 이름 } (표 맨 아래 줄과 그룹마다). view.colCalc = { prop, fn } (보드 열·그룹 머리글; 없으면 행 개수).
 const CALCS = {
-  count_all: { label: tt('전체 개수'), short: tt('개수'), sec: tt('개수') },
-  count_values: { label: tt('값 개수'), short: tt('값', null, 'calc'), sec: tt('개수') },
-  unique: { label: tt('고유 값 개수'), short: tt('고유', null, 'calc'), sec: tt('개수') },
-  empty: { label: tt('빈 값 개수'), short: tt('빈 값'), sec: tt('개수') },
-  not_empty: { label: tt('비어 있지 않은 값 개수'), short: tt('채워짐', null, 'calc'), sec: tt('개수') },
-  percent_empty: { label: tt('빈 값 비율'), short: tt('빈 값'), sec: tt('비율') },
-  percent_not_empty: { label: tt('비어 있지 않은 값 비율'), short: tt('채워짐', null, 'calc'), sec: tt('비율') },
-  sum: { label: tt('합계'), sec: tt('숫자'), kind: 'number' },
-  average: { label: tt('평균'), sec: tt('숫자'), kind: 'number' },
-  median: { label: tt('중앙값'), sec: tt('숫자'), kind: 'number' },
-  min: { label: tt('최소'), sec: tt('숫자'), kind: 'number' },
-  max: { label: tt('최대'), sec: tt('숫자'), kind: 'number' },
-  range: { label: tt('범위'), sec: tt('숫자'), kind: 'number' },
-  earliest: { label: tt('가장 이른 날짜'), short: tt('처음', null, 'calc'), sec: tt('날짜'), kind: 'date' },
-  latest: { label: tt('가장 늦은 날짜'), short: tt('마지막', null, 'calc'), sec: tt('날짜'), kind: 'date' },
-  date_range: { label: tt('날짜 범위'), short: tt('기간', null, 'calc'), sec: tt('날짜'), kind: 'date' },
-  checked: { label: tt('체크됨 개수'), short: tt('체크됨'), sec: tt('체크박스'), kind: 'checkbox' },
-  unchecked: { label: tt('체크 안 됨 개수'), short: tt('체크 안 됨'), sec: tt('체크박스'), kind: 'checkbox' },
-  percent_checked: { label: tt('체크됨 비율'), short: tt('체크됨'), sec: tt('체크박스'), kind: 'checkbox' },
-  percent_unchecked: { label: tt('체크 안 됨 비율'), short: tt('체크 안 됨'), sec: tt('체크박스'), kind: 'checkbox' },
+  count_all: { label: tt('Count all'), short: tt('Count'), sec: tt('Count') },
+  count_values: { label: tt('Count values'), short: tt('Value', null, 'calc'), sec: tt('Count') },
+  unique: { label: tt('Count unique values'), short: tt('Unique', null, 'calc'), sec: tt('Count') },
+  empty: { label: tt('Count empty'), short: tt('Empty'), sec: tt('Count') },
+  not_empty: { label: tt('Count not empty'), short: tt('Not empty', null, 'calc'), sec: tt('Count') },
+  percent_empty: { label: tt('Percent empty'), short: tt('Empty'), sec: tt('Percent') },
+  percent_not_empty: { label: tt('Percent not empty'), short: tt('Not empty', null, 'calc'), sec: tt('Percent') },
+  sum: { label: tt('Sum'), sec: tt('Number'), kind: 'number' },
+  average: { label: tt('Average'), sec: tt('Number'), kind: 'number' },
+  median: { label: tt('Median'), sec: tt('Number'), kind: 'number' },
+  min: { label: tt('Min'), sec: tt('Number'), kind: 'number' },
+  max: { label: tt('Max'), sec: tt('Number'), kind: 'number' },
+  range: { label: tt('Range'), sec: tt('Number'), kind: 'number' },
+  earliest: { label: tt('Earliest date'), short: tt('Earliest', null, 'calc'), sec: tt('Date'), kind: 'date' },
+  latest: { label: tt('Latest date'), short: tt('Latest', null, 'calc'), sec: tt('Date'), kind: 'date' },
+  date_range: { label: tt('Date range'), short: tt('Span', null, 'calc'), sec: tt('Date'), kind: 'date' },
+  checked: { label: tt('Count checked'), short: tt('Checked'), sec: tt('Checkbox'), kind: 'checkbox' },
+  unchecked: { label: tt('Count unchecked'), short: tt('Unchecked'), sec: tt('Checkbox'), kind: 'checkbox' },
+  percent_checked: { label: tt('Percent checked'), short: tt('Checked'), sec: tt('Checkbox'), kind: 'checkbox' },
+  percent_unchecked: { label: tt('Percent unchecked'), short: tt('Unchecked'), sec: tt('Checkbox'), kind: 'checkbox' },
 }
 /** 그 속성에 쓸 수 있는 계산들. 체크박스는 "빈 값"이 곧 "체크 안 됨"이라 체크박스용만 낸다. */
 function calcsFor(p) {
@@ -56,7 +56,7 @@ function calcValue(p, rows, fn) {
       if (!ds.length) return ''
       if (fn !== 'date_range') return fmtDate(fn === 'earliest' ? ds[0] : de[de.length - 1])
       const t = (d) => { const [y, m, dd] = d.split('-').map(Number); return Date.UTC(y, m - 1, dd) }
-      return tt('{n}일', { n: Math.round((t(de[de.length - 1]) - t(ds[0])) / 864e5) })
+      return tt('{n} days', { n: Math.round((t(de[de.length - 1]) - t(ds[0])) / 864e5) })
     }
     default: {
       const xs = rows.map((r) => numOf(r, p)).filter((x) => x !== null).sort((a, b) => a - b)
@@ -84,9 +84,9 @@ function calcRow(dbp, view, props, rows, edit, cls = '') {
   const tr = h('div', { class: 'db-tr db-calc' + (cls ? ' ' + cls : '') }, h('div', { class: 'db-gut' }))
   for (const p of props) {
     const fn = (view.calc || {})[p.id], def = fn && CALCS[fn]
-    tr.append(h('div', { class: 'db-tf' + (edit ? ' ed' : ''), style: `width:${colW(view, p)}px`, dataset: { prop: p.id }, title: def ? `${p.name}: ${def.label}` : edit ? tt('눌러서 계산 고르기') : null,
+    tr.append(h('div', { class: 'db-tf' + (edit ? ' ed' : ''), style: `width:${colW(view, p)}px`, dataset: { prop: p.id }, title: def ? `${p.name}: ${def.label}` : edit ? tt('Click to choose a calculation') : null,
       onclick: edit ? (e) => openCalcMenu(dbp.id, view.id, p.id, e.currentTarget) : null },
-    def ? [h('span', { class: 'cl' }, def.short || def.label), h('b', null, calcValue(p, rows, fn) || '–')] : edit ? h('span', { class: 'ch' }, tt('계산')) : null))
+    def ? [h('span', { class: 'cl' }, def.short || def.label), h('b', null, calcValue(p, rows, fn) || '–')] : edit ? h('span', { class: 'ch' }, tt('Calculate')) : null))
   }
   return tr
 }
@@ -101,7 +101,7 @@ function openCalcMenu(dbId, viewId, propId, anchor) {
     if (fn) v.calc[propId] = fn; else delete v.calc[propId]
     if (!Object.keys(v.calc).length) delete v.calc
   })
-  const items = [{ label: tt('없음'), icon: cur ? '' : '✓', action: () => set('') }]
+  const items = [{ label: tt('None'), icon: cur ? '' : '✓', action: () => set('') }]
   let sec = ''
   for (const id of calcsFor(p)) {
     if (CALCS[id].sec !== sec) { sec = CALCS[id].sec; items.push({ section: sec }) }

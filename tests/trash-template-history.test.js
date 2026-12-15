@@ -50,8 +50,8 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-w06', title: 'T'
 
     // ---------- 휴지통: 사이드바 메뉴로 삭제 ----------
     if (!(await page.$('.tree .tnode[data-id="pC"]'))) { await page.click('.tree .tnode[data-id="pA"] .tw'); await w() }
-    await page.hover('.tree .tnode[data-id="pC"]'); await page.click('.tree .tnode[data-id="pC"] .ta button[title="Page menu"]'); await w()
-    ok(await page.$$eval('.menu .mi, .menu [role=menuitem], .menu div', (els) => els.some((e) => e.textContent.trim().startsWith('🧩') || e.textContent.includes('Save as page template'))), 'page menu has Saved as template')
+    await page.hover('.tree .tnode[data-id="pC"]'); await page.click('.tree .tnode[data-id="pC"] .ta button[title="Note menu"]'); await w()
+    ok(await page.$$eval('.menu .mi, .menu [role=menuitem], .menu div', (els) => els.some((e) => e.textContent.trim().startsWith('🧩') || e.textContent.includes('Save as note template'))), 'page menu has Saved as template')
     await page.getByText('Delete', { exact: true }).last().click(); await w(300)
     let d = await doc()
     ok(!d.pages.some((p) => p.id === 'pC' || p.id === 'pD') && d.trash && d.trash.length === 1 && d.trash[0].pages.length === 2 && d.trash[0].from === 'pA' && !!d.trash[0].at, 'page+subpage moved to trash (no modal)', d.trash)
@@ -60,13 +60,13 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-w06', title: 'T'
     ok(await ev(() => offidia.isTrashed('pC') && offidia.isTrashed('pD') && !offidia.isTrashed('pA') && !offidia.livePages().includes('pC')), 'isTrashed / livePages')
     ok(!(await page.$('.tree .tnode[data-id="pC"]')), 'tree hides trashed')
     ok(await ev(() => { const a = document.querySelector('[data-edit="a1"] a[data-page]'); return !!a && a.classList.contains('missing') }), 'mention marked missing')
-    ok(await ev(() => document.querySelector('.blk[data-id="a2"]').textContent.includes('Deleted page')), 'page block shows Deleted page', await ev(() => document.querySelector('.blk[data-id="a2"]').textContent))
+    ok(await ev(() => document.querySelector('.blk[data-id="a2"]').textContent.includes('Deleted note')), 'page block shows Deleted page', await ev(() => document.querySelector('.blk[data-id="a2"]').textContent))
     await page.keyboard.press('Control+p'); await page.keyboard.type('zebraword'); await w(150)
     ok(await ev(() => [...document.querySelectorAll('.search .res')].every((e) => !e.textContent.includes('Charlie'))), 'search excludes trashed')
     await page.keyboard.press('Escape'); await w(100)
     // mention candidates
     await page.click('[data-edit="a4"]'); await page.keyboard.press('End'); await page.keyboard.type(' @Char'); await w(200)
-    ok(await ev(() => { const m = document.querySelector('.menu'); return !m || !/Charlie/.test([...m.querySelectorAll('.mi,[data-i],div')].filter((e) => !e.textContent.includes('New page')).map((e) => e.textContent).join('|').replace(/“Char” New page/g, '')) }), 'mention candidates exclude trashed')
+    ok(await ev(() => { const m = document.querySelector('.menu'); return !m || !/Charlie/.test([...m.querySelectorAll('.mi,[data-i],div')].filter((e) => !e.textContent.includes('New note')).map((e) => e.textContent).join('|').replace(/“Char” New note/g, '')) }), 'mention candidates exclude trashed')
     for (let i = 0; i < 6; i++) await page.keyboard.press('Backspace'); await w(1200)
     ok((await doc()).pages.find((p) => p.id === 'pA').blocks.map((b) => b.id + (b.html || '')).join().endsWith('a4tail'), 'a4 intact', (await doc()).pages.find((p) => p.id === 'pA').blocks.map((b) => b.id + ':' + b.html))
     // serialize round trip
@@ -81,7 +81,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-w06', title: 'T'
     await shot('s-trashview')
     // ⋯ menu in trash view
     await page.click('.topbar .tb-btn[title="More"]'); await w(150)
-    ok(await ev(() => document.querySelector('.menu').textContent.includes('Page in trash') && document.querySelector('.menu').textContent.includes('Restore')), 'trash view more menu')
+    ok(await ev(() => document.querySelector('.menu').textContent.includes('Note in trash') && document.querySelector('.menu').textContent.includes('Restore')), 'trash view more menu')
     await page.keyboard.press('Escape'); await w(100)
     // typing does nothing
     const before = await ev(() => offidia.docText())
@@ -176,7 +176,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-w06', title: 'T'
     d = await doc(); ok(new Set(d.pages.map((p) => p.id)).size === d.pages.length && new Set(d.pages.flatMap((p) => p.blocks.map((b) => b.id))).size === d.pages.flatMap((p) => p.blocks).length, 'all ids unique after 2nd instantiate')
     await ev((id) => offidia.trash.add(id), again); await w(100)
     // builtin + UI panel
-    await page.click('.ws-name'); await page.click('.doc-menu .item:has-text("Page templates…")'); await w(200)
+    await page.click('.ws-name'); await page.click('.doc-menu .item:has-text("Note templates…")'); await w(200)
     ok(await ev(() => { const t = document.querySelector('.modal.xp').textContent; return ['Meeting notes', 'To-do list', 'Journal', 'Project plan', 'Reading list'].every((x) => t.includes(x)) && !!document.querySelector('.modal.xp .xp-name') }), 'template panel: mine + builtins')
     await shot('s-templates')
     await page.click('.modal.xp .xp-row[data-tpl="builtin:project"] .xb.primary'); await w(400)
@@ -186,14 +186,14 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-w06', title: 'T'
     ok(pj && pj.title === 'Project plan' && d.pages.some((p) => p.parent === curId && p.db) && d.pages.some((p) => p.parent === curId && p.title === 'Meeting log'), 'builtin project template creates db + subpage', pj && pj.title)
     ok(await ev(() => !!document.querySelector('.page .db')), 'project page renders db')
     // blank page hint
-    await page.click('.side-new'); await page.click('.side-new-menu .item:has-text("New page")'); await w(300)
+    await page.click('.side-new'); await page.click('.side-new-menu .item:has-text("New note")'); await w(300)
     ok(!!(await page.$('.page .tpl-hint')), 'blank page shows template hint')
     await shot('s-hint')
     await page.click('.tpl-hint .tpl-chips button:has-text("Meeting notes")'); await w(300)
     d = await doc(); const h2 = await hash(); const cur2 = d.pages.find((p) => p.id === location_hash(h2))
     ok(cur2 && cur2.title === 'Meeting notes' && cur2.blocks.length > 5 && !(await page.$('.page .tpl-hint')), 'hint chip fills page', cur2 && { title: cur2.title, n: cur2.blocks.length, hint: !!(await page.$('.page .tpl-hint')) })
     // hint disappears on typing
-    await page.click('.side-new'); await page.click('.side-new-menu .item:has-text("New page")'); await w(300)
+    await page.click('.side-new'); await page.click('.side-new-menu .item:has-text("New note")'); await w(300)
     await page.keyboard.press('Enter'); await page.keyboard.type('hello'); await w(200)
     ok(!(await page.$('.page .tpl-hint')), 'hint goes away when typing')
     // slash /템플릿
@@ -205,7 +205,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-w06', title: 'T'
     ok(cur3 && cur3.blocks[0].html === 'hello' && cur3.blocks.some((b) => b.type === 'todo') && cur3.blocks.some((b) => b.html === 'Today'), 'slash inserts template blocks', cur3 && cur3.blocks.map((b) => b.type + ':' + (b.html || '')).slice(0, 5))
     // rename / edit / delete
     ok(await ev((id) => offidia.templates.rename(id, 'Alpha tpl'), tplId), 'rename template')
-    await page.click('.ws-name'); await page.click('.doc-menu .item:has-text("Page templates…")'); await w(200)
+    await page.click('.ws-name'); await page.click('.doc-menu .item:has-text("Note templates…")'); await w(200)
     ok(await ev(() => document.querySelector('.modal.xp .xp-name').value === 'Alpha tpl'), 'renamed shown')
     await page.click(`.modal.xp .xp-row[data-tpl="${tplId}"] .xb:has-text("Edit")`); await w(400)
     ok(!!(await page.$('.page .x-banner.tpl')), 'template edit banner')
@@ -290,17 +290,17 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-w06', title: 'T'
     // ⋯ menu items
     await page.click('.topbar .tb-btn[title="More"]'); await w(200)
     const mt = await ev(() => document.querySelector('.menu').textContent)
-    ok(['Version history', 'Save version now', 'Save as page template'].every((x) => mt.includes(x)), 'page menu items', mt)
+    ok(['Version history', 'Save version now', 'Save as note template'].every((x) => mt.includes(x)), 'page menu items', mt)
     await shot('s-more')
     await page.click('.ws-name')
     const dt = await page.textContent('.doc-menu')
-    ok(dt.includes('Page templates…') && dt.includes('Trash…'), 'document menu items', dt)
+    ok(dt.includes('Note templates…') && dt.includes('Trash…'), 'document menu items', dt)
     await page.keyboard.press('Escape')
     // locked page delete asks
     await ev(() => { const d = offidia.doc(); d.pages.find((p) => p.id === 'pB').locked = true; offidia.loadDoc(d) }); await w(200)
-    await page.hover('.tree .tnode[data-id="pB"]'); await page.click('.tree .tnode[data-id="pB"] .ta button[title="Page menu"]'); await w()
+    await page.hover('.tree .tnode[data-id="pB"]'); await page.click('.tree .tnode[data-id="pB"] .ta button[title="Note menu"]'); await w()
     await page.getByText('Delete', { exact: true }).last().click(); await w(300)
-    ok(await ev(() => !!document.querySelector('.modal-back') && document.querySelector('.modal').textContent.includes('locked page')), 'locked page delete asks first')
+    ok(await ev(() => !!document.querySelector('.modal-back') && document.querySelector('.modal').textContent.includes('locked note')), 'locked page delete asks first')
     await page.click('.modal .acts button.danger'); await w(300)
     d = await doc(); ok(d.trash.some((t) => t.root === 'pB') && d.trash.find((t) => t.root === 'pB').pages[0].locked, 'locked page trashed keeping lock')
     // view mode: trash view has no action buttons except 휴지통

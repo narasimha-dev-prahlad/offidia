@@ -124,7 +124,7 @@ function updateEmojiMenu(composingNow = false) {
     return false
   }
   ctx.miss = 0
-  const items = [{ section: tt('이모지') }, ...found.map(({ e, name }) => ({ label: name ? `:${name}:` : emojiWords(e)[0], icon: e[0], hint: emojiWords(e).filter((w) => w !== name).slice(0, 3).join(' · ') || null, action: () => pickEmoji(ctx, e[0]) }))]
+  const items = [{ section: tt('Emoji') }, ...found.map(({ e, name }) => ({ label: name ? `:${name}:` : emojiWords(e)[0], icon: e[0], hint: emojiWords(e).filter((w) => w !== name).slice(0, 3).join(' · ') || null, action: () => pickEmoji(ctx, e[0]) }))]
   if (ctx.open) fillMenu(items)
   else {
     openMenu(caretRect() || ctx.el.getBoundingClientRect(), items, { keyboard: true, onClose: () => { ctx.open = false; if (!ctx.keep && emojiCtx === ctx) emojiCtx = null } })

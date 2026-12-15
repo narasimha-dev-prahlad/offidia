@@ -69,7 +69,7 @@ function openCalendar(inp) {
   closeMenu()
   const v = /^\d{4}-\d{2}-\d{2}$/.test(inp.value) ? inp.value : ''
   const base = v ? isoToDate(v) : new Date()
-  const el = h('div', { class: 'menu menu-cal', role: 'dialog', 'aria-label': tt('날짜 고르기'), onmousedown: (e) => e.preventDefault() }) // 캐럿은 칸에 둔다
+  const el = h('div', { class: 'menu menu-cal', role: 'dialog', 'aria-label': tt('Pick a date'), onmousedown: (e) => e.preventDefault() }) // 캐럿은 칸에 둔다
   const m = { el, items: [], active: 0, keyboard: false, onClose: () => { if (dtMenu && dtMenu.m === m) dtMenu = null } }
   menu = m
   dtMenu = { inp, m, view: new Date(base.getFullYear(), base.getMonth(), 1), at: v || ymd(new Date()) }
@@ -91,13 +91,13 @@ function calRender(direction = 0) {
   const btn = (label, title, onclick, cls = '') => h('button', { type: 'button', tabindex: '-1', class: 'cal-b ' + cls, title, 'aria-label': title, onclick }, label)
   st.m.el.replaceChildren(
     h('div', { class: 'dc-head' },
-      btn(svgIcon('chevron-left'), tt('이전 달'), () => nav(-1), 'x'),
+      btn(svgIcon('chevron-left'), tt('Previous month'), () => nav(-1), 'x'),
       h('span', null, fmtYM(view.getFullYear(), view.getMonth() + 1)),
-      btn(svgIcon('chevron-right'), tt('다음 달'), () => nav(1), 'x')),
+      btn(svgIcon('chevron-right'), tt('Next month'), () => nav(1), 'x')),
     grid,
     h('div', { class: 'cal-foot' },
-      calOk(inp, today) ? btn(tt('오늘'), tt('오늘로'), () => calPick(today)) : h('span'),
-      !inp.required && cur ? btn(tt('지우기'), tt('날짜 지우기'), () => { closeMenu(); dtSet(inp, '') }) : null))
+      calOk(inp, today) ? btn(tt('Today'), tt('Set to today'), () => calPick(today)) : h('span'),
+      !inp.required && cur ? btn(tt('Clear'), tt('Clear date'), () => { closeMenu(); dtSet(inp, '') }) : null))
   if (direction) moEnter(grid, direction * 10)
 }
 function calPick(k) {

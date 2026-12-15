@@ -1,7 +1,7 @@
 // ---- 대화상자와 알림 -----------------------------------------------------------
 /** actions: [{label, value, primary, danger, run}] — run은 클릭(사용자 제스처) 안에서 바로 실행된다.
  *  onOpen({ el, close }): 띄운 뒤 한 번 불린다. close(v)로 단추 없이 닫을 수 있다(기다리던 일이 끝났을 때 등). */
-function modal({ title, body, actions = [{ label: tt('확인'), value: true, primary: true }], onOpen }) {
+function modal({ title, body, actions = [{ label: tt('OK'), value: true, primary: true }], onOpen }) {
   closeMenu(); hideFmt()
   return new Promise((resolve) => {
     let done = false
@@ -34,7 +34,7 @@ function copyText(text, msg) {
   const fallback = () => {
     const ta = h('textarea', { style: 'position:fixed;opacity:0' })
     ta.value = text; document.body.append(ta); ta.select()
-    try { document.execCommand('copy'); toast(msg) } catch { toast(tt('복사하지 못했습니다')) }
+    try { document.execCommand('copy'); toast(msg) } catch { toast(tt("Couldn't copy.")) }
     ta.remove()
   }
   if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(() => toast(msg), fallback)

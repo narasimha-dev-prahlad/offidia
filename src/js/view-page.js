@@ -35,14 +35,14 @@ function renderPageBody() {
   // 머리: 아이콘 · 제목 · 수정 시각 · 백링크. 아이콘·커버·댓글·알림·백링크 열기는 ⋯ 메뉴(pageToolItems).
   const head = h('div', { class: 'page-head' })
   const pickIcon = (anchor) => openEmojiPicker(anchor, (em) => commit(() => { p.icon = em }), { onRemove: p.icon ? () => commit(() => { p.icon = '' }) : null })
-  if (p.icon) head.append(h('div', { class: 'page-icon', dataset: { mo: 'icon' }, title: edit ? tt('아이콘 바꾸기') : null, onclick: edit ? (e) => pickIcon(e.currentTarget) : null }, iconNode(p.icon)))
+  if (p.icon) head.append(h('div', { class: 'page-icon', dataset: { mo: 'icon' }, title: edit ? tt('Change icon') : null, onclick: edit ? (e) => pickIcon(e.currentTarget) : null }, iconNode(p.icon)))
   ui.page.append(head)
   applyPageLook(p, edit)
-  const title = h('h1', { class: 'page-title', dataset: { mo: 'title' }, 'data-edit': 'title', 'data-ph': tt('제목 없음'), spellcheck: 'false' })
+  const title = h('h1', { class: 'page-title', dataset: { mo: 'title' }, 'data-edit': 'title', 'data-ph': tt('Untitled'), spellcheck: 'false' })
   title.textContent = p.title
   if (edit) title.contentEditable = 'plaintext-only'
   head.append(title)
-  if (p.updated && !p.db) { const ed = pageEditor(p); head.append(h('div', { class: 'page-meta', dataset: { mo: 'meta' } }, tt('마지막 수정 {time}', { time: new Date(p.updated).toLocaleString(UI_LOCALE) }), ed ? [' · ', personChip(ed, 'sm')] : null)) }
+  if (p.updated && !p.db) { const ed = pageEditor(p); head.append(h('div', { class: 'page-meta', dataset: { mo: 'meta' } }, tt('Last edited {time}', { time: new Date(p.updated).toLocaleString(UI_LOCALE) }), ed ? [' · ', personChip(ed, 'sm')] : null)) }
   const backlinks = renderBacklinks(p)
   if (backlinks) head.append(backlinks)
   const discussion = cmRenderPageDiscussion(p, edit)
@@ -68,9 +68,9 @@ function renderPageBody() {
 function pageToolItems(p, edit, anchor) {
   if (!p) return []
   return [
-    edit && !p.icon && { label: tt('아이콘 추가'), icon: 'smile-plus', action: () => openEmojiPicker(anchor, (em) => commit(() => { const q = pageById(p.id); if (q) q.icon = em })) },
-    edit && !p.cover && { label: tt('커버 추가'), icon: 'image', action: () => commit(() => { const q = pageById(p.id); if (q) q.cover = randomCover() }) },
-    edit && cmPageComposeOn(p) && { label: tt('댓글 추가'), icon: 'message-square', action: () => cmOpenPageCompose(p.id) },
+    edit && !p.icon && { label: tt('Add icon'), icon: 'smile-plus', action: () => openEmojiPicker(anchor, (em) => commit(() => { const q = pageById(p.id); if (q) q.icon = em })) },
+    edit && !p.cover && { label: tt('Add cover'), icon: 'image', action: () => commit(() => { const q = pageById(p.id); if (q) q.cover = randomCover() }) },
+    edit && cmPageComposeOn(p) && { label: tt('Add comment'), icon: 'message-square', action: () => cmOpenPageCompose(p.id) },
     pageRemindItem(p, edit, anchor),
     blToolItem(p),
   ].filter(Boolean)
@@ -171,7 +171,7 @@ function renderBlock(b, num, edit, vis) {
     case 'number':
       el.append(h('div', { class: 'marker' }, numLabel(num || 1, ind)), text(b.html, b.id, PH.number)); break
     case 'todo': {
-      const cb = h('input', { type: 'checkbox', disabled: !edit, 'aria-label': tt('완료') })
+      const cb = h('input', { type: 'checkbox', disabled: !edit, 'aria-label': tt('Done') })
       cb.checked = !!b.checked
       cb.addEventListener('change', () => commit(() => { if (cb.checked) b.checked = true; else delete b.checked }))
       el.append(h('div', { class: 'marker' }, cb), text(b.html, b.id, PH.todo))
@@ -180,7 +180,7 @@ function renderBlock(b, num, edit, vis) {
       break
     }
     case 'toggle':
-      el.append(h('div', { class: 'marker', title: tt('펼치기/접기'), onclick: () => toggleOpen(b.id) }, svgIcon('play', 'tri')), text(b.html, b.id, PH.toggle))
+      el.append(h('div', { class: 'marker', title: tt('Expand/collapse'), onclick: () => toggleOpen(b.id) }, svgIcon('play', 'tri')), text(b.html, b.id, PH.toggle))
       if (b.open) el.classList.add('open')
       break
     case 'callout':
@@ -206,19 +206,19 @@ function renderBlock(b, num, edit, vis) {
       const src = resolveSrc(b.src)
       if (!src) {
         if (edit) el.append(h('div', { class: 'body add-hint', style: 'background:var(--callout);border-radius:6px;padding:14px;cursor:pointer',
-          onclick: () => pickImages((files) => files[0] && setImage(b.id, files[0])) }, ico(tt('🖼 이미지 추가 — 클릭해서 파일을 고르세요'))))
+          onclick: () => pickImages((files) => files[0] && setImage(b.id, files[0])) }, ico(tt('🖼 Add an image — click to choose a file'))))
         break
       }
       const img = h('img', { src, alt: htmlToText(b.caption), loading: 'lazy', referrerpolicy: 'no-referrer' })
       const fig = h('figure', null, img)
       if (isRemote(b.src)) {
         // 다른 사이트의 이미지: 이 파일에 담기지 않았다. 원본이 사라지거나 만료되면 보이지 않는다.
-        img.addEventListener('error', () => img.replaceWith(h('div', { class: 'img-missing' }, tt('🖼 이미지를 불러올 수 없습니다'), h('small', null, b.src))))
-        if (edit) fig.append(h('div', { class: 'img-remote' }, h('span', null, isSignedUrl(b.src) ? tt('⏳ 임시 주소 이미지 — 곧 만료되어 안 보이게 됩니다. 원본 이미지를 복사해 붙여넣거나 파일로 고르세요') : tt('🔗 외부 링크 이미지 — 이 파일에 담기지 않았습니다')),
-          h('button', { onclick: () => embedRemoteImages([b.src]) }, tt('파일에 담기')),
-          h('button', { onclick: () => pickImages((f) => f[0] && setImage(b.id, f[0])) }, tt('파일에서 고르기'))))
+        img.addEventListener('error', () => img.replaceWith(h('div', { class: 'img-missing' }, tt("🖼 Couldn't load image"), h('small', null, b.src))))
+        if (edit) fig.append(h('div', { class: 'img-remote' }, h('span', null, isSignedUrl(b.src) ? tt('⏳ Temporary image URL — it will expire soon and stop showing. Copy and paste the original image, or choose a file') : tt('🔗 Linked image — not stored in this file')),
+          h('button', { onclick: () => embedRemoteImages([b.src]) }, tt('Embed in file')),
+          h('button', { onclick: () => pickImages((f) => f[0] && setImage(b.id, f[0])) }, tt('Choose file'))))
       }
-      if (edit || b.caption) fig.append(text(b.caption, b.id + ':caption', tt('캡션'), 'figcaption'))
+      if (edit || b.caption) fig.append(text(b.caption, b.id + ':caption', tt('Caption'), 'figcaption'))
       imageExtras(el, fig, img, b, edit)
       el.append(fig)
       break
@@ -226,14 +226,14 @@ function renderBlock(b, num, edit, vis) {
     case 'bookmark': case 'video': case 'audio': case 'file': case 'pdf': case 'embed': renderMedia(el, b, edit, text); break
     case 'database': {
       const d = blockDb(b)
-      el.append(h('div', { class: 'body' }, d ? renderDb(d, { inline: true, lk: linkedKey(b) }) : h('div', { class: 'db-missing' }, Array.isArray(b.views) ? tt('⚠️ 원본 데이터베이스가 삭제되어 링크된 보기를 보여 줄 수 없습니다. 이 블록을 지우거나, 실행 취소로 원본을 되살리세요.') : tt('⚠️ 삭제된 데이터베이스'))))
+      el.append(h('div', { class: 'body' }, d ? renderDb(d, { inline: true, lk: linkedKey(b) }) : h('div', { class: 'db-missing' }, Array.isArray(b.views) ? tt("⚠️ The source database was deleted, so this linked view can't be shown. Delete this block, or undo to bring the source back.") : tt('⚠️ Deleted database'))))
       break
     }
     case 'page': {
       const target = pageById(b.page)
       el.append(h('div', { class: 'body' }, h('a', { class: 'plink', href: '#p/' + b.page },
         h('span', null, target ? pageIcon(target) : '⚠️'),
-        h('span', null, target ? target.title || tt('제목 없음') : isTrashed(b.page) ? tt('삭제된 페이지 — {title} (휴지통)', { title: titleOf(trashedPage(b.page)) }) : tt('삭제된 페이지')))))
+        h('span', null, target ? target.title || tt('Untitled') : isTrashed(b.page) ? tt('Deleted note — {title} (in trash)', { title: titleOf(trashedPage(b.page)) }) : tt('Deleted note')))))
       break
     }
     default: {
@@ -241,7 +241,7 @@ function renderBlock(b, num, edit, vis) {
       if (def && def.render) { def.render(b, el, { edit, text }); break }
       if (isToggle(b)) { // 토글 제목
         el.dataset.toggle = ''
-        el.append(h('div', { class: 'marker', title: tt('펼치기/접기'), onclick: () => toggleOpen(b.id) }, svgIcon('play', 'tri')))
+        el.append(h('div', { class: 'marker', title: tt('Expand/collapse'), onclick: () => toggleOpen(b.id) }, svgIcon('play', 'tri')))
         if (b.open) el.classList.add('open')
       }
       el.append(text(b.html, b.id, PH[b.type] || ''))

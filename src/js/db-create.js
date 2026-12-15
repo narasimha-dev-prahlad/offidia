@@ -31,7 +31,7 @@ function bindDbExtras() {
 }
 
 function addRootDatabase() {
-  const pages = createDbPages(null, 'table', tt('새 데이터베이스'))
+  const pages = createDbPages(null, 'table', tt('New database'))
   commit(() => S.doc.pages.push(...pages), { render: false })
   go(pages[0].id, { focusTitle: 'select' })
 }
@@ -59,7 +59,7 @@ function createDbFromSlash(kind, b, el, empty) {
     return
   }
   const full = kind === 'page'
-  const [dbp, ...rows] = createDbPages(S.pageId, full ? 'table' : kind, tt('새 데이터베이스'))
+  const [dbp, ...rows] = createDbPages(S.pageId, full ? 'table' : kind, tt('New database'))
   const list = [dbp, ...rows]
   commit(() => {
     syncEditable(el)

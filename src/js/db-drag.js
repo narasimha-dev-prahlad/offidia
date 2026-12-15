@@ -39,7 +39,7 @@ function onRowHandle(e, dbId, viewId, rowId, tr) {
   if (subDragOn(dbId, viewId)) return onSubRowDrag(e, dbId, viewId, rowId, tr) // 하위 항목: 행 위에 놓으면 그 행의 하위로
   if (tr.closest('.db-grp')) return onGroupDrag(e, dbId, viewId, rowId, tr, () => rowMenu(rowId, tr.querySelector('.db-rh')))
   dbDrag(e, {
-    ghost: () => (pageById(rowId) || {}).title || tt('제목 없음'),
+    ghost: () => (pageById(rowId) || {}).title || tt('Untitled'),
     click: () => rowMenu(rowId, tr.querySelector('.db-rh')),
     locate: (x, y, line) => {
       const view = viewOf(dbId, viewId)
@@ -58,7 +58,7 @@ function onRowHandle(e, dbId, viewId, rowId, tr) {
 function onCardDown(e, dbId, viewId, rowId, cardEl) {
   const board = cardEl.closest('.db-board'), col0 = cardEl.closest('.db-col'), from = { g: col0.dataset.col, s: col0.dataset.sub }
   dbDrag(e, {
-    ghost: () => (pageById(rowId) || {}).title || tt('제목 없음'),
+    ghost: () => (pageById(rowId) || {}).title || tt('Untitled'),
     click: (ev) => rowClick(ev, rowId, cardEl),
     locate: (x, y, line) => {
       const bb = board.getBoundingClientRect() // 칸 끝으로 끌면 보드를 가로로 스크롤
@@ -86,7 +86,7 @@ function onCardDown(e, dbId, viewId, rowId, cardEl) {
 function onEventDown(e, dbId, viewId, rowId, evEl) {
   const cal = evEl.closest('.db-cal')
   dbDrag(e, {
-    ghost: () => (pageById(rowId) || {}).title || tt('제목 없음'),
+    ghost: () => (pageById(rowId) || {}).title || tt('Untitled'),
     click: (ev) => rowClick(ev, rowId, evEl),
     locate: (x, y, line) => {
       line.hidden = true
@@ -173,11 +173,11 @@ function blockDropOnDb(body, x, y, line) {
 function moveBlocksToDb(ranges, t) {
   const page = curPage(), dbp = dbPageOf(t.db)
   if (!page || !dbp) return
-  if (pageLocked()) { toast(tt('잠긴 페이지입니다. 블록을 옮기려면 잠금을 해제하세요')); return }
+  if (pageLocked()) { toast(tt('This note is locked. Unlock it to move blocks')); return }
   const blocks = page.blocks, groups = [] // 맨 위 블록마다 [머리, ...하위 블록]
   for (const [a, b] of ranges) for (let i = a; i < b;) { const j = Math.min(subtreeEnd(blocks, i), b); groups.push(blocks.slice(i, j)); i = j }
   if (!groups.length) return
-  if (!blocksCanEnterDb(groups.flat(), dbp)) { toast(tt('데이터베이스를 자기 안으로 옮길 수 없습니다')); return }
+  if (!blocksCanEnterDb(groups.flat(), dbp)) { toast(tt("Can't move a database into itself")); return }
   const view = t.view ? viewOf(t.db, t.view) : null, ref = t.ref && view && !view.sorts.length ? t.ref : null
   DBUI.query.delete(t.db) // 검색어가 남아 있으면 새 행이 가려진다
   BS.ids = []
@@ -224,6 +224,6 @@ function moveBlocksToDb(ranges, t) {
       rows.push(row)
     }
   })
-  const title = dbp.title || tt('제목 없음')
-  toast(rows.length > 1 ? tt('블록 {n}개를 “{title}” 데이터베이스의 행으로 옮겼습니다', { n: rows.length, title }) : tt('블록을 “{title}” 데이터베이스의 행으로 옮겼습니다', { title }))
+  const title = dbp.title || tt('Untitled')
+  toast(rows.length > 1 ? tt('Moved {n} blocks into “{title}” as rows', { n: rows.length, title }) : tt('Moved the block into “{title}” as a row', { title }))
 }

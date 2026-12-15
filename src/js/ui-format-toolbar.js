@@ -66,19 +66,19 @@ function updateFmt() {
   const turnable = !!b && !el.dataset.edit.includes(':') && isRich(b.type)
   const kind = turnable && SLASH_ITEMS.find((it) => it.t === b.type)
   fmtEl.replaceChildren(...[
-    turnable && cmd((kind ? kind.label : tt('텍스트')) + ' ▾', tt('블록 전환 (Ctrl+Alt+0~8)'), 'font-size:13px;color:var(--muted)', false, (btn) => openTurnMenu(b.id, btn)),
+    turnable && cmd((kind ? kind.label : tt('Text')) + ' ▾', tt('Turn into (Ctrl+Alt+0~8)'), 'font-size:13px;color:var(--muted)', false, (btn) => openTurnMenu(b.id, btn)),
     turnable && h('span', { class: 'sep' }),
-    cmd('B', tt('굵게 (Ctrl+B)'), 'font-weight:700', document.queryCommandState('bold'), exec('bold')),
-    cmd('I', tt('기울임 (Ctrl+I)'), 'font-style:italic;font-family:Georgia,serif', document.queryCommandState('italic'), exec('italic')),
-    cmd('U', tt('밑줄 (Ctrl+U)'), 'text-decoration:underline', document.queryCommandState('underline'), exec('underline')),
-    cmd('S', tt('취소선 (Ctrl+Shift+S)'), 'text-decoration:line-through', document.queryCommandState('strikeThrough'), exec('strikeThrough')),
-    cmd('</>', tt('코드 (Ctrl+E)'), 'font-family:var(--mono);font-size:12px', !!insideTag('code'), () => toggleInline('code')),
-    cmd('🖍', tt('형광펜 (Ctrl+Shift+H)'), null, !!insideTag('mark'), () => toggleInline('mark')),
-    cmd(tt('🔗 링크'), tt('링크 (Ctrl+K)'), null, !!insideTag('a'), () => startLink()),
-    (turnable || (!!b && el.dataset.edit.includes(':c:'))) && cmd('💬', tt('댓글 (Ctrl+Shift+M)'), null, false, () => cmStartInline()),
-    cmd('√x', tt('수식으로 (Ctrl+Shift+E) — 고른 글자를 TeX 수식으로'), 'font-family:Georgia,serif;font-style:italic', false, () => inlineMathCommand()),
+    cmd('B', tt('Bold (Ctrl+B)'), 'font-weight:700', document.queryCommandState('bold'), exec('bold')),
+    cmd('I', tt('Italic (Ctrl+I)'), 'font-style:italic;font-family:Georgia,serif', document.queryCommandState('italic'), exec('italic')),
+    cmd('U', tt('Underline (Ctrl+U)'), 'text-decoration:underline', document.queryCommandState('underline'), exec('underline')),
+    cmd('S', tt('Strikethrough (Ctrl+Shift+S)'), 'text-decoration:line-through', document.queryCommandState('strikeThrough'), exec('strikeThrough')),
+    cmd('</>', tt('Code (Ctrl+E)'), 'font-family:var(--mono);font-size:12px', !!insideTag('code'), () => toggleInline('code')),
+    cmd('🖍', tt('Highlight (Ctrl+Shift+H)'), null, !!insideTag('mark'), () => toggleInline('mark')),
+    cmd(tt('🔗 Link'), tt('Link (Ctrl+K)'), null, !!insideTag('a'), () => startLink()),
+    (turnable || (!!b && el.dataset.edit.includes(':c:'))) && cmd('💬', tt('Comment (Ctrl+Shift+M)'), null, false, () => cmStartInline()),
+    cmd('√x', tt('Equation (Ctrl+Shift+E) — turn the selected text into a TeX equation'), 'font-family:Georgia,serif;font-style:italic', false, () => inlineMathCommand()),
     h('span', { class: 'sep' }),
-    cmd('A ▾', tt('글자 색 · 배경 색'), 'font-weight:600', !!insideTag('span[data-color]'),
+    cmd('A ▾', tt('Text color · Background color'), 'font-weight:600', !!insideTag('span[data-color]'),
       (btn) => openMenu(btn.getBoundingClientRect(), colorItems(applyInlineColor), { keyboard: true })),
   ].filter(Boolean))
   const w = fmtEl.offsetWidth, ht = fmtEl.offsetHeight
@@ -95,7 +95,7 @@ function startLink() {
   if (!fmtEl) updateFmt()
   if (!fmtEl) return
   fmtLink = { range, el }
-  const input = h('input', { placeholder: tt('링크 주소 (비우면 링크 제거)'), spellcheck: 'false' })
+  const input = h('input', { placeholder: tt('Link URL (leave empty to remove the link)'), spellcheck: 'false' })
   input.value = existing ? existing.getAttribute('href') || '' : ''
   const back = () => { el.focus({ preventScroll: true }); sel.removeAllRanges(); sel.addRange(range) }
   const apply = () => {
@@ -113,7 +113,7 @@ function startLink() {
     if (e.key === 'Enter') { e.preventDefault(); apply() }
     else if (e.key === 'Escape') { e.preventDefault(); fmtLink = null; back(); updateFmt() }
   })
-  fmtEl.replaceChildren(input, h('button', { onmousedown: (e) => { e.preventDefault(); apply() } }, tt('적용')))
+  fmtEl.replaceChildren(input, h('button', { onmousedown: (e) => { e.preventDefault(); apply() } }, tt('Apply')))
   input.focus()
 }
 

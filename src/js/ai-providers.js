@@ -56,15 +56,15 @@ const aiMask = (key) => (key ? '…' + key.slice(-4) : '')
 /** ⋯ 메뉴의 한 줄 상태 */
 function aiStatusHint() {
   const p = aiProvider()
-  return p ? tt('{name} 사용 중', { name: p.name }) + (p.model ? ' · ' + p.model : '') : tt('키를 넣지 않음')
+  return p ? tt('Using {name}', { name: p.name }) + (p.model ? ' · ' + p.model : '') : tt('No key set')
 }
 /** 키 모양이 다른 곳의 것처럼 보이면 알려 줄 글(확인만 돕는다. 저장은 막지 않는다) */
 function aiKeyWarn(id, key) {
   if (!key) return ''
-  if (/\s/.test(key)) return tt('키 가운데에 빈칸이 있습니다')
-  if (id === 'openai' && key.startsWith('sk-or-')) return tt('{name} 키처럼 보입니다', { name: 'OpenRouter' })
-  if (id === 'openrouter' && key.startsWith('sk-') && !key.startsWith('sk-or-')) return tt('{name} 키처럼 보입니다', { name: 'OpenAI' })
-  if (id === 'commandcode' && key.startsWith('sk-')) return tt('{name} 키처럼 보입니다', { name: 'OpenAI · OpenRouter' })
+  if (/\s/.test(key)) return tt('The key contains a space')
+  if (id === 'openai' && key.startsWith('sk-or-')) return tt('This looks like an {name} key', { name: 'OpenRouter' })
+  if (id === 'openrouter' && key.startsWith('sk-') && !key.startsWith('sk-or-')) return tt('This looks like an {name} key', { name: 'OpenAI' })
+  if (id === 'commandcode' && key.startsWith('sk-')) return tt('This looks like an {name} key', { name: 'OpenAI · OpenRouter' })
   return ''
 }
 
@@ -93,37 +93,37 @@ function aiErrorMsg(data) {
 }
 function aiErrorText(res) {
   const m = aiErrorMsg(res.data)
-  if (res.status === 401 || res.status === 403) return tt('키가 맞지 않거나 권한이 없습니다') + (m ? ` (${m})` : '')
-  if (res.status === 429) return tt('요청이 너무 많거나 한도를 넘었습니다') + (m ? ` (${m})` : '')
+  if (res.status === 401 || res.status === 403) return tt('Invalid API key or insufficient permissions') + (m ? ` (${m})` : '')
+  if (res.status === 429) return tt('Too many requests or quota exceeded') + (m ? ` (${m})` : '')
   return `HTTP ${res.status}` + (m ? ` · ${m}` : '')
 }
-const aiNetText = (e) => (e && e.name === 'AbortError' ? tt('응답이 없습니다(시간 초과)') : navigator.onLine === false ? tt('오프라인입니다') : tt('연결하지 못했습니다(네트워크 · 방화벽 · 확장 프로그램을 확인하세요)'))
+const aiNetText = (e) => (e && e.name === 'AbortError' ? tt('No response (timed out)') : navigator.onLine === false ? tt("You're offline") : tt("Couldn't connect (check your network, firewall, or browser extensions)"))
 /** 키를 실제로 써 본다 → { ok, msg }. 받은 모델 목록은 aiModelCache에 둔다(모델 칸의 고르기 목록 · 도구 지원 표시).
  *  키는 그 프로바이더 주소로만 보낸다 */
 async function aiVerify(id, key) {
   const p = AI_PROVIDERS[id]
   key = str(key).trim()
-  if (!p) return { ok: false, msg: tt('모르는 프로바이더입니다') }
-  if (!key) return { ok: false, msg: tt('키를 넣으세요') }
-  if (navigator.onLine === false) return { ok: false, msg: tt('오프라인입니다') }
+  if (!p) return { ok: false, msg: tt('Unknown provider') }
+  if (!key) return { ok: false, msg: tt('Enter a key') }
+  if (navigator.onLine === false) return { ok: false, msg: tt("You're offline") }
   const tools = (list) => list.filter((m) => aiToolSupport(id, m).tools === 'yes').length
-  const counts = (list) => tt('모델 {n}개', { n: list.length }) + (list.length ? ` (${tt('도구를 쓰는 모델 {n}개', { n: tools(list) })})` : '')
+  const counts = (list) => tt('{n} models', { n: list.length }) + (list.length ? ` (${tt('{n} use tools', { n: tools(list) })})` : '')
   try {
     if (id === 'openai' || id === 'commandcode') {
       const res = await aiFetchModels(id, key)
       if (!res.ok) return { ok: false, msg: aiErrorText(res) }
-      return { ok: true, msg: tt('연결됨') + ' · ' + counts(res.ids) }
+      return { ok: true, msg: tt('Connected') + ' · ' + counts(res.ids) }
     }
     // OpenRouter: /key 가 키를 확인한다(/models 는 키 없이도 열린다)
     const res = await aiFetchJson(p.base + '/key', { headers: aiHeaders({ key }, false) })
     if (!res.ok) return { ok: false, msg: aiErrorText(res) }
     const d = res.data && isObj(res.data.data) ? res.data.data : {}
     const usd = (v) => '$' + (Math.round(v * 100) / 100).toLocaleString(UI_LOCALE)
-    const left = typeof d.limit_remaining === 'number' ? ' · ' + tt('남은 한도 {amount}', { amount: usd(d.limit_remaining) })
-      : typeof d.usage === 'number' ? ' · ' + tt('사용 {amount}', { amount: usd(d.usage) }) : ''
+    const left = typeof d.limit_remaining === 'number' ? ' · ' + tt('{amount} remaining', { amount: usd(d.limit_remaining) })
+      : typeof d.usage === 'number' ? ' · ' + tt('{amount} used', { amount: usd(d.usage) }) : ''
     let ids = []
     try { const list = await aiFetchModels(id); if (list.ok) ids = list.ids } catch { /* 목록은 없어도 된다 */ }
-    return { ok: true, msg: tt('연결됨') + (d.is_free_tier ? ' · ' + tt('무료 등급') : '') + left + (ids.length ? ' · ' + counts(ids) : '') }
+    return { ok: true, msg: tt('Connected') + (d.is_free_tier ? ' · ' + tt('Free tier') : '') + left + (ids.length ? ' · ' + counts(ids) : '') }
   } catch (e) {
     return { ok: false, msg: aiNetText(e) }
   }
@@ -144,12 +144,12 @@ const AI_NOTOOLS_RE = /no endpoints found that support tool|\b(tools?|tool[ _-]?
 const AI_NOCHAT_RE = /not a chat model|v1\/responses|only supported in|not supported in the v1\/chat/i // 채팅(chat/completions)에 못 쓰는 모델
 const AI_NO_RESPONSES_RE = /responses api|not supported (with|by|in|for) (the )?(v1\/)?responses|(use|only supported in|supported only in) (the )?(v1\/)?chat[ /]completions/i // Responses API를 받지 않는 OpenAI 모델
 const AI_TOOLS_UI = {
-  yes: { icon: 'check', short: tt('도구 사용'), text: tt('도구를 씁니다 · 페이지를 읽고 바꾸는 일을 맡길 수 있습니다') },
-  no: { icon: 'ban', short: tt('도구 못 씀'), text: tt('도구를 못 씁니다 · 질문에 답만 하고 페이지를 읽거나 바꾸지 못합니다') },
-  nochat: { icon: 'ban', short: tt('채팅 불가'), text: tt('채팅 모델이 아닙니다(음성 · 이미지 · 임베딩 등)') },
-  '': { icon: 'triangle-alert', short: tt('도구 확인 안 됨'), text: tt('도구를 쓰는지 아직 모릅니다') },
+  yes: { icon: 'check', short: tt('Uses tools'), text: tt('Uses tools · can read and change your notes') },
+  no: { icon: 'ban', short: tt('No tools'), text: tt("No tools · only answers questions and can't read or change notes") },
+  nochat: { icon: 'ban', short: tt('Not for chat'), text: tt('Not a chat model (audio, image, embeddings, etc.)') },
+  '': { icon: 'triangle-alert', short: tt('Tools unknown'), text: tt('Not known yet whether it uses tools') },
 }
-const AI_TOOLS_FROM = { tried: tt('써 보고 확인함'), list: tt('프로바이더의 모델 정보'), name: tt('모델 이름으로 짐작') }
+const AI_TOOLS_FROM = { tried: tt('Checked by trying'), list: tt("From the provider's model info"), name: tt('Guessed from the model name') }
 
 /** 받아 둔 모델 목록 { at, ids, notools } | null */
 function aiModelCache(id) {
@@ -215,8 +215,8 @@ function aiLearnTools(id, model, tools) {
 async function aiProbeTools(id, key, model) {
   const p = AI_PROVIDERS[id]
   key = str(key).trim(); model = str(model).trim()
-  if (!p || !key || !model) return { tools: '', msg: tt('키와 모델이 있어야 합니다') }
-  if (navigator.onLine === false) return { tools: '', msg: tt('오프라인입니다') }
+  if (!p || !key || !model) return { tools: '', msg: tt('Enter a key and a model') }
+  if (navigator.onLine === false) return { tools: '', msg: tt("You're offline") }
   // 속성이 빈 객체 스키마를 받지 않는 프로바이더가 있어 선택 인자 하나를 둔다
   const fn = { name: 'ping', description: 'Checks that tool calling works.', parameters: { type: 'object', properties: { note: { type: 'string', description: 'Optional.' } } } }
   const learn = (tools, msg) => { aiLearnTools(id, model, tools); return { tools, msg } }
@@ -230,20 +230,20 @@ async function aiProbeTools(id, key, model) {
     try {
       const r = await fetch(p.base + (api === 'responses' ? '/responses' : '/chat/completions'), { method: 'POST', headers: aiHeaders({ key }), credentials: 'omit', referrerPolicy: 'no-referrer',
         signal: ctl ? ctl.signal : undefined, body: body(stream) })
-      if (r.ok) { if (ctl) ctl.abort(); return learn('yes', tt('{model}은(는) 도구를 씁니다', { model })) }
+      if (r.ok) { if (ctl) ctl.abort(); return learn('yes', tt('{model} uses tools', { model })) }
       let data = null
       try { data = await r.json() } catch { /* 본문이 JSON이 아님 */ }
       const m = aiErrorMsg(data)
-      if ((r.status === 400 || r.status === 404) && AI_NOTOOLS_RE.test(m)) return learn('no', tt('{model}은(는) 도구를 못 씁니다', { model }) + ` (${m})`)
+      if ((r.status === 400 || r.status === 404) && AI_NOTOOLS_RE.test(m)) return learn('no', tt("{model} can't use tools", { model }) + ` (${m})`)
       if (stream && r.status === 400 && /stream/i.test(m)) { stream = false; continue } // 스트리밍을 막아 둔 모델
       if (api === 'responses' && (r.status === 400 || r.status === 404) && AI_NO_RESPONSES_RE.test(m)) { api = 'chat'; continue } // Responses API를 받지 않는 모델
-      if ((r.status === 400 || r.status === 404) && AI_NOCHAT_RE.test(m)) return learn('nochat', tt('{model}은(는) 채팅에 쓸 수 없는 모델입니다', { model }) + ` (${m})`)
+      if ((r.status === 400 || r.status === 404) && AI_NOCHAT_RE.test(m)) return learn('nochat', tt("{model} can't be used for chat", { model }) + ` (${m})`)
       return { tools: '', msg: aiErrorText({ status: r.status, data }) }
     } catch (e) {
       return { tools: '', msg: aiNetText(e) }
     } finally { clearTimeout(timer) }
   }
-  return { tools: '', msg: tt('확인하지 못했습니다') }
+  return { tools: '', msg: tt("Couldn't check") }
 }
 
 // ---- 설정 대화상자 ----
@@ -256,16 +256,16 @@ function openAiSettings() {
   active.value = s.active || (aiProvider() || { id: AI_IDS.includes('commandcode') ? 'commandcode' : AI_IDS[0] }).id
   const rows = AI_IDS.map((id) => aiProviderRow(id, s[id]))
   const body = h('div', { class: 'x-form ai-form' },
-    h('label', { class: 'x-row' }, h('span', null, tt('기본 프로바이더')), active),
+    h('label', { class: 'x-row' }, h('span', null, tt('Default provider')), active),
     rows.map((r) => r.el),
-    h('p', { class: 'x-note' }, tt('키는 이 브라우저에만 저장되고 HTML 파일 · 내보내기 · 사본에는 들어가지 않습니다. 로컬 파일로 열면 같은 브라우저로 연 다른 HTML 파일도 이 저장소를 함께 쓰므로, 공용 컴퓨터에서는 다 쓴 뒤 키를 지우세요.')))
+    h('p', { class: 'x-note' }, tt("Keys are stored only in this browser and are never included in the HTML file, exports, or copies. When the app is opened as a local file, other HTML files opened in the same browser share this storage, so clear your keys when you're done on a shared computer.")))
   body.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' || e.isComposing || !e.target.classList.contains('ai-key')) return // 모델 칸의 Enter는 목록 고르기에 둔다
     e.preventDefault()
     const btn = body.closest('.modal') && body.closest('.modal').querySelector('.acts .primary')
     if (btn) btn.click()
   })
-  const done = modal({ title: tt('AI 프로바이더'), body, actions: [{ label: tt('취소') }, { label: tt('저장'), primary: true, run: () => {
+  const done = modal({ title: tt('AI provider'), body, actions: [{ label: tt('Cancel') }, { label: tt('Save'), primary: true, run: () => {
     const next = { active: active.value }
     for (const r of rows) next[r.id] = r.value()
     // 고른 곳에 키가 없고 다른 한 곳에만 있으면 그곳을 기본으로
@@ -279,7 +279,7 @@ function openAiSettings() {
   if (!(matchMedia('(pointer:coarse)').matches || innerWidth <= 760)) first.focus() // 모바일 하단 시트: 키보드 자동 오픈 금지
   return done.then((saved) => {
     for (const r of rows) r.dispose()
-    if (saved) toast(aiProvider() ? tt('AI 프로바이더: {status}', { status: aiStatusHint() }) : tt('AI 프로바이더 키를 모두 지웠습니다'))
+    if (saved) toast(aiProvider() ? tt('AI provider: {status}', { status: aiStatusHint() }) : tt('Cleared all AI provider keys'))
     return !!saved
   })
 }
@@ -288,16 +288,16 @@ function aiProviderRow(id, cur) {
   const p = AI_PROVIDERS[id], dl = 'ai-models-' + id
   let seq = 0 // 확인 중에 키를 바꾸면 늦게 온 결과는 버린다
   const key = h('input', { type: 'password', class: 'ai-key', value: cur.key, placeholder: p.keyHint, autocomplete: 'off', spellcheck: 'false',
-    'aria-label': tt('{name} API 키', { name: p.name }), 'data-lpignore': 'true', 'data-1p-ignore': 'true' })
-  const eye = h('button', { type: 'button', class: 'ai-eye', title: tt('키 보이기'), 'aria-pressed': 'false', onclick: () => {
+    'aria-label': tt('{name} API key', { name: p.name }), 'data-lpignore': 'true', 'data-1p-ignore': 'true' })
+  const eye = h('button', { type: 'button', class: 'ai-eye', title: tt('Show key'), 'aria-pressed': 'false', onclick: () => {
     const show = key.type === 'password'
     key.type = show ? 'text' : 'password'
     eye.replaceChildren(show ? svgIcon('eye-off') : svgIcon('eye'))
-    eye.title = show ? tt('키 가리기') : tt('키 보이기')
+    eye.title = show ? tt('Hide key') : tt('Show key')
     eye.setAttribute('aria-pressed', String(show))
   } }, svgIcon('eye'))
   const model = h('input', { type: 'text', class: 'ai-model', value: cur.model, list: dl, autocomplete: 'off', spellcheck: 'false',
-    placeholder: tt('비워 두면 {model}', { model: AI_DEFAULT_MODEL[id] }), 'aria-label': tt('{name} 기본 모델', { name: p.name }) })
+    placeholder: tt('Leave empty for {model}', { model: AI_DEFAULT_MODEL[id] }), 'aria-label': tt('{name} default model', { name: p.name }) })
   const models = h('datalist', { id: dl })
   // 고르기 목록: 받아 둔 모델마다 도구를 쓰는지 붙인다. 채팅에 못 쓰는 모델(음성 · 임베딩 …)은 뺀다
   const fillModels = () => {
@@ -308,23 +308,23 @@ function aiProviderRow(id, cur) {
   // 모델 칸 아래 한 줄: 지금 고른(비우면 기본) 모델이 도구를 쓰는지 · 어떻게 알았는지 · 직접 확인
   let pseq = 0
   const cap = h('div', { class: 'ai-cap' })
-  const probe = h('button', { type: 'button', class: 'ai-probe', title: tt('이 모델에 도구를 붙인 짧은 요청을 한 번 보내 봅니다(요금이 아주 조금 들 수 있습니다)') }, tt('직접 확인'))
+  const probe = h('button', { type: 'button', class: 'ai-probe', title: tt('Sends one short request with a tool to this model (may cost a tiny amount)') }, tt('Check now'))
   const modelNow = () => model.value.trim() || AI_DEFAULT_MODEL[id]
   const paintCap = () => {
     const s = aiToolSupport(id, modelNow()), u = AI_TOOLS_UI[s.tools]
     cap.dataset.tools = s.tools || 'unknown'
     cap.replaceChildren(...[svgIcon(u.icon), h('span', { class: 'ai-cap-t' }, u.text), s.from && h('span', { class: 'ai-cap-from' }, AI_TOOLS_FROM[s.from]), probe].filter(Boolean))
-    probe.textContent = s.from === 'tried' ? tt('다시 확인') : tt('직접 확인')
+    probe.textContent = s.from === 'tried' ? tt('Check again') : tt('Check now')
     probe.disabled = !key.value.trim() || probe.classList.contains('busy')
   }
   const state = h('span', { class: 'ai-state' })
   const msg = h('span', { class: 'ai-msg', role: 'status' })
-  const verify = h('button', { type: 'button', class: 'ai-verify' }, tt('연결 확인'))
-  const clear = h('button', { type: 'button', class: 'ai-clear' }, tt('지우기'))
+  const verify = h('button', { type: 'button', class: 'ai-verify' }, tt('Test connection'))
+  const clear = h('button', { type: 'button', class: 'ai-clear' }, tt('Clear'))
   const say = (text, kind = '') => { msg.textContent = text; msg.className = 'ai-msg' + (kind ? ' ' + kind : '') }
   const paint = () => {
     const k = key.value.trim()
-    state.textContent = k ? (k === cur.key ? tt('저장된 키 {key}', { key: aiMask(k) }) : tt('새 키 {key}', { key: aiMask(k) })) : cur.key ? tt('저장하면 키를 지웁니다') : tt('키 없음')
+    state.textContent = k ? (k === cur.key ? tt('Saved key {key}', { key: aiMask(k) }) : tt('New key {key}', { key: aiMask(k) })) : cur.key ? tt('Key will be removed when you save') : tt('No key')
     state.classList.toggle('on', !!k)
     verify.disabled = !k
     clear.hidden = !k && !model.value
@@ -333,7 +333,7 @@ function aiProviderRow(id, cur) {
   model.addEventListener('input', () => { paint(); paintCap() })
   verify.addEventListener('click', async () => {
     const my = ++seq
-    verify.classList.add('busy'); verify.disabled = true; say(tt('확인하는 중…'))
+    verify.classList.add('busy'); verify.disabled = true; say(tt('Checking…'))
     const r = await aiVerify(id, key.value)
     if (my !== seq || !el.isConnected) return
     verify.classList.remove('busy'); paint()
@@ -342,7 +342,7 @@ function aiProviderRow(id, cur) {
   })
   probe.addEventListener('click', async () => {
     const my = ++pseq, m = modelNow()
-    probe.classList.add('busy'); probe.disabled = true; say(tt('{model}에 도구를 붙인 요청을 보내 보는 중…', { model: m }))
+    probe.classList.add('busy'); probe.disabled = true; say(tt('Sending a request with a tool to {model}…', { model: m }))
     const r = await aiProbeTools(id, key.value, m)
     if (my !== pseq || !el.isConnected) return
     probe.classList.remove('busy')
@@ -352,9 +352,9 @@ function aiProviderRow(id, cur) {
   clear.addEventListener('click', () => { seq++; pseq++; probe.classList.remove('busy'); key.value = ''; model.value = ''; say(''); paint(); paintCap(); key.focus() })
   const el = h('section', { class: 'ai-prov', dataset: { provider: id } },
     h('div', { class: 'ai-head' }, h('b', null, p.name), state,
-      h('a', { href: p.keyUrl, target: '_blank', rel: 'noopener noreferrer', class: 'ai-link' }, tt('키 발급') + ' ', svgIcon('arrow-up-right'))),
-    h('label', { class: 'ai-field' }, h('span', null, tt('API 키')), h('div', { class: 'ai-keybox' }, key, eye)),
-    h('label', { class: 'ai-field' }, h('span', null, tt('기본 모델')), model, models), cap,
+      h('a', { href: p.keyUrl, target: '_blank', rel: 'noopener noreferrer', class: 'ai-link' }, tt('Get a key') + ' ', svgIcon('arrow-up-right'))),
+    h('label', { class: 'ai-field' }, h('span', null, tt('API key')), h('div', { class: 'ai-keybox' }, key, eye)),
+    h('label', { class: 'ai-field' }, h('span', null, tt('Default model')), model, models), cap,
     h('div', { class: 'ai-tools' }, verify, clear, msg))
   paint(); fillModels(); paintCap()
   // 저장된 키가 있는데 받아 둔 목록이 없거나 오래되었으면 조용히 다시 받는다(그 프로바이더 주소로만)

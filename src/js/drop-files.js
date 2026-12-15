@@ -3,7 +3,7 @@ let dropCover = null, coverTimer = 0
 const hasFiles = (e) => !!e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')
 function showDropCover() {
   if (!dropCover) {
-    dropCover = h('div', { class: 'drop-cover' }, S.mode === 'edit' ? tt('이미지·파일을 놓으면 추가 · 이 HTML 파일을 놓으면 연결') : tt('파일·폴더를 놓으면 가져오기 · 이 HTML 파일을 놓으면 연결'))
+    dropCover = h('div', { class: 'drop-cover' }, S.mode === 'edit' ? tt('Drop images or files to add · Drop this HTML file to connect') : tt('Drop files or folders to import · Drop this HTML file to connect'))
     document.body.append(dropCover)
   }
   clearTimeout(coverTimer)
@@ -42,8 +42,8 @@ function onWindowDrop(e) {
   if (mediaDrop(e)) return
   const imgs = Array.from(e.dataTransfer.files || []).filter((f) => f.type.startsWith('image/'))
   if (!imgs.length) return
-  if (S.mode !== 'edit') { toast(tt('이미지를 넣으려면 편집 모드로 바꾸세요')); return }
-  if (pageLocked()) { toast(tt('잠긴 페이지입니다. 이미지를 넣으려면 잠금을 해제하세요')); return }
+  if (S.mode !== 'edit') { toast(tt('Switch to edit mode to add images')); return }
+  if (pageLocked()) { toast(tt('This note is locked. Unlock it to add images')); return }
   const row = e.target.closest && e.target.closest('.blk')
   insertImages(imgs, row ? row.dataset.id : null)
 }

@@ -2,7 +2,7 @@
 // 범위(이 페이지 / 하위 페이지 포함 / 전체) × 형식. 여러 파일은 zip으로: 하위 페이지는 "부모 이름/" 폴더에,
 // 이미지는 그 페이지의 폴더에, 데이터베이스는 .csv + 행 페이지. 페이지끼리의 링크는 상대 경로가 된다.
 const EXPORT_KEY = 'offidia:export'
-const exportName = (s) => str(s).replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').slice(0, 80).replace(/^[\s.]+|[\s.]+$/g, '') || tt('제목 없음')
+const exportName = (s) => str(s).replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').slice(0, 80).replace(/^[\s.]+|[\s.]+$/g, '') || tt('Untitled')
 const encSeg = (s) => s.replace(/[^\p{L}\p{N}._~-]/gu, (c) => { try { return encodeURIComponent(c).replace(/[!'()*]/g, (x) => '%' + x.charCodeAt(0).toString(16).toUpperCase()) } catch { return '_' } })
 function relPath(from, to) {
   const a = from.split('/').slice(0, -1), b = to.split('/')
@@ -42,7 +42,7 @@ function exportRelink(html, link) {
   d.innerHTML = html
   for (const a of d.querySelectorAll('a[data-page]')) {
     const p = pageById(a.getAttribute('data-page')), href = p ? link(p.id) : null
-    const text = p ? p.title || tt('제목 없음') : a.textContent
+    const text = p ? p.title || tt('Untitled') : a.textContent
     if (!href) { a.replaceWith(text); continue }
     const n = INERT.createElement('a')
     n.setAttribute('href', href)
@@ -74,7 +74,7 @@ function exportMdBlocks(p, ctx) {
     const c = { ...b }
     if (c.type === 'table' && Array.isArray(c.rows)) c.rows = c.rows.map((r) => (Array.isArray(r) ? r.slice() : r))
     mapBlockHtml(c, (s) => exportRelink(s, ctx.link)) // 글·캡션·표의 칸
-    if (c.type === 'breadcrumb') { out.push(para(b, crumbTrail(p).map((q) => a(q === p ? null : ctx.link(q.id), q.title || tt('제목 없음'))).join(' / '))); continue } // 이동 경로는 그 페이지 기준으로
+    if (c.type === 'breadcrumb') { out.push(para(b, crumbTrail(p).map((q) => a(q === p ? null : ctx.link(q.id), q.title || tt('Untitled'))).join(' / '))); continue } // 이동 경로는 그 페이지 기준으로
     if (c.type === 'image') {
       if (!c.src) continue
       if (c.src.startsWith('asset:')) { c.src = ctx.asset(c.src.slice(6)); if (!c.src) continue }
@@ -83,18 +83,18 @@ function exportMdBlocks(p, ctx) {
       if (rel) { if (!c.name) c.name = MEDIA_META[c.type].label; c.src = rel }
     } else if (c.type === 'page') {
       const q = pageById(c.page)
-      out.push(para(b, q ? a(ctx.link(q.id), q.title || tt('제목 없음')) : tt('삭제된 페이지')))
+      out.push(para(b, q ? a(ctx.link(q.id), q.title || tt('Untitled')) : tt('Deleted note')))
       continue
     } else if (c.type === 'database') {
       const d = dbPageOf(c.db), href = d ? ctx.dbLink(d.id) : null
-      if (href) { out.push(para(b, a(href, d.title || tt('데이터베이스')))); continue }
+      if (href) { out.push(para(b, a(href, d.title || tt('Database')))); continue }
     }
     out.push(c)
   }
   return out
 }
 function exportPageMd(p, ctx) {
-  const head = '# ' + (p.title || tt('제목 없음')) + '\n\n'
+  const head = '# ' + (p.title || tt('Untitled')) + '\n\n'
   if (p.db) return head + dbToMarkdown(p) + '\n'
   const dbp = isRowPage(p) ? dbPageOf(p.parent) : null // 행의 속성은 노션처럼 "이름: 값" 줄로
   // 파일 속성: 파일에 담긴 것은 zip 안의 파일로 꺼내 링크한다(이미지를 빼고 내보내면 이름만)
@@ -169,7 +169,7 @@ function exportValHtml(r, p, ctx) {
     const n = escapeHtml(f.name)
     return href ? `<a href="${escapeHtml(href)}"${own ? ` download="${n}"` : ''}>${n}</a>` : n
   }).join(', ')
-  if (p.type === 'relation') return relRows(r, p).map((q) => { const href = ctx.link(q.id), t = escapeHtml(q.title || tt('제목 없음')); return href ? `<a href="${escapeHtml(href)}">${t}</a>` : t }).join(', ')
+  if (p.type === 'relation') return relRows(r, p).map((q) => { const href = ctx.link(q.id), t = escapeHtml(q.title || tt('Untitled')); return href ? `<a href="${escapeHtml(href)}">${t}</a>` : t }).join(', ')
   return escapeHtml(valText(r, p))
 }
 function exportDbHtml(dbp, ctx, lk = '') {
@@ -178,7 +178,7 @@ function exportDbHtml(dbp, ctx, lk = '') {
     if (p.type !== 'title') return `<td>${exportValHtml(r, p, ctx)}</td>`
     const t = escapeHtml(valText(r, p))
     const href = ctx.link(r.id)
-    return `<td class="cell-title">${href ? `<a href="${escapeHtml(href)}">${t || escapeHtml(tt('제목 없음'))}</a>` : t}</td>`
+    return `<td class="cell-title">${href ? `<a href="${escapeHtml(href)}">${t || escapeHtml(tt('Untitled'))}</a>` : t}</td>`
   }
   return `<table class="collection-content"><thead><tr>${props.map((p) => `<th>${escapeHtml(p.name)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${props.map((p) => td(r, p)).join('')}</tr>`).join('')}</tbody></table>`
 }
@@ -254,7 +254,7 @@ function exportBlocksHtml(blocks, ctx) {
       }
       case 'breadcrumb': {
         const trail = ctx.page ? crumbTrail(ctx.page) : []
-        return (trail.length ? `<p class="xcrumb-block">${trail.map((q) => { const href = ctx.link(q.id), t = escapeHtml(`${iconText(q.icon, q.db ? '🗂️' : '📄')} ${q.title || tt('제목 없음')}`); return href && q !== ctx.page ? `<a href="${escapeHtml(href)}">${t}</a>` : t }).join(' / ')}</p>` : '') + kids(n)
+        return (trail.length ? `<p class="xcrumb-block">${trail.map((q) => { const href = ctx.link(q.id), t = escapeHtml(`${iconText(q.icon, q.db ? '🗂️' : '📄')} ${q.title || tt('Untitled')}`); return href && q !== ctx.page ? `<a href="${escapeHtml(href)}">${t}</a>` : t }).join(' / ')}</p>` : '') + kids(n)
       }
       case 'equation': return (b.tex ? `<div class="equation" data-tex="${escapeHtml(b.tex)}">${texToMathML(b.tex, true)}</div>` : '') + kids(n)
       case 'quote': return `<blockquote${col(b)}>${inline(b.html)}${kids(n)}</blockquote>`
@@ -269,7 +269,7 @@ function exportBlocksHtml(blocks, ctx) {
       }
       case 'page': {
         const q = pageById(b.page), href = q ? ctx.link(q.id) : null
-        const text = escapeHtml(q ? `${iconText(q.icon, q.db ? '🗂️' : '📄')} ${q.title || tt('제목 없음')}` : '⚠️ ' + tt('삭제된 페이지'))
+        const text = escapeHtml(q ? `${iconText(q.icon, q.db ? '🗂️' : '📄')} ${q.title || tt('Untitled')}` : '⚠️ ' + tt('Deleted note'))
         return `<p class="plink">${href ? `<a href="${escapeHtml(href)}">${text}</a>` : text}</p>` + kids(n)
       }
       case 'database': {
@@ -294,13 +294,13 @@ function exportBlocksHtml(blocks, ctx) {
 }
 /** 페이지 하나 → <article>. ctx: { link(id) → 주소|null, images, openAll(토글 모두 펼침), crumbs } */
 function exportPageHtml(p, ctx) {
-  const trail = ctx.crumbs ? ancestors(p).map((q) => { const href = ctx.link(q.id); return href ? `<a href="${escapeHtml(href)}">${escapeHtml(q.title || tt('제목 없음'))}</a>` : '' }).filter(Boolean) : []
+  const trail = ctx.crumbs ? ancestors(p).map((q) => { const href = ctx.link(q.id); return href ? `<a href="${escapeHtml(href)}">${escapeHtml(q.title || tt('Untitled'))}</a>` : '' }).filter(Boolean) : []
   const dbp = isRowPage(p) ? dbPageOf(p.parent) : null
   const props = dbp ? dbp.db.props.filter((q) => q.type !== 'title' && q.type !== 'button' && !isEmptyVal(p, q)) : []
   return `<article class="xp" id="x-${escapeHtml(p.id)}">${trail.length ? `<nav class="xcrumbs">${trail.join(' / ')}</nav>` : ''}<header>`
     + exportCover(p, ctx)
     + (p.icon ? `<div class="page-header-icon"><span class="icon">${exportIcon(p.icon, '', ctx)}</span></div>` : '')
-    + `<h1 class="page-title">${escapeHtml(p.title || tt('제목 없음'))}</h1>`
+    + `<h1 class="page-title">${escapeHtml(p.title || tt('Untitled'))}</h1>`
     + (props.length ? `<table class="properties"><tbody>${props.map((q) => `<tr><th>${escapeHtml(q.name)}</th><td>${exportValHtml(p, q, ctx)}</td></tr>`).join('')}</tbody></table>` : '')
     + `</header><div class="page-body">${p.db ? exportDbHtml(p, ctx) : exportBlocksHtml(p.blocks, { ...ctx, page: p })}</div></article>`
 }
@@ -343,7 +343,7 @@ function exportBuild(o) {
     }
     if (p.db && me.endsWith('.csv')) { add(me, '﻿' + exportCsvAll(p)); continue }
     if (o.format === 'md') { add(me, exportPageMd(p, ctx)); continue }
-    add(me, exportHtmlDoc(p.title || tt('제목 없음'), exportPageHtml(p, ctx)))
+    add(me, exportHtmlDoc(p.title || tt('Untitled'), exportPageHtml(p, ctx)))
     if (p.db && o.csv) add(stem.get(p.id) + '.csv', '﻿' + exportCsvAll(p))
   }
   return files
@@ -368,7 +368,7 @@ async function exportPdf(o) {
   document.body.classList.add('x-printing')
   await Promise.all($$('img', printRoot).map((img) => img.decode().catch(() => {})))
   if (!printRoot) return
-  document.title = o.scope === 'all' ? S.doc.title : curPage().title || tt('제목 없음') // "PDF로 저장"의 기본 파일 이름
+  document.title = o.scope === 'all' ? S.doc.title : curPage().title || tt('Untitled') // "PDF로 저장"의 기본 파일 이름
   window.addEventListener('afterprint', endPrint, { once: true })
   window.print()
 }
@@ -382,40 +382,40 @@ async function runExport(o) {
     if (files.length === 1) {
       const f = files[0], ext = f.name.split('.').pop()
       saveText(f.name.split('/').pop(), f.data, ext === 'html' ? 'text/html' : ext === 'csv' ? 'text/csv;charset=utf-8' : 'text/markdown;charset=utf-8')
-      toast(tt('{name} 파일로 내보냈습니다', { name: f.name.split('/').pop() }))
+      toast(tt('Exported as {name}', { name: f.name.split('/').pop() }))
       return
     }
-    const name = fileSafe(o.scope === 'all' ? S.doc.title : curPage().title || tt('제목 없음')) + '.zip'
+    const name = fileSafe(o.scope === 'all' ? S.doc.title : curPage().title || tt('Untitled')) + '.zip'
     saveText(name, await zipBuild(files), 'application/zip')
-    toast(tt('파일 {n}개를 {name}으로 내보냈습니다', { n: files.length, name }))
-  } catch (err) { toast(tt('내보내지 못했습니다: {error}', { error: err && err.message ? err.message : err }), 6000) }
+    toast(tt('Exported {n} files to {name}', { n: files.length, name }))
+  } catch (err) { toast(tt('Couldn’t export: {error}', { error: err && err.message ? err.message : err }), 6000) }
 }
 function openExportDialog() {
   const saved = lsGet(EXPORT_KEY, {}), cur = curPage()
   const pick = (list, val) => { const s = h('select', null, list.map(([v, l]) => h('option', { value: v }, l))); s.value = list.some(([v]) => v === val) ? val : list[0][0]; return s }
-  const format = pick([['md', tt('Markdown 및 CSV')], ['html', tt('HTML (읽기 전용)')], ['pdf', tt('PDF (인쇄)')]], saved.format)
-  const scope = pick([['page', tt('이 페이지 — {title}', { title: cur.title || tt('제목 없음') })], ['subtree', tt('하위 페이지 포함 ({n}쪽)', { n: pageDescendants(cur.id).length + 1 })], ['all', tt('전체 작업 공간 ({n}쪽)', { n: S.doc.pages.length })]], saved.scope)
+  const format = pick([['md', tt('Markdown & CSV')], ['html', tt('HTML (read-only)')], ['pdf', tt('PDF (print)')]], saved.format)
+  const scope = pick([['page', tt('This note — {title}', { title: cur.title || tt('Untitled') })], ['subtree', tt('Include sub-notes ({n} pages)', { n: pageDescendants(cur.id).length + 1 })], ['all', tt('Entire workspace ({n} pages)', { n: S.doc.pages.length })]], saved.scope)
   const images = h('input', { type: 'checkbox' }), csv = h('input', { type: 'checkbox' })
   images.checked = saved.images !== false
   const csvOn = { md: saved.csvMd !== false, html: !!saved.csvHtml }
-  const csvRow = h('label', { class: 'x-row' }, h('span', null, tt('데이터베이스는 CSV로')), csv)
+  const csvRow = h('label', { class: 'x-row' }, h('span', null, tt('Databases as CSV')), csv)
   const note = h('p', { class: 'x-note' })
   const sync = () => {
     csvRow.hidden = format.value === 'pdf'
     csv.checked = !!csvOn[format.value]
-    note.textContent = format.value === 'md' ? tt('한 페이지는 .md 파일 하나로, 여러 페이지나 이미지·CSV가 있으면 폴더 구조를 담은 zip으로 받습니다. 페이지 사이의 링크는 상대 경로가 됩니다.')
-      : format.value === 'html' ? tt('편집기 없이 내용과 스타일만 담은 HTML입니다(이미지는 파일 안에 내장). 여러 페이지는 zip으로 받습니다. 편집기까지 담긴 사본은 문서 메뉴의 “사본 다운로드”를 쓰세요.')
-        : tt('브라우저의 인쇄 창이 열립니다. 대상에서 “PDF로 저장”을 고르세요. 하위 페이지는 새 쪽에서 이어 붙이고, 접힌 토글은 펼쳐서 찍습니다.')
+    note.textContent = format.value === 'md' ? tt('A single note downloads as one .md file. Multiple notes, or notes with images or CSV, download as a zip with the folder structure. Links between notes become relative paths.')
+      : format.value === 'html' ? tt('HTML with just the content and styles, no editor (images are embedded in the file). Multiple notes download as a zip. For a copy that includes the editor, use “Download a copy” in the document menu.')
+        : tt('Your browser’s print dialog will open. Choose “Save as PDF” as the destination. Sub-notes start on a new page, and collapsed toggles are printed expanded.')
   }
   format.addEventListener('change', sync)
   csv.addEventListener('change', () => { csvOn[format.value] = csv.checked })
   sync()
   const body = h('div', { class: 'x-form' },
-    h('label', { class: 'x-row' }, h('span', null, tt('형식')), format),
-    h('label', { class: 'x-row' }, h('span', null, tt('범위', null, 'scope')), scope),
-    h('label', { class: 'x-row' }, h('span', null, tt('이미지 포함')), images),
+    h('label', { class: 'x-row' }, h('span', null, tt('Format')), format),
+    h('label', { class: 'x-row' }, h('span', null, tt('Range', null, 'scope')), scope),
+    h('label', { class: 'x-row' }, h('span', null, tt('Include images')), images),
     csvRow, note)
-  modal({ title: tt('내보내기'), body, actions: [{ label: tt('취소') }, { label: tt('내보내기'), primary: true, run: () => {
+  modal({ title: tt('Export'), body, actions: [{ label: tt('Cancel') }, { label: tt('Export'), primary: true, run: () => {
     lsSet(EXPORT_KEY, { format: format.value, scope: scope.value, images: images.checked, csvMd: csvOn.md, csvHtml: csvOn.html })
     return { format: format.value, scope: scope.value, images: images.checked, csv: !!csvOn[format.value] }
   } }] }).then((o) => { if (o) runExport(o) })

@@ -52,7 +52,9 @@ const KEY = 'sk-test-openai-1234567890abcd'
 
   await page.keyboard.press('Control+j')
   await page.waitForSelector('.ai-panel')
-  eq('perm: new chat asks before editing', await page.locator('.ai-perm-btn').textContent(), 'Ask before editing')
+  eq('perm: new chat allows edits automatically by default', await page.locator('.ai-perm-btn').textContent(), 'Allow edits automatically')
+  await page.click('.ai-perm-btn')
+  await page.click('.menu.ai-perm-menu .item:has-text("Ask before editing")')
 
   // ---- 1. 읽기는 바로 · 만들기는 묻는다 · 허용하면 실행하고 이어 간다 ----
   queue = [
@@ -159,9 +161,11 @@ const KEY = 'sk-test-openai-1234567890abcd'
   await page.evaluate(() => window.offidia.setMode('edit'))
   await page.waitForSelector('body.editing')
 
-  // ---- 5. 새 채팅은 다시 묻기부터 · 한 단계의 여러 호출: 거부하면 나머지는 건너뛴다 · 기록은 짝이 맞는다 ----
+  // ---- 5. 새 채팅도 자동 허용부터 · 한 단계의 여러 호출: 거부하면 나머지는 건너뛴다 · 기록은 짝이 맞는다 ----
   await page.click('.ai-ib[title="New chat"]')
-  eq('new chat: back to asking', await page.locator('.ai-perm-btn').textContent(), 'Ask before editing')
+  eq('new chat: back to auto', await page.locator('.ai-perm-btn').textContent(), 'Allow edits automatically')
+  await page.click('.ai-perm-btn')
+  await page.click('.menu.ai-perm-menu .item:has-text("Ask before editing")')
   const memo = (await pageOf(made.id)).blocks.find((b) => plain(b) === '첫 메모')
   queue = [{ calls: [['delete_blocks', { page_id: made.id, block_ids: [memo.id] }], ['delete_page', { page_id: made.id }]] }]
   await send('정리해 줘')
@@ -209,6 +213,8 @@ const KEY = 'sk-test-openai-1234567890abcd'
   await ev("pageById('p-demo').locked = false")
 
   // ---- 8. 허용을 기다리다 멈추기 ----
+  await page.click('.ai-perm-btn')
+  await page.click('.menu.ai-perm-menu .item:has-text("Ask before editing")')
   queue = [{ calls: [['create_page', { title: '멈출 Page' }]] }]
   await send('하나 더 만들어 줘')
   await page.waitForSelector('.ai-ask')

@@ -108,7 +108,7 @@ function fillMenu(items) {
     m.items.push({ ...it, row })
     m.el.append(row)
   }
-  if (!m.items.length) m.el.append(h('div', { class: 'empty' }, tt('결과 없음')))
+  if (!m.items.length) m.el.append(h('div', { class: 'empty' }, tt('No results')))
   setActive(0)
 }
 function setActive(i) {

@@ -18,7 +18,7 @@ function extractDocBlock(html) {
 /** 셸 텍스트의 문서 블록과 <title>만 바꾼다. 나머지 바이트(앱 코드)는 그대로. */
 function spliceDoc(html, body, title) {
   const l = locateDocBlock(html)
-  if (!l) throw new Error(tt('#{id} 블록을 찾을 수 없습니다', { id: DOC_BLOCK_ID }))
+  if (!l) throw new Error(tt("Couldn't find the #{id} block", { id: DOC_BLOCK_ID }))
   return retitle(html.slice(0, l.start) + '\n' + body + '\n' + html.slice(l.end), title)
 }
 /** HTML의 <title>(문서 블록보다 앞의 첫 것 — 앱 코드 안의 내보내기용 <title>은 그 뒤에 있다)을 문서 제목으로 */
@@ -156,7 +156,7 @@ async function scanDocBlob(blob, want) {
  */
 function docOut(shell, doc) {
   const sh = retitle(splitDocHtml(shell).shell, doc.title), l = locateDocBlock(sh)
-  if (!l) throw new Error(tt('#{id} 블록을 찾을 수 없습니다', { id: DOC_BLOCK_ID }))
+  if (!l) throw new Error(tt("Couldn't find the #{id} block", { id: DOC_BLOCK_ID }))
   const d = syncStripped(doc), keys = docAssetKeys(d)
   let total = 0
   for (const k of keys) total += d.assets[k].length

@@ -34,7 +34,7 @@
         {
           "id": "b-xugzo8ir",
           "type": "callout",
-          "html": "Click \u003cb>Edit\u003c/b> in the top right and choose this HTML file you have open. From then on, every change is saved to this file in real time. (Chrome · Edge)",
+          "html": "Click \u003cb>Edit\u003c/b> in the top right. From then on, every change is saved to MongoDB in real time — nothing to connect or choose.",
           "icon": "✏️"
         },
         {
@@ -65,7 +65,7 @@
         {
           "id": "b-help002",
           "type": "bullet",
-          "html": "Use \u003ccode>[[\u003c/code> or \u003ccode>@\u003c/code> for page links, \u003ccode>@today\u003c/code> \u003ccode>@tomorrow 15:00\u003c/code> \u003ccode>@12/25\u003c/code> for dates (you can set reminders), and type a name after \u003ccode>:\u003c/code> like \u003ccode>:smile:\u003c/code> to insert an emoji."
+          "html": "Use \u003ccode>[[\u003c/code> or \u003ccode>@\u003c/code> for note links, \u003ccode>@today\u003c/code> \u003ccode>@tomorrow 15:00\u003c/code> \u003ccode>@12/25\u003c/code> for dates (you can set reminders), and type a name after \u003ccode>:\u003c/code> like \u003ccode>:smile:\u003c/code> to insert an emoji."
         },
         {
           "id": "b-51tjd4ao",
@@ -75,27 +75,27 @@
         {
           "id": "b-syspkev6",
           "type": "bullet",
-          "html": "\u003ccode>Ctrl+Z\u003c/code> undo · \u003ccode>Ctrl+Shift+Z\u003c/code> redo · \u003ccode>Ctrl+P\u003c/code> search pages · \u003ccode>Ctrl+S\u003c/code> save now · \u003ccode>Ctrl+Shift+/\u003c/code> all keyboard shortcuts"
+          "html": "\u003ccode>Ctrl+Z\u003c/code> undo · \u003ccode>Ctrl+Shift+Z\u003c/code> redo · \u003ccode>Ctrl+P\u003c/code> search notes · \u003ccode>Ctrl+S\u003c/code> save now · \u003ccode>Ctrl+Shift+/\u003c/code> all keyboard shortcuts"
         },
         {
           "id": "b-mhiqi7k4",
           "type": "h2",
-          "html": "Real-time file saving"
+          "html": "Real-time saving to MongoDB"
         },
         {
           "id": "b-62oqa210",
           "type": "number",
-          "html": "The first time you enter edit mode, choose this HTML file once to grant write access."
+          "html": "Enter edit mode and start typing — edits save to MongoDB automatically. There is nothing to connect or choose."
         },
         {
           "id": "b-iicgrlyz",
           "type": "number",
-          "html": "Shortly after each edit, \u003cb>only the document block\u003c/b> of the file is rewritten. The app code stays byte-for-byte the same."
+          "html": "Shortly after each edit, only the changed pages are sent to the MongoDB server. Nothing is written to a file."
         },
         {
           "id": "b-fv815zk1",
           "type": "number",
-          "html": "If another program changes the file, it's detected and reloaded. If both sides changed, you're asked which version to keep."
+          "html": "If another device changes the same page, the server keeps a conflict version of the losing page — nothing is silently overwritten."
         },
         {
           "id": "b-odd4b102",
@@ -117,7 +117,7 @@
         {
           "id": "b-vdhgtwex",
           "type": "p",
-          "html": "They lack the API for writing files directly (File System Access), so \u003ccode>Ctrl+S\u003c/code> downloads a new file. Unsaved changes are kept temporarily in this browser.",
+          "html": "On the server, edits save to MongoDB automatically in every browser — no file access is needed. (Open the app as a local file instead and \u003ccode>Ctrl+S\u003c/code> downloads a copy.)",
           "indent": 1
         },
         {
@@ -128,7 +128,7 @@
         {
           "id": "b-help004",
           "type": "p",
-          "html": "The pages below have guides and examples for each feature. Try editing them in edit mode — if you delete something by mistake, you can bring it back from the trash or version history."
+          "html": "The notes below have guides and examples for each feature. Try editing them in edit mode — if you delete something by mistake, you can bring it back from the trash or version history."
         },
         {
           "id": "b-uwswtel2",
@@ -158,7 +158,7 @@
         {
           "id": "b-dm-s02",
           "type": "callout",
-          "html": "This document is a demo. \u003ca href=\"#p/p-dm-proj\" data-page=\"p-dm-proj\">Demo: Website redesign\u003c/a> has every database property type and view, and \u003ca href=\"#p/p-help-page\" data-page=\"p-help-page\">Page features\u003c/a> has examples of covers · fonts · locking · comments · version history. \u003cb>Templates\u003c/b> and \u003cb>Trash\u003c/b> in the sidebar each hold an example too.",
+          "html": "This document is a demo. \u003ca href=\"#p/p-dm-proj\" data-page=\"p-dm-proj\">Demo: Website redesign\u003c/a> has every database property type and view, and \u003ca href=\"#p/p-help-page\" data-page=\"p-help-page\">Note features\u003c/a> has examples of covers · fonts · locking · comments · version history. \u003cb>Templates\u003c/b> and \u003cb>Trash\u003c/b> in the sidebar each hold an example too.",
           "icon": "🧭",
           "color": "blue_bg"
         }
@@ -185,7 +185,7 @@
         {
           "id": "b-help008",
           "type": "p",
-          "html": "Text color and background: \u003cspan data-color=\"red\">red\u003c/span>, \u003cspan data-color=\"blue\">blue\u003c/span>, \u003cspan data-color=\"yellow_bg\">yellow background\u003c/span>. Date: \u003ctime data-date=\"2026-12-25\">Dec 25, 2026\u003c/time>. Inline math: \u003cspan data-tex=\"E=mc^2\">E=mc^2\u003c/span>. Page link: \u003ca href=\"#p/p-start\" data-page=\"p-start\">Getting started\u003c/a>, block link: \u003ca href=\"#p/p-demo/b/b-help028\" data-page=\"p-demo\" data-block=\"b-help028\">Math and diagrams\u003c/a>."
+          "html": "Text color and background: \u003cspan data-color=\"red\">red\u003c/span>, \u003cspan data-color=\"blue\">blue\u003c/span>, \u003cspan data-color=\"yellow_bg\">yellow background\u003c/span>. Date: \u003ctime data-date=\"2026-12-25\">Dec 25, 2026\u003c/time>. Inline math: \u003cspan data-tex=\"E=mc^2\">E=mc^2\u003c/span>. Note link: \u003ca href=\"#p/p-start\" data-page=\"p-start\">Getting started\u003c/a>, block link: \u003ca href=\"#p/p-demo/b/b-help028\" data-page=\"p-demo\" data-block=\"b-help028\">Math and diagrams\u003c/a>."
         },
         {
           "id": "b-help009",
@@ -278,7 +278,7 @@
         {
           "id": "b-help015",
           "type": "p",
-          "html": "Folds everything under the heading. \u003ccode>Ctrl+Alt+T\u003c/code> opens or closes every toggle on the page at once.",
+          "html": "Folds everything under the heading. \u003ccode>Ctrl+Alt+T\u003c/code> opens or closes every toggle on the note at once.",
           "indent": 1
         },
         {
@@ -519,7 +519,7 @@
         {
           "id": "b-dm-d08",
           "type": "button",
-          "label": "New memo page",
+          "label": "New memo note",
           "icon": "📝",
           "actions": [
             {
@@ -533,7 +533,7 @@
         {
           "id": "b-help037",
           "type": "p",
-          "html": "A button (\u003ccode>/button\u003c/code>) runs its actions every time you click it: insert blocks · open a page · new subpage · open a URL · add a row to a database."
+          "html": "A button (\u003ccode>/button\u003c/code>) runs its actions every time you click it: insert blocks · open a note · new sub-note · open a URL · add a row to a database."
         },
         {
           "id": "b-help038",
@@ -559,7 +559,7 @@
         {
           "id": "b-help042",
           "type": "p",
-          "html": "\u003ccode>/breadcrumb\u003c/code> shows the path of parent pages, and \u003ccode>/table of contents\u003c/code> lists this page’s headings (the one at the top)."
+          "html": "\u003ccode>/breadcrumb\u003c/code> shows the path of parent notes, and \u003ccode>/table of contents\u003c/code> lists this note’s headings (the one at the top)."
         }
       ]
     },
@@ -576,7 +576,7 @@
         {
           "id": "b-dm-p01",
           "type": "callout",
-          "html": "This is a demo page. The database below has \u003cb>every property type\u003c/b> (including formula · relation · rollup · button · ID · files) and \u003cb>every view\u003c/b> (table · board · list · gallery · calendar · timeline · chart · form · feed), plus sub-items · dependencies · automations · row templates. Change anything you like in edit mode.",
+          "html": "This is a demo note. The database below has \u003cb>every property type\u003c/b> (including formula · relation · rollup · button · ID · files) and \u003cb>every view\u003c/b> (table · board · list · gallery · calendar · timeline · chart · form · feed), plus sub-items · dependencies · automations · row templates. Change anything you like in edit mode.",
           "icon": "asset:emoji-offidia"
         },
         {
@@ -598,7 +598,7 @@
         {
           "id": "b-dm-p05",
           "type": "callout",
-          "html": "Launch day is \u003cb>Friday, January 29\u003c/b>. This notice is a synced block, so it changes together with its copy on the meeting notes page.",
+          "html": "Launch day is \u003cb>Friday, January 29\u003c/b>. This notice is a synced block, so it changes together with its copy in the meeting notes.",
           "icon": "📢",
           "color": "yellow_bg",
           "indent": 1
@@ -1722,7 +1722,7 @@
         {
           "id": "b-dm-t4a",
           "type": "p",
-          "html": "Mockups in review. Please leave feedback as comments on this page."
+          "html": "Mockups in review. Please leave feedback as comments on this note."
         },
         {
           "id": "b-dm-t4b",
@@ -2182,7 +2182,7 @@
     },
     {
       "id": "p-help-page",
-      "title": "Page features",
+      "title": "Note features",
       "icon": "📄",
       "parent": "p-start",
       "created": "2026-12-12T00:00:00.000Z",
@@ -2192,7 +2192,7 @@
           "items": [
             {
               "id": "cm-dm-1",
-              "text": "This is a discussion on the whole page. Click “Add comment” in the ⋯ menu to open a box below the title.",
+              "text": "This is a discussion on the whole note. Click “Add comment” in the ⋯ menu to open a box below the title.",
               "created": "2026-12-10T10:12:00.000Z"
             },
             {
@@ -2249,7 +2249,7 @@
         {
           "id": "b-help043",
           "type": "p",
-          "html": "Each page has its own look and history. Most of it lives in the \u003cspan data-comment=\"th-dm-inline\">\u003cb>⋯\u003c/b> menu\u003c/span> in the top right and in the page menu (⋯) in the sidebar."
+          "html": "Each note has its own look and history. Most of it lives in the \u003cspan data-comment=\"th-dm-inline\">\u003cb>⋯\u003c/b> menu\u003c/span> in the top right and in the note menu (⋯) in the sidebar."
         },
         {
           "id": "b-help044",
@@ -2288,7 +2288,7 @@
         {
           "id": "b-help050",
           "type": "bullet",
-          "html": "\u003cb>Lock page\u003c/b>: prevents accidental edits. Click 🔒 Locked at the top to unlock. Locking a database locks only its views and property structure; rows can still be edited."
+          "html": "\u003cb>Lock note\u003c/b>: prevents accidental edits. Click 🔒 Locked at the top to unlock. Locking a database locks only its views and property structure; rows can still be edited."
         },
         {
           "id": "b-help051",
@@ -2313,7 +2313,7 @@
         {
           "id": "b-help053",
           "type": "bullet",
-          "html": "For text, select it and click 💬 in the formatting toolbar; for a block, \u003ccode>Ctrl+Shift+M\u003c/code> or \u003cb>Comment\u003c/b> in the block menu; for the whole page, \u003cb>Add comment\u003c/b> in the ⋯ menu"
+          "html": "For text, select it and click 💬 in the formatting toolbar; for a block, \u003ccode>Ctrl+Shift+M\u003c/code> or \u003cb>Comment\u003c/b> in the block menu; for the whole note, \u003cb>Add comment\u003c/b> in the ⋯ menu"
         },
         {
           "id": "b-help054",
@@ -2323,7 +2323,7 @@
         {
           "id": "b-dm-h04",
           "type": "p",
-          "html": "This page has comments too: the underlined text in the top paragraph, a block comment on the line just above, the page discussion below the title, and one resolved comment."
+          "html": "This note has comments too: the underlined text in the top paragraph, a block comment on the line just above, the note discussion below the title, and one resolved comment."
         },
         {
           "id": "b-help055",
@@ -2333,12 +2333,12 @@
         {
           "id": "b-help056",
           "type": "bullet",
-          "html": "Add a page to favorites with ☆ at the top and it’s gathered at the top of the sidebar. Recently viewed pages appear in the sidebar too."
+          "html": "Add a note to favorites with ☆ at the top and it’s gathered at the top of the sidebar. Recently viewed notes appear in the sidebar too."
         },
         {
           "id": "b-help056a",
           "type": "bullet",
-          "html": "Click a sidebar section header (Favorites · Recent · Pages) to collapse or expand it. Hover over the header and use \u003cb>⋯\u003c/b> to change the sort, how many items show, or the section order, or to hide the section. \u003cb>↗\u003c/b> or \u003cb>Library\u003c/b> in the sidebar opens the full list for a section, and you can add hidden sections back from there."
+          "html": "Click a sidebar section header (Favorites · Recent · Notes) to collapse or expand it. Hover over the header and use \u003cb>⋯\u003c/b> to change the sort, how many items show, or the section order, or to hide the section. \u003cb>↗\u003c/b> or \u003cb>Library\u003c/b> in the sidebar opens the full list for a section, and you can add hidden sections back from there."
         },
         {
           "id": "b-help057",
@@ -2348,7 +2348,7 @@
         {
           "id": "b-help058",
           "type": "bullet",
-          "html": "\u003ccode>Ctrl+[\u003c/code> · \u003ccode>Ctrl+]\u003c/code> back · forward, \u003ccode>Ctrl+Shift+U\u003c/code> go to the parent page. To see pages that link here, click \u003cb>Backlinks\u003c/b> in the ⋯ menu."
+          "html": "\u003ccode>Ctrl+[\u003c/code> · \u003ccode>Ctrl+]\u003c/code> back · forward, \u003ccode>Ctrl+Shift+U\u003c/code> go to the parent note. To see notes that link here, click \u003cb>Backlinks\u003c/b> in the ⋯ menu."
         },
         {
           "id": "b-help059",
@@ -2363,12 +2363,12 @@
         {
           "id": "b-help061",
           "type": "bullet",
-          "html": "Deleted pages go to the \u003cb>Trash\u003c/b> (at the bottom of the sidebar) along with their subpages. There you can look at them, then restore or delete them permanently."
+          "html": "Deleted notes go to the \u003cb>Trash\u003c/b> (at the bottom of the sidebar) along with their sub-notes. There you can look at them, then restore or delete them permanently."
         },
         {
           "id": "b-help062",
           "type": "bullet",
-          "html": "Pages in the trash are deleted automatically after 30 days. You can change or turn off the period in the trash window."
+          "html": "Notes in the trash are deleted automatically after 30 days. You can change or turn off the period in the trash window."
         },
         {
           "id": "b-dm-h05",
@@ -2378,17 +2378,17 @@
         {
           "id": "b-help063",
           "type": "h2",
-          "html": "Page templates"
+          "html": "Note templates"
         },
         {
           "id": "b-help064",
           "type": "bullet",
-          "html": "Use \u003cb>Templates\u003c/b> in the sidebar to make a new page from built-in templates like meeting notes · to-do list · journal · project plan."
+          "html": "Use \u003cb>Templates\u003c/b> in the sidebar to make a new note from built-in templates like meeting notes · to-do list · journal · project plan."
         },
         {
           "id": "b-help065",
           "type": "bullet",
-          "html": "\u003cb>⋯ → Save as page template\u003c/b> turns the current page (with its subpages) into your own template; rename · edit · delete it in the templates window."
+          "html": "\u003cb>⋯ → Save as note template\u003c/b> turns the current note (with its sub-notes) into your own template; rename · edit · delete it in the templates window."
         },
         {
           "id": "b-help066",
@@ -2408,7 +2408,7 @@
         {
           "id": "b-help068",
           "type": "bullet",
-          "html": "While you edit, snapshots of the page are kept automatically (about every 10 minutes, and when you leave the page). \u003ccode>Ctrl+Alt+S\u003c/code> saves the current version yourself."
+          "html": "While you edit, snapshots of the note are kept automatically (about every 10 minutes, and when you leave the note). \u003ccode>Ctrl+Alt+S\u003c/code> saves the current version yourself."
         },
         {
           "id": "b-help069",
@@ -2418,12 +2418,12 @@
         {
           "id": "b-help070",
           "type": "bullet",
-          "html": "Each page keeps up to 50 versions, and older automatic versions are thinned out to one a day · one a week. If history makes the file large, you can clear it at the bottom of the version history window."
+          "html": "Each note keeps up to 50 versions, and older automatic versions are thinned out to one a day · one a week. If history makes the file large, you can clear it at the bottom of the version history window."
         },
         {
           "id": "b-dm-h07",
           "type": "p",
-          "html": "The \u003ca href=\"#p/p-look-letter\" data-page=\"p-look-letter\">Letter — serif font\u003c/a> page has two versions saved by hand. Open them with \u003ccode>Ctrl+Alt+H\u003c/code> and compare them with how it looks now."
+          "html": "The \u003ca href=\"#p/p-look-letter\" data-page=\"p-look-letter\">Letter — serif font\u003c/a> note has two versions saved by hand. Open them with \u003ccode>Ctrl+Alt+H\u003c/code> and compare them with how it looks now."
         },
         {
           "id": "b-help071",
@@ -2433,17 +2433,17 @@
         {
           "id": "b-help072",
           "type": "bullet",
-          "html": "\u003cb>Import\u003c/b> (bottom of the sidebar, ⋯ menu): bring in Markdown, a zip exported from Notion, HTML, CSV, or an offidia document (JSON) as pages. You can also drop files onto the window."
+          "html": "\u003cb>Import\u003c/b> (bottom of the sidebar, ⋯ menu): bring in Markdown, a zip exported from Notion, HTML, CSV, or an offidia document (JSON) as notes. You can also drop files onto the window."
         },
         {
           "id": "b-help073",
           "type": "bullet",
-          "html": "\u003cb>⋯ → Export\u003c/b>: export this page · with subpages · everything as Markdown (databases as CSV) · HTML · PDF. Multiple files come as one zip."
+          "html": "\u003cb>⋯ → Export\u003c/b>: export this note · with sub-notes · everything as Markdown (databases as CSV) · HTML · PDF. Multiple files come as one zip."
         },
         {
           "id": "b-help074",
           "type": "bullet",
-          "html": "\u003cb>Copy page as Markdown\u003c/b> and \u003cb>Download a copy\u003c/b> (a new HTML file with the current content) are in the ⋯ menu too."
+          "html": "\u003cb>Copy note as Markdown\u003c/b> and \u003cb>Download a copy\u003c/b> (a new HTML file with the current content) are in the ⋯ menu too."
         },
         {
           "id": "b-help075",
@@ -2490,7 +2490,7 @@
         {
           "id": "b-dm-l04",
           "type": "p",
-          "html": "It would be great to polish the home page together next Tuesday. This page is an example of a \u003cb>serif font\u003c/b> and a \u003cb>gradient cover\u003c/b>."
+          "html": "It would be great to polish the home page together next Tuesday. This note is an example of a \u003cb>serif font\u003c/b> and a \u003cb>gradient cover\u003c/b>."
         },
         {
           "id": "b-dm-l05",
@@ -2514,7 +2514,7 @@
         {
           "id": "b-dm-w01",
           "type": "p",
-          "html": "This page has \u003cb>Full width\u003c/b>, a \u003cb>mono font\u003c/b>, and \u003cb>Small text\u003c/b> turned on; its cover is an image stored in the file (vertical position 30%) and its icon is an image. Try changing them under ⋯ → Style in the top right."
+          "html": "This note has \u003cb>Full width\u003c/b>, a \u003cb>mono font\u003c/b>, and \u003cb>Small text\u003c/b> turned on; its cover is an image stored in the file (vertical position 30%) and its icon is an image. Try changing them under ⋯ → Style in the top right."
         },
         {
           "id": "b-dm-w02",
@@ -2610,7 +2610,7 @@
     },
     {
       "id": "p-look-locked",
-      "title": "Locked page",
+      "title": "Locked note",
       "icon": "🔒",
       "parent": "p-help-page",
       "created": "2026-12-12T00:00:00.000Z",
@@ -2619,7 +2619,7 @@
         {
           "id": "b-dm-k01",
           "type": "callout",
-          "html": "This page is locked. Its text can’t be edited even in edit mode; click \u003cb>🔒 Locked\u003c/b> at the top to unlock it.",
+          "html": "This note is locked. Its text can’t be edited even in edit mode; click \u003cb>🔒 Locked\u003c/b> at the top to unlock it.",
           "icon": "🔒",
           "color": "gray_bg"
         },
@@ -2640,7 +2640,7 @@
         {
           "id": "b-help078",
           "type": "p",
-          "html": "A database is a collection of pages in a table. Each row is a page, and the same content can be seen through several \u003cb>views\u003c/b>. Create one from the \u003cb>Database\u003c/b> group of the slash menu, like \u003ccode>/table view\u003c/code> \u003ccode>/board view\u003c/code>."
+          "html": "A database is a collection of notes in a table. Each row is a note, and the same content can be seen through several \u003cb>views\u003c/b>. Create one from the \u003cb>Database\u003c/b> group of the slash menu, like \u003ccode>/table view\u003c/code> \u003ccode>/board view\u003c/code>."
         },
         {
           "id": "b-help079",
@@ -2671,17 +2671,17 @@
         {
           "id": "b-help083",
           "type": "bullet",
-          "html": "Add a view with \u003cb>+\u003c/b> next to the tabs, and set the layout · visible properties and their order · how pages open in \u003cb>⋯\u003c/b> (view settings)."
+          "html": "Add a view with \u003cb>+\u003c/b> next to the tabs, and set the layout · visible properties and their order · how notes open in \u003cb>⋯\u003c/b> (view settings)."
         },
         {
           "id": "b-help084",
           "type": "bullet",
-          "html": "Clicking a row opens it the way you chose: \u003cb>Side peek\u003c/b> · \u003cb>Center peek\u003c/b> · \u003cb>Full page\u003c/b>. In a peek, \u003ccode>Ctrl+Shift+K\u003c/code> · \u003ccode>Ctrl+Shift+J\u003c/code> go to the previous · next row."
+          "html": "Clicking a row opens it the way you chose: \u003cb>Side peek\u003c/b> · \u003cb>Center peek\u003c/b> · \u003cb>Full note\u003c/b>. In a peek, \u003ccode>Ctrl+Shift+K\u003c/code> · \u003ccode>Ctrl+Shift+J\u003c/code> go to the previous · next row."
         },
         {
           "id": "b-help085",
           "type": "bullet",
-          "html": "\u003ccode>/linked view of database\u003c/code> shows an existing database on another page with its own filters · sorts."
+          "html": "\u003ccode>/linked view of database\u003c/code> shows an existing database on another note with its own filters · sorts."
         },
         {
           "id": "b-help086",
@@ -2910,7 +2910,7 @@
         {
           "id": "b-help099",
           "type": "p",
-          "html": "Rows are pages too. You can write notes here."
+          "html": "Rows are notes too. You can write notes here."
         }
       ]
     },
@@ -3007,7 +3007,7 @@
               "Keys"
             ],
             [
-              "Search pages",
+              "Search notes",
               "\u003ccode>Ctrl+P\u003c/code>"
             ],
             [
@@ -3015,7 +3015,7 @@
               "\u003ccode>Ctrl+[\u003c/code> / \u003ccode>Ctrl+]\u003c/code>"
             ],
             [
-              "Go to parent page",
+              "Go to parent note",
               "\u003ccode>Ctrl+Shift+U\u003c/code>"
             ],
             [
@@ -3197,7 +3197,7 @@
               "\u003ccode>:\u003c/code> + name (e.g. \u003ccode>:smile:\u003c/code>)"
             ],
             [
-              "Link to page",
+              "Link to note",
               "\u003ccode>[[\u003c/code> or \u003ccode>@\u003c/code> + title"
             ],
             [
@@ -3237,7 +3237,7 @@
             {
               "id": "b-dm-o1",
               "type": "p",
-              "html": "An example of a page in the trash. Click it in the trash window to see its content, then \u003cb>Restore\u003c/b> it or \u003cb>Delete permanently\u003c/b>."
+              "html": "An example of a note in the trash. Click it in the trash window to see its content, then \u003cb>Restore\u003c/b> it or \u003cb>Delete permanently\u003c/b>."
             },
             {
               "id": "b-dm-o2",

@@ -42,23 +42,27 @@ function renderStatus() {
   if (!F.handle && window.offidiaMobile) {
     const linked = window.offidiaMobile.storageStatus()
     cls = dirty() || linked === 'pending' ? 'busy' : 'ok'
-    text = dirty() ? tt('저장 중…') : linked === 'pending'
-      ? tt('기기에 저장됨 · 동기화 대기') : tt('저장됨')
+    text = dirty() ? tt('Saving…') : linked === 'pending'
+      ? tt('Saved on device · sync pending') : tt('Saved')
+  } else if (!F.handle && MONGO.down) {
+    cls = 'bad'; text = tt('Mongo server unreachable · temporary browser storage only')
+    if (dirty()) text += ' · ' + tt('Unsaved changes (Ctrl+S)')
   } else if (!F.handle) {
-    text = DAV.state === 'yes' ? tt('서버에 연결 안 됨') : hasFsa ? tt('파일에 연결 안 됨') : tt('연결 안 됨')
-    if (dirty()) { cls = 'warn'; text += ' · ' + tt('저장 안 된 변경 (Ctrl+S)') }
+    text = DAV.state === 'yes' ? tt('Not connected to the server') : hasFsa ? tt('Not connected to a file') : tt('Not connected')
+    if (dirty()) { cls = 'warn'; text += ' · ' + tt('Unsaved changes (Ctrl+S)') }
   } else if (F.conflict) {
     cls = 'bad'
-    text = F.conflict.kind === 'invalid' ? byKind(F.handle, tt('클라우드 문서를 읽을 수 없음'), tt('서버 문서를 읽을 수 없음'), tt('디스크 문서를 읽을 수 없음'))
-      : byKind(F.handle, tt('클라우드와 충돌'), tt('서버와 충돌'), tt('디스크와 충돌'))
+    text = F.conflict.kind === 'invalid' ? byKind(F.handle, tt("Can't read the cloud document"), tt("Can't read the server document"), tt('Can’t read the document on disk'))
+      : byKind(F.handle, tt('Conflict with cloud'), tt('Conflict with server'), tt('Conflict with disk'))
   }
-  else if (F.error) { cls = 'bad'; text = F.error.name === 'NetworkError' ? tt('연결 끊김 · 다시 시도 중') : docTooBigErr(F.error) ? tt('문서가 너무 커서 저장하지 못함 · 눌러서 나누기') : tt('저장 실패 · 다시 시도 중') }
-  else if (F.writing || dirty()) { cls = 'busy'; text = tt('저장 중…') }
-  else { cls = 'ok'; text = F.savedAt ? tt('저장됨 {time}', { time: F.savedAt.toLocaleTimeString(UI_LOCALE) }) : tt('저장됨') }
+  else if (F.error) { cls = 'bad'; text = F.error.name === 'NetworkError' ? tt('Offline · Retrying') : docTooBigErr(F.error) ? tt('Too large to save · Click to split') : tt('Save failed · Retrying') }
+  else if (F.writing || dirty()) { cls = 'busy'; text = tt('Saving…') }
+  else { cls = 'ok'; text = F.savedAt ? tt('Saved {time}', { time: F.savedAt.toLocaleTimeString(UI_LOCALE) }) : tt('Saved') }
   ui.status.className = 'status edit-only ' + cls
-  ui.status.title = F.handle ? tt('편집 내용이 {name}에 실시간으로 저장됩니다', { name: handleLabel(F.handle) })
-    : window.offidiaMobile ? tt('문서 설정')
-    : DAV.state === 'yes' ? tt('눌러서 이 페이지를 내준 서버나 클라우드에 연결') : hasFsa ? tt('눌러서 이 HTML 파일이나 클라우드에 연결') : tt('서버에 연결')
+  ui.status.title = F.handle ? tt('Edits are saved to {name} in real time', { name: handleLabel(F.handle) })
+    : window.offidiaMobile ? tt('Document settings')
+    : MONGO.down ? tt('Click to reconnect to the MongoDB server')
+    : DAV.state === 'yes' ? tt('Click to connect to the server this note came from, or the cloud') : hasFsa ? tt('Click to connect to this HTML file or the cloud') : tt('Connect to server')
   ui.status.style.cursor = 'pointer'
   if (F.handle) ui.status.setAttribute('aria-haspopup', 'menu')
   else ui.status.removeAttribute('aria-haspopup')
@@ -67,8 +71,10 @@ function renderStatus() {
 }
 function onStatusClick() {
   if (F.handle && docTooBigErr(F.error)) { void splitFlow(); return } // 크기 때문에 저장하지 못했다: 나누기(doc-split.js)
+  if (F.handle?.mongo) { openDocumentMenu(ui.status); return }
   if (F.handle) { openConnMenu(); return }
   if (window.offidiaMobile) { openDocumentMenu(ui.status); return }
+  if (MONGO.down && /^https?:$/.test(location.protocol)) { void mongoRetryBoot(); return }
   if (hasFsa || davMaybe()) connectFlow()
   else cloudConnectFlow(cloudLink())
 }
@@ -76,13 +82,13 @@ function onStatusClick() {
 function openConnMenu() {
   const hd = F.handle
   openMenu(ui.status.getBoundingClientRect(), [
-    hd.mongo ? { label: tt('서버 연결 끊기'), icon: '⛓', hint: handleLabel(hd), action: () => { disconnect(true); toast(tt('서버 연결을 끊었습니다. 이후 편집 내용은 이 브라우저에 임시로 보관됩니다'), 5000) } }
+    hd.mongo ? { label: tt('Disconnect from server'), icon: '⛓', hint: handleLabel(hd), action: () => { disconnect(true); toast(tt('Disconnected from the server. Changes are now kept only in this browser.'), 5000) } }
       : hd.cloud ? cloudMenuItem()
-      : hd.dav ? { label: tt('서버 연결 끊기'), icon: '⛓', hint: handleLabel(hd), action: () => {
+      : hd.dav ? { label: tt('Disconnect from server'), icon: '⛓', hint: handleLabel(hd), action: () => {
         disconnect(true)
-        toast(tt('서버 연결을 끊었습니다. 이후 편집 내용은 이 브라우저에 임시로 보관되고, 다음에 열 때도 서버에 저절로 잇지 않습니다'), 5000)
+        toast(tt("Disconnected from the server. From now on, edits are kept temporarily in this browser, and the note won't reconnect to the server automatically next time."), 5000)
       } }
-        : { label: tt('파일 연결 끊기'), icon: '⛓', hint: hd.name, action: () => { disconnect(true); toast(tt('파일 연결을 끊었습니다')) } },
+        : { label: tt('Disconnect file'), icon: '⛓', hint: hd.name, action: () => { disconnect(true); toast(tt('Disconnected the file.')) } },
     hd.cloud && cloudAutoMenuItem(),
   ].filter(Boolean), { keyboard: true, cls: 'conn-menu' })
 }
@@ -148,14 +154,14 @@ async function writeNow() {
     if (err && (err.name === 'NetworkError' || (handle.save && (err.name === 'NotAllowedError' || err.name === 'NotFoundError')))) console.warn('[offidia] 저장 실패', err.message)
     else console.error('[offidia] 저장 실패', err)
     if (err && (err.name === 'NotAllowedError' || err.name === 'SecurityError')) {
-      toast(byKind(handle, handle.cloud && tt('{service} 로그인이 만료됐거나 권한이 없습니다. 상태 표시를 눌러 다시 연결하세요. {detail}', { service: CLOUD[handle.cloud].name, detail: cloudErrMsg(err) }),
-        tt('서버에 저장할 권한이 없습니다. 상태 표시를 눌러 다시 연결하세요. {detail}', { detail: cloudErrMsg(err) }),
-        tt('파일 쓰기 권한이 없습니다. 상태 표시를 눌러 다시 연결하세요.')), 6000)
+      toast(byKind(handle, handle.cloud && tt('Your {service} sign-in expired or lacks permission. Click the status indicator to reconnect. {detail}', { service: CLOUD[handle.cloud].name, detail: cloudErrMsg(err) }),
+        tt("You don't have permission to save to the server. Click the status indicator to reconnect. {detail}", { detail: cloudErrMsg(err) }),
+        tt('No permission to write to the file. Click the status indicator to reconnect.')), 6000)
       disconnect(false); scheduleDraft() // 저장 못 한 변경은 이 브라우저의 임시본으로
     } else if (err && err.name === 'NotFoundError') {
-      toast(byKind(handle, tt('클라우드의 파일을 찾을 수 없습니다(이동 · 삭제?). 다시 연결하거나 사본을 내려받으세요.'),
-        tt('서버에서 파일을 찾을 수 없습니다(이동 · 삭제?). 다시 연결하거나 사본을 내려받으세요.'),
-        tt('연결된 파일을 찾을 수 없습니다(이동/삭제?). 다시 연결하거나 사본을 내려받으세요.')), 6000)
+      toast(byKind(handle, tt("Can't find the file in the cloud (moved or deleted?). Reconnect or download a copy."),
+        tt("Couldn't find the file on the server (moved or deleted?). Reconnect or download a copy."),
+        tt('Can’t find the connected file (moved or deleted?). Reconnect or download a copy.')), 6000)
       disconnect(false); scheduleDraft()
     }
   } finally {
@@ -174,12 +180,12 @@ async function diskChanged(handle, file) {
     const codeChanged = r.shell !== F.shell
     F.shell = r.shell
     F.stamp = stampOf(file)
-    if (codeChanged) toast(tt('파일의 앱 코드가 바뀌었습니다. 새로고침하면 새 코드가 적용됩니다.'), 5000)
+    if (codeChanged) toast(tt('The app code in the file has changed. Reload to apply the new code.'), 5000)
     return
   }
   const incoming = r.body ? parseDocText(r.body, r.assets) : null
   if (!incoming) { F.conflict = { kind: 'invalid' }; showConflict(); renderStatus(); return }
-  if (!dirty()) { applyDisk(incoming, r, file); toast(byKind(handle, tt('클라우드에서 바뀐 내용을 불러왔습니다'), tt('서버에서 바뀐 내용을 불러왔습니다'), tt('파일에서 바뀐 내용을 불러왔습니다'))); return }
+  if (!dirty()) { applyDisk(incoming, r, file); toast(byKind(handle, tt('Loaded changes from the cloud'), tt('Loaded changes from the server'), tt('Loaded changes from the file'))); return }
   F.conflict = { kind: 'both' }
   showConflict()
   renderStatus()
@@ -221,15 +227,15 @@ function pollDisk() {
     let file
     try { file = await handle.getFile() } catch (err) {
       if (handle.save && err && err.name === 'NotAllowedError') { // 로그인이 풀렸거나 서버가 읽기를 막았다: 끊고 임시본으로
-        toast(handle.cloud ? tt('{service} 로그인이 만료됐거나 권한이 없습니다. 상태 표시를 눌러 다시 연결하세요.', { service: CLOUD[handle.cloud].name })
-          : tt('서버가 파일 읽기를 허락하지 않습니다. 상태 표시를 눌러 다시 연결하세요. {detail}', { detail: cloudErrMsg(err) }), 6000)
+        toast(handle.cloud ? tt('Your {service} sign-in expired or lacks permission. Click the status indicator to reconnect.', { service: CLOUD[handle.cloud].name })
+          : tt("The server won't let you read the file. Click the status indicator to reconnect. {detail}", { detail: cloudErrMsg(err) }), 6000)
         disconnect(false); scheduleDraft()
         return
       }
       if (!F.error) {
         F.error = err; renderStatus()
         const error = err.message || err.name
-        toast(byKind(handle, tt('클라우드의 파일을 읽을 수 없습니다: {error}', { error }), tt('서버의 파일을 읽을 수 없습니다: {error}', { error }), tt('연결된 파일을 읽을 수 없습니다: {error}', { error })), 5000)
+        toast(byKind(handle, tt("Can't read the file in the cloud: {error}", { error }), tt("Can't read the file on the server: {error}", { error }), tt('Can’t read the connected file: {error}', { error })), 5000)
       }
       return
     }
@@ -250,11 +256,11 @@ function showConflict() {
   if (!c || !F.handle) return hideBanner()
   const name = handleLabel(F.handle)
   const msg = c.kind === 'invalid'
-    ? tt('{name}의 문서 블록을 읽을 수 없습니다. 다른 프로그램이 고치는 중이거나 JSON이 깨졌습니다. 파일이 바로잡히면 자동으로 다시 불러오며, 그동안 저장은 멈춥니다.', { name })
-    : tt('{name}이(가) 다른 곳에서 바뀌었는데, 여기에도 아직 저장되지 않은 변경이 있습니다.', { name })
+    ? tt('Can’t read the document block in {name}. Another program may be editing it, or the JSON is broken. It will reload automatically once the file is fixed; saving is paused until then.', { name })
+    : tt('{name} was changed elsewhere, and there are also unsaved changes here.', { name })
   showBanner('conflict', [h('span', null, svgIcon('triangle-alert')), h('span', { class: 'grow' }, msg),
-    c.kind === 'both' && h('button', { onclick: () => resolveConflict('disk') }, tt('파일 내용 불러오기')),
-    h('button', { class: 'primary', onclick: () => resolveConflict('mine') }, tt('내 버전으로 덮어쓰기'))])
+    c.kind === 'both' && h('button', { onclick: () => resolveConflict('disk') }, tt('Load file contents')),
+    h('button', { class: 'primary', onclick: () => resolveConflict('mine') }, tt('Overwrite with my version'))])
 }
 // 위쪽 띠는 하나를 돌려 쓴다(임시본 · 충돌 · 클라우드 다시 잇기 …). kind로 지금 무엇을 묻는 띠인지 적어 둔다
 function showBanner(kind, children) { ui.banner.replaceChildren(...children.filter(Boolean)); ui.banner.dataset.kind = kind; ui.banner.hidden = false }
@@ -267,9 +273,9 @@ function resolveConflict(which) {
     const file = await handle.getFile(), r = await readDocFile(file)
     if (which === 'disk') {
       const incoming = r.body ? parseDocText(r.body, r.assets) : null
-      if (!incoming) { toast(tt('파일의 문서를 읽을 수 없습니다')); return }
+      if (!incoming) { toast(tt('Can’t read the document in the file')); return }
       applyDisk(incoming, r, file)
-      toast(tt('파일 내용을 불러왔습니다. Ctrl+Z로 내 버전으로 돌아갈 수 있습니다.'), 4000)
+      toast(tt('Loaded the file contents. Press Ctrl+Z to go back to your version.'), 4000)
     } else {
       if (r.body !== null) F.shell = r.shell // 셸이 망가졌으면 마지막으로 알던 셸로 파일 전체를 복구한다
       F.stamp = F.seen = stampOf(file)
@@ -277,6 +283,6 @@ function resolveConflict(which) {
       hideBanner()
       if (!dirty()) S.savedRev = -1
     }
-  }).then(() => { renderStatus(); if (which === 'mine') flush() }, (e) => { toast(tt('파일을 읽지 못했습니다: {error}', { error: cloudErrMsg(e) }), 5000) })
+  }).then(() => { renderStatus(); if (which === 'mine') flush() }, (e) => { toast(tt("Couldn't read the file: {error}", { error: cloudErrMsg(e) }), 5000) })
 }
 

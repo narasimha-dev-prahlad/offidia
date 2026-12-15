@@ -35,7 +35,7 @@ const { ok, info, boot, full } = require('./lib/db-full-env')
   }
   let r = await viaMenu('v5', 'T-plain'); ok(r && r.props.dt === today && r.props.num === 77, 'calendar: template row gets today', r && r.props)
   r = await viaMenu('v5', 'T-dated'); ok(r && r.props.dt === '2030-01-05', 'calendar: template date wins over default', r && r.props)
-  r = await viaMenu('v5', 'Empty page'); ok(r && r.props.dt === today, 'calendar: blank page gets today', r && r.props)
+  r = await viaMenu('v5', 'Empty note'); ok(r && r.props.dt === today, 'calendar: blank page gets today', r && r.props)
   r = await viaMenu('v6', 'T-plain'); ok(r && r.props.dt === today, 'timeline: template row gets today', r && r.props)
   await E(`commit(() => { viewOf('D','v2').filters = [{ prop: 'sel', op: 'is', value: 'st2' }] })`)
   r = await viaMenu('v2', 'T-plain'); ok(r && r.props.sel === 'st2' && r.props.num === 77, 'board: template row gets filter default', r && r.props)

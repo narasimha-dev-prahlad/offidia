@@ -19,7 +19,7 @@ async function resumeConnection(wantEdit, drafted = false) {
   const ok = !!re && (await adopt(re, false, false, true))
   if (wantEdit) {
     if (ok || !hasFsa) setMode('edit')
-    else toast(tt('편집을 이어가려면 ✏️ 편집을 누르세요'), 4000)
+    else toast(tt('Click ✏️ Edit to keep editing'), 4000)
   }
 }
 async function boot(mobile) {
@@ -43,12 +43,12 @@ async function boot(mobile) {
   renderAll()
   flushBlockJump()
   changeHooks.push(onDocChanged)
-  if (MONGO.draftPending) { MONGO.draftPending = false; void flush() }
+  if (MONGO.draftPending) { MONGO.draftPending = false; S.savedRev = S.rev - 1; void flush() }
   initInputExtras()
   if (mobile) return
   if (broken) {
     showBanner('broken', [h('span', null, svgIcon('triangle-alert')), h('span', { class: 'grow' },
-      tt('이 파일의 문서 블록(#{id})을 읽을 수 없어 시작 문서를 보여 줍니다. 텍스트 편집기로 JSON을 확인하세요. 이 상태에서는 파일에 연결해도 덮어쓰지 않습니다.', { id: DOC_BLOCK_ID }))])
+      tt('Can’t read this file’s document block (#{id}), so a starter document is shown. Check the JSON in a text editor. While in this state, connecting to the file won’t overwrite it.', { id: DOC_BLOCK_ID }))])
     return
   }
   const drafted = checkDraft()

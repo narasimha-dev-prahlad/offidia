@@ -52,10 +52,10 @@ window.__dirtyScreen = (title) => { checkpoint(); S.doc.pages.find((p) => p.id =
   await start(`adopt(__mk('offidia.html', __edited((d) => { d.pages.find((p) => p.id === d.home).title = 'MARK-DISK'; d.pages.push({ id: 'p-new-disk', title: 'MARK-NEW', icon: '', parent: null, blocks: [] }); d.modified = new Date(Date.now() + 60000).toISOString() })), true)`)
   await page.waitForSelector('.modal h2:text-is("The file and the screen differ")')
   eq('file changed: sides tagged (file changed · no unsaved changes), file is newer', await sides(),
-    [{ side: 'file', tag: 'Changed since this page was opened', newer: true }, { side: 'screen', tag: 'No unsaved changes', newer: false }])
+    [{ side: 'file', tag: 'Changed since this note was opened', newer: true }, { side: 'screen', tag: 'No unsaved changes', newer: false }])
   const diff = await page.textContent('.modal .sc-diff')
-  ok(/Only in the file: 1 page/.test(diff) && /MARK-NEW/.test(diff) && /Different in both: 1 page/.test(diff), 'file changed: page diff lists the new and the changed page', diff)
-  ok(/offidia\.html changed after this page was opened\. There are no unsaved changes on screen/.test(await page.textContent('.modal .sc-lead')), 'file changed: lead explains why loading is right', await page.textContent('.modal .sc-lead'))
+  ok(/Only in the file: 1 note/.test(diff) && /MARK-NEW/.test(diff) && /Different in both: 1 note/.test(diff), 'file changed: page diff lists the new and the changed page', diff)
+  ok(/offidia\.html changed after this note was opened\. There are no unsaved changes on screen/.test(await page.textContent('.modal .sc-lead')), 'file changed: lead explains why loading is right', await page.textContent('.modal .sc-lead'))
   eq('file changed: load is the recommended (primary, focused) button', [await buttons(), await page.evaluate(() => document.activeElement.textContent)],
     [['Cancel', 'Overwrite the file with the screen', 'Load file contents*'], 'Load file contents'])
   eq('file changed: not connected while asking', await ev('!!F.handle'), false)
@@ -69,7 +69,7 @@ window.__dirtyScreen = (title) => { checkpoint(); S.doc.pages.find((p) => p.id =
   await ev(`__dirtyScreen('MARK-MINE')`)
   await start(`adopt(__mk('offidia.html', __edited((d) => { d.pages.find((p) => p.id === d.home).title = 'MARK-THEIRS' })), true)`)
   await page.waitForSelector('.modal h2:text-is("The file and the screen differ")')
-  eq('both: sides tagged', (await sides()).map((s) => s.tag), ['Changed since this page was opened', 'Unsaved changes'])
+  eq('both: sides tagged', (await sides()).map((s) => s.tag), ['Changed since this note was opened', 'Unsaved changes'])
   eq('both: no recommended button', (await buttons()).some((b) => b.endsWith('*')), false)
   ok(/there are unsaved changes on screen too/.test(await page.textContent('.modal .sc-lead')), 'both: lead warns that one side is lost', await page.textContent('.modal .sc-lead'))
   await page.click('.modal .acts button:has-text("Overwrite the file with the screen")')
@@ -118,7 +118,7 @@ window.__dirtyScreen = (title) => { checkpoint(); S.doc.pages.find((p) => p.id =
     return r
   }
   const g = await guide('edit')
-  eq('guide: body is one line naming this file, then the way to import other files', g.body, ['P:Choose offidia.html, the file that’s open now, and your edits are saved to it in real time.', 'P:To open other files such as Markdown or Word, use Import… — they come into this document as pages.'])
+  eq('guide: body is one line naming this file, then the way to import other files', g.body, ['P:Choose offidia.html, the file that’s open now, and your edits are saved to it in real time.', 'P:To open other files such as Markdown or Word, use Import… — they come into this document as notes.'])
   eq('guide from edit: Edit without connecting', g.buttons, ['Cancel', 'Edit without connecting', 'Cloud…', 'Choose file…*'])
   eq('guide: cancel returns null', g.result, null)
   eq('guide from Ctrl+S: Download a copy instead', (await guide('save')).buttons, ['Cancel', 'Download a copy', 'Cloud…', 'Choose file…*'])

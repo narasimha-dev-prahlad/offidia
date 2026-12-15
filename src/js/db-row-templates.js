@@ -38,18 +38,18 @@ function openTemplateMenu(dbId, viewId, anchor) {
   openPop({ getBoundingClientRect: () => rect }, () => {
     const dbp = dbPageOf(dbId)
     if (!dbp) return null
-    const box = h('div', { class: 'tpop' }, h('div', { class: 'sec' }, tt('템플릿으로 새로 만들기')))
+    const box = h('div', { class: 'tpop' }, h('div', { class: 'sec' }, tt('New from template')))
     const list = dbTemplates(dbp)
     for (const t of list) {
       box.append(h('div', { class: 'row' },
-        popBtn([h('span', null, iconNode(t.icon || defaultPageIcon())), h('span', { class: 'tn' }, t.title || tt('제목 없는 템플릿')), dbp.db.defaultTemplate === t.id ? h('span', { class: 'pill' }, tt('기본')) : null],
+        popBtn([h('span', null, iconNode(t.icon || defaultPageIcon())), h('span', { class: 'tn' }, t.title || tt('Untitled template')), dbp.db.defaultTemplate === t.id ? h('span', { class: 'pill' }, tt('Default')) : null],
           () => { closePop(); addRow(dbId, viewId, { tpl: t.id, open: true, soft: barPreset(dbId, viewId) }) }, 'grow'),
         popBtn('⋯', (e) => templateActions(dbId, viewId, t.id, e.currentTarget.getBoundingClientRect(), rect), 'x')))
     }
-    if (!list.length) box.append(h('div', { class: 'faint pad' }, tt('템플릿이 없습니다. 속성 값과 본문을 미리 채운 템플릿을 만들어 보세요.')))
+    if (!list.length) box.append(h('div', { class: 'faint pad' }, tt('No templates yet. Try making one with property values and content filled in.')))
     box.append(h('div', { class: 'acts' },
-      popBtn(tt('📄 빈 페이지'), () => { closePop(); addRow(dbId, viewId, { tpl: 'none', open: true, soft: barPreset(dbId, viewId) }) }),
-      popBtn(tt('+ 새 템플릿'), () => newTemplate(dbId, viewId))))
+      popBtn(tt('📄 Empty note'), () => { closePop(); addRow(dbId, viewId, { tpl: 'none', open: true, soft: barPreset(dbId, viewId) }) }),
+      popBtn(tt('+ New template'), () => newTemplate(dbId, viewId))))
     return box
   }, { cls: 'wide' })
 }
@@ -59,20 +59,20 @@ function templateActions(dbId, viewId, tplId, r, back) {
   const isDefault = (dbPageOf(dbId) || { db: {} }).db.defaultTemplate === tplId
   closePop()
   openMenu(r, [
-    { label: tt('편집'), icon: '✎', action: () => openRow(tplId, { dbId, viewId }) },
-    { label: tt('복제'), icon: '⧉', action: () => {
+    { label: tt('Edit'), icon: '✎', action: () => openRow(tplId, { dbId, viewId }) },
+    { label: tt('Duplicate'), icon: '⧉', action: () => {
       const src = pageById(tplId)
       if (!src) return
-      const copy = { ...JSON.parse(JSON.stringify(src)), id: uid('p'), title: tt('{name} (사본)', { name: src.title || tt('제목 없는 템플릿') }), created: nowIso(), updated: nowIso() }
+      const copy = { ...JSON.parse(JSON.stringify(src)), id: uid('p'), title: tt('{name} (copy)', { name: src.title || tt('Untitled template') }), created: nowIso(), updated: nowIso() }
       copy.blocks = cloneRowBlocks(copy.blocks)
       dbCommit(() => insertRowPage(dbId, copy, tplId))
       reopen()
     } },
-    { label: isDefault ? tt('기본 템플릿 해제') : tt('기본 템플릿으로 지정'), icon: '★', hint: isDefault ? null : tt('새 행을 만들 때마다 적용'), action: () => {
+    { label: isDefault ? tt('Unset as default') : tt('Set as default'), icon: '★', hint: isDefault ? null : tt('Applied to every new row'), action: () => {
       dbCommit(() => { const d = dbPageOf(dbId); if (!d) return; if (isDefault) delete d.db.defaultTemplate; else d.db.defaultTemplate = tplId })
       reopen()
     } },
-    { label: tt('삭제'), icon: '🗑', danger: true, action: () => {
+    { label: tt('Delete'), icon: '🗑', danger: true, action: () => {
       const doomed = new Set([tplId, ...pageDescendants(tplId).map((p) => p.id)])
       dbCommit(() => {
         purgeRelations(doomed)
@@ -88,7 +88,7 @@ function newTemplate(dbId, viewId) {
   if (dbLockGuard(dbId)) return
   const t = newRowPage(dbId)
   t.tpl = true
-  t.title = tt('새 템플릿')
+  t.title = tt('New template')
   closePop()
   dbCommit(() => insertRowPage(dbId, t))
   openRow(t.id, { dbId, viewId, focusTitle: true })
@@ -96,8 +96,8 @@ function newTemplate(dbId, viewId) {
 /** 템플릿 페이지 맨 위의 안내 */
 function templateBanner(p, dbp) {
   // 데이터베이스 링크가 문장 가운데 들어간다: 번역된 글을 {db} 자리에서 나눠 그 사이에 링크를 끼운다(언어마다 자리가 다르다)
-  const [pre, post] = tt('{db} 데이터베이스의 템플릿입니다. 이 템플릿으로 만든 행은 여기의 속성 값과 본문을 복제해 시작합니다. 제목은 템플릿 이름입니다.').split('{db}')
-  return h('div', { class: 'db-tpl-banner' }, svgIcon('layout-template'), ' ', pre || null, h('a', { href: '#p/' + dbp.id }, dbp.title || tt('제목 없음')),
+  const [pre, post] = tt("This is a template in the {db} database. Rows created from it start with a copy of these property values and content. The title is the template's name.").split('{db}')
+  return h('div', { class: 'db-tpl-banner' }, svgIcon('layout-template'), ' ', pre || null, h('a', { href: '#p/' + dbp.id }, dbp.title || tt('Untitled')),
     post || null)
 }
 /** 빈 행 페이지의 본문 자리: 템플릿 고르기 */
@@ -105,8 +105,8 @@ function appendTemplateHint(p, dbp, edit) {
   if (!edit || p.tpl || !rowBodyEmpty(p)) return
   const list = dbTemplates(dbp)
   if (!list.length) return
-  ui.page.append(h('div', { class: 'db-tpl-hint' }, h('div', { class: 'faint' }, tt('빈 페이지입니다. 그대로 입력하거나 템플릿을 고르세요.')),
+  ui.page.append(h('div', { class: 'db-tpl-hint' }, h('div', { class: 'faint' }, tt('This note is empty. Start typing or choose a template.')),
     list.map((t) => h('button', { type: 'button', onclick: () => commit(() => { const r = pageById(p.id), x = pageById(t.id); if (r && x) applyTemplate(r, x) }) },
-      h('span', null, iconNode(t.icon || defaultPageIcon())), t.title || tt('제목 없는 템플릿')))))
+      h('span', null, iconNode(t.icon || defaultPageIcon())), t.title || tt('Untitled template')))))
 }
 

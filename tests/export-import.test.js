@@ -142,7 +142,7 @@ const DOC = {
   await page.waitForSelector('.modal:has-text("Import complete")')
   await page.screenshot({ path: path.join(DIR, 'shot-import-done.png') })
   const doneText = await page.textContent('.modal')
-  ok(/Imported 3 pages/.test(doneText) && /1 database \(3 rows\)/.test(doneText) && /1 image/.test(doneText) && /1 skipped item/.test(doneText), '노션 md: 결과 요약 대화상자', doneText)
+  ok(/Imported 3 notes/.test(doneText) && /1 database \(3 rows\)/.test(doneText) && /1 image/.test(doneText) && /1 skipped item/.test(doneText), '노션 md: 결과 요약 대화상자', doneText)
   await closeModal()
   d = await doc()
   const N = byTitle('프로젝트 노트'), NS = byTitle('하위 페이지'), ND = byTitle('더 깊은 페이지'), NDB = byTitle('읽을 책')
@@ -276,7 +276,7 @@ const DOC = {
     for (let i = 0; i < 100 && !/Import complete/.test((document.querySelector('.modal') || {}).textContent || ''); i++) await new Promise((r) => setTimeout(r, 30))
     return (document.querySelector('.modal') || {}).textContent || ''
   }, fs.readFileSync(path.join(FIX, 'beta.md')).toString('base64'))
-  ok(/Imported 1 page/.test(dropped), 'File 끌어 놓기로 Import', dropped)
+  ok(/Imported 1 note/.test(dropped), 'File 끌어 놓기로 Import', dropped)
   await closeModal()
   ok(await page.evaluate(() => document.querySelector('.page-title').textContent) === 'Beta 문서', '가져온 Go to page')
   await page.keyboard.press('Control+z'); await page.waitForTimeout(100)
@@ -305,7 +305,7 @@ const DOC = {
   const menuText = await page.evaluate(() => { document.querySelector('button[title="More"]').click(); const t = document.querySelector('.menu').textContent; document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); return t })
   await page.click('.ws-name')
   const docMenuText = await page.textContent('.doc-menu')
-  ok(/Copy page as Markdown/.test(menuText) && !/Copy document JSON/.test(docMenuText) && /Download a copy/.test(docMenuText), 'Page menu는 Markdown Copy, Document 메뉴는 Download a copy(Document JSON Copy는 None)', { menuText, docMenuText })
+  ok(/Copy note as Markdown/.test(menuText) && !/Copy document JSON/.test(docMenuText) && /Download a copy/.test(docMenuText), 'Page menu는 Markdown Copy, Document 메뉴는 Download a copy(Document JSON Copy는 None)', { menuText, docMenuText })
   await page.keyboard.press('Escape')
 
   // ---------- PDF (인쇄) ----------

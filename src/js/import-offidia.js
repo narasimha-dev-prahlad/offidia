@@ -15,12 +15,12 @@ async function offidiaParse(name, src) {
   if (extOf(name) === 'json') body = typeof src === 'string' ? src : decodeText(new Uint8Array(await src.arrayBuffer()))
   else {
     const r = await readDocFile(src)
-    if (r.body === null) throw new Error(tt('offidia 문서가 아닙니다'))
-    if (!r.body) throw new Error(tt('문서 블록이 비었습니다'))
+    if (r.body === null) throw new Error(tt('Not an offidia document'))
+    if (!r.body) throw new Error(tt('The document block is empty'))
     body = r.body; assets = r.assets
   }
   const doc = parseDocText(body, assets)
-  if (!doc) throw new Error(tt('문서를 읽을 수 없습니다'))
+  if (!doc) throw new Error(tt('Can’t read the document'))
   return doc
 }
 /** 고르기 화면의 나무. 데이터베이스 안(행 · 행 템플릿 · 행의 하위 페이지)은 데이터베이스와 함께 오므로 항목으로 내지 않는다(inner에 담는다) */
@@ -53,7 +53,7 @@ function offidiaIds(nodes) {
  *  돌려주는 문서는 다시 정규화한 것(자산은 쓰는 것만) */
 function offidiaSubset(doc, ids, opt, R) {
   const byId = new Map(doc.pages.map((p) => [p.id, p]))
-  const name = (id) => { const p = byId.get(id); return p ? p.title || tt('제목 없음') : '' }
+  const name = (id) => { const p = byId.get(id); return p ? p.title || tt('Untitled') : '' }
   const tpls = opt.templates ? templatesOf(doc) : []
   const known = new Set(ids) // 링크가 남아도 되는 페이지: 고른 것과 함께 오는 템플릿의 페이지
   for (const t of tpls) for (const p of t.pages) known.add(p.id)
@@ -83,19 +83,19 @@ function offidiaSubset(doc, ids, opt, R) {
       while (taken.has(id)) id += '~'
       taken.add(id)
       m.set(x.id, { id, name: x.name, type: 'text' })
-      R.skipped.push(tt('“{db}”의 “{prop}” — 이어진 데이터베이스 “{target}”를 고르지 않아 행 제목을 적은 텍스트로 바꿨습니다', { db: p.title || tt('제목 없음'), prop: x.name, target: name(x.db) || tt('데이터베이스') }))
+      R.skipped.push(tt('“{prop}” in “{db}” — the linked database “{target}” was not picked, so it became text with the row titles', { db: p.title || tt('Untitled'), prop: x.name, target: name(x.db) || tt('Database') }))
     }
     for (const x of p.db.props) {
       if (x.type !== 'rollup' || !m.has(x.rel)) continue
       m.set(x.id, null)
-      R.skipped.push(tt('“{db}”의 롤업 “{prop}” — 관계형을 텍스트로 바꿔 뺐습니다', { db: p.title || tt('제목 없음'), prop: x.name }))
+      R.skipped.push(tt('Rollup “{prop}” in “{db}” — removed because its relation became text', { db: p.title || tt('Untitled'), prop: x.name }))
     }
     if (m.size) conv.set(p.id, m)
   }
   // 다른 파일에 있는 페이지를 가리키던 하위 페이지 줄 · 데이터베이스 블록 → 그 파일로 가는 링크 한 줄
   const awayLine = (b, id) => {
     const to = opt.away && opt.away(id)
-    return to ? normalizeBlock({ type: 'p', html: `<a href="${escapeHtml(to)}">${escapeHtml(name(id) || tt('제목 없음'))} ↗</a>`, ...(b.indent ? { indent: b.indent } : {}) }, b.id) : null
+    return to ? normalizeBlock({ type: 'p', html: `<a href="${escapeHtml(to)}">${escapeHtml(name(id) || tt('Untitled'))} ↗</a>`, ...(b.indent ? { indent: b.indent } : {}) }, b.id) : null
   }
   const block = (b, page) => {
     if (b.type === 'page') return known.has(b.page) ? b : awayLine(b, b.page) // 고르지 않은 하위 페이지
@@ -106,7 +106,7 @@ function offidiaSubset(doc, ids, opt, R) {
         const line = awayLine(b, b.db)
         if (line) return line
         const d = byId.get(b.db)
-        if (d && d.parent !== page.id) R.skipped.push(tt('“{page}”의 링크된 보기 — 원본 데이터베이스 “{db}”를 고르지 않아 뺐습니다', { page: page.title || tt('제목 없음'), db: name(b.db) }))
+        if (d && d.parent !== page.id) R.skipped.push(tt('Linked view in “{page}” — removed because the source database “{db}” was not picked', { page: page.title || tt('Untitled'), db: name(b.db) }))
         return null
       }
       if (views) { b.views = views; if (!known.has(b.db)) b.db = views[0].db }
@@ -177,7 +177,7 @@ function offidiaApply(sub, o, R) {
   // 사용자 이모지: 이름이 겹치지 않는 것만(겹치면 이 문서의 것을 둔다). 그림은 같은 데이터면 이 문서의 자산을 함께 쓴다
   const mine = new Set(customEmojis().map((e) => e.name)), add = []
   for (const e of sub.emojis || []) {
-    if (mine.has(e.name)) { R.skipped.push(tt('사용자 이모지 :{name}: — 같은 이름이 이미 있어 이 문서의 것을 두었습니다', { name: e.name })); continue }
+    if (mine.has(e.name)) { R.skipped.push(tt('Custom emoji :{name}: — kept this document’s emoji with the same name', { name: e.name })); continue }
     let src = e.src
     if (src.startsWith('asset:')) {
       const data = sub.assets[src.slice(6)]
@@ -198,30 +198,30 @@ async function offidiaRun(doc, pick) {
   // live · docs · extra · assetOf: 미리 보기(filesPreviewSource)가 읽는다 — 정리한 문서 하나를 offidia 문서로 보인다
   const o = { parent: target && !target.db ? target.id : null, stop: false, live: null, docs: [], extra: {}, assetOf: new Map() }
   const R = { pages: 0, dbs: 0, rows: 0, templates: 0, emojis: 0, skipped: [], first: null }
-  const run = importStart(tt('offidia 문서에서 가져오는 중'), { onCancel: () => { o.stop = true }, source: () => filesPreviewSource(o) })
+  const run = importStart(tt('Importing from an offidia document'), { onCancel: () => { o.stop = true }, source: () => filesPreviewSource(o) })
   try {
-    await run.prog.set(tt('고른 페이지를 정리하는 중…'), 0.2)
+    await run.prog.set(tt('Preparing the picked notes…'), 0.2)
     const sub = offidiaSubset(doc, pick.ids, pick, R)
     o.docs.push(sub)
     Object.assign(o.extra, sub.assets)
     importHalt(o)
-    await run.prog.set(tt('문서에 넣는 중…'), 0.9)
+    await run.prog.set(tt('Adding to document…'), 0.9)
     o.parent = await importReady(run, o.parent)
     offidiaApply(sub, o, R)
   } catch (err) {
     importStop(run)
-    if (err && err.name === 'AbortError') { toast(tt('가져오기를 취소했습니다. 문서는 바뀌지 않았습니다'), 5000); return null }
+    if (err && err.name === 'AbortError') { toast(tt('Import canceled. The document was not changed'), 5000); return null }
     if (!(err && err.quiet)) console.error(err)
-    toast(tt('가져오지 못했습니다: {error}', { error: err && err.message ? err.message : err }), 6000)
+    toast(tt('Couldn’t import: {error}', { error: err && err.message ? err.message : err }), 6000)
     return null
   }
-  const got = [R.pages ? tt('페이지 {n}개', { n: R.pages }) : '', R.dbs ? tt('데이터베이스 {n}개({rows})', { n: R.dbs, rows: tt('행 {n}개', { n: R.rows }) }) : '',
-    R.templates ? tt('페이지 템플릿 {n}개', { n: R.templates }) : ''].filter(Boolean)
-  const title = got.length ? tt('가져오기 완료') : tt('가져온 것이 없습니다')
+  const got = [R.pages ? tt('{n} notes', { n: R.pages }) : '', R.dbs ? tt('{n} databases ({rows})', { n: R.dbs, rows: tt('{n} rows', { n: R.rows }) }) : '',
+    R.templates ? tt('{n} note templates', { n: R.templates }) : ''].filter(Boolean)
+  const title = got.length ? tt('Import complete') : tt('Nothing was imported')
   const summary = (folded) => importSummary(title, h('div', null,
-    h('p', null, got.length ? tt('가져왔습니다: {items}. 실행 취소(Ctrl+Z) 한 번으로 되돌릴 수 있습니다.', { items: got.join(' · ') }) : tt('가져올 수 있는 페이지를 찾지 못했습니다.')),
-    R.emojis ? h('p', { class: 'x-msg' }, tt('사용자 이모지 {n}개를 더했습니다.', { n: R.emojis })) : null,
-    R.skipped.length ? h('details', { class: 'x-skip', open: R.skipped.length <= 8 }, h('summary', null, tt('건너뛴 항목 {n}개', { n: R.skipped.length })),
+    h('p', null, got.length ? tt('Imported {items}. Undo (Ctrl+Z) once to revert.', { items: got.join(' · ') }) : tt('No importable notes were found.')),
+    R.emojis ? h('p', { class: 'x-msg' }, tt('Added {n} custom emojis.', { n: R.emojis })) : null,
+    R.skipped.length ? h('details', { class: 'x-skip', open: R.skipped.length <= 8 }, h('summary', null, tt('{n} skipped items', { n: R.skipped.length })),
       h('ul', null, R.skipped.slice(0, 300).map((s) => h('li', null, s)))) : null), R.first, folded)
   await importFinish(run, { title, first: R.first, parent: o.parent, summary })
   return { pages: R.pages, databases: R.dbs, rows: R.rows, templates: R.templates, emojis: R.emojis, skipped: R.skipped }
@@ -239,7 +239,7 @@ async function offidiaImportFile(file, opt = {}) {
   if (importBusy()) return null
   let doc
   try { doc = await offidiaParse(file.name, file) } catch (err) {
-    toast(tt('{name}을 열지 못했습니다: {error}', { name: file.name, error: err && err.message ? err.message : err }), 6000)
+    toast(tt('Couldn’t open {name}: {error}', { name: file.name, error: err && err.message ? err.message : err }), 6000)
     return null
   }
   return offidiaPickRun(doc, file.name, opt)
@@ -247,7 +247,7 @@ async function offidiaImportFile(file, opt = {}) {
 /** 읽은 문서 → 고르기 → 가져오기. 취소하면 null */
 async function offidiaPickRun(doc, fileName, opt = {}) {
   if (importBusy()) return null
-  if (S.mode !== 'edit') { await enterEdit(); if (S.mode !== 'edit') { toast(tt('가져오려면 편집 모드로 바꾸세요')); return null } }
+  if (S.mode !== 'edit') { await enterEdit(); if (S.mode !== 'edit') { toast(tt('Switch to edit mode to import')); return null } }
   const pick = await offidiaPickDialog(doc, fileName, opt)
   return pick ? offidiaRun(doc, pick) : null
 }
@@ -272,30 +272,30 @@ async function offidiaRouteFiles(files, opt = {}) {
  *  원본: File · offidia HTML 글 · 문서 JSON 글 · 문서 객체. only: 가져올 페이지 id 목록(그 하위까지 · 없으면 전부) */
 async function offidiaImportApi(src, opt = {}) {
   if (importBusy()) return null
-  if (S.mode !== 'edit') { await enterEdit(); if (S.mode !== 'edit') { toast(tt('가져오려면 편집 모드로 바꾸세요')); return null } }
+  if (S.mode !== 'edit') { await enterEdit(); if (S.mode !== 'edit') { toast(tt('Switch to edit mode to import')); return null } }
   let doc
   if (src && typeof src.arrayBuffer === 'function') doc = await offidiaParse(str(src.name), src)
   else if (typeof src === 'string') doc = await offidiaParse(/^\s*[{[]/.test(src) ? 'doc.json' : 'doc.html', src)
-  else { doc = normalizeDoc(cloneJson(src)); if (!doc) throw new Error(tt('문서를 읽을 수 없습니다')) }
+  else { doc = normalizeDoc(cloneJson(src)); if (!doc) throw new Error(tt('Can’t read the document')) }
   const nodes = offidiaTree(doc)
   let picked = nodes
   if (isObj(opt) && Array.isArray(opt.only)) {
     const want = new Set(opt.only.map(str)), inside = (n) => { for (let x = n; x; x = x.up) if (want.has(x.p.id)) return true; return false }
     picked = nodes.filter(inside)
   }
-  if (!picked.length) { toast(tt('가져올 페이지를 찾지 못했습니다')); return null }
+  if (!picked.length) { toast(tt('No notes to import')); return null }
   return offidiaRun(doc, { ids: offidiaIds(picked), parent: (opt && opt.parent) || null, templates: !!(opt && opt.templates), emojis: !!(opt && opt.emojis) })
 }
 
 // ---- 고르기 화면: 페이지 나무(접고 펼친다) · 넣을 곳 · 템플릿 · 이모지 ----
 function offidiaPickDialog(doc, fileName, opt) {
   const nodes = offidiaTree(doc)
-  if (!nodes.length) return modal({ title: tt('가져올 페이지가 없습니다'), body: tt('이 문서에는 페이지가 없습니다.') }).then(() => null)
+  if (!nodes.length) return modal({ title: tt('No notes to import'), body: tt('This document has no notes.') }).then(() => null)
   const saved = lsGet(OFFIDIA_IMPORT_KEY, {}), cur = curPage()
   const on = new Set(nodes)
   const open = new Set(nodes.length <= 40 ? nodes.filter((n) => n.kids.length) : []) // 작으면 다 펼쳐 둔다
   const below = (n) => { const out = []; const walk = (x) => { for (const c of x.kids) { out.push(c); walk(c) } }; walk(n); return out }
-  const all = h('input', { type: 'checkbox', 'aria-label': tt('모두 선택') }), count = h('span', null)
+  const all = h('input', { type: 'checkbox', 'aria-label': tt('Select all') }), count = h('span', null)
   const list = h('div', { class: 'ni-list oi-list', role: 'tree' })
   let goBtn = null // 가져오기 단추(고른 것이 없으면 끈다)
   const boxes = new Map() // 항목 → 상자(다시 그린 뒤 누른 상자에 초점을 돌려준다)
@@ -310,25 +310,25 @@ function offidiaPickDialog(doc, fileName, opt) {
       box.indeterminate = below(n).some((c) => on.has(c) !== box.checked)
       box.addEventListener('change', () => { for (const c of [n, ...below(n)]) { if (box.checked) on.add(c); else on.delete(c) } paint(n) })
       const shut = !open.has(n)
-      const tw = n.kids.length ? h('button', { type: 'button', class: 'oi-tw', 'aria-label': shut ? tt('펼치기') : tt('접기'),
+      const tw = n.kids.length ? h('button', { type: 'button', class: 'oi-tw', 'aria-label': shut ? tt('Expand') : tt('Collapse'),
         onclick: (e) => { e.preventDefault(); e.stopPropagation(); if (shut) open.add(n); else open.delete(n); paint(); const b = boxes.get(n); if (b) b.previousSibling.focus() } }, svgIcon(shut ? 'chevron-right' : 'chevron-down')) : h('span', { class: 'oi-tw' })
       list.append(h('label', { class: 'ni-item', role: 'treeitem', style: `--d:${n.depth}`, 'aria-expanded': n.kids.length ? String(!shut) : null }, tw, box,
         h('span', { class: 'ni-ic' }, iconNode(n.p.icon || defaultPageIcon(n.p))),
-        h('span', { class: 'ni-name' }, n.p.title || tt('제목 없음')),
-        h('span', { class: 'ni-kind' }, n.p.db ? tt('행 {n}개', { n: n.rows }) : n.kids.length ? tt('하위 {n}개', { n: below(n).length }) : '')))
+        h('span', { class: 'ni-name' }, n.p.title || tt('Untitled')),
+        h('span', { class: 'ni-kind' }, n.p.db ? tt('{n} rows', { n: n.rows }) : n.kids.length ? tt('{n} sub-notes', { n: below(n).length }) : '')))
       if (!shut) for (const c of n.kids) walk(c)
     }
     for (const n of nodes) if (!n.up) walk(n)
     list.scrollTop = top
     if (focus && boxes.has(focus)) boxes.get(focus).focus()
     const k = on.size
-    count.textContent = tt('{n} / {total}개 고름', { n: k, total: nodes.length })
+    count.textContent = tt('{n} of {total} selected', { n: k, total: nodes.length })
     all.checked = k === nodes.length
     all.indeterminate = k > 0 && k < nodes.length
     if (goBtn) goBtn.disabled = !k
   }
   all.addEventListener('change', () => { if (all.checked) for (const n of nodes) on.add(n); else on.clear(); paint() })
-  const where = h('select', null, h('option', { value: '' }, tt('최상위 페이지로')), cur && !cur.db ? h('option', { value: cur.id }, tt('“{title}”의 하위 페이지로', { title: cur.title || tt('제목 없음') })) : null)
+  const where = h('select', null, h('option', { value: '' }, tt('As top-level notes')), cur && !cur.db ? h('option', { value: cur.id }, tt('As sub-notes of “{title}”', { title: cur.title || tt('Untitled') })) : null)
   where.value = opt.parent && cur && opt.parent === cur.id && !cur.db ? cur.id : ''
   const nTpl = templatesOf(doc).length, nEmoji = (doc.emojis || []).length
   const tpl = h('input', { type: 'checkbox', class: 'oi-tpl' }), emo = h('input', { type: 'checkbox', class: 'oi-emoji' })
@@ -336,16 +336,16 @@ function offidiaPickDialog(doc, fileName, opt) {
   emo.checked = !!saved.emojis
   const same = doc.docId === S.doc.docId
   const body = h('div', { class: 'x-form cl-form ni-form' },
-    h('p', { class: 'x-note' }, tt('{file} · “{title}”의 페이지 {n}개입니다. 고른 페이지와 그 하위(데이터베이스는 행까지)를 이 문서에 합칩니다.', { file: fileName, title: doc.title || tt('제목 없음'), n: nodes.length })),
-    same ? h('p', { class: 'x-note oi-same' }, tt('지금 열려 있는 문서와 같은 문서입니다. 고른 페이지를 복제해 넣습니다.')) : null,
+    h('p', { class: 'x-note' }, tt('{file} · {n} notes in “{title}”. The picked notes and everything under them (rows for databases) are merged into this document.', { file: fileName, title: doc.title || tt('Untitled'), n: nodes.length })),
+    same ? h('p', { class: 'x-note oi-same' }, tt('This is the document that is open now. The picked notes will be duplicated.')) : null,
     h('label', { class: 'x-row ni-all' }, count, all),
     list,
-    h('label', { class: 'x-row' }, h('span', null, tt('넣을 곳')), where),
-    nTpl ? h('label', { class: 'x-row' }, h('span', null, tt('페이지 템플릿 {n}개도 가져오기', { n: nTpl })), tpl) : null,
-    nEmoji ? h('label', { class: 'x-row' }, h('span', null, tt('사용자 이모지 {n}개도 가져오기', { n: nEmoji })), emo) : null,
-    h('p', { class: 'x-note' }, tt('고르지 않은 페이지를 가리키던 링크는 글자로 남고, 하위 페이지 줄과 링크된 보기는 빠집니다.')))
+    h('label', { class: 'x-row' }, h('span', null, tt('Destination')), where),
+    nTpl ? h('label', { class: 'x-row' }, h('span', null, tt('Also import {n} note templates', { n: nTpl })), tpl) : null,
+    nEmoji ? h('label', { class: 'x-row' }, h('span', null, tt('Also import {n} custom emojis', { n: nEmoji })), emo) : null,
+    h('p', { class: 'x-note' }, tt('Links to notes you didn’t pick stay as plain text; sub-note lines and linked views for them are left out.')))
   paint()
-  return modal({ title: tt('offidia 문서에서 가져올 페이지'), body, actions: [{ label: tt('취소') }, { label: tt('가져오기'), primary: true, run: () => {
+  return modal({ title: tt('Notes to import from an offidia document'), body, actions: [{ label: tt('Cancel') }, { label: tt('Import'), primary: true, run: () => {
     const picked = nodes.filter((n) => on.has(n))
     if (!picked.length) return null
     const r = { ids: offidiaIds(picked), parent: where.value || null, templates: !!nTpl && tpl.checked, emojis: !!nEmoji && emo.checked }

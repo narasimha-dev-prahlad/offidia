@@ -129,16 +129,16 @@ async function importReadTree(entries, o, prog, R) {
     if (!files.has(name)) { files.set(name, en); lower.set(name.toLowerCase(), name) }
   }
   const nodes = new Map(), attach = new Set() // attach: 볼트의 첨부(노트가 쓰면 담는다)
-  const titleOf = (key) => key.split('/').pop().replace(/\s+[0-9a-f]{32}$/i, '').trim() || tt('제목 없음')
+  const titleOf = (key) => key.split('/').pop().replace(/\s+[0-9a-f]{32}$/i, '').trim() || tt('Untitled')
   const rank = { csv: 3, md: 2, html: 1 }
   for (const [path, en] of files) {
     const ext = extOf(path)
     const kind = /^(md|markdown|txt)$/.test(ext) ? 'md' : /^html?$/.test(ext) ? 'html' : /^(csv|tsv)$/.test(ext) ? 'csv' : ''
     if (o.obsidian && ext === 'base') { nodes.set(path, { key: path, kind: 'base', ext, path, en, mtime: en.mtime || 0, title: titleOf(stemOf(path)), dir: dirOf(path), blocks: [], order: [] }); continue } // 베이스: 데이터베이스나 링크된 보기가 된다
     if (!kind) {
-      if (o.obsidian && ext === 'canvas') R.skipped.push(tt('{path} — 옵시디언 캔버스는 옮기지 못했습니다', { path }))
+      if (o.obsidian && ext === 'canvas') R.skipped.push(tt('{path} — Obsidian canvases could not be imported', { path }))
       else if (o.obsidian) attach.add(path)
-      else if (!IMG_EXT[ext]) R.skipped.push(tt('{path} — 지원하지 않는 형식', { path }))
+      else if (!IMG_EXT[ext]) R.skipped.push(tt('{path} — Unsupported format', { path }))
       continue
     }
     let key = stemOf(path), all = false
@@ -146,7 +146,7 @@ async function importReadTree(entries, o, prog, R) {
     if (kind === 'csv' && /_all$/i.test(key) && (/[0-9a-f]{32}_all$/i.test(key) || files.has(key.slice(0, -4) + '.' + ext))) { all = true; key = key.slice(0, -4) }
     const old = nodes.get(key)
     if (old && (rank[old.kind] > rank[kind] || (old.kind === kind && !(all && !old.all)))) {
-      if (!(old.kind === 'csv' && kind !== 'html')) R.skipped.push(tt('{path} — 같은 이름의 페이지가 이미 있습니다', { path }))
+      if (!(old.kind === 'csv' && kind !== 'html')) R.skipped.push(tt('{path} — A note with the same name already exists', { path }))
       continue
     }
     nodes.set(key, { key, kind, ext, all, path, en, mtime: en.mtime || 0, title: titleOf(key), dir: dirOf(path), blocks: [], order: [] })
@@ -215,23 +215,23 @@ async function importReadTree(entries, o, prog, R) {
     n++
     importHalt(o)
     if (nd.kind === 'folder') continue
-    await prog.set(tt('{title} 읽는 중… ({done}/{total})', { title: nd.title, done: n, total: list.length }), 0.15 + 0.5 * n / list.length)
+    await prog.set(tt('Reading {title}… ({done}/{total})', { title: nd.title, done: n, total: list.length }), 0.15 + 0.5 * n / list.length)
     try {
       const text = decodeText(await nd.en.bytes())
       if (o.obsidian && nd.kind === 'md' && /^excalidraw-plugin[ \t]*:/m.test(frontMatter(text).yaml)) { // Excalidraw 그림 노트: 글이 아니다
         nodes.delete(nd.key)
-        R.skipped.push(tt('{path} — Excalidraw 그림은 옮기지 못했습니다', { path: nd.path }))
+        R.skipped.push(tt("{path} — Excalidraw drawings can't be imported", { path: nd.path }))
         continue
       }
       if (nd.kind === 'base') { const y = obsYaml(text); nd.spec = y == null && !text.replace(/#.*$/gm, '').trim() ? {} : y } // 빈 베이스: 모든 노트의 표
       else if (nd.kind === 'md') importReadMd(nd, text, o, nodes.get(dirOf(nd.key)))
       else if (nd.kind === 'html') {
-        if (nd.key === (root ? root + '/' : '') + 'index' && nodes.size > 1 && !/class="[^"]*page-body/.test(text) && /<a\s[^>]*href="[^"]+\.html"/i.test(text)) { nodes.delete(nd.key); R.skipped.push(tt('{path} — 목차 파일', { path: nd.path })); continue }
+        if (nd.key === (root ? root + '/' : '') + 'index' && nodes.size > 1 && !/class="[^"]*page-body/.test(text) && /<a\s[^>]*href="[^"]+\.html"/i.test(text)) { nodes.delete(nd.key); R.skipped.push(tt('{path} — Table of contents file', { path: nd.path })); continue }
         importReadHtml(nd, text)
       } else nd.csv = text
       if (nd.kind === 'csv') { nd.kind = 'db'; nd.blocks = []; const head = parseCsv(nd.csv)[0] || []; nd.heads = new Set(head.map((x) => x.trim())) }
     } catch (err) {
-      R.skipped.push(tt('{path} — 읽지 못했습니다 ({error})', { path: nd.path, error: err && err.message ? err.message : err }))
+      R.skipped.push(tt('{path} — Couldn’t read ({error})', { path: nd.path, error: err && err.message ? err.message : err }))
       nd.kind = 'folder'
       nd.blocks = []
     }
@@ -257,27 +257,27 @@ async function importReadTree(entries, o, prog, R) {
   let k = 0
   for (const [path, w] of want) {
     importHalt(o)
-    await prog.set(tt('그림 · 파일 담는 중… ({done}/{total})', { done: ++k, total: want.size }), 0.65 + 0.25 * k / want.size)
+    await prog.set(tt('Adding images and files… ({done}/{total})', { done: ++k, total: want.size }), 0.65 + 0.25 * k / want.size)
     const real = files.has(path) ? path : lower.get(path.toLowerCase()) || ''
     const en = real && files.get(real), ext = extOf(path)
     attach.delete(real)
     if (w.image) {
       const type = IMG_EXT[ext]
-      if (!en || !type) { R.skipped.push(tt('{path} — 이미지 파일이 묶음에 없습니다', { path })); continue }
-      try { w.src = await fileToAsset(new Blob([await en.bytes()], { type })); o.assetOf.set(path, w.src); R.images++ } catch { R.skipped.push(tt('{path} — 이미지를 읽지 못했습니다', { path })) }
+      if (!en || !type) { R.skipped.push(tt('{path} — Image file not found in the archive', { path })); continue }
+      try { w.src = await fileToAsset(new Blob([await en.bytes()], { type })); o.assetOf.set(path, w.src); R.images++ } catch { R.skipped.push(tt('{path} — Couldn’t read the image', { path })) }
       continue
     }
-    if (!en) { R.skipped.push(tt('{path} — 파일이 묶음에 없습니다', { path })); continue }
+    if (!en) { R.skipped.push(tt('{path} — file not found in the import', { path })); continue }
     try {
       const u8 = en.size > OBS_FILE_MAX ? { length: en.size } : await en.bytes() // 크면 읽지도 않는다
-      if (u8.length > OBS_FILE_MAX) { R.skipped.push(tt('{path} — {size}로 커서 담지 않았습니다({max}까지)', { path, size: fmtBytes(u8.length), max: fmtBytes(OBS_FILE_MAX) })); continue }
+      if (u8.length > OBS_FILE_MAX) { R.skipped.push(tt('{path} — not added: {size} is over the {max} limit', { path, size: fmtBytes(u8.length), max: fmtBytes(OBS_FILE_MAX) })); continue }
       const data = await readAsDataURL(new Blob([u8], { type: OBS_MIME[ext] || 'application/octet-stream' }))
       const key = 'file-' + cyrb53(data).toString(36)
       S.doc.assets[key] = data
       w.src = 'asset:' + key; w.size = u8.length
       o.assetOf.set(path, w.src)
       R.files++
-    } catch { R.skipped.push(tt('{path} — 파일을 읽지 못했습니다', { path })) }
+    } catch { R.skipped.push(tt("{path} — couldn't read the file", { path })) }
   }
   for (const nd of nodes.values()) {
     for (const b of nd.blocks) {
@@ -294,7 +294,7 @@ async function importReadTree(entries, o, prog, R) {
   }
   // 볼트에서 어느 노트도 쓰지 않은 첨부(그림은 빼고 센다 — 붙여 넣은 그림을 지운 흔적이 흔하다)
   const unused = [...attach].filter((p) => !IMG_EXT[extOf(p)])
-  if (unused.length) R.skipped.push(tt('첨부 {n}개는 어느 노트에서도 쓰지 않아 가져오지 않았습니다: {list}', { n: unused.length, list: unused.slice(0, 5).join(', ') + (unused.length > 5 ? ' …' : '') }))
+  if (unused.length) R.skipped.push(tt("{n} attachments aren't used by any note and were not imported: {list}", { n: unused.length, list: unused.slice(0, 5).join(', ') + (unused.length > 5 ? ' …' : '') }))
   return { nodes, linkNode }
 }
 /** 다른 offidia 문서의 페이지들을 이 문서에 합칠 모양으로: 겹치는 id는 새로 짓고 그 id를 가리키던 곳(부모·링크·멘션)을 고친다 */
@@ -390,7 +390,7 @@ async function importApply(tree, docs, o, R) {
   try {
     for (const nd of nodes) { nd.parent = tree.nodes.get(nd.upKey != null ? nd.upKey : dirOf(nd.key)) || null; nd.kids = [] } // upKey: 베이스가 행으로 옮긴 노트
     for (const nd of nodes) if (nd.parent) nd.parent.kids.push(nd)
-    for (const nd of nodes) if (nd.kind === 'db' && nd.parent && nd.parent.kind === 'db') { nd.kind = 'folder'; R.skipped.push(tt('{path} — 데이터베이스 안의 데이터베이스는 행으로만 가져왔습니다', { path: nd.path })) }
+    for (const nd of nodes) if (nd.kind === 'db' && nd.parent && nd.parent.kind === 'db') { nd.kind = 'folder'; R.skipped.push(tt('{path} — A database inside a database was imported as rows only', { path: nd.path })) }
     const sortKids = (list, order) => list.sort((a, b) => {
       const x = order.indexOf(a.key), y = order.indexOf(b.key)
       return (x < 0 ? 1e9 : x) - (y < 0 ? 1e9 : y) || cmpText(a.title, b.title)
@@ -460,7 +460,7 @@ async function importApply(tree, docs, o, R) {
             const m = INERT.createElement('a')
             m.setAttribute('href', '#p/' + t.id)
             m.setAttribute('data-page', t.id)
-            m.textContent = t.page.title || tt('제목 없음')
+            m.textContent = t.page.title || tt('Untitled')
             a.replaceWith(m)
           }
           return d.innerHTML
@@ -503,12 +503,12 @@ async function importFiles(files, opt = {}) {
   files = Array.from(files || [])
   if (!files.length) return null
   if (importBusy()) return null
-  if (S.mode !== 'edit') { await enterEdit(); if (S.mode !== 'edit') { toast(tt('가져오려면 편집 모드로 바꾸세요')); return null } }
+  if (S.mode !== 'edit') { await enterEdit(); if (S.mode !== 'edit') { toast(tt('Switch to edit mode to import')); return null } }
   const target = pageById(opt.parent)
   // live · docs · extra · assetOf: 가져오는 중 미리 보기가 읽는다(읽은 나무, offidia 문서와 그 자산, 묶음 안의 경로 → 담은 자산)
   const o = { parent: target && !target.db ? target.id : null, frontmatter: !!opt.frontmatter, obsidian: !!opt.obsidian, stop: false, live: null, docs: [], extra: {}, assetOf: new Map() }
   const R = { pages: 0, dbs: 0, rows: 0, images: 0, files: 0, skipped: [], first: null }
-  const run = importStart(tt('가져오는 중'), { onCancel: () => { o.stop = true }, source: () => filesPreviewSource(o) })
+  const run = importStart(tt('Importing'), { onCancel: () => { o.stop = true }, source: () => filesPreviewSource(o) })
   const prog = run.prog
   try {
     const entries = [], docs = o.docs
@@ -517,47 +517,47 @@ async function importFiles(files, opt = {}) {
       importHalt(o)
       const rel = f.relPath || f.webkitRelativePath || ''
       if (rel.includes('/')) { entries.push({ name: rel, size: f.size, mtime: f.lastModified || 0, dir: true, bytes: async () => new Uint8Array(await f.arrayBuffer()) }); continue } // dir: 고른 폴더 안의 파일
-      await prog.set(tt('{name} 여는 중…', { name: f.name }), 0.15 * i / files.length)
+      await prog.set(tt('Opening {name}…', { name: f.name }), 0.15 * i / files.length)
       const ext = extOf(f.name)
       try {
         if (ext === 'html' || ext === 'htm') {
           const r = await readDocFile(f) // offidia 문서: 큰 파일은 조각으로 읽고 자산 블록도 함께(core-fileformat.js)
           if (r.body === null) entries.push({ name: f.name, bytes: async () => new Uint8Array(await f.arrayBuffer()) }) // 보통 HTML 페이지
-          else { const d = r.body ? parseDocText(r.body, r.assets) : null; if (d) addDoc(d); else R.skipped.push(tt('{name} — 문서 블록이 비었거나 읽을 수 없습니다', { name: f.name })) }
+          else { const d = r.body ? parseDocText(r.body, r.assets) : null; if (d) addDoc(d); else R.skipped.push(tt('{name} — The document block is empty or unreadable', { name: f.name })) }
           continue
         }
         const u8 = new Uint8Array(await f.arrayBuffer())
         if (ext === 'zip') entries.push(...await zipReadDeep(u8))
-        else if (ext === 'json') { const d = parseDocText(decodeText(u8)); if (d) addDoc(d); else R.skipped.push(tt('{name} — offidia 문서(JSON)가 아닙니다', { name: f.name })) }
+        else if (ext === 'json') { const d = parseDocText(decodeText(u8)); if (d) addDoc(d); else R.skipped.push(tt('{name} — Not an offidia document (JSON)', { name: f.name })) }
         else if (ext === 'docx' || ext === 'enex') entries.push(...await officeEntries(f.name, u8, R))
         else entries.push({ name: f.name, mtime: f.lastModified || 0, bytes: async () => u8 })
       } catch (err) { R.skipped.push(`${f.name} — ${err && err.message ? err.message : err}`) }
     }
     const tree = entries.length ? await importReadTree(entries, o, prog, R) : null
     importHalt(o)
-    await prog.set(tt('문서에 넣는 중…'), 0.95)
+    await prog.set(tt('Adding to document…'), 0.95)
     o.parent = await importReady(run, o.parent)
     await importApply(tree, docs, o, R)
   } catch (err) {
     importStop(run)
-    if (err && err.name === 'AbortError') { toast(tt('가져오기를 취소했습니다. 문서는 바뀌지 않았습니다'), 5000); return null }
+    if (err && err.name === 'AbortError') { toast(tt('Import canceled. The document was not changed'), 5000); return null }
     if (!(err && err.quiet)) console.error(err)
-    toast(tt('가져오지 못했습니다: {error}', { error: err && err.message ? err.message : err }), 6000)
+    toast(tt('Couldn’t import: {error}', { error: err && err.message ? err.message : err }), 6000)
     return null
   }
   if (toastEl) toastEl.hidden = true // importCsv가 띄운 알림은 아래 요약으로 갈음한다
-  const got = [R.pages ? tt('페이지 {n}개', { n: R.pages }) : '', R.dbs ? tt('데이터베이스 {n}개({rows})', { n: R.dbs, rows: tt('행 {n}개', { n: R.rows }) }) : '',
-    R.images ? tt('이미지 {n}개', { n: R.images }) : '', R.files ? tt('첨부 파일 {n}개', { n: R.files }) : ''].filter(Boolean)
-  const any = got.length > 0, title = any ? tt('가져오기 완료') : tt('가져온 것이 없습니다')
+  const got = [R.pages ? tt('{n} notes', { n: R.pages }) : '', R.dbs ? tt('{n} databases ({rows})', { n: R.dbs, rows: tt('{n} rows', { n: R.rows }) }) : '',
+    R.images ? tt('{n} images', { n: R.images }) : '', R.files ? tt('{n} attachments', { n: R.files }) : ''].filter(Boolean)
+  const any = got.length > 0, title = any ? tt('Import complete') : tt('Nothing was imported')
   const summary = (folded) => importSummary(title, h('div', null,
-    h('p', null, any ? tt('가져왔습니다: {items}. 실행 취소(Ctrl+Z) 한 번으로 되돌릴 수 있습니다.', { items: got.join(' · ') }) : tt('가져올 수 있는 페이지를 찾지 못했습니다.')),
-    R.skipped.length ? h('details', { class: 'x-skip', open: R.skipped.length <= 8 }, h('summary', null, tt('건너뛴 항목 {n}개', { n: R.skipped.length })),
+    h('p', null, any ? tt('Imported {items}. Undo (Ctrl+Z) once to revert.', { items: got.join(' · ') }) : tt('No importable notes were found.')),
+    R.skipped.length ? h('details', { class: 'x-skip', open: R.skipped.length <= 8 }, h('summary', null, tt('{n} skipped items', { n: R.skipped.length })),
       h('ul', null, R.skipped.slice(0, 300).map((s) => h('li', null, s)))) : null), R.first, folded)
   await importFinish(run, { title, first: R.first, parent: o.parent, summary })
   return { pages: R.pages, databases: R.dbs, rows: R.rows, images: R.images, files: R.files, obsidian: o.obsidian, skipped: R.skipped }
 }
 /** 취소를 눌렀으면 멈춘다(문서는 아직 바뀌지 않았다) */
-function importHalt(o) { if (o.stop) { const e = new Error(tt('취소했습니다')); e.name = 'AbortError'; throw e } }
+function importHalt(o) { if (o.stop) { const e = new Error(tt('Canceled')); e.name = 'AbortError'; throw e } }
 /** 가져오는 중 미리 보기(importPreview)의 원본: 읽는 중인 파일 나무(o.live, 항목 id 'f:경로')와 offidia 문서의 페이지('d번호:id') */
 function filesPreviewSource(o) {
   const isDb = (nd) => !!nd && (nd.kind === 'db' || nd.kind === 'csv' || nd.kind === 'obsdb')
@@ -592,16 +592,16 @@ function filesPreviewSource(o) {
         if (nd.csv) { // 데이터베이스: CSV를 표로(앞의 50행)
           const t = parseCsv(nd.csv), rows = t.slice(1, 51), cell = (c) => `<td>${escapeHtml(str(c).trim())}</td>`
           const out = t.length ? htmlToBlocks(`<table><thead><tr>${(t[0] || []).map((c) => `<th>${escapeHtml(str(c).trim())}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map(cell).join('')}</tr>`).join('')}</tbody></table>`) : []
-          if (t.length > 51) out.push(newBlock('p', { html: escapeHtml(tt('… 행 {n}개 더', { n: t.length - 51 })) }))
+          if (t.length > 51) out.push(newBlock('p', { html: escapeHtml(tt('… {n} more rows', { n: t.length - 51 })) }))
           return out
         }
         return nd.blocks.map(srcOf)
       }
       const d = o.docs[Number(from.slice(1))], p = d && d.pages.find((x) => x.id === key)
       if (!p || p.db) return []
-      const title = (id) => { const t = d.pages.find((x) => x.id === id); return t ? t.title || tt('제목 없음') : '' }
-      return (p.blocks || []).map((b) => (b.type === 'page' ? ipvLine(b, '📄 ' + (title(b.page) || tt('하위 페이지')), `${from}:${b.page}`)
-        : b.type === 'database' ? ipvLine(b, '🗃️ ' + (title(b.db) || tt('데이터베이스')), `${from}:${b.db}`) : b))
+      const title = (id) => { const t = d.pages.find((x) => x.id === id); return t ? t.title || tt('Untitled') : '' }
+      return (p.blocks || []).map((b) => (b.type === 'page' ? ipvLine(b, '📄 ' + (title(b.page) || tt('Sub-note')), `${from}:${b.page}`)
+        : b.type === 'database' ? ipvLine(b, '🗃️ ' + (title(b.db) || tt('Database')), `${from}:${b.db}`) : b))
     },
     jump: (it, el) => {
       const { from, key } = parse(it.id), a = el.closest('a')
@@ -615,22 +615,22 @@ function filesPreviewSource(o) {
 function openImportDialog() {
   if (importBusy()) return
   const saved = lsGet(IMPORT_KEY, {}), cur = curPage()
-  const where = h('select', null, h('option', { value: '' }, tt('최상위 페이지로')), cur && !cur.db ? h('option', { value: cur.id }, tt('“{title}”의 하위 페이지로', { title: cur.title || tt('제목 없음') })) : null)
+  const where = h('select', null, h('option', { value: '' }, tt('As top-level notes')), cur && !cur.db ? h('option', { value: cur.id }, tt('As sub-notes of “{title}”', { title: cur.title || tt('Untitled') })) : null)
   const fm = h('input', { type: 'checkbox' })
   fm.checked = !!saved.frontmatter
   const body = h('div', { class: 'x-form' },
     h('ul', { class: 'x-note' },
-      h('li', null, tt('Markdown · 텍스트 (.md .markdown .txt) — 여러 개를 한꺼번에 고를 수 있습니다')),
-      h('li', null, tt('노션 내보내기 zip (“Markdown 및 CSV” 또는 “HTML”) — 하위 페이지·이미지·데이터베이스까지')),
-      h('li', null, tt('노션 API — zip 없이 통합 시크릿으로 바로 (아래 “노션에서…”). 속성 유형·관계형·아이콘·커버까지')),
-      h('li', null, tt('옵시디언 볼트 — 볼트 폴더(“폴더 선택…”)나 그 zip. [[위키링크]]·첨부·콜아웃·폴더 노트까지')),
-      h('li', null, tt('offidia 문서 (.html · JSON) — 고르기 창에서 페이지를 골라 이 문서에 합칩니다')),
-      h('li', null, tt('CSV — 새 데이터베이스로')),
-      h('li', null, tt('Word (.docx) — 제목·목록·표·서식·링크·그림')),
-      h('li', null, tt('Evernote 내보내기 (.enex) — 노트마다 페이지 하나, 할 일·그림까지'))),
-    h('label', { class: 'x-row' }, h('span', null, tt('넣을 곳')), where),
-    h('label', { class: 'x-row' }, h('span', null, tt('프런트매터(--- … ---)를 코드 블록으로 보존')), fm),
-    h('p', { class: 'x-note' }, tt('편집 모드에서는 파일이나 폴더를 이 창에 끌어다 놓아도 가져옵니다.')))
+      h('li', null, tt('Markdown · Text (.md .markdown .txt) — you can pick several at once')),
+      h('li', null, tt('Notion export zip (“Markdown & CSV” or “HTML”) — including sub-notes, images, and databases')),
+      h('li', null, tt('Notion API — straight from an integration secret, no zip (“From Notion…” below). Includes property types, relations, icons and covers')),
+      h('li', null, tt('Obsidian vault — the vault folder (“Choose folder…”) or its zip. Includes [[wikilinks]], attachments, callouts and folder notes')),
+      h('li', null, tt('offidia document (.html · JSON) — pick the notes to merge into this document')),
+      h('li', null, tt('CSV — as a new database')),
+      h('li', null, tt('Word (.docx) — headings, lists, tables, formatting, links, and images')),
+      h('li', null, tt('Evernote export (.enex) — one page per note, including to-dos and images'))),
+    h('label', { class: 'x-row' }, h('span', null, tt('Destination')), where),
+    h('label', { class: 'x-row' }, h('span', null, tt('Keep front matter (--- … ---) as a code block')), fm),
+    h('p', { class: 'x-note' }, tt('In edit mode you can also drop files or folders onto this window to import them.')))
   const pick = (dir) => {
     const opt = { parent: where.value || null, frontmatter: fm.checked }
     lsSet(IMPORT_KEY, { frontmatter: fm.checked })
@@ -640,9 +640,9 @@ function openImportDialog() {
     input.click() // 클릭(사용자 제스처) 안에서
     return true
   }
-  modal({ title: tt('가져오기'), body, actions: [{ label: tt('취소') }, { label: tt('노션에서…'), run: () => { void notionImportFlow({ parent: where.value || null }); return true } },
-    { label: tt('offidia에서…'), run: () => { offidiaPickFile({ parent: where.value || null }); return true } }, // 파일을 고른 뒤 페이지를 고른다(import-offidia.js)
-    { label: tt('폴더 선택…'), run: () => pick(true) }, { label: tt('파일 선택…'), primary: true, run: () => pick(false) }] })
+  modal({ title: tt('Import'), body, actions: [{ label: tt('Cancel') }, { label: tt('From Notion…'), run: () => { void notionImportFlow({ parent: where.value || null }); return true } },
+    { label: tt('From offidia…'), run: () => { offidiaPickFile({ parent: where.value || null }); return true } }, // 파일을 고른 뒤 페이지를 고른다(import-offidia.js)
+    { label: tt('Choose folder…'), run: () => pick(true) }, { label: tt('Choose file…'), primary: true, run: () => pick(false) }] })
 }
 /** 끌어다 놓은 폴더들 → 경로(relPath)를 단 File 목록. 점으로 시작하는 폴더는 열지 않는다(.obsidian이 있었는지만 센다).
  *  handles: 같은 폴더들의 핸들(File System Access, 약속) — 있으면 먼저 쓴다. 파일로 연 페이지(file://)에서는 Chrome이
@@ -689,7 +689,7 @@ function importDrop(e) {
     const handles = items.filter((_, i) => ens[i] && ens[i].isDirectory).map((it) => (it.getAsFileSystemHandle ? it.getAsFileSystemHandle().catch(() => null) : Promise.resolve(null)))
     // 보기 모드면 importFiles가 편집 모드로 들어간다(연결 안내)
     importDirFiles(dirs, handles).then(({ files: list, vault, error }) => {
-      if (!list.length) { toast(error ? tt('폴더를 읽지 못했습니다: {error}', { error }) : tt('폴더에 가져올 파일이 없습니다'), error ? 6000 : 2800); return }
+      if (!list.length) { toast(error ? tt('Couldn’t read the folder: {error}', { error }) : tt('There are no files to import in the folder'), error ? 6000 : 2800); return }
       importFiles(list, { frontmatter: !!lsGet(IMPORT_KEY, {}).frontmatter, obsidian: vault })
     })
     return true

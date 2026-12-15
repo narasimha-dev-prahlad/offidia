@@ -37,6 +37,8 @@ const H = require('./lib/harness'), { ok, eq } = H
 
   await page.keyboard.press('Control+j')
   await page.waitForSelector('.ai-panel')
+  await page.click('.ai-perm-btn')
+  await page.click('.menu.ai-perm-menu .item:has-text("Ask before editing")')
 
   // ---- 1. 한 턴의 여러 읽기 호출(검색 + 다른 오프셋으로 읽기 둘) → 한 번만 더 묻고 결과가 순서대로 짝지어진다 ----
   const n1 = reqs.length

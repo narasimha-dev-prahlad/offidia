@@ -14,7 +14,7 @@ const AI_DB_ROW_MAX = 200 // 한 번에 더하거나 고치는 행 수
 // ---- 찾기 · 읽기 ----
 function aiDb(id, { structure = false } = {}) {
   const p = aiLivePage(id)
-  if (!p.db) throw aiErr(`Page "${titleOf(p)}" is not a database.` + (isRowPage(p) ? ` It is a row of database ${p.parent}.` : ''))
+  if (!p.db) throw aiErr(`Note "${titleOf(p)}" is not a database.` + (isRowPage(p) ? ` It is a row of database ${p.parent}.` : ''))
   if (p.tpl) throw aiErr('This is a template, not a database.')
   if (structure && dbLocked(p.id)) throw aiErr(`Database "${titleOf(p)}" is locked: its rows can change but not its properties or views. Ask the user to unlock it.`)
   return p
@@ -147,7 +147,7 @@ function aiDbInfo(dbp, offset) {
     out.push(r)
   }
   return {
-    note: 'This is a database: its rows are child pages (read_page on a row id shows its body). Change it with the database tools.',
+    note: 'This is a database: its rows are child notes (read_page on a row id shows its body). Change it with the database tools.',
     ...(dbLocked(dbp.id) ? { locked: true } : null),
     properties: dbp.db.props.map((p) => aiPropInfo(p, dbp)), views: dbp.db.views.map((v) => aiViewInfo(dbp, v)),
     ...aiDbExtrasInfo(dbp),
@@ -231,9 +231,9 @@ function aiSetValues(dbp, row, values, ctx, fresh) {
 }
 /** 미리보기의 값 글자 */
 function aiShow(p, v) {
-  if (v == null || v === '' || (Array.isArray(v) && !v.length)) return tt('(비움)')
+  if (v == null || v === '' || (Array.isArray(v) && !v.length)) return tt('(empty)')
   if (typeof v === 'boolean') return v ? '✓' : '✗'
-  if (p && p.type === 'relation') return (Array.isArray(v) ? v : [v]).map((x) => { const k = isObj(x) ? str(x.id) || str(x.title) : String(x); const r = pageById(k); return r ? r.title || tt('제목 없음') : k }).join(', ')
+  if (p && p.type === 'relation') return (Array.isArray(v) ? v : [v]).map((x) => { const k = isObj(x) ? str(x.id) || str(x.title) : String(x); const r = pageById(k); return r ? r.title || tt('Untitled') : k }).join(', ')
   if (Array.isArray(v)) return v.map((x) => (isObj(x) ? str(x.name) || str(x.url) || str(x.title) : String(x))).join(', ')
   if (isObj(v)) return str(v.start) + (v.end ? ' → ' + str(v.end) : '')
   return String(v)
@@ -250,7 +250,7 @@ function aiRowsTable(dbp, specs) {
     const tk = Object.keys(s.values).find((k) => aiProp(dbp, k) === tp)
     lines.push(`| ${[tk ? s.values[tk] : '', ...shown.map((p) => { const k = Object.keys(s.values).find((x) => aiProp(dbp, x) === p); return k == null ? '' : aiShow(p, s.values[k]) })].map(aiCell).join(' | ')} |`)
   }
-  return lines.join('\n') + (specs.length > 30 ? '\n\n' + tt('…외 {n}개 행', { n: specs.length - 30 }) : '') + (cols.length > shown.length ? '\n\n' + tt('(속성 {n}개 더)', { n: cols.length - shown.length }) : '')
+  return lines.join('\n') + (specs.length > 30 ? '\n\n' + tt('…and {n} more rows', { n: specs.length - 30 }) : '') + (cols.length > shown.length ? '\n\n' + tt('({n} more properties)', { n: cols.length - shown.length }) : '')
 }
 /** 모델이 준 행들 확인(dry). update면 row_id로 기존 행을 찾는다 */
 function aiRowSpecs(dbp, rows, ctx, update) {
@@ -269,7 +269,7 @@ function aiRowSpecs(dbp, rows, ctx, update) {
     if (r.title != null) values.title = r.title
     for (const [k, v] of Object.entries(values)) aiValue(aiProp(dbp, k), v, ctx, true)
     if (update && !Object.keys(values).length) throw aiErr(`rows[${i}] changes nothing (give title or values).`)
-    if (update && r.markdown != null) throw aiErr('update_database_rows does not change row bodies; edit the row page with the block tools.')
+    if (update && r.markdown != null) throw aiErr('update_database_rows does not change row bodies; edit the row note with the block tools.')
     return { row, values, markdown: str(r.markdown) }
   })
 }
@@ -279,7 +279,7 @@ function aiRowTemplate(dbp, key) {
   if (!k) return null
   if (k === 'none') return 'none'
   const list = dbTemplates(dbp), t = list.find((x) => x.id === k) || list.find((x) => (x.title || '') === k)
-  if (!t) throw aiErr(`No row template ${JSON.stringify(k)} in "${titleOf(dbp)}". Templates: ${list.map((x) => `${x.title || tt('제목 없음')} (${x.id})`).join(', ') || 'none'}.`)
+  if (!t) throw aiErr(`No row template ${JSON.stringify(k)} in "${titleOf(dbp)}". Templates: ${list.map((x) => `${x.title || tt('Untitled')} (${x.id})`).join(', ') || 'none'}.`)
   return t.id
 }
 /** commit 안에서: 새 행들을 넣는다(템플릿 · ID 번호 · 양방향 관계 · 추가 자동화). opt.after: 이 행 뒤, opt.start: 맨 앞, 없으면 끝 */
@@ -512,14 +512,14 @@ function aiApplyView(dbp, v, s) {
 function aiViewLine(dbp, v, s) {
   const bits = []
   const pn = (id) => (aiFindProp(dbp.db.props, id) || {}).name || id
-  if (v && s.name && s.name !== v.name) bits.push(tt('이름 → {name}', { name: s.name }))
-  if (s.type && (!v || s.type !== v.type)) bits.push(v ? tt('종류 → {type}', { type: VIEW_TYPES[s.type].label }) : VIEW_TYPES[s.type].label)
-  if (s.filters) bits.push(s.filters.length ? tt('필터 {n}개', { n: s.filters.length }) + (s.filterOp === 'or' ? tt('(또는)') : '') : tt('필터 없음'))
-  if (s.sorts) bits.push(s.sorts.length ? tt('정렬: {list}', { list: s.sorts.map((x) => pn(x.prop) + (x.desc ? ' ↓' : ' ↑')).join(', ') }) : tt('정렬 없음'))
-  if (s.group !== undefined) bits.push(s.group ? tt('그룹: {prop}', { prop: pn(s.group) }) : tt('그룹 없음'))
-  if (s.date) bits.push(tt('날짜: {prop}', { prop: pn(s.date) }))
-  if (s.hidden) bits.push(s.hidden.length ? tt('숨김: {list}', { list: s.hidden.map(pn).join(', ') }) : tt('숨긴 속성 없음'))
-  if (s.settings) bits.push(tt('설정: {list}', { list: Object.keys(s.settings).join(', ') }))
+  if (v && s.name && s.name !== v.name) bits.push(tt('Name → {name}', { name: s.name }))
+  if (s.type && (!v || s.type !== v.type)) bits.push(v ? tt('Layout → {type}', { type: VIEW_TYPES[s.type].label }) : VIEW_TYPES[s.type].label)
+  if (s.filters) bits.push(s.filters.length ? tt('{n} filters', { n: s.filters.length }) + (s.filterOp === 'or' ? tt(' (or)') : '') : tt('No filters'))
+  if (s.sorts) bits.push(s.sorts.length ? tt('Sort: {list}', { list: s.sorts.map((x) => pn(x.prop) + (x.desc ? ' ↓' : ' ↑')).join(', ') }) : tt('No sorting'))
+  if (s.group !== undefined) bits.push(s.group ? tt('Group: {prop}', { prop: pn(s.group) }) : tt('No grouping'))
+  if (s.date) bits.push(tt('Date: {prop}', { prop: pn(s.date) }))
+  if (s.hidden) bits.push(s.hidden.length ? tt('Hidden: {list}', { list: s.hidden.map(pn).join(', ') }) : tt('No hidden properties'))
+  if (s.settings) bits.push(tt('Settings: {list}', { list: Object.keys(s.settings).join(', ') }))
   const name = v ? v.name : s.name || VIEW_TYPES[s.type || 'table'].label
   return `${name}${bits.length ? ' — ' + bits.join(' · ') : ''}`
 }
@@ -545,30 +545,30 @@ const AI_VIEW_ITEM = { type: 'object', properties: {
 
 aiAddTools([
   {
-    name: 'create_database', label: tt('데이터베이스 만들기'), icon: 'database', write: true,
-    description: 'Create a database (a table of rows with typed properties), as its own page or inline on a page, optionally with its first rows and views.',
+    name: 'create_database', label: tt('Create database'), icon: 'database', write: true,
+    description: 'Create a database (a table of rows with typed properties), as its own note or inline on a note, optionally with its first rows and views.',
     parameters: { type: 'object', required: ['title'], properties: {
       title: { type: 'string' },
-      parent_id: { type: 'string', description: 'Put it under this page (default: top level).' },
-      inline: { type: 'boolean', description: 'Show it as a block at the end of the parent page (needs parent_id).' },
+      parent_id: { type: 'string', description: 'Put it under this note (default: top level).' },
+      inline: { type: 'boolean', description: 'Show it as a block at the end of the parent note (needs parent_id).' },
       icon: { type: 'string', description: 'Optional single emoji.' },
-      title_property: { type: 'string', description: `Name of the title column (default ${JSON.stringify(tt('이름'))}).` },
+      title_property: { type: 'string', description: `Name of the title column (default ${JSON.stringify(tt('Name'))}).` },
       properties: { type: 'array', description: 'Columns besides the title.', items: { type: 'object', required: ['name', 'type'], properties: AI_PROP_PARAMS } },
       views: { type: 'array', description: 'Views to create (default: one table), each like an update_database_views add item.', items: { type: 'object', properties: { name: { type: 'string' }, type: { type: 'string', enum: AI_VIEW_TYPES } } } },
       rows: { type: 'array', items: AI_ROW_ITEM } } },
     prep(a, ctx) {
       const title = str(a.title).trim().slice(0, 300)
       const parent = str(a.parent_id) && str(a.parent_id) !== 'root' ? aiLivePage(a.parent_id) : null
-      if (parent && (parent.db || parent.tpl)) throw aiErr('parent_id must be a normal page (not a database or template).')
+      if (parent && (parent.db || parent.tpl)) throw aiErr('parent_id must be a normal note (not a database or template).')
       if (a.inline && !parent) throw aiErr('inline needs parent_id.')
-      if (a.inline && pageLocked(parent)) throw aiErr(`Page "${titleOf(parent)}" is locked.`)
+      if (a.inline && pageLocked(parent)) throw aiErr(`Note "${titleOf(parent)}" is locked.`)
       if (a.properties != null && !Array.isArray(a.properties)) throw aiErr('properties must be a list.')
       // 초안 DB: 문서에 넣지 않고 만들어 확인한다(apply가 이 객체를 넣는다)
       const page = newPage(title, parent ? parent.id : null)
       page.blocks = []
       const icon = aiIcon(a.icon)
       if (icon) page.icon = icon
-      const tname = str(a.title_property).trim().slice(0, 100) || tt('이름')
+      const tname = str(a.title_property).trim().slice(0, 100) || tt('Name')
       const props = [{ id: 'title', name: tname, type: 'title' }]
       const c = { dbId: page.id, props, names: new Set([tname]) }
       const pairs = []
@@ -579,10 +579,10 @@ aiAddTools([
       else if (a.views != null && !Array.isArray(a.views)) throw aiErr('views must be a list.')
       // 행 값은 초안 DB의 속성으로 확인한다(관계형은 이미 있는 DB의 행만)
       const rowSpecs = a.rows != null ? aiRowSpecs(page, a.rows, ctx, false) : []
-      const lines = ['**' + tt('속성', null, 'props') + '**', '', ...page.db.props.map((p) => '- ' + (p.type === 'title' ? tt('{name} (제목)', { name: p.name }) : aiPropLine(p, pairs.some((q) => q.id === p.id) ? ' · ' + tt('양방향') : ''))), '', '**' + tt('보기', null, 'views') + '**: ' + page.db.views.map((v) => aiViewLine(page, null, { name: v.name, type: v.type })).join(', ')]
-      if (rowSpecs.length) lines.push('', '**' + tt('행 {n}개', { n: rowSpecs.length }) + '**', '', aiRowsTable(page, rowSpecs))
+      const lines = ['**' + tt('Property', null, 'props') + '**', '', ...page.db.props.map((p) => '- ' + (p.type === 'title' ? tt('{name} (title)', { name: p.name }) : aiPropLine(p, pairs.some((q) => q.id === p.id) ? ' · ' + tt('two-way') : ''))), '', '**' + tt('View', null, 'views') + '**: ' + page.db.views.map((v) => aiViewLine(page, null, { name: v.name, type: v.type })).join(', ')]
+      if (rowSpecs.length) lines.push('', '**' + tt('{n} rows', { n: rowSpecs.length }) + '**', '', aiRowsTable(page, rowSpecs))
       return {
-        title: tt('데이터베이스 만들기'), target: `“${aiClip(title || tt('제목 없음'), 50)}” · ` + (parent ? (a.inline ? tt('{page} 안(인라인)', { page: aiQuote(parent) }) : tt('{page} 아래', { page: aiQuote(parent) })) : tt('맨 위', null, 'place')), blocks: aiPrev(lines.join('\n')),
+        title: tt('Create database'), target: `“${aiClip(title || tt('Untitled'), 50)}” · ` + (parent ? (a.inline ? tt('inline in {page}', { page: aiQuote(parent) }) : tt('under {page}', { page: aiQuote(parent) })) : tt('top level', null, 'place')), blocks: aiPrev(lines.join('\n')),
         apply() {
           let rows = []
           aiCommit(() => {
@@ -596,60 +596,60 @@ aiAddTools([
           })
           return { ok: true, database_id: page.id, title: page.title, properties: page.db.props.map((p) => ({ id: p.id, name: p.name, type: p.type })), views: page.db.views.map((v) => ({ id: v.id, name: v.name, type: v.type })), row_ids: rows }
         },
-        done: (r) => tt('데이터베이스 만듦 · {title}', { title: `“${aiClip(r.title || tt('제목 없음'), 30)}”` }) + (r.row_ids.length ? ' · ' + tt('행 {n}개', { n: r.row_ids.length }) : ''),
+        done: (r) => tt('Created database · {title}', { title: `“${aiClip(r.title || tt('Untitled'), 30)}”` }) + (r.row_ids.length ? ' · ' + tt('{n} rows', { n: r.row_ids.length }) : ''),
         page: (r) => r.database_id,
       }
     },
   },
   {
-    name: 'add_database_rows', label: tt('행 추가'), icon: 'rows-3', write: true,
+    name: 'add_database_rows', label: tt('Add row'), icon: 'rows-3', write: true,
     description: 'Add rows to a database (at the end, at the start or after a row). New rows get the default row template unless template says otherwise. Unknown select / multi_select options are created; status values must be existing statuses. Each row can also get a Markdown body.',
     parameters: { type: 'object', required: ['database_id', 'rows'], properties: {
       database_id: { type: 'string' },
       template: { type: 'string', description: 'Row template id or name to start each row from, or "none" for no template (default: the database\'s default template).' },
       after_row_id: { type: 'string', description: 'Insert after this row (default: at the end).' },
       position: { type: 'string', enum: ['start', 'end'] },
-      rows: { type: 'array', items: { ...AI_ROW_ITEM, properties: { ...AI_ROW_ITEM.properties, markdown: { type: 'string', description: 'Optional page body of the row.' } } } } } },
+      rows: { type: 'array', items: { ...AI_ROW_ITEM, properties: { ...AI_ROW_ITEM.properties, markdown: { type: 'string', description: 'Optional note body of the row.' } } } } } },
     prep(a, ctx) {
       const dbp = aiDb(a.database_id), specs = aiRowSpecs(dbp, a.rows, ctx, false), tpl = aiRowTemplate(dbp, a.template)
       const afterRow = str(a.after_row_id) ? pageById(str(a.after_row_id)) : null
       if (str(a.after_row_id) && (!afterRow || afterRow.parent !== dbp.id || afterRow.tpl)) throw aiErr(`No row ${str(a.after_row_id)} in "${titleOf(dbp)}".`)
       return {
-        title: tt('행 추가'), target: `${aiQuote(dbp)} · ` + tt('{n}개', { n: specs.length }, 'rows'), blocks: aiPrev(aiRowsTable(dbp, specs)),
-        note: tpl && tpl !== 'none' ? tt('템플릿: {name}', { name: titleOf(pageById(tpl)) }) : undefined,
+        title: tt('Add row'), target: `${aiQuote(dbp)} · ` + tt('{n} items', { n: specs.length }, 'rows'), blocks: aiPrev(aiRowsTable(dbp, specs)),
+        note: tpl && tpl !== 'none' ? tt('Template: {name}', { name: titleOf(pageById(tpl)) }) : undefined,
         apply() {
           let ids = []
           aiCommit(() => { ids = aiInsertRows(dbp, specs, ctx, { tpl, after: afterRow && afterRow.id, start: !afterRow && a.position === 'start' }) })
           return { ok: true, database_id: dbp.id, row_ids: ids }
         },
-        done: (r) => tt('{db}에 행 {n}개 추가', { db: aiQuote(dbp), n: r.row_ids.length }),
+        done: (r) => tt('Added {n} rows to {db}', { db: aiQuote(dbp), n: r.row_ids.length }),
         page: () => dbp.id,
       }
     },
   },
   {
-    name: 'update_database_rows', label: tt('행 고치기'), icon: 'pencil', write: true,
-    description: 'Change titles and property values of existing rows (row ids come from read_page). Only the given values change. To edit a row body, use the block tools on the row page.',
+    name: 'update_database_rows', label: tt('Edit rows'), icon: 'pencil', write: true,
+    description: 'Change titles and property values of existing rows (row ids come from read_page). Only the given values change. To edit a row body, use the block tools on the row note.',
     parameters: { type: 'object', required: ['database_id', 'rows'], properties: {
       database_id: { type: 'string' },
       rows: { type: 'array', items: { ...AI_ROW_ITEM, required: ['row_id'], properties: { row_id: { type: 'string' }, ...AI_ROW_ITEM.properties } } } } },
     prep(a, ctx) {
       const dbp = aiDb(a.database_id), specs = aiRowSpecs(dbp, a.rows, ctx, true)
-      const lines = specs.slice(0, 40).map((s) => `- **${aiCell(titleOf(s.row))}**: ` + Object.entries(s.values).map(([k, v]) => { const p = aiProp(dbp, k); return `${p.name} ${aiCell(valText(s.row, p) || tt('(비움)'))} → ${aiCell(aiShow(p, v))}` }).join(' · '))
-      if (specs.length > 40) lines.push('- ' + tt('…외 {n}개 행', { n: specs.length - 40 }))
+      const lines = specs.slice(0, 40).map((s) => `- **${aiCell(titleOf(s.row))}**: ` + Object.entries(s.values).map(([k, v]) => { const p = aiProp(dbp, k); return `${p.name} ${aiCell(valText(s.row, p) || tt('(empty)'))} → ${aiCell(aiShow(p, v))}` }).join(' · '))
+      if (specs.length > 40) lines.push('- ' + tt('…and {n} more rows', { n: specs.length - 40 }))
       return {
-        title: tt('행 고치기'), target: `${aiQuote(dbp)} · ` + tt('{n}개', { n: specs.length }, 'rows'), blocks: aiPrev(lines.join('\n')),
+        title: tt('Edit rows'), target: `${aiQuote(dbp)} · ` + tt('{n} items', { n: specs.length }, 'rows'), blocks: aiPrev(lines.join('\n')),
         apply() {
           aiCommit(() => { for (const s of specs) aiSetValues(dbp, s.row, s.values, ctx, false); dbCacheClear() })
           return { ok: true, database_id: dbp.id, updated: specs.length }
         },
-        done: (r) => tt('{db}의 행 {n}개 고침', { db: aiQuote(dbp), n: r.updated }),
+        done: (r) => tt('Updated {n} rows in {db}', { db: aiQuote(dbp), n: r.updated }),
         page: () => dbp.id,
       }
     },
   },
   {
-    name: 'delete_database_rows', label: tt('행 삭제'), icon: 'eraser', write: true,
+    name: 'delete_database_rows', label: tt('Delete row'), icon: 'eraser', write: true,
     description: 'Move rows of a database to the trash (the user can restore them).',
     parameters: { type: 'object', required: ['database_id', 'row_ids'], properties: { database_id: { type: 'string' }, row_ids: { type: 'array', items: { type: 'string' } } } },
     prep(a) {
@@ -657,18 +657,18 @@ aiAddTools([
       if (!ids.length) throw aiErr('row_ids is empty.')
       const rows = ids.map((id) => { const r = pageById(id); if (!r || r.parent !== dbp.id || r.tpl) throw aiErr(`No row ${JSON.stringify(id)} in database "${titleOf(dbp)}".`); if (pageLocked(r)) throw aiErr(`Row "${titleOf(r)}" is locked.`); return r })
       return {
-        title: tt('행 삭제'), target: `${aiQuote(dbp)} · ` + tt('{n}개', { n: rows.length }, 'rows'), old: aiPrev(rows.slice(0, 40).map((r) => '- ' + aiCell(titleOf(r))).join('\n') + (rows.length > 40 ? '\n- ' + tt('…외 {n}개', { n: rows.length - 40 }) : '')),
+        title: tt('Delete row'), target: `${aiQuote(dbp)} · ` + tt('{n} items', { n: rows.length }, 'rows'), old: aiPrev(rows.slice(0, 40).map((r) => '- ' + aiCell(titleOf(r))).join('\n') + (rows.length > 40 ? '\n- ' + tt('…and {n} more', { n: rows.length - 40 }) : '')),
         apply() {
           const e = trashRows(rows.map((r) => r.id))
           return { ok: true, database_id: dbp.id, deleted: e.length }
         },
-        done: (r) => tt('{db}에서 행 {n}개 삭제', { db: aiQuote(dbp), n: r.deleted }),
+        done: (r) => tt('Deleted {n} rows from {db}', { db: aiQuote(dbp), n: r.deleted }),
         page: () => dbp.id,
       }
     },
   },
   {
-    name: 'update_database_properties', label: tt('속성 바꾸기'), icon: 'columns-3', write: true,
+    name: 'update_database_properties', label: tt('Change properties'), icon: 'columns-3', write: true,
     description: 'Add, change or delete properties (columns) of a database. Changing a type converts the existing values like the app does. Deleting a property or an option deletes its values.',
     parameters: { type: 'object', required: ['database_id'], properties: {
       database_id: { type: 'string' },
@@ -705,29 +705,29 @@ aiAddTools([
       const added = adds.map((s) => { const p = aiNewProp(s, c); after.push(p); return { p, s } })
       for (const g of gone) { const i = after.findIndex((q) => q.id === g.id); after.splice(i, 1) }
       aiCheckFormulas(after, after.filter((p) => added.some((x) => x.p === p) || upd.some((u) => u.x === p)))
-      for (const { p } of added) lines.push('- ' + tt('추가: {item}', { item: aiPropLine(p) }))
+      for (const { p } of added) lines.push('- ' + tt('Add: {item}', { item: aiPropLine(p) }))
       for (const { p, s, x, name } of upd) {
         const bits = []
-        if (name != null && name !== p.name) bits.push(tt('이름 → {name}', { name }))
-        if (x.type !== p.type) bits.push(tt('유형 {from} → {to} (값 변환)', { from: aiTypeLabel(p.type), to: aiTypeLabel(x.type) }))
+        if (name != null && name !== p.name) bits.push(tt('Name → {name}', { name }))
+        if (x.type !== p.type) bits.push(tt('Type {from} → {to} (values converted)', { from: aiTypeLabel(p.type), to: aiTypeLabel(x.type) }))
         if (s.options != null && p.options) {
           const lost = p.options.filter((o) => !x.options.some((n) => n.name === o.name))
           const fresh = x.options.filter((o) => !p.options.some((n) => n.name === o.name))
-          if (fresh.length) bits.push(tt('옵션 추가: {list}', { list: fresh.map((o) => o.name).join(', ') }))
-          if (lost.length) bits.push(tt('옵션 삭제: {list}', { list: lost.map((o) => tt('{name}(값 {n}개)', { name: o.name, n: aiCountRows(dbp, (r) => { const v = r.props && r.props[p.id]; return Array.isArray(v) ? v.includes(o.id) : v === o.id }) })).join(', ') }))
-        } else if (s.options != null) bits.push(tt('옵션: {list}', { list: x.options.map((o) => o.name).join(', ') }))
-        if (s.number_format != null) bits.push(tt('형식 → {format}', { format: NUM_FORMATS[x.format] }))
-        if (s.expression != null) bits.push(tt('식 → {expr}', { expr: '`' + x.expr + '`' }))
-        if (s.relation_database_id != null && x.db !== p.db) bits.push(tt('연결 대상 → {db} (지금 값 지워짐)', { db: aiQuote(dbPageOf(x.db) || { title: x.db }) }))
-        if (s.two_way != null) bits.push(s.two_way ? tt('양방향') : tt('한쪽 방향(상대 속성 삭제)'))
-        if (x.type === 'rollup' && (s.rollup_relation != null || s.rollup_property != null || s.rollup_calc != null)) bits.push(tt('롤업 → {calc}', { calc: ROLLUP_CALCS[x.calc] }))
-        if (s.prefix != null) bits.push(tt('접두사 → {prefix}', { prefix: x.prefix || tt('(없음)') }))
-        lines.push('- ' + tt('고침: {item}', { item: p.name + (bits.length ? ' — ' + bits.join(' · ') : '') }))
+          if (fresh.length) bits.push(tt('New options: {list}', { list: fresh.map((o) => o.name).join(', ') }))
+          if (lost.length) bits.push(tt('Removed options: {list}', { list: lost.map((o) => tt('{name} ({n} values)', { name: o.name, n: aiCountRows(dbp, (r) => { const v = r.props && r.props[p.id]; return Array.isArray(v) ? v.includes(o.id) : v === o.id }) })).join(', ') }))
+        } else if (s.options != null) bits.push(tt('Options: {list}', { list: x.options.map((o) => o.name).join(', ') }))
+        if (s.number_format != null) bits.push(tt('Format → {format}', { format: NUM_FORMATS[x.format] }))
+        if (s.expression != null) bits.push(tt('Formula → {expr}', { expr: '`' + x.expr + '`' }))
+        if (s.relation_database_id != null && x.db !== p.db) bits.push(tt('Related database → {db} (current values cleared)', { db: aiQuote(dbPageOf(x.db) || { title: x.db }) }))
+        if (s.two_way != null) bits.push(s.two_way ? tt('two-way') : tt('one-way (removes the property on the other side)'))
+        if (x.type === 'rollup' && (s.rollup_relation != null || s.rollup_property != null || s.rollup_calc != null)) bits.push(tt('Rollup → {calc}', { calc: ROLLUP_CALCS[x.calc] }))
+        if (s.prefix != null) bits.push(tt('Prefix → {prefix}', { prefix: x.prefix || tt('(none)') }))
+        lines.push('- ' + tt('Change: {item}', { item: p.name + (bits.length ? ' — ' + bits.join(' · ') : '') }))
       }
-      for (const g of gone) lines.push('- ' + tt('삭제: {name} (값 {n}개 지워짐)', { name: g.name, n: aiCountRows(dbp, (r) => !isEmptyVal(r, g)) }))
+      for (const g of gone) lines.push('- ' + tt('Delete: {name} ({n} values cleared)', { name: g.name, n: aiCountRows(dbp, (r) => !isEmptyVal(r, g)) }))
       const pairs = added.filter(({ p, s }) => p.type === 'relation' && s.two_way).map(({ p }) => p)
       return {
-        title: tt('속성 바꾸기'), target: aiQuote(dbp), blocks: aiPrev(lines.join('\n')),
+        title: tt('Change properties'), target: aiQuote(dbp), blocks: aiPrev(lines.join('\n')),
         apply() {
           aiCommit(() => {
             for (const { p } of added) dbp.db.props.push(p)
@@ -762,13 +762,13 @@ aiAddTools([
           })
           return { ok: true, database_id: dbp.id, properties: dbp.db.props.map((p) => aiPropInfo(p, dbp)) }
         },
-        done: () => tt('{db}의 속성 바꿈', { db: aiQuote(dbp) }) + ' · ' + [added.length && tt('추가 {n}', { n: added.length }), upd.length && tt('고침 {n}', { n: upd.length }), gone.length && tt('삭제 {n}', { n: gone.length })].filter(Boolean).join(' · '),
+        done: () => tt('Changed properties of {db}', { db: aiQuote(dbp) }) + ' · ' + [added.length && tt('{n} added', { n: added.length }), upd.length && tt('{n} changed', { n: upd.length }), gone.length && tt('{n} deleted', { n: gone.length })].filter(Boolean).join(' · '),
         page: () => dbp.id,
       }
     },
   },
   {
-    name: 'update_database_views', label: tt('보기 바꾸기'), icon: 'layout-template', write: true,
+    name: 'update_database_views', label: tt('Change views'), icon: 'layout-template', write: true,
     description: `Add, change or delete views of a database (types: ${AI_VIEW_TYPES.join(', ')}). A view keeps its own filters, sorts, grouping and hidden properties. Fields you leave out stay as they are; filters and sorts given replace the old ones.`,
     parameters: { type: 'object', required: ['database_id'], properties: {
       database_id: { type: 'string' },
@@ -788,14 +788,14 @@ aiAddTools([
       const upd = ups.map((s) => { if (!isObj(s)) throw aiErr('Each update must be an object with "view".'); const v = findView(s.view); if (gone.includes(v)) throw aiErr(`View "${v.name}" is both updated and deleted.`); return { v, sp: aiViewSpec(dbp, s, v) } })
       const add = adds.map((s) => aiViewSpec(dbp, s, null))
       const dupl = dups.map(findView), order = ord.map(findView)
-      const lines = [...dupl.map((v) => '- ' + tt('복제: {item}', { item: v.name })), ...(order.length ? ['- ' + tt('순서: {list}', { list: [...new Set(order)].map((v) => v.name).join(', ') }) + '…'] : []), ...add.map((sp) => '- ' + tt('추가: {item}', { item: aiViewLine(dbp, null, { type: 'table', ...sp }) })), ...upd.map(({ v, sp }) => '- ' + tt('고침: {item}', { item: aiViewLine(dbp, v, sp) })), ...gone.map((v) => '- ' + tt('삭제: {item}', { item: v.name }))]
+      const lines = [...dupl.map((v) => '- ' + tt('Duplicate: {item}', { item: v.name })), ...(order.length ? ['- ' + tt('Order: {list}', { list: [...new Set(order)].map((v) => v.name).join(', ') }) + '…'] : []), ...add.map((sp) => '- ' + tt('Add: {item}', { item: aiViewLine(dbp, null, { type: 'table', ...sp }) })), ...upd.map(({ v, sp }) => '- ' + tt('Change: {item}', { item: aiViewLine(dbp, v, sp) })), ...gone.map((v) => '- ' + tt('Delete: {item}', { item: v.name }))]
       return {
-        title: tt('보기 바꾸기'), target: aiQuote(dbp), blocks: aiPrev(lines.join('\n')),
+        title: tt('Change views'), target: aiQuote(dbp), blocks: aiPrev(lines.join('\n')),
         apply() {
           const made = []
           aiCommit(() => {
             for (const { v, sp } of upd) aiApplyView(dbp, v, sp)
-            for (const v of dupl) { const nv = { ...cloneJson(v), id: uid('v'), name: tt('{name} (사본)', { name: v.name }) }; dbp.db.views.splice(dbp.db.views.indexOf(v) + 1, 0, nv); made.push(nv) }
+            for (const v of dupl) { const nv = { ...cloneJson(v), id: uid('v'), name: tt('{name} (copy)', { name: v.name }) }; dbp.db.views.splice(dbp.db.views.indexOf(v) + 1, 0, nv); made.push(nv) }
             for (const sp of add) { const v = makeView(sp.type || 'table', dbp.db.props); aiApplyView(dbp, v, sp); dbp.db.views.push(v); made.push(v) }
             if (gone.length) dbp.db.views = dbp.db.views.filter((v) => !gone.includes(v))
             if (order.length) { const first = [...new Set(order)].filter((v) => dbp.db.views.includes(v)); dbp.db.views = [...first, ...dbp.db.views.filter((v) => !first.includes(v))] }
@@ -803,7 +803,7 @@ aiAddTools([
           if (gone.length) for (const v of gone) if (DBUI.view.get(dbp.id) === v.id) DBUI.view.delete(dbp.id)
           return { ok: true, database_id: dbp.id, views: dbp.db.views.map((v) => aiViewInfo(dbp, v)), added_view_ids: made.map((v) => v.id) }
         },
-        done: () => tt('{db}의 보기 바꿈', { db: aiQuote(dbp) }) + ' · ' + [add.length && tt('추가 {n}', { n: add.length }), dupl.length && tt('복제 {n}', { n: dupl.length }), upd.length && tt('고침 {n}', { n: upd.length }), gone.length && tt('삭제 {n}', { n: gone.length }), order.length && tt('순서', null, 'changed')].filter(Boolean).join(' · '),
+        done: () => tt('Changed views of {db}', { db: aiQuote(dbp) }) + ' · ' + [add.length && tt('{n} added', { n: add.length }), dupl.length && tt('{n} duplicated', { n: dupl.length }), upd.length && tt('{n} changed', { n: upd.length }), gone.length && tt('{n} deleted', { n: gone.length }), order.length && tt('reordered', null, 'changed')].filter(Boolean).join(' · '),
         page: () => dbp.id,
       }
     },
@@ -855,11 +855,11 @@ function aiAutoSpec(dbp, s, base) {
   if (!t || t[0].actions.length !== out.actions.length) throw aiErr('The automation is not valid.')
   return t[0]
 }
-const aiAutoLine = (dbp, a) => { const i = aiAutoInfo({ db: { ...dbp.db, automations: [a] } })[0]; return `${i.name || tt('이름 없음')} — ${i.trigger.type === 'add' ? tt('행 추가 시') : i.trigger.to != null ? tt('{prop} = {to} 바뀔 때', { prop: i.trigger.property, to: i.trigger.to }) : tt('{prop} 바뀔 때', { prop: i.trigger.property })} → ${i.actions.map((x) => `${x.property} ${x.clear ? tt('비우기') : x.now ? '= ' + tt('지금') : '= ' + aiShow(null, x.value)}`).join(', ')}${i.enabled ? '' : ' ' + tt('(꺼짐)')}` }
+const aiAutoLine = (dbp, a) => { const i = aiAutoInfo({ db: { ...dbp.db, automations: [a] } })[0]; return `${i.name || tt('Unnamed')} — ${i.trigger.type === 'add' ? tt('When a row is added') : i.trigger.to != null ? tt('When {prop} changes to {to}', { prop: i.trigger.property, to: i.trigger.to }) : tt('When {prop} changes', { prop: i.trigger.property })} → ${i.actions.map((x) => `${x.property} ${x.clear ? tt('Clear') : x.now ? '= ' + tt('Now') : '= ' + aiShow(null, x.value)}`).join(', ')}${i.enabled ? '' : ' ' + tt('(off)')}` }
 
 aiAddTools([
   {
-    name: 'update_database_automations', label: tt('자동화 바꾸기'), icon: 'workflow', write: true,
+    name: 'update_database_automations', label: tt('Change automations'), icon: 'workflow', write: true,
     description: 'Add, change, turn on/off or delete automations of a database: when a row is added, or when a property changes (optionally to a given option / checkbox state), set other properties of that row.',
     parameters: { type: 'object', required: ['database_id'], properties: {
       database_id: { type: 'string' },
@@ -876,9 +876,9 @@ aiAddTools([
       const upd = (a.update || []).map((s) => { const base = find(s.automation); return { base, next: aiAutoSpec(dbp, s, base) } })
       const gone = (a.delete || []).map(find)
       if (!adds.length && !upd.length && !gone.length) throw aiErr('Nothing to change: give add, update or delete.')
-      const lines = [...adds.map((x) => '- ' + tt('추가: {item}', { item: aiAutoLine(dbp, x) })), ...upd.map((x) => '- ' + tt('고침: {item}', { item: aiAutoLine(dbp, x.next) })), ...gone.map((x) => '- ' + tt('삭제: {item}', { item: x.name || tt('이름 없음') }))]
+      const lines = [...adds.map((x) => '- ' + tt('Add: {item}', { item: aiAutoLine(dbp, x) })), ...upd.map((x) => '- ' + tt('Change: {item}', { item: aiAutoLine(dbp, x.next) })), ...gone.map((x) => '- ' + tt('Delete: {item}', { item: x.name || tt('Unnamed') }))]
       return {
-        title: tt('자동화 바꾸기'), target: aiQuote(dbp), blocks: aiPrev(lines.join('\n')),
+        title: tt('Change automations'), target: aiQuote(dbp), blocks: aiPrev(lines.join('\n')),
         apply() {
           aiCommit(() => {
             let l = (dbp.db.automations || []).filter((x) => !gone.some((g) => g.id === x.id))
@@ -888,13 +888,13 @@ aiAddTools([
           })
           return { ok: true, database_id: dbp.id, automations: aiAutoInfo(dbp) }
         },
-        done: () => tt('{db}의 자동화 바꿈', { db: aiQuote(dbp) }),
+        done: () => tt('Changed automations of {db}', { db: aiQuote(dbp) }),
         page: () => dbp.id,
       }
     },
   },
   {
-    name: 'update_database_features', label: tt('하위 항목 · 종속성'), icon: 'route', write: true,
+    name: 'update_database_features', label: tt('Sub-items · dependencies'), icon: 'route', write: true,
     description: 'Turn on or off sub-items (rows nested under a parent row) and dependencies (rows blocked by other rows, with automatic date shifting) for a database. Turning one on adds a pair of self-relation properties (or uses an existing one); afterwards set parents / blockers with update_database_rows on those properties.',
     parameters: { type: 'object', required: ['database_id'], properties: {
       database_id: { type: 'string' },
@@ -918,11 +918,11 @@ aiAddTools([
         if (kind === 'deps' && s.date_property != null) { const p = aiProp(dbp, s.date_property); if (p.type !== 'date') throw aiErr('date_property must be a date property.'); date = p.id }
         if (kind === 'deps' && s.shift != null && !DEP_SHIFTS.some(([k]) => k === s.shift)) throw aiErr(`shift must be ${DEP_SHIFTS.map((x) => x[0]).join(', ')}.`)
         plan.push({ kind, on, want, pick, remove: !!s.remove_properties, shift: s.shift, weekends: s.weekends, date })
-        bits.push(tt('{feature} {state}', { feature: kind === 'subitems' ? tt('하위 항목') : tt('종속성'), state: want ? (on ? tt('설정', null, 'feature') : tt('켜기')) : on ? tt('끄기') + (s.remove_properties ? tt('(속성 삭제)') : '') : tt('꺼져 있음') }))
+        bits.push(tt('{feature}: {state}', { feature: kind === 'subitems' ? tt('Sub-items') : tt('Dependencies'), state: want ? (on ? tt('Settings', null, 'feature') : tt('turn on')) : on ? tt('turn off') + (s.remove_properties ? tt(' (delete properties)') : '') : tt('already off') }))
       }
       if (!plan.length) throw aiErr('Give subitems or dependencies.')
       return {
-        title: tt('하위 항목 · 종속성'), target: `${aiQuote(dbp)} · ${bits.join(' · ')}`,
+        title: tt('Sub-items · dependencies'), target: `${aiQuote(dbp)} · ${bits.join(' · ')}`,
         apply() {
           aiCommit(() => {
             for (const x of plan) {
@@ -940,7 +940,7 @@ aiAddTools([
     },
   },
   {
-    name: 'database_row_actions', label: tt('행 옮기기 · 복제'), icon: 'rows-3', write: true,
+    name: 'database_row_actions', label: tt('Move · duplicate rows'), icon: 'rows-3', write: true,
     description: 'Reorder rows (manual order, used by views without sorts), duplicate rows (with their sub-items), or apply a row template to existing rows (fills empty values and an empty body).',
     parameters: { type: 'object', required: ['database_id', 'action', 'row_ids'], properties: {
       database_id: { type: 'string' }, action: { type: 'string', enum: ['move', 'duplicate', 'apply_template'] },
@@ -958,10 +958,10 @@ aiAddTools([
         else if (!['start', 'end'].includes(a.position)) throw aiErr('move needs after_row_id or position (start | end).')
       } else if (act === 'apply_template') { tpl = aiRowTemplate(dbp, a.template); if (!tpl || tpl === 'none') throw aiErr('apply_template needs template.') }
       else if (act !== 'duplicate') throw aiErr('action must be move, duplicate or apply_template.')
-      const label = { move: tt('행 옮기기'), duplicate: tt('행 복제'), apply_template: tt('템플릿 적용') }[act]
+      const label = { move: tt('Move rows'), duplicate: tt('Duplicate row'), apply_template: tt('Apply template') }[act]
       return {
-        title: label, target: `${aiQuote(dbp)} · ${rows.slice(0, 4).map(aiQuote).join(', ')}${rows.length > 4 ? ' ' + tt('외 {n}개', { n: rows.length - 4 }) : ''}` + (after ? ' → ' + tt('{block} 뒤', { block: aiQuote(after) }) : act === 'move' ? ' → ' + (a.position === 'start' ? tt('맨 앞', null, 'place') : tt('맨 끝', null, 'place')) : '') + (tpl ? ` · ${aiQuote(pageById(tpl))}` : ''),
-        note: act === 'move' && dbp.db.views.some((v) => v.sorts.length) ? tt('정렬이 있는 보기에서는 순서가 정렬을 따릅니다') : undefined,
+        title: label, target: `${aiQuote(dbp)} · ${rows.slice(0, 4).map(aiQuote).join(', ')}${rows.length > 4 ? ' ' + tt('+{n} more', { n: rows.length - 4 }) : ''}` + (after ? ' → ' + tt('after {block}', { block: aiQuote(after) }) : act === 'move' ? ' → ' + (a.position === 'start' ? tt('at the start', null, 'place') : tt('at the end', null, 'place')) : '') + (tpl ? ` · ${aiQuote(pageById(tpl))}` : ''),
+        note: act === 'move' && dbp.db.views.some((v) => v.sorts.length) ? tt('In views with sorting, the order follows the sort') : undefined,
         apply() {
           let made = []
           aiCommit(() => {
@@ -975,13 +975,13 @@ aiAddTools([
           })
           return { ok: true, database_id: dbp.id, ...(made.length ? { new_row_ids: made } : null) }
         },
-        done: () => tt('{db} · {action} {n}개', { db: aiQuote(dbp), action: label, n: rows.length }),
+        done: () => tt('{db} · {action} · {n} rows', { db: aiQuote(dbp), action: label, n: rows.length }),
         page: () => dbp.id,
       }
     },
   },
   {
-    name: 'manage_row_templates', label: tt('행 템플릿'), icon: 'layout-template', write: true,
+    name: 'manage_row_templates', label: tt('Row templates'), icon: 'layout-template', write: true,
     description: 'Create, duplicate or delete row templates of a database, or set / unset the default template (applied to every new row). A template holds preset property values and a body; change an existing template\'s values with update_database_rows (row_id = template id) and its body with the block tools (page_id = template id).',
     parameters: { type: 'object', required: ['database_id', 'action'], properties: {
       database_id: { type: 'string' }, action: { type: 'string', enum: ['create', 'duplicate', 'delete', 'set_default', 'unset_default'] },
@@ -993,9 +993,9 @@ aiAddTools([
     prep(a, ctx) {
       const dbp = aiDb(a.database_id, { structure: true }), act = str(a.action)
       if (act === 'create') {
-        const spec = aiRowSpecs(dbp, [{ title: str(a.title).trim() || tt('새 템플릿'), values: a.values }], ctx, false)[0], body = aiContent(a, ctx, { need: false })
+        const spec = aiRowSpecs(dbp, [{ title: str(a.title).trim() || tt('New template'), values: a.values }], ctx, false)[0], body = aiContent(a, ctx, { need: false })
         return {
-          title: tt('행 템플릿 만들기'), target: `${aiQuote(dbp)} · “${aiClip(spec.values.title, 30)}”${a.default ? ' · ' + tt('기본') : ''}`, blocks: body.length ? body : aiPrev(aiRowsTable(dbp, [spec])),
+          title: tt('Create row template'), target: `${aiQuote(dbp)} · “${aiClip(spec.values.title, 30)}”${a.default ? ' · ' + tt('Default') : ''}`, blocks: body.length ? body : aiPrev(aiRowsTable(dbp, [spec])),
           apply() {
             const t = newRowPage(dbp.id)
             t.tpl = true
@@ -1005,21 +1005,21 @@ aiAddTools([
             aiCommit(() => { insertRowPage(dbp.id, t); aiSetValues(dbp, t, spec.values, ctx, true); if (a.default) dbp.db.defaultTemplate = t.id; dbCacheClear() })
             return { ok: true, database_id: dbp.id, template_id: t.id }
           },
-          done: () => tt('{db}에 행 템플릿 만듦', { db: aiQuote(dbp) }),
+          done: () => tt('Created a row template in {db}', { db: aiQuote(dbp) }),
           page: (r) => r.template_id,
         }
       }
       const id = aiRowTemplate(dbp, a.template)
       if (!id || id === 'none') throw aiErr('Give template (id or name).')
       const t = pageById(id)
-      const label = { duplicate: tt('행 템플릿 복제'), delete: tt('행 템플릿 삭제'), set_default: tt('기본 템플릿으로'), unset_default: tt('기본 템플릿 해제') }[act]
+      const label = { duplicate: tt('Duplicate row template'), delete: tt('Delete row template'), set_default: tt('Set as default template'), unset_default: tt('Unset as default') }[act]
       if (!label) throw aiErr('action must be create, duplicate, delete, set_default or unset_default.')
       return {
         title: label, target: `${aiQuote(dbp)} · ${aiQuote(t)}`, ...(act === 'delete' ? { old: t.blocks.slice(0, 50) } : null),
         apply() {
           let nid = null
           aiCommit(() => {
-            if (act === 'duplicate') { const c = { ...cloneJson(t), id: uid('p'), title: tt('{name} (사본)', { name: t.title || tt('제목 없는 템플릿') }), created: nowIso(), updated: nowIso() }; c.blocks = cloneRowBlocks(c.blocks); insertRowPage(dbp.id, c, t.id); nid = c.id }
+            if (act === 'duplicate') { const c = { ...cloneJson(t), id: uid('p'), title: tt('{name} (copy)', { name: t.title || tt('Untitled template') }), created: nowIso(), updated: nowIso() }; c.blocks = cloneRowBlocks(c.blocks); insertRowPage(dbp.id, c, t.id); nid = c.id }
             else if (act === 'delete') { const doomed = new Set([t.id, ...pageDescendants(t.id).map((q) => q.id)]); purgeRelations(doomed); S.doc.pages = S.doc.pages.filter((q) => !doomed.has(q.id)); if (dbp.db.defaultTemplate === t.id) delete dbp.db.defaultTemplate }
             else if (act === 'set_default') dbp.db.defaultTemplate = t.id
             else delete dbp.db.defaultTemplate
@@ -1033,22 +1033,22 @@ aiAddTools([
     },
   },
   {
-    name: 'import_csv', label: tt('CSV 가져오기'), icon: 'upload', write: true,
+    name: 'import_csv', label: tt('Import CSV'), icon: 'upload', write: true,
     description: 'Add rows to a database from CSV text (first line = property names; the Name/이름/제목/Title column becomes the title). Missing properties are created with guessed types. To make a new database from CSV, create_database first (no rows) and import into it.', // i18n-ignore — 모델에 주는 설명(제목 열로 알아보는 열 이름들)
     parameters: { type: 'object', required: ['database_id', 'csv'], properties: { database_id: { type: 'string' }, csv: { type: 'string' } } },
     prep(a) {
       const dbp = aiDb(a.database_id, { structure: true }), table = parseCsv(str(a.csv))
       if (table.length < 2) throw aiErr('The CSV needs a header line and at least one row.')
-      const md = [`| ${table[0].map(aiCell).join(' | ')} |`, `| ${table[0].map(() => '---').join(' | ')} |`, ...table.slice(1, 21).map((r) => `| ${table[0].map((_, i) => aiCell(str(r[i]))).join(' | ')} |`)].join('\n') + (table.length > 21 ? '\n\n' + tt('…외 {n}개 행', { n: table.length - 21 }) : '')
+      const md = [`| ${table[0].map(aiCell).join(' | ')} |`, `| ${table[0].map(() => '---').join(' | ')} |`, ...table.slice(1, 21).map((r) => `| ${table[0].map((_, i) => aiCell(str(r[i]))).join(' | ')} |`)].join('\n') + (table.length > 21 ? '\n\n' + tt('…and {n} more rows', { n: table.length - 21 }) : '')
       const fresh = !dbRows(dbp).length
       return {
-        title: tt('CSV 가져오기'), target: `${aiQuote(dbp)} · ` + tt('행 {n}개', { n: table.length - 1 }), blocks: aiPrev(md),
+        title: tt('Import CSV'), target: `${aiQuote(dbp)} · ` + tt('{n} rows', { n: table.length - 1 }), blocks: aiPrev(md),
         apply() {
           const n = importCsv(dbp.id, str(a.csv), { fresh })
           if (!n) throw aiErr('No rows were imported.')
           return { ok: true, database_id: dbp.id, imported: n, properties: dbp.db.props.map((p) => ({ name: p.name, type: p.type })) }
         },
-        done: (r) => tt('{db}에 CSV 행 {n}개 가져옴', { db: aiQuote(dbp), n: r.imported }),
+        done: (r) => tt('Imported {n} CSV rows into {db}', { db: aiQuote(dbp), n: r.imported }),
         page: () => dbp.id,
       }
     },

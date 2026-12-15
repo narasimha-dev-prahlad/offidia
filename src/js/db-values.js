@@ -94,7 +94,7 @@ function valText(row, p) {
     case 'date': return v ? fmtDateRange(v) : ''
     case 'created_time': case 'last_edited_time': return v ? new Date(v).toLocaleString(UI_LOCALE) : ''
     case 'person': case 'created_by': case 'last_edited_by': return (Array.isArray(v) ? v : []).map(personName).join(', ')
-    case 'relation': return relRows(row, p).map((r) => r.title || tt('제목 없음')).join(', ')
+    case 'relation': return relRows(row, p).map((r) => r.title || tt('Untitled')).join(', ')
     case 'files': return v.map((f) => f.name).join(', ')
     case 'unique_id': return v == null || v === '' ? '' : (str(p.prefix) ? p.prefix + '-' : '') + v
     case 'button': return ''
@@ -126,7 +126,7 @@ function valItems(row, p) {
   switch (p.type) {
     case 'multi_select': return (Array.isArray(v) ? v : []).map((id) => (optOf(p, id) || {}).name).filter(Boolean)
     case 'person': case 'created_by': case 'last_edited_by': return (Array.isArray(v) ? v : []).map(personName)
-    case 'relation': return relRows(row, p).map((r) => r.title || tt('제목 없음'))
+    case 'relation': return relRows(row, p).map((r) => r.title || tt('Untitled'))
     case 'files': return v.map((f) => f.name)
     case 'rollup': { const r = rollupRaw(row, p); if (r.kind === 'list') return r.value.slice(); break }
   }
@@ -187,7 +187,7 @@ function fromText(p, raw) {
     case 'created_time': case 'last_edited_time': case 'created_by': case 'last_edited_by': case 'formula': case 'rollup': case 'button': case 'unique_id': return null
     case 'relation': { // 대상 DB에서 같은 제목의 행을 찾아 잇는다(없는 제목은 버린다)
       const t = dbPageOf(p.db), rows = t ? dbRows(t) : []
-      const untitled = (n) => n === tt('제목 없음') || n === '제목 없음' // 제목 없는 행은 어느 언어로 적힌 "제목 없음"으로도 찾는다 // i18n-ignore
+      const untitled = (n) => n === tt('Untitled') || n === '제목 없음' // 제목 없는 행은 어느 언어로 적힌 "제목 없음"으로도 찾는다 // i18n-ignore
       return raw.split(/\s*,\s*/).map((n) => (rows.find((r) => (r.title ? r.title === n : untitled(n))) || {}).id).filter(Boolean)
     }
     case 'files': return normFiles(raw.split(/\s*,\s*|\s+/).filter((s) => /^(https?:|file:)|[\\/.]/i.test(s)).map((src) => ({ src })))

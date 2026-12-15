@@ -26,9 +26,11 @@ const MONGO = {
   on: false, docId: null, docRev: 0,
   pageRev: {}, pageHash: {}, metaHash: '',
   manifest: {}, assetUrls: {}, assetKnown: new Set(),
-  auth: false, draftPending: false, chatsTimer: 0, tokenTried: false,
+  auth: false, draftPending: false, chatsTimer: 0, tokenTried: false, down: false, epoch: 0, switching: false,
+  chatsPending: null, chatsDocId: null,
 }
 const MONGO_TOKEN_KEY = 'offidia:server-token'
+const LAST_DOC_KEY = 'offidia:last-doc' // 이 브라우저에서 마지막으로 연 노트북 (prefs-sync 제외)
 
 function mongoErr(status, message) {
   const e = new Error(message || 'MongoDB server error')
@@ -48,7 +50,7 @@ async function mongoFetch(path, opt = {}, timeoutMs = 10000, retried = false) {
     const res = await fetch(path, { method: opt.method || 'GET', headers, body, signal: ctl.signal, credentials: 'same-origin' })
     if (res.status === 401 && !retried && !MONGO.tokenTried) {
       MONGO.tokenTried = true
-      const got = window.prompt(tt('서버 토큰을 입력하세요'))
+      const got = window.prompt(tt('Enter the server token'))
       if (got) { lsSet(MONGO_TOKEN_KEY, got.trim()); return mongoFetch(path, opt, timeoutMs, true) }
       throw mongoErr(401, 'Unauthorized')
     }
@@ -69,11 +71,11 @@ async function mongoProbe() {
   if (!/^https?:$/.test(location.protocol)) return false
   try {
     const h = await mongoFetch('/api/health', {}, 1200)
-    if (!h || !h.ok) return false
-    MONGO.on = true
+    if (!h || !h.ok) { MONGO.down = true; return false }
+    MONGO.on = true; MONGO.down = false
     MONGO.auth = !!h.auth
     return true
-  } catch { return false }
+  } catch { MONGO.down = true; return false }
 }
 
 const mongoPageHash = (p) => JSON.stringify(p)
@@ -94,15 +96,17 @@ const mongoMetaOf = (doc) => ({
 })
 const mongoMetaHash = (doc) => JSON.stringify(mongoMetaOf(doc))
 function mongoStripDocMeta(doc) { if (doc && Array.isArray(doc.history)) doc.history = doc.history.filter((s) => s.page !== '__doc__') }
-function mongoResetBaselines(assembled, doc) {
-  MONGO.docRev = assembled.rev || 0
-  MONGO.pageRev = { ...(assembled.pageRevs || {}) }
-  MONGO.manifest = { ...(assembled.assetsManifest || {}) }
-  MONGO.pageHash = {}
-  for (const c of mongoCollectPages(doc)) MONGO.pageHash[c.page.id] = mongoPageHash(c.page)
-  MONGO.metaHash = mongoMetaHash(doc)
-  for (const k of Object.keys(MONGO.manifest)) MONGO.assetKnown.add(k)
+function mongoBaselineOf(assembled, doc) {
+  const pageHash = {}
+  for (const c of mongoCollectPages(doc)) pageHash[c.page.id] = mongoPageHash(c.page)
+  return { docRev: assembled.rev || 0, pageRev: { ...(assembled.pageRevs || {}) }, manifest: { ...(assembled.assetsManifest || {}) }, pageHash, metaHash: mongoMetaHash(doc) }
 }
+function mongoApplyBaselines(b) {
+  MONGO.docRev = b.docRev; MONGO.pageRev = b.pageRev; MONGO.manifest = b.manifest
+  MONGO.pageHash = b.pageHash; MONGO.metaHash = b.metaHash
+  MONGO.assetKnown = new Set(Object.keys(b.manifest))
+}
+function mongoResetBaselines(assembled, doc) { mongoApplyBaselines(mongoBaselineOf(assembled, doc)) }
 
 async function mongoPreloadAssets() {
   await Promise.allSettled(Object.entries(MONGO.manifest).map(async ([key, hash]) => {
@@ -167,8 +171,9 @@ async function mongoEnsureAssets(doc) {
 }
 
 async function mongoSaveDoc() {
-  const docId = MONGO.docId
+  const docId = MONGO.docId, epoch = MONGO.epoch
   await mongoEnsureAssets(S.doc)
+  if (epoch !== MONGO.epoch) throw new Error('notebook switching') // 노트북 전환 중: 옛 문서로 쓰지 않음
   const collected = mongoCollectPages(S.doc)
   const nowIds = new Set(collected.map((c) => c.page.id))
   for (const pid of Object.keys(MONGO.pageHash)) {
@@ -182,6 +187,7 @@ async function mongoSaveDoc() {
     const pid = c.page.id
     const hash = mongoPageHash(c.page)
     if (MONGO.pageHash[pid] === hash) continue
+    if (epoch !== MONGO.epoch) throw new Error('notebook switching')
     const refs = new Set()
     for (const m of JSON.stringify(c.page).matchAll(/asset:([A-Za-z0-9_-]+)/g)) refs.add(m[1])
     const assetHashes = [...refs].map((k) => MONGO.manifest[k]).filter(Boolean)
@@ -193,6 +199,7 @@ async function mongoSaveDoc() {
     MONGO.pageHash[pid] = hash
     if (r.rev) MONGO.docRev = r.rev
   }
+  if (epoch !== MONGO.epoch) throw new Error('notebook switching')
   const metaHash = mongoMetaHash(S.doc)
   if (metaHash !== MONGO.metaHash) {
     const putMeta = (baseRev) => mongoApi(`/api/docs/${encodeURIComponent(docId)}/meta`, { method: 'PUT', json: { baseRev, meta: mongoMetaOf(S.doc) } })
@@ -248,10 +255,13 @@ async function mongoReloadFromServer(assembled) {
 }
 async function mongoPoll() {
   if (!MONGO.on || !MONGO.docId) return
-  const meta = await mongoFetch(`/api/docs/${encodeURIComponent(MONGO.docId)}/meta-rev`, {}, 5000)
+  const docId = MONGO.docId, epoch = MONGO.epoch
+  const meta = await mongoFetch(`/api/docs/${encodeURIComponent(docId)}/meta-rev`, {}, 5000)
+  if (epoch !== MONGO.epoch || docId !== MONGO.docId) return
   if (meta.rev === MONGO.docRev) return
   if (dirty()) return // 다음 flush가 페이지별 CAS로 맞춘다 (서버가 먼저 충돌 버전을 남긴다)
-  const assembled = await mongoApi(`/api/docs/${encodeURIComponent(MONGO.docId)}`)
+  const assembled = await mongoApi(`/api/docs/${encodeURIComponent(docId)}`)
+  if (epoch !== MONGO.epoch || docId !== MONGO.docId) return
   if (dirty()) return
   await mongoReloadFromServer(assembled)
 }
@@ -268,28 +278,28 @@ function mongoDraftPut() {
   if (!MONGO.on || !MONGO.docId) return
   mongoApi(`/api/docs/${encodeURIComponent(MONGO.docId)}/draft`, { method: 'PUT', json: mongoDraftPayload() }).catch(() => {})
 }
-function mongoDraftClear() {
-  if (!MONGO.on || !MONGO.docId) return
-  mongoApi(`/api/docs/${encodeURIComponent(MONGO.docId)}/draft`, { method: 'DELETE' }).catch(() => {})
+function mongoDraftClear(docId = MONGO.docId) {
+  if (!MONGO.on || !docId) return
+  mongoApi(`/api/docs/${encodeURIComponent(docId)}/draft`, { method: 'DELETE' }).catch(() => {})
 }
-async function mongoPostConflictPage(pid, page, atMs) {
+async function mongoPostConflictPage(pid, page, atMs, docId = MONGO.docId) {
   const snap = {
     id: 'conflict-draft-' + pid + '-' + Date.now(), page: pid,
     at: new Date(atMs || Date.now()).toISOString(), kind: 'conflict',
     title: page.title || '', icon: page.icon || '', blocks: page.blocks || [],
     ...(page.props ? { props: page.props } : {}),
   }
-  await mongoApi(`/api/docs/${encodeURIComponent(MONGO.docId)}/versions`, { method: 'POST', json: { snapshot: snap } }).catch(() => {})
+  await mongoApi(`/api/docs/${encodeURIComponent(docId)}/versions`, { method: 'POST', json: { snapshot: snap } }).catch(() => {})
 }
-async function mongoApplyDraft(assembled) {
+async function mongoApplyDraft(assembled, docId = MONGO.docId, baseRev = MONGO.docRev, pageRevs = MONGO.pageRev) {
   let draft = null
-  try { draft = await mongoApi(`/api/docs/${encodeURIComponent(MONGO.docId)}/draft`) } catch { return }
-  if (!draft || !isObj(draft.pages)) return
+  try { draft = await mongoApi(`/api/docs/${encodeURIComponent(docId)}/draft`) } catch { return 0 }
+  if (!draft || !isObj(draft.pages)) return 0
   const doc = assembled.doc
   const applied = []
   for (const [pid, entry] of Object.entries(draft.pages)) {
     if (!entry || !isObj(entry.page)) continue
-    if ((MONGO.pageRev[pid] || 0) === (entry.pageRev || 0)) {
+    if ((pageRevs[pid] || 0) === (entry.pageRev || 0)) {
       const page = entry.page
       let placed = false
       if (entry.state === 'trash') {
@@ -303,12 +313,12 @@ async function mongoApplyDraft(assembled) {
         if (i >= 0) { doc.pages[i] = page; placed = true }
       }
       if (placed) applied.push(pid)
-      else await mongoPostConflictPage(pid, page, draft.at)
+      else await mongoPostConflictPage(pid, page, draft.at, docId)
     } else {
-      await mongoPostConflictPage(pid, entry.page, draft.at)
+      await mongoPostConflictPage(pid, entry.page, draft.at, docId)
     }
   }
-  if (draft.meta && draft.baseRev === MONGO.docRev) {
+  if (draft.meta && draft.baseRev === baseRev) {
     for (const k of ['title', 'icon', 'home', 'modified', 'trashDays', 'people', 'emojis']) {
       if (draft.meta[k] !== undefined) doc[k] = draft.meta[k]
     }
@@ -319,16 +329,54 @@ async function mongoApplyDraft(assembled) {
       for (const e of draft.meta.templatesEntries) { const cur = (doc.templates || []).find((x) => x.id === e.id); if (cur) Object.assign(cur, e) }
     }
   }
-  mongoDraftClear()
+  mongoDraftClear(docId)
   if (applied.length) MONGO.draftPending = true
+  return applied.length
+}
+
+function mongoApplyLocalDraft(assembled, docId) {
+  // 서버 모드 이전에 이 브라우저에만 남았던 임시본을 서버 문서에 한 번만 합친다(서버 초안이 있으면 서버가 이긴다).
+  const key = 'offidia:draft:' + docId
+  const d = lsGet(key, null)
+  if (!d || typeof d.body !== 'string') return false
+  const doc = parseDocText(d.body)
+  if (!doc || doc.docId !== docId || docText(doc, true) === docText(assembled.doc, true)) { lsSet(key, null); return false }
+  const serverAt = Date.parse(assembled.doc.modified || '') || 0
+  if (d.at && d.at < serverAt) { lsSet(key, null); return false } // 서버 문서가 더 최신이면 서버가 이긴다
+  if (Array.isArray(doc.pages)) assembled.doc.pages = doc.pages
+  if (doc.trash) assembled.doc.trash = doc.trash
+  if (doc.templates) assembled.doc.templates = doc.templates
+  for (const k of ['title', 'icon', 'home', 'modified', 'trashDays', 'people', 'emojis']) if (doc[k] !== undefined) assembled.doc[k] = doc[k]
+  lsSet(key, null)
+  MONGO.draftPending = true
+  return true
+}
+async function mongoFinishLoad(assembled, docId, deferBaselines = false) {
+  mongoStripDocMeta(assembled.doc)
+  const normalized = normalizeDoc(assembled.doc)
+  if (!normalized) return null
+  const serverDrafts = await mongoApplyDraft(assembled, docId, assembled.rev, assembled.pageRevs || {})
+  let localApplied = false
+  if (serverDrafts) lsSet('offidia:draft:' + docId, null)
+  else localApplied = mongoApplyLocalDraft(assembled, docId)
+  const afterDraft = normalizeDoc(assembled.doc)
+  const baselines = mongoBaselineOf(assembled, normalized) // 기준선은 초안 적용 전 서버 문서: 적용된 페이지는 flush 대상
+  if (!deferBaselines) {
+    for (const u of Object.values(MONGO.assetUrls)) URL.revokeObjectURL(u)
+    MONGO.assetUrls = {}
+    mongoApplyBaselines(baselines)
+    await mongoPreloadAssets()
+  }
+  return { normalized, afterDraft, localApplied, baselines }
 }
 
 async function mongoBootDoc(embedded) {
   try {
     if (!(await mongoProbe())) return null
-    MONGO.docId = embedded.docId
-    await prefsSeed(embedded.docId)
     const list = await mongoApi('/api/docs')
+    const lastDoc = lsGet(LAST_DOC_KEY, '')
+    MONGO.docId = lastDoc && (list.docs || []).some((d) => d.docId === lastDoc) ? lastDoc : embedded.docId
+    await prefsSeed(MONGO.docId)
     let assembled = (list.docs || []).some((d) => d.docId === MONGO.docId)
       ? await mongoApi(`/api/docs/${encodeURIComponent(MONGO.docId)}`)
       : null
@@ -336,15 +384,11 @@ async function mongoBootDoc(embedded) {
       await mongoApi(`/api/docs/${encodeURIComponent(MONGO.docId)}/import`, { method: 'POST', json: { doc: embedded } })
       assembled = await mongoApi(`/api/docs/${encodeURIComponent(MONGO.docId)}`)
     }
-    mongoStripDocMeta(assembled.doc)
-    const normalized = normalizeDoc(assembled.doc)
-    if (!normalized) return null
-    mongoResetBaselines(assembled, normalized)
-    await mongoApplyDraft(assembled)
-    const afterDraft = normalizeDoc(assembled.doc)
-    mongoResetBaselinesKeepDraft(assembled, normalized)
-    await mongoPreloadAssets()
+    const loaded = await mongoFinishLoad(assembled, MONGO.docId)
+    if (!loaded) return null
+    const { normalized, afterDraft } = loaded
     mongoAdoptHandle()
+    lsSet(LAST_DOC_KEY, MONGO.docId)
     try {
       const chats = await mongoApi(`/api/chats/${encodeURIComponent(MONGO.docId)}`)
       if (chats && Array.isArray(chats.chats) && chats.chats.length) lsSet('offidia:ai-chats:' + MONGO.docId, chats.chats)
@@ -359,14 +403,21 @@ async function mongoBootDoc(embedded) {
     return afterDraft || normalized
   } catch (err) {
     console.warn('[offidia] MongoDB load failed, falling back to embedded document', err)
-    MONGO.on = false
+    MONGO.down = true; MONGO.on = false
     return null
   }
 }
-function mongoResetBaselinesKeepDraft(assembled, serverDoc) {
-  // 서버 기준선은 초안 적용 전 서버 문서로 잡는다: 적용된 초안 페이지는 해시가 달라져 flush 대상이 된다.
-  MONGO.pageHash = {}
-  for (const c of mongoCollectPages(serverDoc)) MONGO.pageHash[c.page.id] = mongoPageHash(c.page)
+async function mongoRetryBoot() {
+  if (!/^https?:$/.test(location.protocol) || MONGO.on || MONGO.switching) return false
+  if (dirty()) { toast(tt('You have unsaved changes. Press Ctrl+S to save.'), 4000); return false }
+  MONGO.tokenTried = false
+  const sd = await mongoBootDoc(S.doc)
+  if (!sd || !MONGO.on) { renderStatus(); return false }
+  S.doc = sd; S.carried = null
+  if (!pageById(S.pageId)) S.pageId = S.doc.home
+  renderAll(); setHash(S.pageId, true)
+  if (MONGO.draftPending) { MONGO.draftPending = false; S.savedRev = S.rev - 1; void flush() }
+  return true
 }
 
 async function mongoCreateForNewDoc(doc) {
@@ -377,15 +428,76 @@ async function mongoCreateForNewDoc(doc) {
   if (normalized) mongoResetBaselines(assembled, normalized)
   S.detached = false
   mongoAdoptHandle()
+  lsSet(LAST_DOC_KEY, doc.docId)
   renderStatus()
+}
+
+async function mongoSwitchDoc(targetId) {
+  if (!MONGO.on || !targetId || targetId === MONGO.docId || MONGO.switching) return false
+  MONGO.switching = true
+  const prevId = MONGO.docId
+  const snap = { docRev: MONGO.docRev, pageRev: MONGO.pageRev, manifest: MONGO.manifest, pageHash: MONGO.pageHash, metaHash: MONGO.metaHash, assetKnown: MONGO.assetKnown, assetUrls: MONGO.assetUrls }
+  let flipped = false
+  try {
+    if (dirty() || F.conflict) await flush()
+    if (dirty() || F.conflict || F.error) { draftPut(); toast(tt('Could not save, so the notebook was not switched'), 4000); return false }
+    mongoFlushChats()
+    MONGO.epoch++
+    clearInterval(F.poll); clearTimeout(F.timer); clearTimeout(MONGO.chatsTimer); clearTimeout(draftTimer)
+    await prefsSeed(targetId)
+    const assembled = await mongoApi(`/api/docs/${encodeURIComponent(targetId)}`)
+    const loaded = await mongoFinishLoad(assembled, targetId, true)
+    if (!loaded) throw new Error('normalize failed')
+    endRun(); checkpoint()
+    closeMenu(); closePop(); hideFmt(); clearBlockSel(); hideGutter()
+    if (PEEK) dropPeek()
+    S.undo = []; S.redo = []
+    for (const u of Object.values(MONGO.assetUrls)) URL.revokeObjectURL(u)
+    MONGO.assetUrls = {}
+    MONGO.docId = targetId; flipped = true
+    mongoApplyBaselines(loaded.baselines)
+    S.doc = loaded.afterDraft || loaded.normalized
+    S.carried = null; S.detached = false
+    S.rev++; S.savedRev = S.rev
+    S.expanded = new Set([S.doc.home])
+    S.pageId = S.doc.home
+    mongoAdoptHandle()
+    lsSet(LAST_DOC_KEY, targetId)
+    try {
+      const chats = await mongoApi(`/api/chats/${encodeURIComponent(targetId)}`)
+      if (chats && Array.isArray(chats.chats) && chats.chats.length) lsSet('offidia:ai-chats:' + targetId, chats.chats)
+    } catch { /* 채팅은 로컬 캐시 유지 */ }
+    await mongoPreloadAssets()
+    renderAll(); setHash(S.pageId, true)
+    if (MONGO.draftPending || loaded.localApplied) {
+      MONGO.draftPending = false
+      mongoDraftPut()
+      S.savedRev = S.rev - 1
+      await flush()
+      if (dirty()) toast(tt('The draft is kept on the server'), 4000)
+    }
+    return true
+  } catch (err) {
+    MONGO.epoch++
+    if (flipped) { MONGO.docId = prevId; Object.assign(MONGO, snap) }
+    mongoAdoptHandle(); renderAll(); renderStatus()
+    toast(tt('Could not open the notebook'), 4000)
+    return false
+  } finally { MONGO.switching = false }
 }
 
 function mongoSyncChats(list) {
   if (!MONGO.on || !MONGO.docId) return
+  MONGO.chatsPending = list.slice(0, AI_MAX_CHATS); MONGO.chatsDocId = MONGO.docId
   clearTimeout(MONGO.chatsTimer)
-  MONGO.chatsTimer = setTimeout(() => {
-    mongoApi(`/api/chats/${encodeURIComponent(MONGO.docId)}`, { method: 'PUT', json: { chats: list.slice(0, AI_MAX_CHATS) } }).catch(() => {})
-  }, 1200)
+  MONGO.chatsTimer = setTimeout(() => mongoFlushChats(), 1200)
+}
+function mongoFlushChats() {
+  clearTimeout(MONGO.chatsTimer); MONGO.chatsTimer = 0
+  const docId = MONGO.chatsDocId, list = MONGO.chatsPending
+  MONGO.chatsPending = null; MONGO.chatsDocId = null
+  if (!list || !docId || docId !== MONGO.docId) return
+  mongoApi(`/api/chats/${encodeURIComponent(docId)}`, { method: 'PUT', json: { chats: list } }).catch(() => {})
 }
 
 function mongoPostVersion(snap) {

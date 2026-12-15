@@ -20,16 +20,16 @@ function openRemindPop(anchor, cur, apply) {
   let rm = cur ? cur.rm : '0'
   const save = () => {
     const parsed = parseMentionDate(dayText)
-    if (!parsed) { toast(tt('날짜를 읽을 수 없습니다')); return }
+    if (!parsed) { toast(tt('Could not read that date')); return }
     let date = parsed.slice(0, 10)
     if (hasTime) { const m = /^(\d{1,2}):(\d{2})$/.exec(timeText.trim()); date += 'T' + (m ? pad2(m[1]) + ':' + m[2] : '09:00') }
     else if (parsed.includes('T')) date = parsed
     const v = cleanRemind({ date, rm })
-    if (!v) { toast(tt('날짜를 읽을 수 없습니다')); return }
+    if (!v) { toast(tt('Could not read that date')); return }
     closePop(); apply(v)
   }
   openPop(anchor, () => {
-    const dateInp = h('input', { class: 'remind-date', value: dayText, placeholder: tt('예: 2026-12-25 · 12/25 · 12월 25일 · 내일 15:00'), spellcheck: 'false', 'aria-label': tt('날짜') })
+    const dateInp = h('input', { class: 'remind-date', value: dayText, placeholder: tt('e.g. 2026-12-25 · 12/25 · Dec 25 · tomorrow 15:00'), spellcheck: 'false', 'aria-label': tt('Date') })
     dateInp.addEventListener('input', () => { dayText = dateInp.value })
     const ck = h('input', { type: 'checkbox' })
     ck.checked = hasTime
@@ -38,24 +38,24 @@ function openRemindPop(anchor, cur, apply) {
       if (!(hasTime ? REMIND_TIME : REMIND_DAY).some(([k]) => k === rm)) rm = '0'
       rebuildPop()
     })
-    const ti = h('input', { class: 'remind-time', value: timeText, placeholder: '09:00', spellcheck: 'false', 'aria-label': tt('시간') })
+    const ti = h('input', { class: 'remind-time', value: timeText, placeholder: '09:00', spellcheck: 'false', 'aria-label': tt('Time') })
     ti.addEventListener('input', () => { timeText = ti.value })
     return h('div', { class: 'dpop remind-pop' },
-      h('div', { class: 'cur-date' }, ico(tt('🔔 알림'))),
+      h('div', { class: 'cur-date' }, ico(tt('🔔 Reminder'))),
       dateInp,
-      h('label', { class: 'row' }, ck, ' ' + tt('시간 포함'), hasTime ? ti : null),
-      h('label', { class: 'row' }, h('span', { class: 'lb' }, ico(tt('🔔 알림'))),
+      h('label', { class: 'row' }, ck, ' ' + tt('Include time'), hasTime ? ti : null),
+      h('label', { class: 'row' }, h('span', { class: 'lb' }, ico(tt('🔔 Reminder'))),
         popSel(hasTime ? REMIND_TIME : REMIND_DAY, rm, (v) => { rm = v })),
       h('div', { class: 'acts' },
-        popBtn(tt('적용'), save, 'primary'),
-        cur && popBtn(tt('알림 지우기'), () => { closePop(); apply(null) }, 'danger')))
+        popBtn(tt('Apply'), save, 'primary'),
+        cur && popBtn(tt('Clear reminder'), () => { closePop(); apply(null) }, 'danger')))
   }, { cls: 'remindpop', focus: '.remind-date' })
 }
 /** ⋯ 메뉴의 페이지 알림 항목(view-page.js pageToolItems): 없으면 "추가", 있으면 날짜. 보기 모드에서는 날짜만 보인다. */
 function pageRemindItem(p, edit, anchor) {
   const rm = cleanRemind(p.remind)
   if (!rm && !edit) return null
-  const label = rm ? tt('알림: {when}', { when: dateLabel(rm.date) }) : tt('페이지 알림 추가')
+  const label = rm ? tt('Reminder: {when}', { when: dateLabel(rm.date) }) : tt('Add note reminder')
   const due = rm && remindAt(rm.date, rm.rm) <= new Date()
   if (!edit) return { label, icon: 'bell', hint: remindText(rm.date, rm.rm), off: true, danger: due }
   return { label, icon: 'bell', hint: rm ? remindText(rm.date, rm.rm) : '', danger: due, action: () => openRemindPop(anchor, rm, (v) => { commit(() => { const q = pageById(p.id); if (!q) return; if (v) q.remind = v; else delete q.remind }); checkReminders() }) }
@@ -67,13 +67,13 @@ function todoRemindBadge(b, edit) {
   const due = remindAt(rm.date, rm.rm) <= new Date()
   const pid = curPage() && curPage().id, bid = b.id
   return h('button', { class: 'todo-remind-badge' + (due ? ' due' : ''), type: 'button', tabindex: '-1',
-    title: fmtDate(rm.date) + ' · ' + tt('알림: {when}', { when: remindText(rm.date, rm.rm) }),
+    title: fmtDate(rm.date) + ' · ' + tt('Reminder: {when}', { when: remindText(rm.date, rm.rm) }),
     onclick: edit ? (e) => { e.stopPropagation(); openRemindPop(e.currentTarget, rm, (v) => commit(() => { const q = pageById(pid), blk = q && blockById(bid, q); if (!blk) return; if (v) blk.remind = v; else delete blk.remind })) } : null }, '🔔 ' + dateLabel(rm.date))
 }
 /** 새 할 일 페이지: 데이터베이스 행이 아니라 체크박스 할 일 블록만 있는 보통 페이지. */
 function createTodoPage() {
   if (!needEdit()) return
-  const np = newPage(tt('할 일 목록'), null)
+  const np = newPage(tt('To-do list'), null)
   np.icon = '✅'
   np.blocks = [newBlock('todo'), newBlock('todo'), newBlock('todo')]
   commit(() => S.doc.pages.push(np), { render: false })

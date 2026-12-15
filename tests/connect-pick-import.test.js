@@ -1,6 +1,6 @@
 // 연결 안내의 "Choose file…"에서 offidia 문서가 아닌 파일을 골랐을 때(GitHub 이슈 #2: Markdown을 열려고 편집 단추의 선택 창에서 .md를 고른다)
 // - 쓰기 권한을 묻지 않는다(문서가 아닌 파일에 쓰기를 허락받지 않는다)
-// - Markdown · 보통 HTML이면 "Import as pages"를 권하고, 고르면 연결 없이 편집으로 들어가 페이지로 가져온다
+// - Markdown · 보통 HTML이면 "Import as notes"를 권하고, 고르면 연결 없이 편집으로 들어가 페이지로 가져온다
 // - 취소하면 아무것도 바뀌지 않는다(보기 모드 그대로) · 가져올 수 없는 파일은 이 HTML 파일을 고르라고만 알린다
 // - Ctrl+S에서 골라 가져와도 사본을 내려받지 않는다 · 이 HTML 파일을 고르면 예전처럼 연결한다
 // - 보기 모드에서 .md · 폴더 · 보통 HTML을 끌어다 놓으면 알림만 띄우지 않고 가져오기로 이어진다(연결 안내 → 연결 없이 편집)
@@ -99,11 +99,11 @@ const PICK = () => {
   await pick({ name: '创新平台设计.md', text: MD })
   await press('Choose file…')
   await title('Not an offidia document')
-  eq('md: offers import, no write permission asked', [await buttons(), (await state()).perm], [['Cancel', 'Import as pages*'], []])
+  eq('md: offers import, no write permission asked', [await buttons(), (await state()).perm], [['Cancel', 'Import as notes*'], []])
   ok(/创新平台设计\.md isn't an offidia document/.test(await page.textContent('.modal')), 'md: says the file is not an offidia document', await page.textContent('.modal'))
-  await press('Import as pages')
+  await press('Import as notes')
   const sum = await done()
-  ok(/Imported 1 page/.test(sum), 'md: imported one page', sum)
+  ok(/Imported 1 note/.test(sum), 'md: imported one page', sum)
   const d1 = await page.evaluate(() => window.offidia.doc())
   const pg = d1.pages.find((p) => p.title === '创新平台设计')
   ok(pg && pg.blocks.filter((b) => b.type === 'bullet').length === 2, 'md: the page has the Markdown content', pg && pg.blocks)
@@ -123,8 +123,8 @@ const PICK = () => {
   await page.click('.mode-btn'); await title('Save to this file in real time')
   await pick({ name: 'web.html', text: fs.readFileSync(WEB, 'utf8') })
   await press('Choose file…'); await title('Not an offidia document')
-  eq('plain html: offers import', await buttons(), ['Cancel', 'Import as pages*'])
-  await press('Import as pages'); await done()
+  eq('plain html: offers import', await buttons(), ['Cancel', 'Import as notes*'])
+  await press('Import as notes'); await done()
   ok((await titles()).includes('Web page') && (await state()).perm.length === 0, 'plain html: imported as a page without asking for write permission')
 
   // ---- 4. 가져올 수 없는 파일: 이 HTML 파일을 고르라고만 알린다 ----
@@ -142,7 +142,7 @@ const PICK = () => {
   await title('Save to this file in real time')
   await pick({ name: 'save.md', text: '# save 대신\n\n내용\n' })
   await press('Choose file…'); await title('Not an offidia document')
-  await press('Import as pages'); await done()
+  await press('Import as notes'); await done()
   await page.waitForTimeout(300)
   eq('ctrl+s: imported, edit mode, no download', [(await titles()).includes('save 대신'), (await state()).mode, downloads], [true, 'edit', 0])
 
@@ -176,8 +176,8 @@ const PICK = () => {
   eq('real handle: a real FileSystemFileHandle with read access', await realPick(path.join(SRC, '笔记', '创新平台设计.md')), { real: true, name: '创新平台设计.md', read: 'granted' })
   await page.click('.mode-btn'); await title('Save to this file in real time')
   await press('Choose file…'); await title('Not an offidia document')
-  eq('real handle .md: offers import, no write permission asked', [await buttons(), (await state()).perm], [['Cancel', 'Import as pages*'], []])
-  await press('Import as pages'); await done()
+  eq('real handle .md: offers import, no write permission asked', [await buttons(), (await state()).perm], [['Cancel', 'Import as notes*'], []])
+  await press('Import as notes'); await done()
   ok((await titles()).includes('创新平台设计') && (await state()).perm.length === 0, 'real handle .md: imported, still no permission asked')
   await reset()
   eq('real handle: this HTML file', await realPick(file), { real: true, name: 'pick.html', read: 'granted' })

@@ -10,7 +10,7 @@ const HIST_PAGE_BYTES = 1.5e6 // 페이지 하나의 기록
 const HIST_ALL_BYTES = 6e6 // 문서 전체의 기록
 const HIST_SIZE = new WeakMap() // 스냅샷은 고치지 않고 새로 만들므로 크기를 기억해 둔다
 const snapSize = (s) => { let n = HIST_SIZE.get(s); if (n == null) { n = s.bytes || JSON.stringify(s).length; HIST_SIZE.set(s, n) } return n }
-const HIST_KINDS = { auto: tt('자동 저장'), manual: tt('직접 저장'), restore: tt('복원 전'), conflict: tt('충돌 사본') } // 키(kind)만 문서에 저장되고 값은 화면 글
+const HIST_KINDS = { auto: tt('Auto-saved'), manual: tt('Saved manually'), restore: tt('Before restore'), conflict: tt('conflict copy') } // 키(kind)만 문서에 저장되고 값은 화면 글
 const H = { open: null, dirty: new Map() } // open: 지금 연 페이지의 { id, key, at, used } · dirty: 페이지 id → 타이머
 const histKey = (p) => JSON.stringify([p.title || '', p.icon || '', p.blocks || [], p.props || null])
 const histHashOf = (state) => String(cyrb53(histKey(state)))
@@ -127,12 +127,12 @@ function histOnChange() {
 document.addEventListener('visibilitychange', () => { if (document.hidden && S.doc) for (const k of [...H.dirty.keys()]) histFlush(k) })
 function saveVersionNow(pageId = S.pageId) {
   const p = histPage(pageId)
-  if (!p) { toast(tt('이 페이지는 버전 기록을 남길 수 없습니다')); return null }
+  if (!p) { toast(tt("Version history isn't available for this note")); return null }
   if (!needEdit()) return null
   endRun()
   clearTimeout(H.dirty.get(p.id)); H.dirty.delete(p.id)
   const snap = addSnapshot(p, 'manual')
-  toast(snap ? tt('지금 버전을 저장했습니다') : tt('이미 저장된 버전과 같습니다'))
+  toast(snap ? tt('Saved the current version') : tt('Same as the last saved version'))
   return snap || histOf(p.id).pop() || null
 }
 /** 이 버전으로 복원(실행 취소 가능). 복원 전의 지금 상태도 버전으로 남긴다. */
@@ -140,7 +140,7 @@ async function restoreVersion(snapId) {
   const found = historyOf().find((x) => x.id === snapId)
   const s = found ? await mongoEnsureSnapBlocks(found) : null, p = s && histPage(s.page)
   if (!s || !s.blocks || !p || !needEdit()) return false
-  if (pageLocked(p)) { toast(tt('잠긴 페이지입니다. 잠금을 해제한 뒤 복원하세요.')); return false }
+  if (pageLocked(p)) { toast(tt('This note is locked. Unlock it to restore.')); return false }
   endRun()
   if (!blankState(p) && pushSnapshot(p.id, 'restore', p)) quietTouch()
   const taken = new Set() // 그사이 다른 페이지로 옮겨 간 블록과 id가 겹치지 않게
@@ -160,7 +160,7 @@ async function restoreVersion(snapId) {
   }, { render: false })
   clearTimeout(H.dirty.get(p.id)); H.dirty.delete(p.id)
   if (S.pageId === p.id) renderAll(); else go(p.id)
-  toast(tt('{when} 버전으로 복원했습니다. Ctrl+Z로 되돌릴 수 있습니다.', { when: fmtWhen(s.at) }), 4000)
+  toast(tt('Restored the version from {when}. Press Ctrl+Z to undo.', { when: fmtWhen(s.at) }), 4000)
   return true
 }
 /** 버전 복원: 행의 속성 값을 옛 값으로. 지금 없는 속성의 값은 버리고, ID 번호는 지금 것을 지키고, 관계형은 상대 쪽(양방향)도 함께 맞춘다. */
@@ -196,13 +196,13 @@ function diffBlocks(oldList, curList) {
   curOnly(curList.length)
   return out
 }
-const DIFF_LABEL = { add: tt('지금은 없는 블록 — 복원하면 되살아납니다'), del: tt('이 버전에는 없던 블록 — 복원하면 사라집니다'), chg: tt('지금과 내용이 다른 블록') }
+const DIFF_LABEL = { add: tt('Block not in the current note — restoring brings it back'), del: tt('Block not in this version — restoring removes it'), chg: tt('Block differs from the current note') }
 function openHistory(pageId = S.pageId) {
   const p = histPage(pageId)
-  if (!p) { toast(isTrashView() ? tt('휴지통의 페이지입니다. 복원한 뒤 버전 기록을 보세요.') : tt('데이터베이스 페이지는 버전 기록을 지원하지 않습니다(행 페이지는 지원합니다)')); return }
+  if (!p) { toast(isTrashView() ? tt('This note is in the trash. Restore it to see its version history.') : tt("Database notes don't support version history (row notes do)")); return }
   if ($('.modal.xp.wide')) return
   if (S.mode === 'edit') { endRun(); histFlush(p.id) } // 지금까지 고친 것을 먼저 버전으로
-  const P = openPanel(tt('🕘 버전 기록 — {title}', { title: titleOf(p) }), 'wide')
+  const P = openPanel(tt('🕘 Version history — {title}', { title: titleOf(p) }), 'wide')
   let sel = null, showDiff = true
   const listEl = h('div', { class: 'hist-list' }), view = h('div', { class: 'hist-view' }), foot = h('div', { class: 'xp-bar hist-foot' })
   const edit = () => S.mode === 'edit'
@@ -213,11 +213,11 @@ function openHistory(pageId = S.pageId) {
     const item = (id, top, sub) => h('div', { class: 'hist-item' + (sel === id ? ' on' : ''), dataset: { snap: id || '' }, onclick: () => { sel = id; paint() } }, top, h('small', null, sub))
     listEl.textContent = ''
     listEl.append(
-      h('button', { class: 'xb primary', style: 'width:100%;margin-bottom:8px', disabled: !edit(), title: edit() ? shortcutLabel('Ctrl+Alt+S') : tt('편집 모드에서만 할 수 있습니다'),
-        onclick: () => { const s = saveVersionNow(p.id); if (s) sel = s.id; paint() } }, ico(tt('📌 지금 버전 저장'))),
-      item(null, tt('현재'), tt('지금 페이지의 모습')),
-      ...mine.map((s) => item(s.id, fmtWhen(s.at), `${HIST_KINDS[s.kind] || HIST_KINDS.auto} · ` + tt('블록 {n}개', { n: s.blocks ? s.blocks.length : (s.nBlocks || 0) }))))
-    if (!mine.length) listEl.append(h('div', { class: 'xp-empty' }, tt('저장된 버전이 없습니다. 편집을 이어가면 10분마다, 그리고 페이지를 떠날 때 자동으로 쌓입니다.')))
+      h('button', { class: 'xb primary', style: 'width:100%;margin-bottom:8px', disabled: !edit(), title: edit() ? shortcutLabel('Ctrl+Alt+S') : tt('Only available in edit mode'),
+        onclick: () => { const s = saveVersionNow(p.id); if (s) sel = s.id; paint() } }, ico(tt('📌 Save version now'))),
+      item(null, tt('Current'), tt('The note as it is now')),
+      ...mine.map((s) => item(s.id, fmtWhen(s.at), `${HIST_KINDS[s.kind] || HIST_KINDS.auto} · ` + tt('{n} blocks', { n: s.blocks ? s.blocks.length : (s.nBlocks || 0) }))))
+    if (!mine.length) listEl.append(h('div', { class: 'xp-empty' }, tt('No saved versions yet. While you edit, versions are saved automatically every 10 minutes and when you leave the note.')))
     view.textContent = ''
     if (cur && !cur.blocks) mongoEnsureSnapBlocks(cur).then(() => { if (sel === cur.id) paint() }).catch(() => {})
     const state = cur || p
@@ -229,26 +229,26 @@ function openHistory(pageId = S.pageId) {
     toggle.checked = showDiff
     toggle.addEventListener('change', () => { showDiff = toggle.checked; paint() })
     view.append(h('div', { class: 'xp-bar' },
-      h('b', { class: 'grow' }, cur ? `${fmtWhen(cur.at)} · ${HIST_KINDS[cur.kind] || ''}` : tt('현재')),
-      cur && h('label', { class: 'hist-toggle' }, toggle, tt('현재와의 차이 강조')),
-      cur && h('button', { class: 'xb primary', disabled: !edit(), title: edit() ? tt('지금 상태를 버전으로 남긴 뒤 이 버전의 내용으로 바꿉니다') : tt('편집 모드에서만 할 수 있습니다'),
-        onclick: () => { restoreVersion(cur.id).then((ok) => { if (ok) P.close() }) } }, tt('이 버전으로 복원')),
-      cur && h('button', { class: 'xb danger', disabled: !edit(), onclick: () => { dropSnapshots((s) => s.id === cur.id); paint() } }, tt('삭제'))))
+      h('b', { class: 'grow' }, cur ? `${fmtWhen(cur.at)} · ${HIST_KINDS[cur.kind] || ''}` : tt('Current')),
+      cur && h('label', { class: 'hist-toggle' }, toggle, tt('Highlight differences from current')),
+      cur && h('button', { class: 'xb primary', disabled: !edit(), title: edit() ? tt('Saves the current state as a version, then replaces it with this version') : tt('Only available in edit mode'),
+        onclick: () => { restoreVersion(cur.id).then((ok) => { if (ok) P.close() }) } }, tt('Restore this version')),
+      cur && h('button', { class: 'xb danger', disabled: !edit(), onclick: () => { dropSnapshots((s) => s.id === cur.id); paint() } }, tt('Delete'))))
     if (cur && showDiff) view.append(h('div', { class: 'hist-legend' },
-      h('span', { class: 'd-add' }, tt('지금은 없음 {n}', { n: count('add') })), h('span', { class: 'd-del' }, tt('이 버전엔 없음 {n}', { n: count('del') })), h('span', { class: 'd-chg' }, tt('내용 다름 {n}', { n: count('chg') })),
-      h('em', null, count('add') + count('del') + count('chg') || titleChanged ? tt('— 이 버전과 지금이 다른 블록입니다(복원하면 초록은 되살아나고 빨강은 사라집니다)') : tt('— 지금과 같은 내용입니다'))))
+      h('span', { class: 'd-add' }, tt('Not in current {n}', { n: count('add') })), h('span', { class: 'd-del' }, tt('Not in this version {n}', { n: count('del') })), h('span', { class: 'd-chg' }, tt('Changed {n}', { n: count('chg') })),
+      h('em', null, count('add') + count('del') + count('chg') || titleChanged ? tt('— blocks that differ between this version and now (restoring brings back green and removes red)') : tt('— same as the current note'))))
     view.append(h('div', { class: 'hist-prev' },
-      h('h1', { class: titleChanged ? 'd-chg' : null, title: titleChanged ? tt('지금 제목: {title}', { title: (iconText(p.icon) ? iconText(p.icon) + ' ' : '') + titleOf(p) }) : null }, state.icon ? [iconNode(state.icon), ' '] : null, state.title || tt('제목 없음')),
+      h('h1', { class: titleChanged ? 'd-chg' : null, title: titleChanged ? tt('Current title: {title}', { title: (iconText(p.icon) ? iconText(p.icon) + ' ' : '') + titleOf(p) }) : null }, state.icon ? [iconNode(state.icon), ' '] : null, state.title || tt('Untitled')),
       roBlocks(rows.map((r) => r.b), (el, b) => { const d = marks.get(b); if (d) { el.classList.add('d-' + d); el.title = DIFF_LABEL[d] } })))
     const all = histForSave(S.doc)
     foot.textContent = ''
-    foot.append(h('span', { class: 'grow' }, tt('이 페이지 {n}개(최대 {max}개) · 문서 전체 기록 {total}개, {size} (이미지 같은 자산은 다시 담지 않습니다)', { n: mine.length, max: HIST_MAX, total: all.length, size: fmtBytes(histBytes()) })),
+    foot.append(h('span', { class: 'grow' }, tt("This note: {n} versions (max {max}) · Whole document: {total} total, {size} (assets such as images aren't stored again)", { n: mine.length, max: HIST_MAX, total: all.length, size: fmtBytes(histBytes()) })),
       h('button', { class: 'xb', disabled: !edit() || !mine.length, onclick: async () => {
-        if (await modal({ title: tt('이 페이지의 기록 지우기'), body: tt('“{title}”의 저장된 버전 {n}개를 모두 지울까요? 페이지의 지금 내용은 그대로입니다.', { title: titleOf(p), n: mine.length }), actions: [{ label: tt('취소') }, { label: tt('지우기'), value: true, danger: true }] })) { dropSnapshots((s) => s.page === p.id); paint() }
-      } }, tt('이 페이지 기록 지우기')),
+        if (await modal({ title: tt("Clear this note's history"), body: tt("Delete all {n} saved versions of “{title}”? The note's current content stays as it is.", { title: titleOf(p), n: mine.length }), actions: [{ label: tt('Cancel') }, { label: tt('Clear'), value: true, danger: true }] })) { dropSnapshots((s) => s.page === p.id); paint() }
+      } }, tt('Clear note history')),
       h('button', { class: 'xb danger', disabled: !edit() || !all.length, onclick: async () => {
-        if (await modal({ title: tt('기록 모두 지우기'), body: tt('문서의 모든 페이지에 저장된 버전 {n}개({size})를 지울까요? 페이지의 지금 내용은 그대로이고 파일 크기가 줄어듭니다.', { n: all.length, size: fmtBytes(histBytes()) }), actions: [{ label: tt('취소') }, { label: tt('모두 지우기'), value: true, danger: true }] })) { dropSnapshots(() => true); paint() }
-      } }, tt('기록 모두 지우기')))
+        if (await modal({ title: tt('Clear all history'), body: tt('Delete all {n} saved versions ({size}) across all notes in this document? Note content stays as it is, and the file gets smaller.', { n: all.length, size: fmtBytes(histBytes()) }), actions: [{ label: tt('Cancel') }, { label: tt('Clear all'), value: true, danger: true }] })) { dropSnapshots(() => true); paint() }
+      } }, tt('Clear all history')))
   }
   P.body.append(h('div', { class: 'hist' }, listEl, view), foot)
   const first = histOf(p.id).slice().sort((a, b) => str(b.at).localeCompare(str(a.at)))[0]

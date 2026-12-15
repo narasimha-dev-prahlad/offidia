@@ -15,12 +15,13 @@ async function enterEdit() {
   if (window.offidiaMobile && !F.handle) { await window.offidiaMobile.enterEdit(); return }
   if (F.handle) { setMode('edit'); return }
   if (MONGO.on) { setMode('edit'); return }
+  if (MONGO.down && /^https?:$/.test(location.protocol)) { if (await mongoRetryBoot()) setMode('edit'); return }
   if (cloudLink()) { // 클라우드에 이어 둔 파일
-    if (cloudDraftPending()) { toast(tt('위의 임시본을 복구하거나 버리면 클라우드에 다시 연결합니다'), 5000); setMode('edit'); return }
+    if (cloudDraftPending()) { toast(tt('Restore or discard the draft above to reconnect to the cloud'), 5000); setMode('edit'); return }
     if (cloudResuming) { // 이미 잇는 중이다(띠에서 [연결]을 눌렀거나 자동 연결): 그것을 기다린다. 못 이어도 편집은 임시본으로 이어간다
       const r = await cloudResuming.done
       if (r === null) return // 띠의 [중단]을 눌렀다: 보기 모드에 머문다
-      if (!r && !F.handle) toast(tt('클라우드에 연결하지 못해 편집 내용은 이 브라우저에 임시로 보관됩니다. 상태 표시를 눌러 다시 연결하세요.'), 5000)
+      if (!r && !F.handle) toast(tt("Couldn't connect to the cloud, so edits are kept in this browser for now. Click the status indicator to reconnect."), 5000)
       setMode('edit')
       return
     }
@@ -37,7 +38,7 @@ async function enterEdit() {
   }
   if (!hasFsa) {
     setMode('edit')
-    toast(tt('이 브라우저는 파일에 직접 쓸 수 없습니다. 문서 메뉴에서 클라우드에 연결하거나, 편집한 뒤 Ctrl+S로 새 파일을 내려받으세요.'), 6000)
+    toast(tt("This browser can't write to files directly. Connect to cloud from the document menu, or press Ctrl+S after editing to download a new file."), 6000)
     return
   }
   const re = await rememberedHandle()
@@ -48,7 +49,7 @@ async function exitEdit() {
   setMode('view')
   if (F.handle && dirty()) await flush()
   else if (window.offidiaMobile) await window.offidiaMobile.finishSave()
-  else if (!F.handle && dirty()) toast(tt('저장되지 않은 변경이 있습니다. Ctrl+S로 저장하세요.'), 4000)
+  else if (!F.handle && dirty()) toast(tt('You have unsaved changes. Press Ctrl+S to save.'), 4000)
 }
 /**
  * 묻지 않고 이어 온 문서(S.carried: 기억해 둔 연결이 불러온 다른 곳의 문서)를 버리고 이 HTML 파일에 든 문서로 돌아간다.
@@ -57,9 +58,9 @@ async function exitEdit() {
 async function discardCarried() {
   const c = S.carried
   if (!c) return
-  const go = await modal({ title: tt('이어 온 문서 버리기'),
-    body: tt('지금 보이는 문서는 {from}에서 이어 온 것으로, 이 HTML 파일에 든 문서가 아닙니다. 연결을 끊고 이 파일의 문서로 돌아갈까요? {from}에 저장된 내용은 지우지 않습니다.', { from: c.from }),
-    actions: [{ label: tt('취소'), value: false }, { label: tt('버리고 이 파일의 문서로'), value: true, danger: true }] })
+  const go = await modal({ title: tt('Discard carried-over document'),
+    body: tt('The document on screen was carried over from {from}; it isn’t the document in this HTML file. Disconnect and go back to this file’s document? What’s saved in {from} won’t be deleted.', { from: c.from }),
+    actions: [{ label: tt('Cancel'), value: false }, { label: tt('Discard and use this file’s document'), value: true, danger: true }] })
   if (!go || S.carried !== c) return
   endRun()
   if (F.handle && dirty() && !F.conflict) { try { await flush() } catch { /* 그쪽에 못 쓴 변경은 함께 버린다 */ } }
@@ -76,7 +77,7 @@ async function discardCarried() {
   if (!pageById(S.pageId)) S.pageId = S.doc.home
   setHash(S.pageId, true)
   if (S.mode === 'edit') setMode('view'); else renderAll()
-  toast(tt('이 파일의 문서로 돌아왔습니다'))
+  toast(tt('Back to this file’s document'))
 }
 /**
  * 문서 메뉴 "새 문서…": 빈 문서에서 새로 시작한다. 새 문서는 새 docId를 받은 독립된 문서로, 파일 · 클라우드 연결이 모두 끊긴 채
@@ -88,13 +89,13 @@ async function discardCarried() {
 async function startNewDocument() {
   if (window.offidiaMobile) return window.offidiaMobile.newDocument()
   const target = F.handle ? handleLabel(F.handle) : ''
-  const keep = target ? tt('지금 문서는 {target}에 저장된 채 그대로 남습니다.', { target })
-    : dirty() ? tt('지금 문서의 저장되지 않은 변경은 이 브라우저에 임시본으로 남아, 이 HTML 파일을 다시 열면 복구할 수 있습니다.')
-      : tt('지금 문서는 이 HTML 파일에 그대로 남습니다.')
-  const yes = await modal({ title: tt('새 문서'), body: h('div', null,
-    h('p', null, tt('빈 문서에서 새로 시작합니다. 새 문서는 파일 · 클라우드 연결이 모두 끊긴 독립된 문서이고, 저장할 때 새 파일이나 클라우드에 처음 저장됩니다.')),
+  const keep = target ? tt('The current document stays as saved in {target}.', { target })
+    : dirty() ? tt('Unsaved changes to the current document are kept as a draft in this browser; reopen this HTML file to recover them.')
+      : tt('The current document stays in this HTML file.')
+  const yes = await modal({ title: tt('New document'), body: h('div', null,
+    h('p', null, tt('Start over from a blank document. The new document stands on its own with no file or cloud connection, and is first saved to a new file or the cloud when you save it.')),
     h('p', null, keep)),
-  actions: [{ label: tt('취소'), value: false }, { label: tt('빈 문서에서 시작'), value: true, primary: true }] })
+  actions: [{ label: tt('Cancel'), value: false }, { label: tt('Start from blank'), value: true, primary: true }] })
   if (!yes) return
   endRun()
   if (F.handle && dirty() && !F.conflict) { try { await flush() } catch { /* 못 쓴 변경은 아래 임시본으로 남긴다 */ } }
@@ -103,7 +104,7 @@ async function startNewDocument() {
   if (PEEK) dropPeek()
   closeMenu(); closePop(); hideFmt(); hideGutter()
   const home = newPage('')
-  S.doc = normalizeDoc({ format: FORMAT, version: 1, docId: uuid(), title: tt('새 문서'), home: home.id, modified: nowIso(), pages: [home] })
+  S.doc = normalizeDoc({ format: FORMAT, version: 1, docId: uuid(), title: tt('New document'), home: home.id, modified: nowIso(), pages: [home] })
   cloudHome = S.doc.docId // 클라우드 연결도 새 문서의 것만 찾는다
   S.detached = true
   S.carried = null
@@ -115,15 +116,15 @@ async function startNewDocument() {
   if (S.mode !== 'edit') setMode('edit') // 보기 모드라도 연결을 묻지 않고 바로 편집한다
   go(home.id, { replace: true, focusTitle: true })
   if (MONGO.on) {
-    try { await mongoCreateForNewDoc(S.doc); toast(tt('새 문서를 시작했습니다. MongoDB에 저장했습니다.'), 4000) }
-    catch { toast(tt('새 문서를 시작했습니다. 서버에 저장하지 못했습니다'), 4000) }
+    try { await mongoCreateForNewDoc(S.doc); toast(tt('New document started. Saved to MongoDB.'), 4000) }
+    catch { toast(tt('New document started. Could not save to the server.'), 4000) }
     return
   }
-  toast(tt('새 문서를 시작했습니다. 저장하려면 Ctrl+S를 누르세요.'), 4000)
+  toast(tt('Started a new document. Press Ctrl+S to save it.'), 4000)
 }
 async function saveNow() {
   endRun()
-  if (F.handle) { await flush(); if (!dirty() && !F.conflict) toast(tt('저장했습니다')); return }
+  if (F.handle) { await flush(); if (!dirty() && !F.conflict) toast(tt('Saved')); return }
   if (window.offidiaMobile) return window.offidiaMobile.finishSave(true)
   if (hasFsa || davMaybe()) {
     // 연결 안내에서 고른다: 파일에 연결(실시간 저장) · 사본 다운로드 · 취소(아무것도 하지 않는다)
@@ -180,21 +181,22 @@ function checkDraft() {
   const doc = parseDocText(d.body)
   if (!doc || docText(doc, true) === docText(S.doc, true)) { clearDraft(); return false } // 자산의 키는 글에 있다: 자산을 빼고 견준다
   showBanner('draft', [h('span', null, svgIcon('save')),
-    h('span', { class: 'grow' }, tt('저장되지 않은 변경이 이 브라우저에 남아 있습니다 ({time}).', { time: new Date(d.at).toLocaleString(UI_LOCALE) })),
-    h('button', { onclick: () => { clearDraft(); hideBanner(); cloudAfterDraft(false) } }, tt('버리기')),
+    h('span', { class: 'grow' }, tt('Unsaved changes were left in this browser ({time}).', { time: new Date(d.at).toLocaleString(UI_LOCALE) })),
+    h('button', { onclick: () => { clearDraft(); hideBanner(); cloudAfterDraft(false) } }, tt('Discard')),
     h('button', { class: 'primary', onclick: () => {
       hideBanner(); endRun(); checkpoint()
       doc.assets = { ...S.doc.assets, ...doc.assets }
       S.doc = doc
       touched(); renderAll()
-      if (F.handle) toast(tt('임시본을 복구했습니다. 연결된 곳에 저장합니다.'), 4000)
-      else toast(tt('임시본을 복구했습니다. 편집 모드에서 파일에 연결하거나 Ctrl+S로 저장하세요.'), 5000)
+      if (F.handle) toast(tt('Draft restored. Saving to the connected location.'), 4000)
+      else toast(tt('Draft restored. Connect to a file in edit mode, or press Ctrl+S to save.'), 5000)
       cloudAfterDraft(true)
-    } }, tt('복구'))])
+    } }, tt('Restore'))])
   return true
 }
 function onDocChanged() {
   if (window.offidiaMobile && !F.handle) { window.offidiaMobile.changed(); return }
+  if (MONGO.switching) return
   if (F.handle) scheduleWrite()
   if (draftWanted()) scheduleDraft()
   renderStatus()

@@ -59,7 +59,7 @@ const DOC = {
   eq('Copy은 곧 걷힌다', await ghosts(ev), 0)
   // 메뉴에서 다른 메뉴로 갈아 끼우면(항목이 다음 메뉴를 연다) 사본을 만들지 않는다
   await page.click('button[title="More"]')
-  await page.click('.menu .item:has-text("Customize page")')
+  await page.click('.menu .item:has-text("Customize note")')
   await sleep(30)
   ok(await ev(() => !!document.querySelector('.menu')) && await ghosts(ev) === 0, '메뉴 갈아 끼우기: Copy 없이 바뀐다')
   await page.keyboard.press('Escape'); await sleep(450)

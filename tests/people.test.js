@@ -151,8 +151,8 @@ const DOC = {
   await page.waitForSelector('.modal .pd-list')
   const rows = await page.$$eval('.modal .pd-row', (els) => els.map((e) => [e.classList.contains('nameless'), e.querySelector('.pd-name').placeholder, e.querySelector('.pd-facts').textContent, (e.querySelector('.pd-recent') || {}).textContent || '']))
   eq('dialog: every member, nameless marked, with what they made and recent titles', rows, [
-    [true, 'Unnamed user 1', 'Created 2 pages', 'Recent: “Weekly notes”, “Sprint plan”'],
-    [true, 'Unnamed user 2', 'Last edited 1 pages · 1 mentions', 'Recent: “Weekly notes”'],
+    [true, 'Unnamed user 1', 'Created 2 notes', 'Recent: “Weekly notes”, “Sprint plan”'],
+    [true, 'Unnamed user 2', 'Last edited 1 notes · 1 mentions', 'Recent: “Weekly notes”'],
     [false, 'Cho', 'Not referenced in this document', '']])
   ok(await page.evaluate(() => document.activeElement && document.activeElement.classList.contains('pd-name')), 'dialog: focus starts on the first nameless member')
   // 창 안에 맞는다: 넓은 창 · 좁은 창 모두 입력 칸 · 안내 글 · 목록이 창의 안쪽 여백 안에 있다(창 밖으로 나가지 않는다)

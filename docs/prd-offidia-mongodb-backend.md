@@ -6,7 +6,7 @@
 - Date: 2026-12-15.
 - Intent source: user request in chat, 2026-12-15 (Bengali, translated): store all Offidia data in a new `offidia` database on the host MongoDB, disable Dropbox and Google Drive everywhere, backend on Bun with Mongoose, realtime save with version history, easy deactivation, CPU- and query-optimized. Follow-up: deepen plan per feature; every feature's data must store in MongoDB; no manual "store what was written" prompt may appear.
 - Decisions locked in chat: reuse host `mongod` on 27017 with database `offidia`; per-page storage; disable Dropbox + Google Drive only; Bun + Elysia + Mongoose (house default, unanswered in form); token required when exposed beyond loopback (unanswered in form, default taken).
-- Revision log: r1 2026-12-15 initial from approved chat plan plus two read-only research waves (12 subagents).
+- Revision log: r1 2026-12-15 initial from approved chat plan plus two read-only research waves (12 subagents). r2 2026-12-15 notebook switching (FR-11) and tunnel backend repoint to port 8788.
 
 ## 2. Problem and intent
 
@@ -52,6 +52,7 @@ Anti-goal: a backend that forces editor rewrites. The existing `F.handle` save s
 - FR-8 Cloud removal: Dropbox and Google Drive code, build entries, CSS, and tests are removed; no cloud menu, banner, token, or link path remains reachable; existing cloud `localStorage` keys become inert. Verified by grep zero-result audit plus UI absence assertion.
 - FR-9 Server lifecycle: server serves built `offidia.html` and API on one origin, binds 127.0.0.1 by default, refuses non-loopback bind without `OFFIDIA_TOKEN`, checks token header on `/api/*` when set, rejects cross-origin mutations, caps body sizes, returns generic error envelope. Deactivation: stop systemd user unit; `bun run db:drop` guarded by `OFFIDIA_CONFIRM_DROP` equal to database name. Verified by curl checks and drop-script refusal test.
 - FR-10 File mode preserved: opening built HTML via `file://` behaves exactly as before (probe finds no server, local save paths unchanged). Verified by existing sync/connect test suites staying green.
+- FR-11 Notebook switching: server mode supports multiple documents (notebooks) from the workspace menu — list (`GET /api/docs`), switch (flush current, load target, reset baselines), create (import new empty doc), rename (meta PUT), delete (`DELETE /api/docs/:id` cascades pages/versions/chats/draft/doc-scoped prefs; shared GridFS assets retained). Last opened notebook persists per browser (`offidia:last-doc`, excluded from prefs sync) and boots by default; a missing last-doc falls back to the embedded document. A pre-server-mode localStorage draft (`offidia:draft:<docId>`) migrates once on Mongo boot when no server draft applied. Verified by mongo-sync test sections 7-9.
 
 ## 7. Quality bar
 

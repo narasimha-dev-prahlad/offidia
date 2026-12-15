@@ -198,7 +198,7 @@ fs.copyFileSync(src, work)
   await page.locator('.bcfg-row input').nth(1).fill('바뀐 Name')
   await page.locator('.bcfg .mini.add', { hasText: 'Open URL' }).click()
   await page.locator('.bcfg-step').last().locator('input').fill('example.com/x')
-  await page.locator('.bcfg .mini.add', { hasText: 'Open page' }).click()
+  await page.locator('.bcfg .mini.add', { hasText: 'Open note' }).click()
   await page.locator('.bcfg-step').last().locator('.args select').selectOption('p-b')
   // 2단계(newpage) 삭제
   await page.locator('.bcfg-step').nth(1).locator('button[title="Delete step"]').click()

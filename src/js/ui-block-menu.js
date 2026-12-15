@@ -8,25 +8,25 @@ function openBlockMenu(anchor) {
     .map((it) => ({ label: it.label, icon: it.icon, action: () => { turnInto(selHeads(), it.t); focusSink() } }))
     .concat(TOGGLE_TURNS.map((it) => ({ label: it.label, icon: it.icon, action: () => { turnIntoToggleHeading(selHeads(), it.t); focusSink() } })))
   openMenu(rect, [
-    heads.length > 1 && { section: tt('블록 {n}개', { n: heads.length }) },
-    { label: tt('삭제'), icon: '🗑', hint: 'Delete', danger: true, action: deleteSelection },
-    { label: tt('복제'), icon: '⧉', hint: 'Ctrl+D', action: duplicateSelection },
-    { label: tt('위로 이동'), icon: '↑', hint: 'Ctrl+Shift+↑', action: () => moveSelection(-1) },
-    { label: tt('아래로 이동'), icon: '↓', hint: 'Ctrl+Shift+↓', action: () => moveSelection(1) },
-    { label: tt('색'), icon: '🎨', hint: tt('글자 색 · 배경 색'), action: () => openMenu(rect, colorItems((c) => setBlockColor(selHeads(), c)), { keyboard: true }) },
-    { label: tt('댓글'), icon: '💬', hint: 'Ctrl+Shift+M', action: () => cmOpenForBlock(selHeads()[0]) },
-    one && one.type === 'todo' && { label: tt('알림 설정'), icon: '🔔', hint: cleanRemind(one.remind) ? dateLabel(one.remind.date) : '', action: () => { const pid = S.pageId, bid = one.id; openRemindPop({ getBoundingClientRect: () => rect }, one.remind, (v) => commit(() => { const q = pageById(pid), blk = q && blockById(bid, q); if (!blk) return; if (v) blk.remind = v; else delete blk.remind })) } },
-    { label: tt('블록 링크 복사'), icon: '🔗', action: copyBlockLink },
-    { label: tt('옮기기'), icon: '↪', hint: tt('다른 페이지로'), action: () => openMoveTo(rect) },
-    { label: tt('페이지로 전환'), icon: '📄', hint: tt('하위 블록은 그 페이지의 본문으로'), action: () => blocksToPage(selHeads()) },
-    one && one.type === 'image' && { label: tt('이미지 바꾸기'), icon: '🖼', action: () => pickImages((f) => f[0] && setImage(one.id, f[0])) },
-    one && one.type === 'image' && isRemote(one.src) && { label: tt('파일에 담기'), icon: '⬇', hint: tt('외부 이미지를 이 파일 안으로'), action: () => embedRemoteImages([one.src]) },
+    heads.length > 1 && { section: tt('{n} blocks', { n: heads.length }) },
+    { label: tt('Delete'), icon: '🗑', hint: 'Delete', danger: true, action: deleteSelection },
+    { label: tt('Duplicate'), icon: '⧉', hint: 'Ctrl+D', action: duplicateSelection },
+    { label: tt('Move up'), icon: '↑', hint: 'Ctrl+Shift+↑', action: () => moveSelection(-1) },
+    { label: tt('Move down'), icon: '↓', hint: 'Ctrl+Shift+↓', action: () => moveSelection(1) },
+    { label: tt('Color'), icon: '🎨', hint: tt('Text color · Background color'), action: () => openMenu(rect, colorItems((c) => setBlockColor(selHeads(), c)), { keyboard: true }) },
+    { label: tt('Comment'), icon: '💬', hint: 'Ctrl+Shift+M', action: () => cmOpenForBlock(selHeads()[0]) },
+    one && one.type === 'todo' && { label: tt('Set reminder'), icon: '🔔', hint: cleanRemind(one.remind) ? dateLabel(one.remind.date) : '', action: () => { const pid = S.pageId, bid = one.id; openRemindPop({ getBoundingClientRect: () => rect }, one.remind, (v) => commit(() => { const q = pageById(pid), blk = q && blockById(bid, q); if (!blk) return; if (v) blk.remind = v; else delete blk.remind })) } },
+    { label: tt('Copy link to block'), icon: '🔗', action: copyBlockLink },
+    { label: tt('Move to'), icon: '↪', hint: tt('To another note'), action: () => openMoveTo(rect) },
+    { label: tt('Turn into note'), icon: '📄', hint: tt("Nested blocks become the note's content"), action: () => blocksToPage(selHeads()) },
+    one && one.type === 'image' && { label: tt('Replace image'), icon: '🖼', action: () => pickImages((f) => f[0] && setImage(one.id, f[0])) },
+    one && one.type === 'image' && isRemote(one.src) && { label: tt('Embed in file'), icon: '⬇', hint: tt('Store the external image in this file'), action: () => embedRemoteImages([one.src]) },
     ...imageMenuItems(one), ...codeMenuItems(one),
     ...mediaMenuItems(one),
-    one && one.type === 'button' && { label: tt('버튼 설정'), icon: '⚙', hint: tt('이름 · 아이콘 · 동작'), action: () => openButtonConfig(one.id) },
+    one && one.type === 'button' && { label: tt('Button settings'), icon: '⚙', hint: tt('Name · Icon · Actions'), action: () => openButtonConfig(one.id) },
     ...syncMenuItems(one, heads),
     ...(one ? blockMenuExtras(one) : []),
-    { section: tt('전환') }, ...turn,
+    { section: tt('Turn into') }, ...turn,
     pageTurnItem(selHeads),
   ].filter(Boolean), { keyboard: true })
 }
@@ -53,7 +53,7 @@ function flushBlockJump(pageId) {
 function jumpToBlock(id) {
   const p = curPage(), i = p ? blockIndex(id, p) : -1
   if (p && p.db) return false
-  if (i < 0) { toast(tt('링크한 블록을 찾을 수 없습니다')); return false }
+  if (i < 0) { toast(tt("Couldn't find the linked block.")); return false }
   let ind = indentOf(p.blocks[i]), opened = false
   for (let j = i - 1; j >= 0 && ind > 0; j--) {
     const a = p.blocks[j]
@@ -74,7 +74,7 @@ function jumpToBlock(id) {
 const blockLinkUrl = (pageId, blockId) => location.href.split('#')[0] + '#p/' + encodeURIComponent(pageId) + '/b/' + encodeURIComponent(blockId)
 function copyBlockLink() {
   const id = selHeads()[0]
-  if (id) copyText(blockLinkUrl(S.pageId, id), tt('블록 링크를 복사했습니다'))
+  if (id) copyText(blockLinkUrl(S.pageId, id), tt('Copied link to block.'))
 }
 /** 정화: 블록 링크 멘션의 속성이 href와 맞을 때만 남긴다. */
 function blockLinkAttrs(a, href) {
@@ -84,7 +84,7 @@ function blockLinkAttrs(a, href) {
 function blockLabel(b) {
   const q = b.type === 'page' || b.type === 'database' ? pageById(b.page || b.db) : null
   const t = (q ? q.title || '' : blockPlain(b)).replace(/\s+/g, ' ').trim()
-  return t.length > 60 ? t.slice(0, 60) + '…' : t || tt('블록')
+  return t.length > 60 ? t.slice(0, 60) + '…' : t || tt('Block')
 }
 function decorateBlockMention(a, edit) {
   const p = pageById(a.dataset.page), b = p ? blockById(a.dataset.block, p) : null
@@ -92,7 +92,7 @@ function decorateBlockMention(a, edit) {
   a.classList.add('mention', 'blockref')
   a.classList.toggle('missing', !b)
   a.dataset.icon = b ? '↗' : '⚠️'
-  a.title = b ? tt('“{title}” 페이지의 블록으로 이동', { title: p.title || tt('제목 없음') }) : tt('삭제된 블록')
+  a.title = b ? tt('Go to block in “{title}”', { title: p.title || tt('Untitled') }) : tt('Deleted block')
   if (edit) a.contentEditable = 'false'
 }
 /** 이 문서의 블록 링크를 글 안에 붙여 넣으면 블록 링크 멘션이 된다. 처리했으면 true. */
@@ -139,7 +139,7 @@ function afterBlocksMoved(from, to, moved) {
 function openMoveTo(rect) {
   const ids = selHeads()
   if (!ids.length || pageLocked()) return
-  const input = h('input', { type: 'text', class: 'pq', placeholder: tt('옮길 페이지 검색'), spellcheck: 'false' })
+  const input = h('input', { type: 'text', class: 'pq', placeholder: tt('Search for a note to move to'), spellcheck: 'false' })
   const listEl = h('div', { class: 'olist' })
   let found = [], active = 0
   const pick = (p) => {
@@ -152,14 +152,14 @@ function openMoveTo(rect) {
   const paint = () => Array.from(listEl.children).forEach((el, i) => el.classList.toggle('active', i === active))
   const fill = () => {
     const q = input.value.trim().toLowerCase()
-    found = S.doc.pages.filter((p) => p.id !== S.pageId && !p.db && !p.tpl && !pageLocked(p) && (!q || (p.title || tt('제목 없음')).toLowerCase().includes(q)))
+    found = S.doc.pages.filter((p) => p.id !== S.pageId && !p.db && !p.tpl && !pageLocked(p) && (!q || (p.title || tt('Untitled')).toLowerCase().includes(q)))
       .sort((a, b) => str(b.updated || b.created).localeCompare(str(a.updated || a.created))).slice(0, 30)
     active = 0
     listEl.replaceChildren(...found.map((p, i) => h('div', { class: 'oi', onmousedown: (e) => e.preventDefault(), onclick: () => pick(p), onmousemove: () => { if (active !== i) { active = i; paint() } } },
       h('span', null, pageIcon(p)),
-      h('span', { style: 'min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, p.title || tt('제목 없음'),
+      h('span', { style: 'min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, p.title || tt('Untitled'),
         pathHint(p) ? h('small', { style: 'color:var(--faint);margin-left:6px' }, pathHint(p)) : null))))
-    if (!found.length) listEl.append(h('div', { class: 'pad', style: 'color:var(--faint)' }, tt('옮길 수 있는 페이지가 없습니다')))
+    if (!found.length) listEl.append(h('div', { class: 'pad', style: 'color:var(--faint)' }, tt('No notes to move to')))
     paint()
   }
   input.addEventListener('input', fill)
@@ -174,7 +174,7 @@ function openMoveTo(rect) {
     } else if (e.key === 'Enter') { e.preventDefault(); pick(found[active]) }
   })
   fill()
-  const body = h('div', null, h('div', { class: 'sec' }, tt('블록 {n}개를 옮길 페이지', { n: ids.length })), input, listEl)
+  const body = h('div', null, h('div', { class: 'sec' }, tt('Move {n} blocks to', { n: ids.length })), input, listEl)
   openPop({ getBoundingClientRect: () => rect }, () => body, { focus: '.pq' })
 }
 /** 블록을 하위 페이지로: 블록의 글이 제목, 하위 블록이 그 페이지의 본문이 되고 원래 자리에는 하위 페이지 블록이 남는다. */
@@ -183,7 +183,7 @@ function blocksToPage(ids) {
   if (!page || page.db || pageLocked(page)) return
   const blocks = page.blocks
   const heads = ids.map((id) => blockById(id)).filter((b) => b && (isRich(b.type) || b.type === 'code'))
-  if (!heads.length) { toast(tt('글이 있는 블록만 페이지로 바꿀 수 있습니다')); return }
+  if (!heads.length) { toast(tt('Only blocks with text can be turned into notes.')); return }
   BS.ids = []
   commit(() => {
     for (const b of heads) {
@@ -199,9 +199,9 @@ function blocksToPage(ids) {
     }
   })
   selectBlocks(heads.map((b) => b.id).filter((id) => rowEl(id)), { scroll: false }) // 캐럿이 있던 블록이 사라지므로 바뀐 블록을 고른다
-  toast(heads.length > 1 ? tt('블록 {n}개를 페이지로 바꿨습니다', { n: heads.length }) : tt('블록을 페이지로 바꿨습니다'))
+  toast(heads.length > 1 ? tt('Turned {n} blocks into notes.', { n: heads.length }) : tt('Turned the block into a note.'))
 }
 /** 블록이 페이지(또는 DB 행)가 될 때의 제목: 글 블록은 그 글, 코드는 첫 줄 */
 const blockTitleText = (b) => (b.type === 'code' ? (b.text || '').split('\n')[0] : htmlToText(b.html || '')).replace(/\s+/g, ' ').trim()
-const pageTurnItem = (getIds) => ({ label: tt('페이지', null, 'turn'), icon: '📄', action: () => blocksToPage(getIds()) })
+const pageTurnItem = (getIds) => ({ label: tt('Note', null, 'turn'), icon: '📄', action: () => blocksToPage(getIds()) })
 

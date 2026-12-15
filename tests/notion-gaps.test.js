@@ -101,7 +101,7 @@ const ENEX = `<?xml version="1.0" encoding="UTF-8"?>
   // 보기 설정: 본문 숨기기
   await page.click(`${dbRoot} .db-tab.on`)
   await page.waitForSelector('.dbpop .vpop')
-  await page.click('.dbpop label:has-text("Show page content") input')
+  await page.click('.dbpop label:has-text("Show note content") input')
   await page.waitForTimeout(60)
   eq('Feed: 본문 Hide save', (await pageOf('db1')).db.views.find((v) => v.id === 'v2').feed, { body: false })
   ok(await ev(() => !document.querySelector('.db-feed .fd-body')), 'Feed: 본문 숨김 반영')

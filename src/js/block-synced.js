@@ -121,7 +121,7 @@ function syncState(doc) {
 // 변경마다(저장·다시 그리기보다 먼저) 묶음을 맞춘다. 타이핑처럼 다시 그리지 않는 변경이면 같은 페이지의 다른 자리 화면도 고친다.
 changeHooks.unshift(() => {
   const r = syncEnforce(S.doc, syncState(S.doc))
-  if (r.promoted) toast(tt('동기화 블록의 원본이 없어져, 남은 사본 하나가 원본이 되었습니다'), 4000)
+  if (r.promoted) toast(tt('The original synced block was removed, so one of the remaining copies became the original'), 4000)
   const p = curPage()
   if (p && ui.blocks && r.changed.some((x) => x.page === p)) {
     for (const x of r.changed) if (x.page === p) syncRepaint(p, x.head)
@@ -160,13 +160,13 @@ function syncOwner(blocks, i) {
 const SYNC_UI = { hot: null, on: null, keep: null } // 마우스가 올라간 묶음 · 캐럿이 든 묶음 · 막대의 메뉴가 열려 있는 묶음(머리 블록 id)
 function syncRender(el, b, edit) {
   const where = syncFind(S.doc, b.sync), n = where.length, orig = where.find((x) => x.head.orig)
-  el.append(h('div', { class: 'sync-bar', role: 'toolbar', 'aria-label': tt('동기화 블록'), onmousedown: (e) => e.preventDefault() }, // 캐럿을 글에 둔 채로 누른다
-    h('button', { class: 'sync-tag', title: n > 1 ? tt('이 블록이 쓰인 곳') : tt('이 블록은 아직 이 자리에만 있습니다'), onclick: (e) => syncWhereMenu(e.currentTarget, b) },
-      svgIcon('refresh-cw'), b.orig ? tt('원본 편집 중') : tt('사본 편집 중'), n > 1 && h('span', { class: 'n' }, tt('· {n}곳', { n })), svgIcon('chevron-down', 'dd')),
-    !b.orig && orig && h('button', { title: tt('{page} 페이지의 원본으로', { page: orig.page.title || tt('제목 없음') }), onclick: () => syncGoTo(orig) }, tt('원본으로 이동'), svgIcon('arrow-up-right')),
+  el.append(h('div', { class: 'sync-bar', role: 'toolbar', 'aria-label': tt('Synced block'), onmousedown: (e) => e.preventDefault() }, // 캐럿을 글에 둔 채로 누른다
+    h('button', { class: 'sync-tag', title: n > 1 ? tt('Where this block is used') : tt('This block is only used here so far'), onclick: (e) => syncWhereMenu(e.currentTarget, b) },
+      svgIcon('refresh-cw'), b.orig ? tt('Editing original') : tt('Editing copy'), n > 1 && h('span', { class: 'n' }, tt('· {n} places', { n })), svgIcon('chevron-down', 'dd')),
+    !b.orig && orig && h('button', { title: tt('Go to the original on {page}', { page: orig.page.title || tt('Untitled') }), onclick: () => syncGoTo(orig) }, tt('Go to original'), svgIcon('arrow-up-right')),
     h('span', { class: 'sep' }),
-    h('button', { title: shortcutLabel(tt('복사한 뒤 다른 곳에 붙여 넣으면(Ctrl+V) 함께 바뀌는 사본이 생깁니다')), onclick: () => syncCopy(b) }, svgIcon('copy'), tt('복사해서 동기화')),
-    edit && h('button', { class: 'more', title: tt('더 보기'), 'aria-label': tt('더 보기'), onclick: (e) => syncMoreMenu(e.currentTarget, b) }, svgIcon('ellipsis'))))
+    h('button', { title: shortcutLabel(tt('Copy, then paste elsewhere (Ctrl+V) to create a copy that stays in sync')), onclick: () => syncCopy(b) }, svgIcon('copy'), tt('Copy and sync')),
+    edit && h('button', { class: 'more', title: tt('More'), 'aria-label': tt('More'), onclick: (e) => syncMoreMenu(e.currentTarget, b) }, svgIcon('ellipsis'))))
 }
 /** 막대에서 여는 메뉴: 열려 있는 동안은 캐럿이 빠져도 막대를 띄워 둔다 */
 function syncBarMenu(anchor, b, items) {
@@ -175,14 +175,14 @@ function syncBarMenu(anchor, b, items) {
   openMenu(anchor.getBoundingClientRect(), items, { keyboard: true, onClose: () => { SYNC_UI.keep = null; syncUiUpdate() } })
 }
 function syncWhereMenu(anchor, b) {
-  syncBarMenu(anchor, b, syncFind(S.doc, b.sync).map((x) => ({ icon: pageIcon(x.page), label: x.page.title || tt('제목 없음'),
-    hint: (x.head.orig ? tt('원본') : tt('사본')) + (x.head === b ? tt(' · 지금 여기') : ''), action: () => syncGoTo(x) })))
+  syncBarMenu(anchor, b, syncFind(S.doc, b.sync).map((x) => ({ icon: pageIcon(x.page), label: x.page.title || tt('Untitled'),
+    hint: (x.head.orig ? tt('Original') : tt('Copy')) + (x.head === b ? tt(' · You are here') : ''), action: () => syncGoTo(x) })))
 }
 function syncMoreMenu(anchor, b) {
   const n = syncFind(S.doc, b.sync).length
   syncBarMenu(anchor, b, [
-    { label: tt('동기화 해제'), icon: 'unlink', hint: tt('이 자리만 보통 블록으로'), action: () => syncUnsync(b.id) },
-    n > 1 && { label: tt('모든 사본 동기화 해제'), icon: 'unlink', hint: tt('{n}곳 모두 보통 블록으로', { n }), action: () => syncUnsyncAll(b.sync) },
+    { label: tt('Unsync'), icon: 'unlink', hint: tt('Turn only this one into regular blocks'), action: () => syncUnsync(b.id) },
+    n > 1 && { label: tt('Unsync all copies'), icon: 'unlink', hint: tt('Turn all {n} places into regular blocks', { n }), action: () => syncUnsyncAll(b.sync) },
   ].filter(Boolean))
 }
 /** 한 묶음(머리 블록 id)의 화면 줄들: 머리 줄과 그 안의 줄(다단은 다단 줄 하나) */
@@ -247,7 +247,7 @@ function syncGoTo(x) {
   }
 }
 function syncCopy(b) {
-  copyText('offidia-sync:' + b.sync, tt('동기화 블록을 복사했습니다. 붙여 넣을 곳에서 Ctrl+V를 누르세요.'))
+  copyText('offidia-sync:' + b.sync, tt('Synced block copied. Press Ctrl+V where you want to paste it.'))
 }
 /** 클립보드에 "복사해서 동기화" 표식이 있고 그 묶음이 이 문서에 있으면 사본 머리 블록 하나를 돌려준다(내용은 syncEnforce가 채운다). */
 function syncFromClip(dt) {
@@ -258,7 +258,7 @@ function syncFromClip(dt) {
 /** 고른 블록(이어져 있어야 한다)을 새 동기화 원본으로 묶는다. */
 function syncWrap() {
   const ranges = selRanges(), blocks = curPage().blocks
-  if (ranges.length !== 1) { toast(tt('이어져 있는 블록만 동기화 블록으로 묶을 수 있습니다')); return }
+  if (ranges.length !== 1) { toast(tt('Only consecutive blocks can be turned into a synced block')); return }
   const [a, e] = ranges[0]
   const head = newBlock('synced')
   setIndent(head, Math.min(...blocks.slice(a, e).map(indentOf)))
@@ -267,7 +267,7 @@ function syncWrap() {
     for (let j = a; j < e; j++) setIndent(blocks[j], indentOf(blocks[j]) + 1)
     blocks.splice(a, 0, head)
   })
-  toast(tt('동기화 블록으로 묶었습니다. 안을 누르면 나오는 “복사해서 동기화”로 다른 곳에 붙여 넣으세요.'), 4000)
+  toast(tt('Turned into a synced block. Click inside it and use “Copy and sync” to paste it elsewhere.'), 4000)
 }
 /** 머리 블록을 없애고 자식을 보통 블록으로 남긴다. */
 function syncDissolve(page, head) {
@@ -291,14 +291,14 @@ function syncMenuItems(one, heads) {
   if (one && one.type === 'synced') {
     const where = syncFind(S.doc, one.sync)
     return [
-      { label: tt('복사해서 동기화'), icon: 'copy', hint: tt('붙여 넣은 곳과 함께 바뀝니다'), action: () => syncCopy(one) },
-      !one.orig && { label: tt('원본으로 이동'), icon: 'arrow-up-right', action: () => syncGoTo(where.find((x) => x.head.orig)) },
-      { label: tt('동기화 해제'), icon: 'unlink', hint: tt('이 자리만 보통 블록으로'), action: () => syncUnsync(one.id) },
-      where.length > 1 && { label: tt('모든 사본 동기화 해제'), icon: 'unlink', hint: tt('{n}곳 모두 보통 블록으로', { n: where.length }), action: () => syncUnsyncAll(one.sync) },
+      { label: tt('Copy and sync'), icon: 'copy', hint: tt('Stays in sync wherever it is pasted'), action: () => syncCopy(one) },
+      !one.orig && { label: tt('Go to original'), icon: 'arrow-up-right', action: () => syncGoTo(where.find((x) => x.head.orig)) },
+      { label: tt('Unsync'), icon: 'unlink', hint: tt('Turn only this one into regular blocks'), action: () => syncUnsync(one.id) },
+      where.length > 1 && { label: tt('Unsync all copies'), icon: 'unlink', hint: tt('Turn all {n} places into regular blocks', { n: where.length }), action: () => syncUnsyncAll(one.sync) },
     ].filter(Boolean)
   }
   const idx = heads.map((id) => blockIndex(id))
   if (idx.some((i) => i < 0 || blocks[i].type === 'synced' || syncOwner(blocks, i))) return []
-  return [{ label: tt('동기화 블록으로 묶기'), icon: 'refresh-cw', hint: tt('여러 곳에서 함께 바뀌는 묶음'), action: syncWrap }]
+  return [{ label: tt('Turn into synced block'), icon: 'refresh-cw', hint: tt('Blocks that stay in sync across places'), action: syncWrap }]
 }
 

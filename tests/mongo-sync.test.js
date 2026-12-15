@@ -35,6 +35,7 @@ async function startServer() {
 }
 const api = async (p, opt) => { const r = await fetch(base + p, opt); return r.json().catch(() => null) }
 const apiText = async (p) => { const r = await fetch(base + p); return r.text() }
+const apiStatus = async (p, opt) => { const r = await fetch(base + p, opt); return { status: r.status, body: await r.json().catch(() => null) } }
 
 ;(async () => {
   await startServer()
@@ -123,6 +124,63 @@ const apiText = async (p) => { const r = await fetch(base + p); return r.text() 
   await openMongo(C)
   eq('prefs: fresh context reads theme from MongoDB', await C.x(`lsGet('offidia:theme', '')`), 'dark')
   ok(await until(async () => JSON.stringify(await C.x(`aiLoadChats().map((c) => c.id)`)).includes('chat-t1')), 'chats: fresh context loads chat from MongoDB')
+
+  // ---- 7. 노트북 삭제: DELETE cascade ----
+  const jpost = (p, body, method = 'POST') => apiStatus(p, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  const doc2Id = 'test-doc2-' + process.pid
+  const doc2Home = 'p-del-home'
+  const imp2 = await jpost(`/api/docs/${encodeURIComponent(doc2Id)}/import`, { doc: { format: 'offidia/notes', version: 1, docId: doc2Id, title: 'Del Notebook', home: doc2Home, modified: new Date().toISOString(), pages: [{ id: doc2Home, title: 'Del Home', blocks: [{ id: 'bd1', type: 'p', html: 'DEL-MARK' }] }] } })
+  ok(imp2.status === 200, 'delete-doc: second notebook imported', imp2)
+  await jpost(`/api/docs/${encodeURIComponent(doc2Id)}/versions`, { snapshot: { id: 'v-del1', page: doc2Home, at: new Date().toISOString(), kind: 'manual', title: 'Del Home', blocks: [] } })
+  await jpost(`/api/chats/${encodeURIComponent(doc2Id)}`, { chats: [{ id: 'c-del', title: 't', messages: [] }] }, 'PUT')
+  await jpost(`/api/docs/${encodeURIComponent(doc2Id)}/draft`, { at: Date.now(), baseRev: 1, meta: {}, pages: { x: { page: { id: 'x' }, pageRev: 0 } } }, 'PUT')
+  await jpost(`/api/prefs/${encodeURIComponent(doc2Id)}`, { patch: { 'offidia:theme': 'light' } }, 'PUT')
+  const del2 = await apiStatus(`/api/docs/${encodeURIComponent(doc2Id)}`, { method: 'DELETE' })
+  ok(del2.status === 200 && del2.body && del2.body.ok, 'delete-doc: DELETE returns ok', del2)
+  ok((await apiStatus(`/api/docs/${encodeURIComponent(doc2Id)}`)).status === 404, 'delete-doc: GET doc 404 after delete')
+  ok((await apiStatus(`/api/docs/${encodeURIComponent(doc2Id)}/meta-rev`)).status === 404, 'delete-doc: meta-rev 404 (pages cascaded)')
+  ok(!((await api('/api/docs')).docs || []).some((d) => d.docId === doc2Id), 'delete-doc: absent from list')
+  eq('delete-doc: versions cascaded', (await api(`/api/docs/${encodeURIComponent(doc2Id)}/versions?meta=1`)).versions.length, 0)
+  eq('delete-doc: chats cascaded', (await api(`/api/chats/${encodeURIComponent(doc2Id)}`)).chats.length, 0)
+  const dr2 = await api(`/api/docs/${encodeURIComponent(doc2Id)}/draft`)
+  ok(dr2 && !Object.keys(dr2.pages || {}).length, 'delete-doc: draft cascaded')
+  const pf2 = await api(`/api/prefs/${encodeURIComponent(doc2Id)}`)
+  ok(!pf2.data || !pf2.data['offidia:theme'], 'delete-doc: doc-scoped prefs cascaded')
+  const pfG2 = await api('/api/prefs/global')
+  eq('delete-doc: global prefs survive', pfG2.data && pfG2.data['offidia:theme'], 'dark')
+  ok(!!(await api(`/api/docs/${encodeURIComponent(docId)}`)).doc, 'delete-doc: other notebook untouched')
+  ok((await apiStatus(`/api/docs/${encodeURIComponent(doc2Id)}`, { method: 'DELETE' })).status === 404, 'delete-doc: second DELETE 404')
+
+  // ---- 8. 노트북 전환 + last-doc 부팅 ----
+  const doc3Id = 'test-doc3-' + process.pid
+  const imp3 = await jpost(`/api/docs/${encodeURIComponent(doc3Id)}/import`, { doc: { format: 'offidia/notes', version: 1, docId: doc3Id, title: 'Second Notebook', home: 'p-second-home', modified: new Date().toISOString(), pages: [{ id: 'p-second-home', title: 'Second Home', blocks: [{ id: 'bs1', type: 'p', html: 'SECOND-MARK' }] }] } })
+  ok(imp3.status === 200, 'switch: second notebook imported', imp3)
+  ok(await until(async () => ((await api('/api/docs')).docs || []).some((d) => d.docId === doc3Id)), 'switch: second notebook listed')
+  await B.x(`lsSet('offidia:last-doc', '${doc3Id}')`)
+  await B.page.reload()
+  await B.page.waitForFunction(() => !!window.offidia && !!window.__x)
+  ok(await until(async () => (await B.status()).mongo && (await B.doc()).docId === doc3Id), 'switch: boot opens last-doc notebook')
+  ok(!('offidia:last-doc' in ((await api('/api/prefs/global')).data || {})), 'switch: last-doc excluded from prefs sync')
+  const clickItem = async (re) => B.page.evaluate((src) => { const el = [...document.querySelectorAll('.menu .item')].find((e) => new RegExp(src).test(e.textContent)); if (el) { el.click(); return true } return false }, re)
+  await B.page.evaluate(() => document.querySelector('.ws-title').click())
+  ok(await until(async () => clickItem('노트북 목록|Notebook list')), 'switch: notebook list menu item appears')
+  ok(await until(async () => clickItem('offidia demo')), 'switch: embedded notebook listed')
+  ok(await until(async () => clickItem('열기|Open')), 'switch: open action appears')
+  ok(await until(async () => (await B.doc()).docId === docId), 'switch: menu switch loads embedded notebook')
+  eq('switch: last-doc updated after switch', await B.x(`lsGet('offidia:last-doc', '')`), docId)
+  ok(await B.x(`mongoSwitchDoc('${doc3Id}')`), 'switch: mongoSwitchDoc back to second notebook')
+  await apiStatus(`/api/docs/${encodeURIComponent(doc3Id)}`, { method: 'DELETE' })
+  await B.page.reload()
+  await B.page.waitForFunction(() => !!window.offidia && !!window.__x)
+  ok(await until(async () => (await B.status()).mongo && (await B.doc()).docId === docId), 'switch: deleted last-doc falls back to embedded notebook')
+
+  // ---- 9. 로컬 초안 마이그레이션 ----
+  await A.x(`(() => { const d = JSON.parse(JSON.stringify(S.doc)); d.pages = d.pages.map((p) => p.id === '${homeId}' ? { ...p, blocks: [{ id: 'b-draftmark', type: 'p', html: 'DRAFT-MIGRATE-MARK' }, ...(p.blocks || [])] } : p); lsSet('offidia:draft:' + d.docId, { at: Date.now(), body: JSON.stringify(d) }) })()`)
+  await A.page.reload()
+  await A.page.waitForFunction(() => !!window.offidia && !!window.__x)
+  ok(await until(async () => (await A.status()).mongo), 'draft-migrate: mongo reconnected after reload')
+  ok(await until(async () => (await apiText('/api/docs/' + encodeURIComponent(docId))).includes('DRAFT-MIGRATE-MARK')), 'draft-migrate: local draft flushed to MongoDB')
+  eq('draft-migrate: local draft key cleared', await A.x(`lsGet('offidia:draft:' + '${docId}', null)`), null)
 
   ok(!A.errs.length && !B.errs.length && !C.errs.length, 'no console errors', [...A.errs, ...B.errs, ...C.errs].slice(0, 3))
   await B.ctx.close(); await C.ctx.close(); await A.ctx.close()

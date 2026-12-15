@@ -1,14 +1,14 @@
-// ---- 다국어: 화면 글의 언어 ------------------------------------------------------------
-// 화면에 보이는 글은 한국어 원문을 그대로 키로 쓴다: tt('검색') → 지금 언어의 번역, 없으면 원문(한국어).
-// - 자리 표시: tt('속성 “{name}”이 없습니다', { name }) — {이름}이 vars의 값으로 바뀐다(vars에 없는 이름은 그대로 둔다).
-// - 복수형: 번역 값이 { one, other } 객체면 vars.n(없으면 첫 숫자 값)으로 고른다(Intl.PluralRules).
-// - 같은 원문이 자리마다 다르게 옮겨져야 하면 셋째 인자로 맥락을 준다: tt('제목', null, 'heading') → 사전 키 'heading::제목'.
-// - 문장 가운데에 요소(굵은 글씨 · 링크)를 끼우려면 ttParts('… {kind} …', { kind: h('b', null, …) }) — 같은 규칙의 사전 키를 쓴다.
-// - 첫 인자는 늘 글자 그대로(문자열 리터럴)여야 한다. node tools/i18n.mjs 가 소스에서 키를 모아 빠진 번역을 찾는다.
-// - 사전: I18N[언어] = { 원문: 번역 }. 영어는 i18n-en.js 하나뿐이다(English-only). 새 문구를 쓰면 node tools/i18n.mjs --sync 로 자리를 만든다.
-// - 언어는 이 브라우저(localStorage)에 두고, 없으면 브라우저 언어를 따른다(모르는 언어면 영어).
-//   부팅할 때 한 번 정하므로 모듈 최상위의 표·상수도 tt()로 만들 수 있다. 바꾸면 저장을 마친 뒤 다시 연다.
-// - 번역하지 않는 한글(입력을 알아듣는 패턴, 검색 키워드 등)은 그 줄 끝에 // i18n-ignore 를 단다.
+// ---- Internationalization: UI text language ---------------------------------------------------
+// UI strings use English source text as the key: tt('Search') -> dictionary value, else the English source.
+// - Placeholders: tt('No property named "{name}"', { name }) — {name} is replaced from vars (unknown names stay).
+// - Plurals: if the dictionary value is a { one, other } object, vars.n (else first numeric var) picks via Intl.PluralRules.
+// - Context: tt('Title', null, 'heading') -> dictionary key 'heading::Title' when wording differs by place.
+// - Inline elements: ttParts('… {kind} …', { kind: h('b', null, …) }) — same dictionary keys.
+// - First argument must always be a string literal. node tools/i18n.mjs collects keys from source to find missing translations.
+// - Dictionary: I18N[lang] = { English: English }. Only English ships (i18n-en.js). New strings: node tools/i18n.mjs --sync creates slots.
+// - Language is stored per browser (localStorage), else the browser language is followed (unknown -> English).
+//   Decided once at boot, so top-level tables/constants cannot use tt(). Changing it reopens after saving.
+// - Untranslated non-English input matching (patterns, search keywords) keeps // i18n-ignore at end of line.
 const UI_LANG_KEY = 'offidia:lang'
 const UI_LANGS = { en: 'English' } // English-only: the interface ships in English only
 const I18N = {}
@@ -44,7 +44,7 @@ function tt(src, vars, ctx) {
 }
 
 /** 번역문 가운데에 요소를 끼운다(언어마다 자리가 다르다). nodes의 {이름} 자리에 그 값(요소 · 글자)이 들어간 배열 → h()의 자식으로 쓴다.
- *  ttParts('유형은 {kind}입니다', { kind: h('b', null, tt('내부')) }) → ['유형은 ', <b>, '입니다'] */
+ *  ttParts('Type is {kind}', { kind: h('b', null, tt('inner')) }) → ['Type is ', <b>, ''] */
 function ttParts(src, nodes, ctx) {
   return String(tt(src, null, ctx)) // i18n-ignore — 받은 원문(호출한 곳에서 검사된다)을 그대로 넘긴다
     .split(/(\{\w+\})/).filter((x) => x !== '')
@@ -89,9 +89,9 @@ const cmpText = (a, b) => (uiCollator ? uiCollator.compare(String(a), String(b))
 async function setUiLang(lang) {
   const next = lang && UI_LANGS[lang] ? lang : null
   // 새 문서(문서 메뉴 "새 문서")는 이 HTML 파일에 없다: 다시 열면 이 파일의 문서로 돌아가므로, 저장하지 않았으면 먼저 묻는다
-  if (S.detached && !F.handle && dirty() && !(await modal({ title: tt('저장하지 않은 새 문서'),
-    body: tt('언어를 바꾸면 창을 다시 열어 이 HTML 파일의 문서로 돌아갑니다. 저장하지 않은 새 문서는 사라집니다. 먼저 Ctrl+S로 저장하세요.'),
-    actions: [{ label: tt('취소'), value: false }, { label: tt('저장하지 않고 바꾸기'), value: true, danger: true }] }))) return
+  if (S.detached && !F.handle && dirty() && !(await modal({ title: tt('Unsaved new document'),
+    body: tt('Changing the language reopens this window with this HTML file’s document. The unsaved new document will be lost. Press Ctrl+S to save it first.'),
+    actions: [{ label: tt('Cancel'), value: false }, { label: tt('Change without saving'), value: true, danger: true }] }))) return
   try { if (next) localStorage.setItem(UI_LANG_KEY, JSON.stringify(next)); else localStorage.removeItem(UI_LANG_KEY) } catch { /* 저장소를 못 쓰는 환경 */ }
   await window.offidiaMobile?.rememberSetting(UI_LANG_KEY, next)
   try {
@@ -105,6 +105,6 @@ async function setUiLang(lang) {
 function openUiLangMenu(rect) {
   const saved = lsGet(UI_LANG_KEY, null)
   const item = (code, label) => ({ label: label + ((saved || null) === code ? '  ✓' : ''), action: () => { if ((saved || null) !== code) void setUiLang(code) } })
-  openMenu(rect, [{ section: tt('언어') + (UI_LANG === 'en' ? '' : ' · Language') },
-    item(null, tt('브라우저 설정 따르기')), ...Object.keys(UI_LANGS).map((c) => item(c, UI_LANGS[c]))], { keyboard: true })
+  openMenu(rect, [{ section: tt('Language') + (UI_LANG === 'en' ? '' : ' · Language') },
+    item(null, tt('Use browser setting')), ...Object.keys(UI_LANGS).map((c) => item(c, UI_LANGS[c]))], { keyboard: true })
 }

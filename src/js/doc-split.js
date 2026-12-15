@@ -27,8 +27,8 @@ function docSizeSeen(len) {
   SPLIT.doc = S.doc.docId; SPLIT.len = len; SPLIT.pending = 0
   if (len < DOC_LIMIT.max * DOC_LIMIT.warn || SPLIT.warned === S.doc.docId) return
   SPLIT.warned = S.doc.docId
-  toastAction(tt('문서가 {size}가 되어 문서 하나에 담을 수 있는 크기(약 {max})에 가까워졌습니다. 넘기 전에 나눠 두세요', { size: fmtBytes(len), max: fmtBytes(DOC_LIMIT.max) }),
-    tt('나누기…'), () => void splitFlow(), 15000)
+  toastAction(tt('The document is now {size}, close to what one document can hold (about {max}). Split it before it goes over', { size: fmtBytes(len), max: fmtBytes(DOC_LIMIT.max) }),
+    tt('Split…'), () => void splitFlow(), 15000)
 }
 /** 자산(add 글자)을 더 넣을 자리가 있는가. 없으면 넣지 말라고(false) 하고 나누기를 묻는다 */
 function docRoom(add) {
@@ -43,11 +43,11 @@ async function docTooBig(why) {
   SPLIT.asking = true
   try {
     const max = fmtBytes(DOC_LIMIT.max)
-    const yes = await modal({ title: tt('문서가 가득 찼습니다'), body: h('div', null,
-      h('p', null, why === 'save' ? tt('문서가 문서 하나에 담을 수 있는 크기(약 {max})를 넘어 저장하지 못했습니다.', { max })
-        : tt('이것까지 넣으면 문서가 문서 하나에 담을 수 있는 크기(약 {max})를 넘어 저장할 수 없게 되므로 넣지 않았습니다.', { max })),
-      h('p', null, tt('페이지 일부를 새 문서(HTML 파일)로 옮겨 나눠 저장하세요. 옮긴 페이지 자리에는 그 파일로 가는 링크가 남습니다.'))),
-    actions: [{ label: tt('나중에') }, { label: tt('문서 나누기…'), value: true, primary: true }] })
+    const yes = await modal({ title: tt('Document is full'), body: h('div', null,
+      h('p', null, why === 'save' ? tt('The document is larger than one document can hold (about {max}), so it could not be saved.', { max })
+        : tt('Adding this would make the document larger than one document can hold (about {max}) and impossible to save, so it was not added.', { max })),
+      h('p', null, tt('Move some notes to new documents (HTML files) to split it. Each moved note leaves a link to its file.'))),
+    actions: [{ label: tt('Later') }, { label: tt('Split document…'), value: true, primary: true }] })
     if (yes) await splitFlow()
   } finally { SPLIT.asking = false }
 }
@@ -151,8 +151,8 @@ function splitNames(M, parts, eff) {
   const count = new Map()
   return parts.map((pt) => {
     const tops = [...new Set(pt.tops.map(topOf))]
-    const t = fileSafe(str(tops[0].p.title).trim() || tt('제목 없음')).slice(0, 80)
-    const base = tops.length > 1 ? tt('{title} 외 {n}', { title: t, n: tops.length - 1 }) : t
+    const t = fileSafe(str(tops[0].p.title).trim() || tt('Untitled')).slice(0, 80)
+    const base = tops.length > 1 ? tt('{title} and {n} more', { title: t, n: tops.length - 1 }) : t
     const n = (count.get(base) || 0) + 1
     count.set(base, n)
     return n === 1 ? base : `${base} (${n})`
@@ -184,12 +184,12 @@ function splitPick(M, o) {
       box.indeterminate = !on && some.get(it.p.id)
       box.addEventListener('change', () => { if (box.checked) { moved.add(it.p.id); for (const d of below(it)) moved.delete(d.p.id) } else moved.delete(it.p.id); paint(it) })
       const kids = it.kids.filter(vis), shut = !open.has(it)
-      const tw = kids.length ? h('button', { type: 'button', class: 'oi-tw', 'aria-label': shut ? tt('펼치기') : tt('접기'),
+      const tw = kids.length ? h('button', { type: 'button', class: 'oi-tw', 'aria-label': shut ? tt('Expand') : tt('Collapse'),
         onclick: (e) => { e.preventDefault(); e.stopPropagation(); if (shut) open.add(it); else open.delete(it); paint(it) } }, svgIcon(shut ? 'chevron-right' : 'chevron-down')) : h('span', { class: 'oi-tw' })
       list.append(h('label', { class: 'ni-item', role: 'treeitem', style: `--d:${it.depth}`, 'aria-expanded': kids.length ? String(!shut) : null }, tw, box,
         h('span', { class: 'ni-ic' }, iconNode(it.p.icon || defaultPageIcon(it.p))),
-        h('span', { class: 'ni-name' }, it.p.title || tt('제목 없음')),
-        h('span', { class: 'ni-kind' }, (it.p.db ? tt('행 {n}개', { n: kids.length }) + ' · ' : '') + fmtBytes(it.sub))))
+        h('span', { class: 'ni-name' }, it.p.title || tt('Untitled')),
+        h('span', { class: 'ni-kind' }, (it.p.db ? tt('{n} rows', { n: kids.length }) + ' · ' : '') + fmtBytes(it.sub))))
       if (!shut) for (const k of kids) walk(k)
     }
     for (const r of M.roots) if (vis(r)) walk(r)
@@ -199,24 +199,24 @@ function splitPick(M, o) {
     const over = stay > o.room, huge = parts.some((pt) => pt.size > DOC_LIMIT.max)
     state = { eff, parts, stay }
     sum.replaceChildren(...[ // replaceChildren은 null을 "null" 글자로 넣는다: 빈 것은 뺀다
-      h('p', { class: over ? 'sp-bad' : null }, tt('이 문서에 남는 크기: {stay} / {room}', { stay: fmtBytes(stay), room: fmtBytes(o.room) }) + (over ? ' — ' + tt('더 옮겨야 합니다') : '')),
-      h('p', null, parts.length ? tt('새 문서 {n}개로 옮깁니다: {sizes}', { n: parts.length, sizes: parts.map((pt) => fmtBytes(pt.size)).join(' · ') }) : tt('옮길 페이지를 고르세요.')),
-      huge ? h('p', { class: 'sp-bad' }, tt('페이지 하나가 문서 하나에 담을 수 있는 크기보다 커서 나눌 수 없습니다. 그 페이지의 파일 일부를 지우거나 링크로 바꾸세요.')) : null].filter(Boolean))
+      h('p', { class: over ? 'sp-bad' : null }, tt('Left in this document: {stay} / {room}', { stay: fmtBytes(stay), room: fmtBytes(o.room) }) + (over ? ' — ' + tt('move more') : '')),
+      h('p', null, parts.length ? tt('Moves to {n} new documents: {sizes}', { n: parts.length, sizes: parts.map((pt) => fmtBytes(pt.size)).join(' · ') }) : tt('Choose notes to move.')),
+      huge ? h('p', { class: 'sp-bad' }, tt('A single note is larger than one document can hold, so it cannot be split. Delete some of its files or turn them into links.')) : null].filter(Boolean))
     if (goBtn) goBtn.disabled = over || huge || (o.mode === 'edit' && !parts.length)
   }
   const fsa = typeof window.showDirectoryPicker === 'function'
   const body = h('div', { class: 'x-form cl-form ni-form sp-form' },
     h('p', { class: 'x-note' }, o.mode === 'import'
-      ? tt('노션에서 읽은 것이 {size}로, 이 문서에 넣을 수 있는 크기(약 {room})보다 큽니다. 새 문서로 옮길 항목을 고르세요. 고르지 않은 것은 이 문서에 넣습니다.', { size: fmtBytes(o.size), room: fmtBytes(o.room) })
-      : tt('이 문서는 {size}이고, 문서 하나에 담을 수 있는 크기는 약 {max}입니다. 새 문서로 옮길 페이지를 고르세요.', { size: fmtBytes(o.size), max: fmtBytes(DOC_LIMIT.max) })),
-    h('div', { class: 'x-row sp-tools' }, h('span', { class: 'x-note' }, tt('고른 페이지는 하위 페이지 · 데이터베이스의 행까지 함께 옮깁니다')),
-      h('button', { type: 'button', class: 'sp-auto', onclick: () => { moved = splitAuto(M, o); paint() } }, tt('알맞게 고르기'))),
+      ? tt('What was read from Notion is {size}, more than this document can take (about {room}). Choose items to move to new documents. The rest goes into this document.', { size: fmtBytes(o.size), room: fmtBytes(o.room) })
+      : tt('This document is {size}; one document can hold about {max}. Choose notes to move to new documents.', { size: fmtBytes(o.size), max: fmtBytes(DOC_LIMIT.max) })),
+    h('div', { class: 'x-row sp-tools' }, h('span', { class: 'x-note' }, tt('A chosen note moves with its sub-notes and database rows')),
+      h('button', { type: 'button', class: 'sp-auto', onclick: () => { moved = splitAuto(M, o); paint() } }, tt('Choose for me'))),
     list, sum,
-    h('p', { class: 'x-note' }, (fsa ? tt('고른 것은 폴더 하나에 새 HTML 파일로 저장합니다.') : tt('고른 것은 새 HTML 파일로 하나씩 내려받습니다.')) + ' '
-      + tt('너무 크면 여러 파일로 나눕니다. 같은 폴더에 두면 나눈 문서끼리 링크로 이어지고, 이 문서에는 옮긴 페이지 자리에 그 파일로 가는 링크가 남습니다.')))
+    h('p', { class: 'x-note' }, (fsa ? tt('The chosen notes are saved as new HTML files in one folder.') : tt('The chosen notes are downloaded as new HTML files, one at a time.')) + ' '
+      + tt('If they are too large, they are split across several files. Kept in the same folder, the split documents link to each other, and this document keeps a link to the file in place of each moved note.')))
   paint()
-  return modal({ title: o.mode === 'import' ? tt('나눠서 가져오기') : tt('문서 나누기'), body,
-    actions: [{ label: o.mode === 'import' ? tt('중단') : tt('취소') }, { label: fsa ? tt('폴더를 골라 저장…') : tt('나눠서 내려받기…'), primary: true, run: () => state }],
+  return modal({ title: o.mode === 'import' ? tt('Import in parts') : tt('Split document'), body,
+    actions: [{ label: o.mode === 'import' ? tt('Stop') : tt('Cancel') }, { label: fsa ? tt('Choose folder and save…') : tt('Download in parts…'), primary: true, run: () => state }],
     onOpen: ({ el }) => { const m = $('.modal', el); if (m) m.classList.add('cl-modal', 'ni-modal', 'oi-modal', 'sp-modal'); goBtn = $('.acts .primary', el); paint() } })
 }
 
@@ -231,7 +231,7 @@ function splitStubPage(p, kind, href) {
   const q = { id: p.id, title: p.title, icon: p.icon || '', parent: p.parent || null, created: p.created || nowIso(), blocks: [] }
   if (kind === 'up' && p.db) q.db = p.db
   if (kind === 'up' && isObj(p.props)) q.props = p.props
-  const text = kind === 'up' ? (p.db ? '' : tt('이 페이지의 본문은 다른 문서에 있습니다.')) : tt('이 페이지는 새 문서로 옮겼습니다.')
+  const text = kind === 'up' ? (p.db ? '' : tt("This note's content is in another document.")) : tt('This note was moved to a new document.')
   if (text) q.blocks.push(normalizeBlock({ type: 'callout', icon: kind === 'up' ? '📄' : '📦', html: escapeHtml(text) + (href ? ` <a href="${escapeHtml(href)}">${escapeHtml(splitFileOf(href))} ↗</a>` : '') }, uid('b')))
   return q
 }
@@ -286,7 +286,7 @@ async function splitWrite(M, plan, o) {
   const files = names.map((n) => n + '.html'), where = new Map()
   parts.forEach((pt, i) => { for (const id of pt.ids) where.set(id, files[i]) })
   for (let i = 0; i < parts.length; i++) {
-    await o.prog.set(tt('새 문서 {i} / {n} 저장하는 중… · {name}', { i: i + 1, n: parts.length, name: files[i] }), Math.min(0.95, 0.05 + (0.9 * i) / parts.length))
+    await o.prog.set(tt('Saving new document {i} / {n}… · {name}', { i: i + 1, n: parts.length, name: files[i] }), Math.min(0.95, 0.05 + (0.9 * i) / parts.length))
     const away = (id) => { const f = where.get(id); return f ? (f === files[i] ? null : splitHref(f, id)) : o.from && M.items.has(id) ? splitHref(o.from, id) : null }
     const html = await docOutData(docOut(pristineShell(), await splitPartDoc(M, parts[i], { doc: o.doc, name: names[i], asset: o.asset, away }))) // 큰 문서는 Blob
     if (dir) {
@@ -299,8 +299,8 @@ async function splitWrite(M, plan, o) {
 }
 /** 폴더를 고를 수 없는 브라우저: 하나씩 내려받는다(내려받기마다 누르게 해 여러 파일 받기를 막지 않게) */
 async function splitDownload(html, name, i, n) {
-  const ok = await modal({ title: tt('새 문서 {i} / {n}', { i: i + 1, n }), body: tt('‘{name}’을(를) 내려받습니다. 나눈 문서끼리 링크로 이어지도록 같은 폴더에 두세요.', { name }),
-    actions: [{ label: tt('취소') }, { label: tt('내려받기'), value: true, primary: true }] })
+  const ok = await modal({ title: tt('New document {i} / {n}', { i: i + 1, n }), body: tt('Downloading ‘{name}’. Keep the split documents in the same folder so their links work.', { name }),
+    actions: [{ label: tt('Cancel') }, { label: tt('Download'), value: true, primary: true }] })
   if (!ok) return false
   const a = h('a', { href: URL.createObjectURL(new Blob([html], { type: 'text/html' })), download: name })
   document.body.append(a); a.click(); a.remove()
@@ -333,18 +333,18 @@ async function splitFlow() {
   const size = splitStay(M, new Map(), fixed)
   const plan = await splitPick(M, { mode: 'edit', room: DOC_LIMIT.max, fixed, target: DOC_LIMIT.max * 0.7, size })
   if (!plan) return null
-  const prog = importProgress(tt('문서를 나누는 중'))
+  const prog = importProgress(tt('Splitting document'))
   let out
   try {
     out = await splitWrite(M, plan, { doc: S.doc, from: splitHere(), prog, asset: async (keys) => Object.fromEntries(keys.filter((k) => S.doc.assets[k]).map((k) => [k, S.doc.assets[k]])) })
   } catch (err) {
     prog.close()
     console.error(err)
-    toast(tt('나눈 문서를 저장하지 못했습니다: {error}', { error: err && err.message ? err.message : err }), 8000)
+    toast(tt("Couldn't save the split documents: {error}", { error: err && err.message ? err.message : err }), 8000)
     return null
   }
-  if (!out) { prog.close(); toast(tt('문서 나누기를 취소했습니다. 문서는 바뀌지 않았습니다')); return null }
-  await prog.set(tt('이 문서에서 옮긴 페이지를 빼는 중…'), 0.97)
+  if (!out) { prog.close(); toast(tt('Split canceled. The document was not changed')); return null }
+  await prog.set(tt('Removing the moved notes from this document…'), 0.97)
   const { keep, stubs, away } = splitRest(M, plan, out)
   commit(() => {
     const sub = splitSubset({ ...S.doc, assets: {}, pages: S.doc.pages.map((p) => stubs.get(p.id) || p) }, keep, away, { skipped: [] })
@@ -355,10 +355,10 @@ async function splitFlow() {
   prog.close()
   go(pageById(S.pageId) ? S.pageId : S.doc.home, { replace: true })
   const after = splitStay(splitModel(S.doc, (k) => str(S.doc.assets[k]).length), new Map(), fixed)
-  await modal({ title: tt('문서를 나눴습니다'), body: h('div', null,
-    h('p', null, out.dir ? tt('새 문서 {n}개를 ‘{dir}’ 폴더에 저장했습니다.', { n: out.files.length, dir: out.dir }) : tt('새 문서 {n}개를 내려받았습니다.', { n: out.files.length })),
+  await modal({ title: tt('Document split'), body: h('div', null,
+    h('p', null, out.dir ? tt('Saved {n} new documents in the ‘{dir}’ folder.', { n: out.files.length, dir: out.dir }) : tt('Downloaded {n} new documents.', { n: out.files.length })),
     h('ul', null, out.files.map((f, i) => h('li', null, `${f} · ${fmtBytes(out.sizes[i])}`))),
-    h('p', null, tt('이 문서는 {before}에서 {after}가 됐습니다. 옮긴 페이지 자리에는 그 파일로 가는 링크를 남겼습니다(편집 모드에서는 Ctrl+클릭으로 엽니다).', { before: fmtBytes(size), after: fmtBytes(after) })),
-    h('p', { class: 'x-note' }, tt('실행 취소(Ctrl+Z)로 이 문서의 변경은 되돌릴 수 있습니다. 저장한 파일은 그대로 남습니다.'))) })
+    h('p', null, tt('This document went from {before} to {after}. Each moved note was replaced with a link to its file (Ctrl+click to open it in edit mode).', { before: fmtBytes(size), after: fmtBytes(after) })),
+    h('p', { class: 'x-note' }, tt('Undo (Ctrl+Z) reverts the changes to this document. The saved files stay.'))) })
   return { files: out.files, dir: out.dir }
 }

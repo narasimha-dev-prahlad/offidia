@@ -10,16 +10,16 @@
 //   묻는 동안 입력칸에 적어 보내면 거부하고 그 말을 모델에 전한다(모델은 그 말대로 이어 간다). 거부만 하면 거기서 멈춘다.
 // · 응답: 받는 대로 그린다. 복사 · 다시 생성 · 페이지에 추가(편집 모드, 마지막으로 글을 고치던 블록 뒤 또는 페이지 끝).
 // 창을 닫아도 받던 응답 · 작업은 이어 간다(허용을 기다리면 알림). 창 모양(띄움/고정, 너비)만 이 브라우저에 기억한다.
-const AC = { fab: null, el: null, open: false, mode: 'float', w: 400, chat: null, cur: true, extra: [], busy: null, lastBlock: null, live: null, frame: 0, pinned: true, perm: 'ask', p: {} }
-const AI_NOTOOLS_NOTE = tt('이 모델은 도구 호출을 지원하지 않아 페이지를 직접 읽거나 바꿀 수 없습니다. 작업을 맡기려면 도구를 지원하는 모델로 바꾸세요.')
+const AC = { fab: null, el: null, open: false, mode: 'float', w: 400, chat: null, cur: true, extra: [], busy: null, lastBlock: null, live: null, frame: 0, pinned: true, perm: 'auto', p: {} }
+const AI_NOTOOLS_NOTE = tt("This model doesn't support tool calls, so it can't read or change notes directly. To hand off tasks, switch to a model that supports tools.")
 /** 지금 모델이 도구를 못 쓰는 줄 알면(못 씀 · 채팅 불가) 그 판정. 모르거나 쓰면 '' */
 const aiNoToolsNow = (p) => { const t = p ? aiToolSupport(p.id, aiModelOf(p)).tools : ''; return t === 'no' || t === 'nochat' ? t : '' }
 const AI_PERM_UI = {
-  ask: { icon: 'pen-line', label: tt('편집 전 묻기'), hint: tt('페이지를 바꾸기 전에 허용을 묻습니다') },
-  auto: { icon: 'zap', label: tt('편집 자동 허용'), hint: tt('이 대화에서는 묻지 않고 바꿉니다') },
-  read: { icon: 'eye', label: tt('읽기만'), hint: tt('AI가 페이지를 읽기만 하고 바꾸지 않습니다') },
+  ask: { icon: 'pen-line', label: tt('Ask before editing'), hint: tt('Asks for permission before changing notes') },
+  auto: { icon: 'zap', label: tt('Allow edits automatically'), hint: tt('Makes changes in this chat without asking') },
+  read: { icon: 'eye', label: tt('Read only'), hint: tt("AI only reads notes and doesn't change them") },
 }
-const AI_PLACEHOLDER = tt('AI에게 묻거나 작업을 맡기세요. @로 페이지 추가')
+const AI_PLACEHOLDER = tt('Ask AI or hand it a task. Type @ to add a note')
 
 /** renderAll 끝에서 부른다: 처음이면 단추를 만들고, 열려 있으면 맥락 칩과 "페이지에 추가" 상태를 맞춘다 */
 function aiChatSync() {
@@ -29,8 +29,8 @@ function aiChatSync() {
   else { aiPaintChips(); aiPaintInsert() }
 }
 function aiChatInit() {
-  AC.fab = h('button', { class: 'ai-fab', type: 'button', 'aria-label': tt('AI 채팅 열기'), onclick: () => aiChatOpen() }, svgIcon('sparkles'))
-  hoverTip(AC.fab, tt('<b>AI에게 묻기</b><br>이 페이지에 대해 묻거나 작업 맡기기 · Ctrl+J'))
+  AC.fab = h('button', { class: 'ai-fab', type: 'button', 'aria-label': tt('Open AI chat'), onclick: () => aiChatOpen() }, svgIcon('sparkles'))
+  hoverTip(AC.fab, tt('<b>Ask AI</b><br>Ask about this note or hand off a task · Ctrl+J'))
   document.body.append(AC.fab)
   const u = lsGet(AI_UI_KEY, {})
   AC.mode = isObj(u) && u.mode === 'side' ? 'side' : 'float'
@@ -73,7 +73,7 @@ function aiMount() {
   document.body.classList.add('ai-open')
   document.body.classList.toggle('ai-docked', side)
   AC.p.dock.replaceChildren(side ? svgIcon('picture-in-picture-2') : svgIcon('panel-right'))
-  AC.p.dock.title = side ? tt('떠 있는 창으로') : tt('오른쪽에 고정')
+  AC.p.dock.title = side ? tt('Switch to floating window') : tt('Dock to the right')
 }
 function aiSetMode(mode) {
   AC.mode = mode
@@ -87,19 +87,19 @@ function aiSetMode(mode) {
 function aiBuildPanel() {
   const btn = (icon, title, onclick, cls = '') => h('button', { type: 'button', class: 'ai-ib ' + cls, title, 'aria-label': title, onclick }, icon)
   const P = AC.p
-  P.title = h('button', { type: 'button', class: 'ai-title', title: tt('최근 대화'), onclick: (e) => aiHistoryMenu(e.currentTarget) }, h('span', null), svgIcon('chevron-down'))
-  P.dock = btn(svgIcon('panel-right'), tt('오른쪽에 고정'), () => aiSetMode(AC.mode === 'side' ? 'float' : 'side'))
+  P.title = h('button', { type: 'button', class: 'ai-title', title: tt('Recent chats'), onclick: (e) => aiHistoryMenu(e.currentTarget) }, h('span', null), svgIcon('chevron-down'))
+  P.dock = btn(svgIcon('panel-right'), tt('Dock to the right'), () => aiSetMode(AC.mode === 'side' ? 'float' : 'side'))
   P.list = h('div', { class: 'ai-list', role: 'log', 'aria-live': 'polite' })
   P.list.addEventListener('scroll', () => { AC.pinned = P.list.scrollHeight - P.list.scrollTop - P.list.clientHeight < 40 }, { passive: true })
   P.chips = h('div', { class: 'ai-chips' })
-  P.input = h('textarea', { class: 'ai-input', rows: '1', spellcheck: 'false', 'aria-label': tt('AI에게 보낼 메시지'), placeholder: AI_PLACEHOLDER })
-  P.model = h('button', { type: 'button', class: 'ai-model-btn', title: tt('프로바이더 · 모델'), onclick: (e) => aiModelMenu(e.currentTarget) })
+  P.input = h('textarea', { class: 'ai-input', rows: '1', spellcheck: 'false', 'aria-label': tt('Message to AI'), placeholder: AI_PLACEHOLDER })
+  P.model = h('button', { type: 'button', class: 'ai-model-btn', title: tt('Provider · model'), onclick: (e) => aiModelMenu(e.currentTarget) })
   P.perm = h('button', { type: 'button', class: 'ai-perm-btn', onclick: (e) => aiPermMenu(e.currentTarget) })
   P.send = h('button', { type: 'button', class: 'ai-send', onclick: () => (AC.busy && !aiFeedbackReady() ? aiStop() : aiSend(P.input.value)) })
-  const rz = h('div', { class: 'ai-rz', title: tt('끌어서 너비 조절'), onpointerdown: aiResizeStart })
-  AC.el = h('section', { class: 'ai-panel', role: 'dialog', 'aria-label': tt('AI 채팅') }, rz,
+  const rz = h('div', { class: 'ai-rz', title: tt('Drag to resize'), onpointerdown: aiResizeStart })
+  AC.el = h('section', { class: 'ai-panel', role: 'dialog', 'aria-label': tt('AI chat') }, rz,
     h('header', { class: 'ai-top' }, P.title, h('span', { class: 'ai-grow' }),
-      btn(svgIcon('square-pen'), tt('새 채팅'), () => aiStartChat()), P.dock, btn(svgIcon('x'), tt('닫기 (Esc)'), aiChatClose)),
+      btn(svgIcon('square-pen'), tt('New chat'), () => aiStartChat()), P.dock, btn(svgIcon('x'), tt('Close (Esc)'), aiChatClose)),
     P.list,
     h('div', { class: 'ai-compose', onmousedown: (e) => { if (e.target === e.currentTarget) { e.preventDefault(); P.input.focus() } } },
       P.chips, P.input, h('div', { class: 'ai-cbar' }, P.model, P.perm, h('span', { class: 'ai-grow' }), P.send)))
@@ -152,7 +152,7 @@ function aiRender() {
   if (!AC.el) return
   const P = AC.p, chat = AC.chat
   const had = AC.el.contains(document.activeElement) // 누른 단추가 다시 그려져 사라지면 초점은 입력칸으로
-  P.title.firstChild.textContent = (chat && chat.title) || tt('새 AI 채팅')
+  P.title.firstChild.textContent = (chat && chat.title) || tt('New AI chat')
   AC.live = null
   if (!chat || !chat.messages.length) P.list.replaceChildren(aiHelloEl())
   else P.list.replaceChildren(...aiTurnEls(chat))
@@ -187,38 +187,38 @@ function aiHelloEl() {
   // 한국어 · 영어 화면: 페이지가 대부분 한국어면 영어로, 아니면 한국어로 옮기자고 한다(언어 이름과 요청 문장은 화면 언어로).
   // 중국어 · 일본어 화면: 페이지가 이미 그 글자로 쓰였으면 영어로, 아니면 화면 언어로
   const text = cur ? (cur.title || '') + ' ' + (cur.blocks || []).map(blockPlain).join(' ') : ''
-  const own = { zh: [/[\u4e00-\u9fff]/g, tt('중국어')], ja: [/[\u3040-\u30ff\u4e00-\u9fff]/g, tt('일본어')] }[UI_LANG]
-  const lang = own ? (aiMostlyIn(text, own[0]) ? tt('영어') : own[1]) : cur && aiMostlyKorean(text) ? tt('영어') : tt('한국어')
+  const own = { zh: [/[\u4e00-\u9fff]/g, tt('Chinese')], ja: [/[\u3040-\u30ff\u4e00-\u9fff]/g, tt('Japanese')] }[UI_LANG]
+  const lang = own ? (aiMostlyIn(text, own[0]) ? tt('English') : own[1]) : cur && aiMostlyKorean(text) ? tt('English') : tt('Korean')
   const list = hasText ? [
-    sug(svgIcon('text'), tt('이 페이지 요약하기'), ask(tt('이 페이지를 요약해 줘.'))),
-    sug(svgIcon('message-circle-question-mark'), tt('이 페이지에 대해 질문하기'), () => AC.p.input.focus()),
-    sug(svgIcon('languages'), tt('이 페이지를 {lang}로 번역하기', { lang }), ask(tt('이 페이지를 {lang}로 번역해 줘.', { lang }))),
-    sug(svgIcon('list-checks'), tt('할 일 찾기'), ask(tt('이 페이지에서 해야 할 일(액션 아이템)을 찾아 담당자 · 기한이 있으면 함께 체크리스트로 정리해 줘.'))),
-    sug(svgIcon('lightbulb'), tt('인사이트 분석하기'), ask(tt('이 페이지의 핵심 인사이트, 빠진 점, 다음 단계를 분석해 줘.'))),
+    sug(svgIcon('text'), tt('Summarize this note'), ask(tt('Summarize this note.'))),
+    sug(svgIcon('message-circle-question-mark'), tt('Ask about this note'), () => AC.p.input.focus()),
+    sug(svgIcon('languages'), tt('Translate this note into {lang}', { lang }), ask(tt('Translate this note into {lang}.', { lang }))),
+    sug(svgIcon('list-checks'), tt('Find action items'), ask(tt('Find the action items on this note and list them as a checklist, with owners and due dates if there are any.'))),
+    sug(svgIcon('lightbulb'), tt('Analyze insights'), ask(tt("Analyze this note's key insights, gaps, and next steps."))),
   ] : [
-    sug(svgIcon('pen-line'), tt('초안 쓰기'), fill(tt('이 페이지에 다음 주제로 초안을 써 줘: '))),
-    sug(svgIcon('lightbulb'), tt('아이디어 브레인스토밍'), fill(tt('다음 주제로 아이디어 10개를 이 페이지에 정리해 줘: '))),
-    sug(svgIcon('list-checks'), tt('계획 세우기'), fill(tt('다음 목표를 위한 단계별 계획을 이 페이지에 세워 줘: '))),
-    sug(svgIcon('plus'), tt('하위 페이지 만들기'), fill(tt('이 페이지 아래에 다음 하위 페이지들을 만들어 줘: '))),
+    sug(svgIcon('pen-line'), tt('Write a draft'), fill(tt('Write a draft on this note about: '))),
+    sug(svgIcon('lightbulb'), tt('Brainstorm ideas'), fill(tt('Put 10 ideas on this note about: '))),
+    sug(svgIcon('list-checks'), tt('Make a plan'), fill(tt('Write a step-by-step plan on this note for this goal: '))),
+    sug(svgIcon('plus'), tt('Create sub-notes'), fill(tt('Create these sub-notes under this note: '))),
   ]
   return h('div', { class: 'ai-hello' },
     h('div', { class: 'ai-avatar' }, svgIcon('sparkles')),
-    h('h3', null, tt('무엇을 도와드릴까요?')),
+    h('h3', null, tt('How can I help?')),
     p ? null : h('div', { class: 'ai-nokey' },
-      h('p', null, tt('AI를 쓰려면 OpenAI · OpenRouter · CommandCode API 키가 필요합니다. 기본값은 CommandCode의 {model}입니다. 키는 이 브라우저에만 저장됩니다.', { model: AI_DEFAULT_MODEL.commandcode })),
-      h('button', { type: 'button', class: 'ai-pill', onclick: aiOpenSettings }, svgIcon('key-round'), tt('AI 프로바이더 설정'))),
+      h('p', null, tt('To use AI, you need an OpenAI, OpenRouter or CommandCode API key. The default is CommandCode {model}. Keys are stored only in this browser.', { model: AI_DEFAULT_MODEL.commandcode })),
+      h('button', { type: 'button', class: 'ai-pill', onclick: aiOpenSettings }, svgIcon('key-round'), tt('AI provider settings'))),
     // 도구를 못 쓰는 모델이면 미리 알린다(질문에 답만 한다)
     p && aiNoToolsNow(p) ? h('div', { class: 'ai-nokey ai-notools' },
-      h('p', null, aiNoToolsNow(p) === 'nochat' ? tt('지금 모델({model})은 채팅 모델이 아닙니다. 설정에서 다른 모델을 고르세요.', { model: aiModelOf(p) })
-        : tt('지금 모델({model})은 도구를 못 써서 질문에 답만 하고 페이지를 읽거나 바꾸지 못합니다. 작업을 맡기려면 도구를 쓰는 모델로 바꾸세요.', { model: aiModelOf(p) })),
-      h('button', { type: 'button', class: 'ai-pill', onclick: aiOpenSettings }, svgIcon('settings'), tt('모델 바꾸기'))) : null,
+      h('p', null, aiNoToolsNow(p) === 'nochat' ? tt("The current model ({model}) isn't a chat model. Choose another model in settings.", { model: aiModelOf(p) })
+        : tt("The current model ({model}) can't use tools, so it only answers questions and can't read or change notes. To hand it tasks, switch to a model that uses tools.", { model: aiModelOf(p) })),
+      h('button', { type: 'button', class: 'ai-pill', onclick: aiOpenSettings }, svgIcon('settings'), tt('Change model'))) : null,
     h('div', { class: 'ai-sugs' }, list))
 }
 const aiMostlyKorean = (t) => { const ko = (t.match(/[가-힯]/g) || []).length, en = (t.match(/[a-z]/gi) || []).length; return ko * 2 >= en }
 /** 글이 대부분 re의 글자(중국어 · 일본어)인가: 그 글자가 있고, 한글 · 로마자보다 많다(한 글자가 낱말 하나쯤이라 2배로 센다) */
 const aiMostlyIn = (t, re) => { const n = (t.match(re) || []).length, other = (t.match(/[a-z가-힯]/gi) || []).length; return n > 0 && n * 2 >= other }
 function aiUserEl(m) {
-  const ctx = Array.isArray(m.ctx) && m.ctx.length ? h('div', { class: 'ai-uctx' }, m.ctx.map((c) => h('span', null, svgIcon('file-text'), c.title || tt('제목 없음')))) : null
+  const ctx = Array.isArray(m.ctx) && m.ctx.length ? h('div', { class: 'ai-uctx' }, m.ctx.map((c) => h('span', null, svgIcon('file-text'), c.title || tt('Untitled')))) : null
   return h('div', { class: 'ai-u' }, h('div', { class: 'ai-bubble' }, m.content), ctx)
 }
 /** 질문 하나에 대한 답: 단계(assistant 메시지)마다 글 · 도구 단계 줄, 끝에 동작 단추 */
@@ -238,13 +238,13 @@ function aiTurnEl(items, results, last) {
     if (m.note) el.append(h('div', { class: 'ai-note' }, m.note))
     if (m.error) el.append(h('div', { class: 'ai-err', role: 'alert' }, svgIcon('triangle-alert'), h('span', null, m.error),
       // 오류 글은 기록(localStorage)에 남으므로 예전 한국어 글과 영어 글을 모두 알아본다
-      /키가 맞지|권한|모델|API key|permission|model name/i.test(m.error) ? h('button', { type: 'button', class: 'ai-link-btn', onclick: aiOpenSettings }, tt('설정 열기')) : null))
-    if (m.stopped) el.append(h('div', { class: 'ai-note' }, tt('응답을 멈췄습니다')))
+      /키가 맞지|권한|모델|API key|permission|model name/i.test(m.error) ? h('button', { type: 'button', class: 'ai-link-btn', onclick: aiOpenSettings }, tt('Open settings')) : null))
+    if (m.stopped) el.append(h('div', { class: 'ai-note' }, tt('Response stopped')))
   }
   if (!busy) el.append(aiBotActs(items, last))
   return el
 }
-const AI_STEP_WORD = { denied: tt('거부함'), skipped: tt('건너뜀'), stopped: tt('중단됨') }
+const AI_STEP_WORD = { denied: tt('Denied'), skipped: tt('Skipped'), stopped: tt('Stopped') }
 /** 도구 호출 한 줄: 아이콘 · 무엇을 했는지 · 열기. 허용을 묻는 중이면 승인 카드 */
 function aiStepEl(call, res, busy) {
   const name = call.function.name, def = AI_TOOL[name], label = def ? def.label : name
@@ -252,7 +252,7 @@ function aiStepEl(call, res, busy) {
   const st = res && res.status !== 'ask' && res.status !== 'run' ? res.status : busy ? 'run' : 'stopped'
   const word = AI_STEP_WORD[st]
   const text = (word ? word + ' · ' : '') + ((res && res.summary) || label)
-  const open = res && res.page && st === 'done' && pageById(res.page) ? h('a', { class: 'ai-step-open', href: '#p/' + res.page }, tt('열기')) : null
+  const open = res && res.page && st === 'done' && pageById(res.page) ? h('a', { class: 'ai-step-open', href: '#p/' + res.page }, tt('Open')) : null
   return h('div', { class: 'ai-step ' + st + (def && def.write ? ' w' : ''), dataset: { tool: name } },
     h('div', { class: 'ai-step-r' }, st === 'run' ? h('span', { class: 'ai-spin', 'aria-hidden': 'true' }) : svgIcon(st === 'error' ? 'triangle-alert' : st === 'denied' ? 'ban' : aiToolIcon(name)),
       h('span', { class: 'ai-step-t' }, text), open),
@@ -264,29 +264,29 @@ function aiAskEl(a) {
   const box = (cls, label, blocks) => { const md = h('div', { class: 'ai-md' }); aiFillBlocks(md, blocks); return h('div', { class: 'ai-prev ' + cls }, h('div', { class: 'ai-prev-l' }, label), md) }
   const btn = (label, kind, cls, title) => h('button', { type: 'button', class: 'ai-ask-b ' + cls, title, onclick: () => aiAnswer({ kind }) }, label)
   const old = a.old && a.old.length ? a.old : null, add = a.blocks && a.blocks.length ? a.blocks : null
-  return h('div', { class: 'ai-ask', role: 'group', 'aria-label': tt('AI 편집 허용 요청'), dataset: { tool: a.name } },
+  return h('div', { class: 'ai-ask', role: 'group', 'aria-label': tt('AI edit permission request'), dataset: { tool: a.name } },
     h('div', { class: 'ai-ask-h' }, svgIcon(a.icon || 'pencil'), h('b', null, a.title)),
     h('div', { class: 'ai-ask-t' }, a.target),
     a.note ? h('div', { class: 'ai-ask-n' }, a.note) : null,
-    a.view ? h('div', { class: 'ai-ask-n warn' }, tt('지금은 보기 모드입니다. 허용하면 편집 모드로 바꿉니다.')) : null,
-    old ? box('old', add ? tt('지금', null, 'before') : tt('지울 내용'), old) : null,
-    add ? box('new', old ? tt('바뀐 뒤') : tt('넣을 내용'), add) : null,
-    h('div', { class: 'ai-ask-q' }, tt('AI가 문서를 바꾸려고 합니다. 허용할까요?')),
+    a.view ? h('div', { class: 'ai-ask-n warn' }, tt("You're in view mode. Allowing switches to edit mode.")) : null,
+    old ? box('old', add ? tt('Now', null, 'before') : tt('To be deleted'), old) : null,
+    add ? box('new', old ? tt('After') : tt('To be added'), add) : null,
+    h('div', { class: 'ai-ask-q' }, tt('AI wants to change the document. Allow it?')),
     h('div', { class: 'ai-ask-bs' },
-      btn(tt('허용'), 'allow', 'primary', tt('이번만 허용 (Enter)')),
-      btn(tt('이 대화에서 모두 허용'), 'always', '', tt('이 대화에서는 더 묻지 않고 바꿉니다')),
-      btn(tt('거부'), 'deny', 'danger', tt('거부하고 멈춤 (Esc)'))),
-    h('div', { class: 'ai-ask-hint' }, tt('바꾼 것은 Ctrl+Z로 되돌릴 수 있습니다. 다르게 하려면 아래에 적어 보내세요.')))
+      btn(tt('Allow'), 'allow', 'primary', tt('Allow this time (Enter)')),
+      btn(tt('Allow all in this chat'), 'always', '', tt('Makes changes in this chat without asking again')),
+      btn(tt('Deny'), 'deny', 'danger', tt('Deny and stop (Esc)'))),
+    h('div', { class: 'ai-ask-hint' }, tt('You can undo changes with Ctrl+Z. To do it differently, write what you want below and send it.')))
 }
-const aiDots = () => h('span', { class: 'ai-dots', 'aria-label': tt('응답을 기다리는 중') }, h('i'), h('i'), h('i'))
+const aiDots = () => h('span', { class: 'ai-dots', 'aria-label': tt('Waiting for response') }, h('i'), h('i'), h('i'))
 /** 답 끝의 단추: 복사 · 다시 생성(마지막 답만) · 페이지에 추가. 글은 그 답의 마지막 단계 글 */
 function aiBotActs(items, last) {
   const m = [...items].reverse().find((x) => x.content)
   const act = (icon, label, onclick, cls = '') => h('button', { type: 'button', class: 'ai-act ' + cls, title: label, 'aria-label': label, onclick }, icon)
   return h('div', { class: 'ai-acts' },
-    m ? act(svgIcon('copy'), tt('복사'), () => copyText(m.content, tt('응답을 복사했습니다'))) : null,
-    last ? act(svgIcon('refresh-cw'), tt('다시 생성'), aiRetry) : null,
-    m ? h('button', { type: 'button', class: 'ai-act ai-ins', onclick: () => aiInsert(m) }, svgIcon('list-plus'), h('span', null, tt('페이지에 추가'))) : null)
+    m ? act(svgIcon('copy'), tt('Copy'), () => copyText(m.content, tt('Copied response'))) : null,
+    last ? act(svgIcon('refresh-cw'), tt('Regenerate'), aiRetry) : null,
+    m ? h('button', { type: 'button', class: 'ai-act ai-ins', onclick: () => aiInsert(m) }, svgIcon('list-plus'), h('span', null, tt('Add to note'))) : null)
 }
 /** 받는 중인 응답만 다시 그린다(한 프레임에 한 번) */
 function aiPaintLive() {
@@ -304,15 +304,15 @@ function aiPaintChips() {
   const P = AC.p
   if (!P.chips) return
   const cur = curPage()
-  const chip = (p, onx, isCur) => h('span', { class: 'ai-chip' + (isCur ? ' cur' : ''), title: isCur ? tt('지금 페이지(페이지를 옮기면 따라갑니다)') : pathHint(p) || p.title || '' },
-    h('a', { href: '#p/' + p.id }, h('span', { class: 'ai-pi' }, pageIcon(p)), h('span', { class: 'ai-pt' }, p.title || tt('제목 없음'))),
-    h('button', { type: 'button', class: 'ai-x', title: tt('맥락에서 빼기'), 'aria-label': tt('맥락에서 빼기'), onclick: onx }, svgIcon('x')))
+  const chip = (p, onx, isCur) => h('span', { class: 'ai-chip' + (isCur ? ' cur' : ''), title: isCur ? tt('Current note (follows you as you switch notes)') : pathHint(p) || p.title || '' },
+    h('a', { href: '#p/' + p.id }, h('span', { class: 'ai-pi' }, pageIcon(p)), h('span', { class: 'ai-pt' }, p.title || tt('Untitled'))),
+    h('button', { type: 'button', class: 'ai-x', title: tt('Remove from context'), 'aria-label': tt('Remove from context'), onclick: onx }, svgIcon('x')))
   AC.extra = AC.extra.filter((id) => pageById(id) && !(AC.cur && cur && id === cur.id))
   P.chips.replaceChildren(
     ...(AC.cur && cur ? [chip(cur, () => { AC.cur = false; aiPaintChips(); P.input.focus() }, true)] : []),
     ...AC.extra.map((id) => chip(pageById(id), () => { AC.extra = AC.extra.filter((x) => x !== id); aiPaintChips(); P.input.focus() })),
-    h('button', { type: 'button', class: 'ai-add', title: tt('맥락에 페이지 추가 (@)'), onclick: (e) => aiPickPage(e.currentTarget) }, svgIcon('at-sign'),
-      AC.cur || AC.extra.length ? null : h('span', null, tt('페이지 추가'))))
+    h('button', { type: 'button', class: 'ai-add', title: tt('Add note to context (@)'), onclick: (e) => aiPickPage(e.currentTarget) }, svgIcon('at-sign'),
+      AC.cur || AC.extra.length ? null : h('span', null, tt('Add note'))))
 }
 function aiPaintModel() {
   const p = aiProvider(), s = p && aiToolSupport(p.id, aiModelOf(p)), bad = aiNoToolsNow(p)
@@ -324,7 +324,7 @@ function aiPaintModel() {
   AC.p.model.dataset.sig = sig
   AC.p.model.replaceChildren(svgIcon(bad ? 'ban' : 'sparkles'), h('span', null, p ? `${p.name} · ${aiModelOf(p)}` : `${AI_PROVIDERS[did].name} · ${dmodel}`), svgIcon('chevron-down'))
   AC.p.model.classList.toggle('no-tools', !!bad)
-  AC.p.model.title = tt('프로바이더 · 모델') + (s ? ' · ' + AI_TOOLS_UI[s.tools].text : '')
+  AC.p.model.title = tt('Provider · model') + (s ? ' · ' + AI_TOOLS_UI[s.tools].text : '')
 }
 /** 허용을 묻는 중에 입력칸에 글이 있으면: 보내기 = 거부하고 그 말을 전하기 */
 const aiFeedbackReady = () => !!(AC.busy && AC.busy.wait && AC.p.input && AC.p.input.value.trim())
@@ -333,11 +333,11 @@ function aiPaintSend() {
   if (!P.send) return
   const fb = aiFeedbackReady(), stop = !!AC.busy && !fb
   P.send.replaceChildren(stop ? svgIcon('square') : svgIcon('arrow-up'))
-  P.send.title = fb ? tt('거부하고 이렇게 하라고 알려 주기 (Enter)') : stop ? tt('응답 멈추기') : tt('보내기 (Enter)')
+  P.send.title = fb ? tt('Deny and say what to do instead (Enter)') : stop ? tt('Stop response') : tt('Send (Enter)')
   P.send.setAttribute('aria-label', P.send.title)
   P.send.classList.toggle('stop', stop)
   P.send.disabled = !AC.busy && !P.input.value.trim()
-  P.input.placeholder = AC.busy && AC.busy.wait ? tt('거부하고 다르게 하라고 알려 주세요…') : AI_PLACEHOLDER
+  P.input.placeholder = AC.busy && AC.busy.wait ? tt('Deny and say what to do instead…') : AI_PLACEHOLDER
 }
 const aiPerm = () => (AC.chat && AI_PERMS.includes(AC.chat.perm) ? AC.chat.perm : AC.perm)
 function aiPaintPerm() {
@@ -345,13 +345,13 @@ function aiPaintPerm() {
   if (!P.perm) return
   const u = AI_PERM_UI[aiPerm()]
   P.perm.replaceChildren(svgIcon(u.icon), h('span', null, u.label), svgIcon('chevron-down'))
-  P.perm.title = tt('편집 권한') + ' · ' + u.hint
+  P.perm.title = tt('Edit permission') + ' · ' + u.hint
   P.perm.dataset.perm = aiPerm()
 }
 function aiPaintInsert() {
   if (!AC.el) return
   const why = aiInsertBlocked()
-  for (const b of AC.el.querySelectorAll('.ai-ins')) { b.disabled = !!why; b.title = why || tt('응답을 페이지에 블록으로 추가 (실행 취소 가능)') }
+  for (const b of AC.el.querySelectorAll('.ai-ins')) { b.disabled = !!why; b.title = why || tt('Add the response to the note as blocks (can be undone)') }
 }
 
 // ---- 동작 ----
@@ -364,7 +364,7 @@ function aiContextPages() {
 function aiStartChat() {
   aiStop()
   AC.chat = null
-  AC.cur = true; AC.extra = []; AC.perm = 'ask'
+  AC.cur = true; AC.extra = []; AC.perm = 'auto'
   AC.p.input.value = ''; aiAutosize()
   aiRender()
   AC.p.input.focus()
@@ -377,10 +377,10 @@ function aiSend(text) {
     return
   }
   const p = aiProvider()
-  if (!p) { aiRender(); toast(tt('먼저 AI 프로바이더 키를 설정하세요')); aiOpenSettings(); return }
+  if (!p) { aiRender(); toast(tt('Set up an AI provider key first')); aiOpenSettings(); return }
   if (!AC.chat) AC.chat = aiNewChat(AC.perm)
   const pages = aiContextPages()
-  AC.chat.messages.push({ role: 'user', content: text, at: nowIso(), ...(pages.length ? { ctx: pages.map((q) => ({ id: q.id, title: q.title || tt('제목 없음') })) } : null) })
+  AC.chat.messages.push({ role: 'user', content: text, at: nowIso(), ...(pages.length ? { ctx: pages.map((q) => ({ id: q.id, title: q.title || tt('Untitled') })) } : null) })
   if (!AC.chat.title) AC.chat.title = text.replace(/\s+/g, ' ').slice(0, 60)
   AC.p.input.value = ''; aiAutosize()
   void aiRun(p, pages)
@@ -393,7 +393,7 @@ async function aiRun(p, pages) {
   const busy = AC.busy = { ctl, chat, msg: null, phase: 'stream', wait: null }
   try {
     for (let step = 1; ; step++) {
-      const perm = AI_PERMS.includes(chat.perm) ? chat.perm : 'ask'
+      const perm = AI_PERMS.includes(chat.perm) ? chat.perm : 'auto'
       const tools = aiNoToolsNow(p) ? null : aiToolSpecs(perm) // 도구를 못 쓰는 줄 아는 모델에는 보내지 않는다
       const history = aiApiMessages(chat.messages, { reasoning: p.id })
       const msg = { role: 'assistant', content: '', at: nowIso(), model: `${p.name} · ${model}` }
@@ -406,7 +406,7 @@ async function aiRun(p, pages) {
           { signal: ctl ? ctl.signal : undefined, tools, onDelta: (t) => { msg.content += t; if (AC.chat === chat) aiPaintLive() } })
       } catch (e) {
         if (ctl && ctl.signal.aborted) msg.stopped = true
-        else msg.error = (e && e.message) || tt('응답을 받지 못했습니다')
+        else msg.error = (e && e.message) || tt("Didn't receive a response")
         break
       }
       // 써 본 결과를 기억한다(모델을 고를 때 보인다). 도구 없이 답하면 대화마다 한 번 알린다
@@ -414,7 +414,7 @@ async function aiRun(p, pages) {
       else if (r.toolsOk && aiToolSupport(p.id, model).from !== 'tried') aiLearnTools(p.id, model, 'yes')
       if ((r.noTools || !tools) && !chat.messages.some((m) => m.note === AI_NOTOOLS_NOTE)) msg.note = AI_NOTOOLS_NOTE
       if (r.noTools && AC.chat === chat) aiPaintModel()
-      if (!r.toolCalls.length) { if (!msg.content.trim()) msg.error = tt('빈 응답을 받았습니다'); break }
+      if (!r.toolCalls.length) { if (!msg.content.trim()) msg.error = tt('Received an empty response'); break }
       msg.tool_calls = r.toolCalls
       if (r.reasoning) msg.reasoning_details = r.reasoning // 이 질문이 끝날 때까지만 둔다(다음 단계 요청에 돌려준다)
       if (r.items) msg.resp_items = r.items
@@ -423,7 +423,7 @@ async function aiRun(p, pages) {
       chat.updated = nowIso()
       aiSaveChat(chat)
       if (!go) break
-      if (step >= AI_MAX_STEPS) { msg.note = tt('한 번에 {n}단계까지만 진행합니다. 이어서 하려면 “계속”이라고 보내세요.', { n: AI_MAX_STEPS }); break }
+      if (step >= AI_MAX_STEPS) { msg.note = tt('It runs at most {n} steps at a time. To keep going, send “continue”.', { n: AI_MAX_STEPS }); break }
     }
   } finally {
     if (AC.busy === busy) AC.busy = null
@@ -450,7 +450,7 @@ async function aiRunTools(chat, msg, ctl) {
           content: JSON.stringify({ ok: false, error: stopped ? 'The user stopped the assistant.' : 'Skipped because the user denied an earlier action.' }) })
         return
       }
-      const out = await aiExecTool(call, { chat, perm: AI_PERMS.includes(chat.perm) ? chat.perm : 'ask', ask: (a) => aiAsk(chat, res, a, ctl), signal: ctl && ctl.signal })
+      const out = await aiExecTool(call, { chat, perm: AI_PERMS.includes(chat.perm) ? chat.perm : 'auto', ask: (a) => aiAsk(chat, res, a, ctl), signal: ctl && ctl.signal })
       delete res.ask
       Object.assign(res, { status: out.status, content: aiResultText(out.result), summary: out.summary,
         ...(out.detail ? { detail: out.detail } : null), ...(out.page ? { page: out.page } : null), ...(out.feedback ? { feedback: out.feedback } : null) })
@@ -458,7 +458,7 @@ async function aiRunTools(chat, msg, ctl) {
       if (out.status === 'stopped') { skip = 'stopped'; go = false }
     } catch (e) {
       delete res.ask
-      Object.assign(res, { status: 'error', summary: tt('{tool} 실패', { tool: def ? def.label : call.function.name }),
+      Object.assign(res, { status: 'error', summary: tt('{tool} failed', { tool: def ? def.label : call.function.name }),
         content: JSON.stringify({ ok: false, error: 'The tool failed: ' + ((e && e.message) || 'unknown error') }) })
     }
   }
@@ -513,7 +513,7 @@ function aiAsk(chat, res, a, ctl) {
       // 채팅에 있던 초점은 허용 단추로(Enter 허용 · Esc 거부). 입력칸에 쓰던 글이 있으면 그대로 둔다
       const yes = AC.p.list.querySelector('.ai-ask .ai-ask-b.primary')
       if (yes && AC.el.contains(document.activeElement) && !AC.p.input.value.trim()) yes.focus({ preventScroll: true })
-    } else toastAction(tt('AI가 문서를 바꾸려고 허용을 기다립니다'), tt('보기'), () => { if (AC.chat !== chat) { AC.chat = chat; AC.perm = chat.perm } aiChatOpen() }, 10000)
+    } else toastAction(tt('AI is waiting for permission to change the document'), tt('View'), () => { if (AC.chat !== chat) { AC.chat = chat; AC.perm = chat.perm } aiChatOpen() }, 10000)
   })
 }
 /** 승인 카드의 답: allow · always(이 대화는 이제 묻지 않는다) · deny(feedback이 있으면 모델에 전하고 이어 간다) */
@@ -540,7 +540,7 @@ function aiInsert(m) {
   const r = aiInsertToPage(m.content, AC.lastBlock)
   if (!r) return
   AC.lastBlock = { page: r.page, id: r.id } // 이어서 넣으면 그 아래로
-  toast(tt('블록 {n}개를 페이지에 추가했습니다 (Ctrl+Z로 되돌리기)', { n: r.count }))
+  toast(tt('Added {n} blocks to the note (Ctrl+Z to undo)', { n: r.count }))
 }
 function aiOpenSettings() {
   Promise.resolve(openAiSettings()).then(() => { if (AC.el) aiRender() })
@@ -556,31 +556,31 @@ function aiLoadChat(id) {
 // ---- 메뉴 · 고르기 ----
 function aiHistoryMenu(anchor) {
   const chats = aiLoadChats(), curId = AC.chat && AC.chat.id
-  const items = [{ label: tt('새 채팅'), icon: 'square-pen', action: aiStartChat }]
-  if (chats.length) items.push({ section: tt('최근 대화') }, ...chats.map((c) => ({ label: c.title || tt('제목 없는 대화'), hint: cmTime(c.updated || c.created), checked: c.id === curId, action: () => aiLoadChat(c.id) })))
-  if (AC.chat && AC.chat.messages.length) items.push({ section: tt('이 대화') }, { label: tt('이 대화 삭제'), icon: '🗑', danger: true, action: () => {
+  const items = [{ label: tt('New chat'), icon: 'square-pen', action: aiStartChat }]
+  if (chats.length) items.push({ section: tt('Recent chats') }, ...chats.map((c) => ({ label: c.title || tt('Untitled chat'), hint: cmTime(c.updated || c.created), checked: c.id === curId, action: () => aiLoadChat(c.id) })))
+  if (AC.chat && AC.chat.messages.length) items.push({ section: tt('This chat') }, { label: tt('Delete this chat'), icon: '🗑', danger: true, action: () => {
     const id = AC.chat.id
-    aiStop(); aiDeleteChat(id); aiStartChat(); toast(tt('대화를 삭제했습니다'))
+    aiStop(); aiDeleteChat(id); aiStartChat(); toast(tt('Chat deleted'))
   } })
   openMenu(anchor.getBoundingClientRect(), items, { keyboard: true, cls: 'ai-menu' })
 }
 function aiModelMenu(anchor) {
   const s = aiSettings(), cur = aiProvider()
-  const items = [{ section: tt('프로바이더 · 모델') }]
+  const items = [{ section: tt('Provider · model') }]
   for (const id of AI_IDS) {
     const p = aiProvider(id)
     const model = p ? aiModelOf(p) : (s[id].model || AI_DEFAULT_MODEL[id])
     const t = aiToolSupport(id, model).tools
-    items.push({ label: `${p ? p.name : AI_PROVIDERS[id].name} · ${model}`, hint: (p ? (s[id].model ? tt('설정한 모델') : tt('기본 모델')) : tt('키 없음')) + ' · ' + AI_TOOLS_UI[t].short, icon: t === 'no' || t === 'nochat' ? 'ban' : 'sparkles', checked: cur ? cur.id === id : (s.active || 'commandcode') === id,
+    items.push({ label: `${p ? p.name : AI_PROVIDERS[id].name} · ${model}`, hint: (p ? (s[id].model ? tt('Your model') : tt('Default model')) : tt('No key')) + ' · ' + AI_TOOLS_UI[t].short, icon: t === 'no' || t === 'nochat' ? 'ban' : 'sparkles', checked: cur ? cur.id === id : (s.active || 'commandcode') === id,
       action: () => { aiSaveSettings({ ...s, active: id }); aiPaintModel(); if (p) { if (!AC.chat || !AC.chat.messages.length) aiRender() } else aiOpenSettings() } })
   }
-  items.push({ section: tt('설정') }, { label: tt('모델 · 키 설정…'), icon: 'key-round', action: aiOpenSettings })
+  items.push({ section: tt('Settings') }, { label: tt('Model & key settings…'), icon: 'key-round', action: aiOpenSettings })
   openMenu(anchor.getBoundingClientRect(), items, { keyboard: true, cls: 'ai-menu' })
 }
-/** 편집 권한: 편집 전 묻기(기본) · 편집 자동 허용 · 읽기만. 대화마다 기억한다(새 채팅은 늘 묻기부터) */
+/** 편집 권한: 편집 자동 허용(기본) · 편집 전 묻기 · 읽기만. 대화마다 기억한다(새 채팅도 자동 허용부터) */
 function aiPermMenu(anchor) {
   const cur = aiPerm()
-  const items = [{ section: tt('편집 권한') }, ...AI_PERMS.map((k) => ({ label: AI_PERM_UI[k].label, hint: AI_PERM_UI[k].hint, icon: AI_PERM_UI[k].icon, checked: k === cur, action: () => aiSetPerm(k) }))]
+  const items = [{ section: tt('Edit permission') }, ...AI_PERMS.map((k) => ({ label: AI_PERM_UI[k].label, hint: AI_PERM_UI[k].hint, icon: AI_PERM_UI[k].icon, checked: k === cur, action: () => aiSetPerm(k) }))]
   openMenu(anchor.getBoundingClientRect(), items, { keyboard: true, cls: 'ai-menu ai-perm-menu' })
 }
 function aiSetPerm(k) {
@@ -593,7 +593,7 @@ function aiSetPerm(k) {
 }
 /** 맥락에 넣을 페이지 고르기. atPos: 입력칸의 @ 자리(고르면 그 @를 지운다) */
 function aiPickPage(anchor, atPos = -1) {
-  const input = h('input', { type: 'text', class: 'pq', placeholder: tt('맥락에 넣을 페이지 검색'), spellcheck: 'false', 'aria-label': tt('페이지 검색') })
+  const input = h('input', { type: 'text', class: 'pq', placeholder: tt('Search notes to add to context'), spellcheck: 'false', 'aria-label': tt('Search notes') })
   const listEl = h('div', { class: 'olist' })
   let found = [], active = 0
   const pick = (p) => {
@@ -611,15 +611,15 @@ function aiPickPage(anchor, atPos = -1) {
   const fill = () => {
     const q = input.value.trim().toLowerCase(), cur = curPage()
     const inCtx = new Set(aiContextPages().map((p) => p.id))
-    found = S.doc.pages.filter((p) => !p.tpl && !inCtx.has(p.id) && (!q || (p.title || tt('제목 없음')).toLowerCase().includes(q)))
+    found = S.doc.pages.filter((p) => !p.tpl && !inCtx.has(p.id) && (!q || (p.title || tt('Untitled')).toLowerCase().includes(q)))
       .sort((a, b) => (cur && a.id === cur.id ? -1 : cur && b.id === cur.id ? 1 : str(b.updated || b.created).localeCompare(str(a.updated || a.created)))).slice(0, 30)
     active = 0
     listEl.replaceChildren(...found.map((p, i) => h('div', { class: 'oi', onmousedown: (e) => e.preventDefault(), onclick: () => pick(p), onmousemove: () => { if (active !== i) { active = i; paint() } } },
       h('span', null, pageIcon(p)),
-      h('span', { style: 'min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, p.title || tt('제목 없음'),
-        cur && p.id === cur.id ? h('small', { style: 'color:var(--faint);margin-left:6px' }, tt('지금 페이지'))
+      h('span', { style: 'min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, p.title || tt('Untitled'),
+        cur && p.id === cur.id ? h('small', { style: 'color:var(--faint);margin-left:6px' }, tt('Current note'))
           : pathHint(p) ? h('small', { style: 'color:var(--faint);margin-left:6px' }, pathHint(p)) : null))))
-    if (!found.length) listEl.append(h('div', { class: 'pad', style: 'color:var(--faint)' }, tt('더할 페이지가 없습니다')))
+    if (!found.length) listEl.append(h('div', { class: 'pad', style: 'color:var(--faint)' }, tt('No notes to add')))
     paint()
   }
   input.addEventListener('input', fill)
@@ -636,5 +636,5 @@ function aiPickPage(anchor, atPos = -1) {
   })
   fill()
   const rect = anchor.getBoundingClientRect()
-  openPop({ getBoundingClientRect: () => rect }, () => h('div', null, h('div', { class: 'sec' }, tt('맥락에 페이지 추가')), input, listEl), { focus: '.pq', cls: 'ai-pick' })
+  openPop({ getBoundingClientRect: () => rect }, () => h('div', null, h('div', { class: 'sec' }, tt('Add note to context')), input, listEl), { focus: '.pq', cls: 'ai-pick' })
 }

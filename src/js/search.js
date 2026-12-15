@@ -37,19 +37,19 @@ function openSearch() {
   }
   const renderBar = () => {
     const under = st.under && pageById(st.under)
-    const date = (key) => { const d = h('input', { type: 'date', title: key === 'from' ? tt('이 날부터') : tt('이 날까지') }); d.value = st[key]; d.addEventListener('change', () => { st[key] = d.value; render() }); return d }
+    const date = (key) => { const d = h('input', { type: 'date', title: key === 'from' ? tt('From this date') : tt('Until this date') }); d.value = st[key]; d.addEventListener('change', () => { st[key] = d.value; render() }); return d }
     bar.replaceChildren(...[
-      sel([['all', tt('제목 + 내용')], ['title', tt('제목만')], ['page', tt('지금 페이지 안')]], st.scope, (v) => { st.scope = v }, tt('범위', null, 'scope')),
-      st.scope === 'page' ? null : h('button', { type: 'button', class: under ? 'on' : null, title: tt('특정 페이지 아래에서만 찾기'),
+      sel([['all', tt('Title + content')], ['title', tt('Title only')], ['page', tt('In current note')]], st.scope, (v) => { st.scope = v }, tt('Range', null, 'scope')),
+      st.scope === 'page' ? null : h('button', { type: 'button', class: under ? 'on' : null, title: tt('Search only under a specific note'),
         onclick: () => { if (under) st.under = null; else { st.picking = true; st.saved = input.value; input.value = '' } renderBar(); render(); input.focus() } },
-      under ? [pageIcon(under), ' ' + tt('{title} 아래', { title: under.title || tt('제목 없음') }), svgIcon('x', 'dd')] : [tt('모든 위치'), svgIcon('chevron-down', 'dd')]),
-      st.scope === 'page' ? null : sel([['', tt('모든 종류')], ['page', tt('페이지')], ['db', tt('데이터베이스', null, 'filter')], ['row', tt('데이터베이스 행')]], st.kind, (v) => { st.kind = v }, tt('종류')),
-      st.scope === 'page' ? null : sel([['', tt('모든 날짜')], ['today', tt('오늘')], ['7', tt('지난 7일')], ['30', tt('지난 30일')], ['custom', tt('직접 지정…')]], st.range, (v) => { st.range = v }, tt('날짜')),
-      st.scope !== 'page' && st.range ? sel([['updated', tt('수정일 기준')], ['created', tt('생성일 기준')]], st.field, (v) => { st.field = v }, tt('날짜 기준')) : null,
+      under ? [pageIcon(under), ' ' + tt('Under {title}', { title: under.title || tt('Untitled') }), svgIcon('x', 'dd')] : [tt('All locations'), svgIcon('chevron-down', 'dd')]),
+      st.scope === 'page' ? null : sel([['', tt('All types')], ['page', tt('Note')], ['db', tt('Database', null, 'filter')], ['row', tt('Database rows')]], st.kind, (v) => { st.kind = v }, tt('Type')),
+      st.scope === 'page' ? null : sel([['', tt('Any date')], ['today', tt('Today')], ['7', tt('Last 7 days')], ['30', tt('Last 30 days')], ['custom', tt('Custom…')]], st.range, (v) => { st.range = v }, tt('Date')),
+      st.scope !== 'page' && st.range ? sel([['updated', tt('By last edited')], ['created', tt('By created')]], st.field, (v) => { st.field = v }, tt('Date field')) : null,
       ...(st.scope !== 'page' && st.range === 'custom' ? [date('from'), date('to')] : []),
-      st.scope === 'page' ? null : sel([['rel', tt('관련도순')], ['updated', tt('최근 수정순')], ['created', tt('최근 생성순')], ['name', tt('이름순')]], st.sort, (v) => { st.sort = v }, tt('정렬'))].filter(Boolean))
+      st.scope === 'page' ? null : sel([['rel', tt('Best match')], ['updated', tt('Last edited')], ['created', tt('Recently created')], ['name', tt('Name')]], st.sort, (v) => { st.sort = v }, tt('Sort'))].filter(Boolean))
     bar.hidden = st.picking
-    input.placeholder = st.picking ? tt('어느 페이지 아래에서 찾을까요? 페이지를 고르세요') : st.scope === 'page' ? tt('지금 페이지 안에서 찾기') : tt('페이지 제목이나 내용으로 검색')
+    input.placeholder = st.picking ? tt('Search under which note? Pick a note') : st.scope === 'page' ? tt('Find in current note') : tt('Search note titles and content')
   }
   const inRange = (p) => {
     if (!st.range) return true
@@ -66,7 +66,7 @@ function openSearch() {
     const from = Math.max(0, at - 24)
     return (from ? '…' : '') + text.slice(from, at + 90).replace(/\s+/g, ' ') + (text.length > at + 90 ? '…' : '')
   }
-  const pathOf = (p) => ancestors(p).map((a) => a.title || tt('제목 없음')).join(' / ')
+  const pathOf = (p) => ancestors(p).map((a) => a.title || tt('Untitled')).join(' / ')
   const compute = () => {
     const q = input.value.trim().toLowerCase(), terms = q.split(/\s+/).filter(Boolean)
     if (st.picking) return { terms, hits: index.filter((it) => terms.every((t) => it.title.includes(t))).map((it) => ({ p: it.p, pick: true })) }
@@ -105,7 +105,7 @@ function openSearch() {
       rel: (a, b) => (terms.length ? b.score - a.score : rank(a.p) - rank(b.p)),
       updated: (a, b) => stamp(b.p, 'updated') - stamp(a.p, 'updated'),
       created: (a, b) => stamp(b.p, 'created') - stamp(a.p, 'created'),
-      name: (a, b) => cmpText(a.p.title || tt('제목 없음'), b.p.title || tt('제목 없음')),
+      name: (a, b) => cmpText(a.p.title || tt('Untitled'), b.p.title || tt('Untitled')),
     }
     hits.sort(by[st.sort]) // 안정 정렬: 같은 값이면 문서 순서
     return { terms, hits }
@@ -121,21 +121,21 @@ function openSearch() {
       const when = !it.pick && !inPage && (dated || st.range) ? stamp(p, dated ? st.sort : st.field) : 0
       const row = h('div', { class: 'res', onclick: () => choose(i), onmousemove: () => { if (active !== i) { active = i; paint() } } },
         h('span', null, inPage ? '¶' : pageIcon(p)),
-        h('div', { class: 'rb' }, inPage ? markTerms(snippet(it.text, terms), terms) : markTerms(p.title || tt('제목 없음'), it.pick ? [] : terms),
+        h('div', { class: 'rb' }, inPage ? markTerms(snippet(it.text, terms), terms) : markTerms(p.title || tt('Untitled'), it.pick ? [] : terms),
           path ? h('small', null, path) : null,
           !inPage && it.text ? h('small', null, markTerms(snippet(it.text, terms), terms)) : null),
         when ? h('span', { class: 'rd' }, new Date(when).toLocaleDateString(UI_LOCALE)) : null)
       // 검색어도 필터도 없을 때: 최근 연 페이지를 먼저 보여 준다
       if (!inPage && !it.pick && !terms.length && st.sort === 'rel') {
         const isRecent = recent.includes(p.id), prev = list[i - 1]
-        if (i === 0 && isRecent) out.push(h('div', { class: 'sec' }, tt('최근 페이지')))
-        else if (!isRecent && prev && recent.includes(prev.p.id)) out.push(h('div', { class: 'sec' }, tt('모든 페이지')))
+        if (i === 0 && isRecent) out.push(h('div', { class: 'sec' }, tt('Recent notes')))
+        else if (!isRecent && prev && recent.includes(prev.p.id)) out.push(h('div', { class: 'sec' }, tt('All notes')))
       }
       out.push(row)
       return row
     })
-    if (!list.length) out.push(h('div', { class: 'res', style: 'color:var(--faint)' }, inPage && !terms.length ? tt('찾을 말을 입력하세요') : tt('결과 없음')))
-    else if (hits.length > list.length) out.push(h('div', { class: 'sec' }, tt('결과 {total}개 중 {n}개를 보여 줍니다', { total: hits.length, n: list.length })))
+    if (!list.length) out.push(h('div', { class: 'res', style: 'color:var(--faint)' }, inPage && !terms.length ? tt('Type something to find') : tt('No results')))
+    else if (hits.length > list.length) out.push(h('div', { class: 'sec' }, tt('Showing {n} of {total} results', { total: hits.length, n: list.length })))
     results.replaceChildren(...out)
     paint()
   }

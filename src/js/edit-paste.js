@@ -174,11 +174,11 @@ function parseOwnClip(json) {
     if (MEDIA_TYPES.has(nb.type)) mediaAdoptClip(nb, assets)
     if (nb.type === 'page' && !pageById(nb.page)) { // 다른 문서의 페이지 링크는 제목 글자로 남긴다
       const info = isObj(pages[nb.page]) ? pages[nb.page] : {}
-      nb = normalizeBlock({ type: 'p', indent: nb.indent, color: nb.color, html: escapeHtml(`${iconText(str(info.icon), '📄')} ${str(info.title) || tt('제목 없음')}`) }, nb.id)
+      nb = normalizeBlock({ type: 'p', indent: nb.indent, color: nb.color, html: escapeHtml(`${iconText(str(info.icon), '📄')} ${str(info.title) || tt('Untitled')}`) }, nb.id)
     }
     if (nb.type === 'database' && !dbPageOf(nb.db)) {
       const info = isObj(pages[nb.db]) ? pages[nb.db] : {}
-      nb = normalizeBlock({ type: 'p', indent: nb.indent, html: escapeHtml(`🗂️ ${str(info.title) || tt('데이터베이스')}`) }, nb.id)
+      nb = normalizeBlock({ type: 'p', indent: nb.indent, html: escapeHtml(`🗂️ ${str(info.title) || tt('Database')}`) }, nb.id)
     } else if (nb.type === 'database' && Array.isArray(nb.views)) nb.views = nb.views.filter((v) => !isObj(v) || !v.db || dbPageOf(v.db)) // 링크된 보기: 원본이 이 문서에 없는 탭은 뺀다
     return nb
   })

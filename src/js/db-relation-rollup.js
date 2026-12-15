@@ -49,7 +49,7 @@ function pairRelation(dbp, p) {
   const t = dbPageOf(p.db)
   if (!t || pairOf(p)) return
   const names = new Set(t.db.props.map((x) => x.name))
-  const base = t === dbp ? tt('{name} (역방향)', { name: p.name }) : dbp.title || tt('관계형')
+  const base = t === dbp ? tt('{name} (reverse)', { name: p.name }) : dbp.title || tt('Relation')
   let name = base
   for (let n = 2; names.has(name); n++) name = `${base} ${n}`
   const q = { id: uid('c'), name, type: 'relation', db: dbp.id, pair: p.id }

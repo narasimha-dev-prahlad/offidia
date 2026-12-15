@@ -1,11 +1,11 @@
 // ---- 차트 보기 ------------------------------------------------------------------------
 // 외부 라이브러리 없이 SVG로 그린다. 색: 묶음/조각은 "자동"일 때 옵션 색(알약과 같은 색)을, 옵션 색이 없으면
 // 차트 팔레트(--ch-1…8, 색각 이상 구분 검증된 순서)를 순서대로 쓴다. 8개를 넘는 계열은 "기타"로 접는다(색을 돌려 쓰지 않는다).
-const CHART_KINDS = { bar: { label: tt('세로 막대'), icon: 'chart-column' }, hbar: { label: tt('가로 막대'), icon: 'chart-bar' }, line: { label: tt('선'), icon: 'chart-line' }, donut: { label: tt('도넛'), icon: 'chart-pie' } }
-const CHART_AGGS = { sum: tt('합계'), avg: tt('평균'), min: tt('최소'), max: tt('최대') }
-const CHART_UNITS = { day: tt('일', null, 'unit'), week: tt('주', null, 'unit'), month: tt('월', null, 'unit'), year: tt('년', null, 'unit') }
-const CHART_SORTS = { default: tt('기본 순서'), value_desc: tt('값 내림차순'), value_asc: tt('값 오름차순'), name_asc: tt('이름 오름차순'), name_desc: tt('이름 내림차순') }
-const CHART_HEIGHTS = { small: [tt('작게'), 240], medium: [tt('보통'), 340], large: [tt('크게'), 460] }
+const CHART_KINDS = { bar: { label: tt('Vertical bar'), icon: 'chart-column' }, hbar: { label: tt('Horizontal bar'), icon: 'chart-bar' }, line: { label: tt('Line'), icon: 'chart-line' }, donut: { label: tt('Donut'), icon: 'chart-pie' } }
+const CHART_AGGS = { sum: tt('Sum'), avg: tt('Average'), min: tt('Min'), max: tt('Max') }
+const CHART_UNITS = { day: tt('Day', null, 'unit'), week: tt('Week', null, 'unit'), month: tt('Month', null, 'unit'), year: tt('Year', null, 'unit') }
+const CHART_SORTS = { default: tt('Default order'), value_desc: tt('Value, descending'), value_asc: tt('Value, ascending'), name_asc: tt('Name, ascending'), name_desc: tt('Name, descending') }
+const CHART_HEIGHTS = { small: [tt('Small'), 240], medium: [tt('Medium'), 340], large: [tt('Large'), 460] }
 const CHART_MAX_SERIES = 8
 function chartCfg(dbp, view) {
   const c = { kind: 'bar', x: '', xUnit: 'month', y: 'count', agg: 'sum', group: '', sort: 'default', omitEmpty: false, legend: true, values: true, grid: true, palette: 'auto', height: 'medium', ...(isObj(view.chart) ? view.chart : {}) }
@@ -25,7 +25,7 @@ function dateBucket(d, unit) {
   const [y, m, dd] = [d.slice(0, 4), +d.slice(5, 7), +d.slice(8, 10)]
   if (unit === 'year') return { k: y, label: fmtYear(y), ord: y }
   if (unit === 'month') return { k: d.slice(0, 7), label: fmtYM(y, m), ord: d.slice(0, 7) }
-  if (unit === 'week') { const n = dayNum(d), s = dayStr(n - dayDate(n).getUTCDay()); return { k: s, label: tt('{date} 주', { date: fmtYMD(+s.slice(0, 4), +s.slice(5, 7), +s.slice(8, 10)) }), ord: s } }
+  if (unit === 'week') { const n = dayNum(d), s = dayStr(n - dayDate(n).getUTCDay()); return { k: s, label: tt('Week of {date}', { date: fmtYMD(+s.slice(0, 4), +s.slice(5, 7), +s.slice(8, 10)) }), ord: s } }
   return { k: d, label: fmtYMD(y, m, dd), ord: d }
 }
 /** 행이 속하는 묶음(들). 속성 유형을 가르지 않고 값 모양(옵션 · 날짜 · 숫자 · 글자)으로 읽는다. */
@@ -39,11 +39,11 @@ function chartKeys(row, p, unit, byGroup = false) {
   if (hasOptions(p)) {
     return (Array.isArray(v) ? v : v ? [v] : []).map((id) => { const i = p.options.findIndex((o) => o.id === id), o = p.options[i]; return o ? { k: 'o:' + id, label: o.name || ' ', color: o.color, ord: i } : null }).filter(Boolean)
   }
-  if (p.type === 'relation') return relRows(row, p).map((r) => ({ k: 'r:' + r.id, label: r.title || tt('제목 없음'), ord: null })) // 관계형: 이어진 행마다
+  if (p.type === 'relation') return relRows(row, p).map((r) => ({ k: 'r:' + r.id, label: r.title || tt('Untitled'), ord: null })) // 관계형: 이어진 행마다
   if (p.type === 'files') return fileList(row, p).map((f) => ({ k: 'f:' + f.name, label: f.name, ord: null }))
   if (p.type === 'button') return []
   if (opKind(p) === 'date') { const d = dateOf(row, p); return d ? [dateBucket(d, unit)] : [] }
-  if (effType(p) === 'checkbox') return [v ? { k: 'b:1', label: tt('체크됨'), ord: 0 } : { k: 'b:0', label: tt('체크 안 됨'), ord: 1 }]
+  if (effType(p) === 'checkbox') return [v ? { k: 'b:1', label: tt('Checked'), ord: 0 } : { k: 'b:0', label: tt('Unchecked'), ord: 1 }]
   if (opKind(p) === 'number') { const n = Number(v); return v === '' || v == null || !Number.isFinite(n) ? [] : [{ k: 'n:' + n, label: valText(row, p) || String(n), ord: n }] }
   const t = valText(row, p)
   return t ? [{ k: 't:' + t, label: t, ord: null }] : []
@@ -60,16 +60,16 @@ function chartAgg(vals, n, agg, count) {
 function chartData(dbp, rows, c) {
   const xp = propById(dbp, c.x), yp = c.y === 'count' ? null : propById(dbp, c.y), gp = c.group && c.kind !== 'donut' ? propById(dbp, c.group) : null
   const count = !yp, additive = count || c.agg === 'sum'
-  const yLabel = count ? tt('개수') : tt('{prop} {agg}', { prop: yp.name, agg: CHART_AGGS[c.agg] })
+  const yLabel = count ? tt('Count') : tt('{agg} of {prop}', { prop: yp.name, agg: CHART_AGGS[c.agg] })
   const cats = new Map(), series = new Map()
   let seq = 0
   for (const row of rows) {
     let n = 1
     if (yp) { const raw = propVal(row, yp); n = typeof raw === 'number' ? raw : parseNum(valText(row, yp)); if (n == null || !Number.isFinite(n)) continue }
     let xs = chartKeys(row, xp, c.xUnit, !!c.byGroup)
-    if (!xs.length) { if (c.omitEmpty) continue; xs = [{ k: '', label: tt('{prop} 없음', { prop: xp.name }), ord: null, empty: true }] }
+    if (!xs.length) { if (c.omitEmpty) continue; xs = [{ k: '', label: tt('No {prop}', { prop: xp.name }), ord: null, empty: true }] }
     let ss = gp ? chartKeys(row, gp, c.xUnit, !!c.byGroup) : [{ k: '', label: yLabel, ord: 0 }]
-    if (!ss.length) ss = [{ k: '', label: tt('{prop} 없음', { prop: gp.name }), ord: null, empty: true }]
+    if (!ss.length) ss = [{ k: '', label: tt('No {prop}', { prop: gp.name }), ord: null, empty: true }]
     for (const x of xs) {
       let cat = cats.get(x.k)
       if (!cat) { cat = { ...x, seq: seq++, cells: new Map(), rows: [], vals: [] }; cats.set(x.k, cat) }
@@ -90,7 +90,7 @@ function chartData(dbp, rows, c) {
   let other = null
   if (ser.length > CHART_MAX_SERIES) {
     const keep = new Set(ser.slice().sort((a, b) => Math.abs(b.total || 0) - Math.abs(a.total || 0)).slice(0, CHART_MAX_SERIES - 1).map((s) => s.k))
-    other = { k: '~other', label: tt('기타'), other: true }
+    other = { k: '~other', label: tt('Other'), other: true }
     const folded = new Set(ser.filter((s) => !keep.has(s.k)).map((s) => s.k))
     ser = [...ser.filter((s) => keep.has(s.k)), other]
     for (const cat of cats.values()) {
@@ -114,7 +114,7 @@ function chartData(dbp, rows, c) {
     if (list.length > CHART_MAX_SERIES) {
       const keep = new Set(list.slice().sort((a, b) => b.total - a.total).slice(0, CHART_MAX_SERIES - 1))
       const rest = list.filter((x) => !keep.has(x))
-      const o = { k: '~other', label: tt('기타'), other: true, rows: Array.from(new Set(rest.flatMap((x) => x.rows))), cells: new Map() }
+      const o = { k: '~other', label: tt('Other'), other: true, rows: Array.from(new Set(rest.flatMap((x) => x.rows))), cells: new Map() }
       o.total = additive ? rest.reduce((a, x) => a + x.total, 0) : chartAgg(rest.flatMap((x) => x.vals), o.rows.length, c.agg, count)
       list = [...list.filter((x) => keep.has(x)), o]
     }
@@ -175,7 +175,7 @@ function showChartTip(e, info) {
   if (!chTip) { chTip = h('div', { class: 'ch-tip', role: 'tooltip' }); document.body.append(chTip) }
   chTip.replaceChildren(h('div', { class: 'tt' }, info.title),
     ...info.lines.map((l) => h('div', { class: 'tl' + (l.on ? ' on' : '') }, h('i', { style: `background:${l.fill}` }), h('span', { class: 'tn' }, l.label), h('b', null, l.value))),
-    info.rows && info.rows.length ? h('div', { class: 'th' }, tt('눌러서 행 보기')) : null)
+    info.rows && info.rows.length ? h('div', { class: 'th' }, tt('Click to see rows')) : null)
   const r = chTip.getBoundingClientRect()
   let x = e.clientX + 14, y = e.clientY + 14
   if (x + r.width > innerWidth - 8) x = e.clientX - r.width - 10
@@ -202,17 +202,17 @@ function openRowsPop(anchor, title, rowIds) {
   const root = anchor.closest && anchor.closest('.db'), src = root ? { dbId: root.dataset.db, viewId: root.dataset.view || '' } : null // 보기의 "열기 방식"을 따른다
   openPop(anchor, () => {
     const rows = rowIds.map((id) => pageById(id)).filter(Boolean)
-    const box = h('div', { class: 'rpop' }, h('div', { class: 'sec' }, tt('{title} · {n}개', { title, n: rows.length })))
-    for (const r of rows.slice(0, 200)) { const b = popBtn([h('span', { class: 'pi' }, pageIcon(r)), ' ', r.title || h('span', { class: 'faint' }, tt('제목 없음'))], () => { closePop(); openRow(r.id, src) }, 'wide rowlink'); b.dataset.row = r.id; box.append(b) }
-    if (rows.length > 200) box.append(h('div', { class: 'faint pad' }, tt('외 {n}개', { n: rows.length - 200 })))
-    if (!rows.length) box.append(h('div', { class: 'faint pad' }, tt('행이 없습니다')))
+    const box = h('div', { class: 'rpop' }, h('div', { class: 'sec' }, tt('{title} · {n} rows', { title, n: rows.length })))
+    for (const r of rows.slice(0, 200)) { const b = popBtn([h('span', { class: 'pi' }, pageIcon(r)), ' ', r.title || h('span', { class: 'faint' }, tt('Untitled'))], () => { closePop(); openRow(r.id, src) }, 'wide rowlink'); b.dataset.row = r.id; box.append(b) }
+    if (rows.length > 200) box.append(h('div', { class: 'faint pad' }, tt('+{n} more', { n: rows.length - 200 })))
+    if (!rows.length) box.append(h('div', { class: 'faint pad' }, tt('No rows')))
     return box
   }, { focus: '.rowlink' })
 }
 function markInfo(d, cat, onKey) {
   const lines = d.multi ? d.series.filter((s) => cat.cells.has(s.k)).map((s) => ({ fill: s.fill, label: s.label, value: d.fmt(cat.cells.get(s.k).v), on: s.k === onKey }))
     : [{ fill: cat.fill, label: d.yLabel, value: d.fmt(cat.total), on: true }]
-  if (d.multi && d.additive && lines.length > 1) lines.push({ fill: 'transparent', label: tt('합계', null, 'total'), value: d.fmt(cat.total) })
+  if (d.multi && d.additive && lines.length > 1) lines.push({ fill: 'transparent', label: tt('Sum', null, 'total'), value: d.fmt(cat.total) })
   const cell = d.multi && onKey != null ? cat.cells.get(onKey) : null, s = cell && d.series.find((x) => x.k === onKey)
   return { title: cat.label, lines, rows: cell ? cell.rows : cat.rows, popTitle: s ? `${cat.label} · ${s.label}` : cat.label }
 }
@@ -234,7 +234,7 @@ function drawCartesian(c, d, w, H) {
   const rot = maxLab > band - 6
   const mB = rot ? Math.min(84, Math.ceil(maxLab * 0.66) + 18) : 26
   const pH = H - mT - mB, y = (v) => mT + (hi - v) / (hi - lo) * pH, y0 = y(0)
-  const svg = sv('svg', { class: 'ch-svg', width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': tt('{x}별 {y} {kind} 차트', { x: d.xName, y: d.yLabel, kind: CHART_KINDS[c.kind].label }) })
+  const svg = sv('svg', { class: 'ch-svg', width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': tt('{kind} chart of {y} by {x}', { x: d.xName, y: d.yLabel, kind: CHART_KINDS[c.kind].label }) })
   const g = sv('g', { class: 'ch-axis' })
   for (const t of ticks) {
     if (c.grid && t !== 0) g.append(sv('line', { class: 'ch-grid', x1: mL, x2: W - mR, y1: y(t), y2: y(t) }))
@@ -311,7 +311,7 @@ function drawHBars(c, d, w) {
   const mL = Math.ceil(Math.min(Math.max(...d.cats.map((x) => textW(x.label))) + 12, w * 0.34, 240))
   const mR = showVals ? Math.ceil(Math.max(...d.cats.map((x) => textW(d.fmt(x.total), 11)))) + 14 : 16, mT = 6, mB = 24
   const H = mT + n * rowH + mB, pW = Math.max(40, w - mL - mR), x = (v) => mL + (v - lo) / (hi - lo) * pW, x0 = x(0)
-  const svg = sv('svg', { class: 'ch-svg', width: w, height: H, viewBox: `0 0 ${w} ${H}`, role: 'img', 'aria-label': tt('{x}별 {y} 가로 막대 차트', { x: d.xName, y: d.yLabel }) })
+  const svg = sv('svg', { class: 'ch-svg', width: w, height: H, viewBox: `0 0 ${w} ${H}`, role: 'img', 'aria-label': tt('Horizontal bar chart of {y} by {x}', { x: d.xName, y: d.yLabel }) })
   const g = sv('g', { class: 'ch-axis' })
   for (const t of ticks) {
     if (c.grid && t !== 0) g.append(sv('line', { class: 'ch-grid', x1: x(t), x2: x(t), y1: mT, y2: H - mB }))
@@ -349,7 +349,7 @@ function drawHBars(c, d, w) {
 function drawDonut(c, d, w, H) {
   const total = d.cats.reduce((a, x) => a + x.total, 0)
   const pad = c.values ? 30 : 8, R = Math.max(40, Math.min(w / 2 - (c.values ? 54 : 8), H / 2 - pad)), r = R * 0.62, cx = w / 2, cy = H / 2
-  const svg = sv('svg', { class: 'ch-svg', width: w, height: H, viewBox: `0 0 ${w} ${H}`, role: 'img', 'aria-label': tt('{x}별 {y} 도넛 차트', { x: d.xName, y: d.yLabel }) })
+  const svg = sv('svg', { class: 'ch-svg', width: w, height: H, viewBox: `0 0 ${w} ${H}`, role: 'img', 'aria-label': tt('Donut chart of {y} by {x}', { x: d.xName, y: d.yLabel }) })
   const pt = (rad, a) => [cx + rad * Math.sin(a), cy - rad * Math.cos(a)]
   let a0 = 0
   for (const cat of d.cats) {
@@ -369,7 +369,7 @@ function drawDonut(c, d, w, H) {
     }
     a0 = a1
   }
-  if (d.additive) svg.append(sv('text', { class: 'ch-center', x: cx, y: cy + 2, 'text-anchor': 'middle' }, d.fmt(total)), sv('text', { class: 'ch-tick', x: cx, y: cy + 22, 'text-anchor': 'middle' }, d.count ? tt('전체') : d.yLabel))
+  if (d.additive) svg.append(sv('text', { class: 'ch-center', x: cx, y: cy + 2, 'text-anchor': 'middle' }, d.fmt(total)), sv('text', { class: 'ch-tick', x: cx, y: cy + 22, 'text-anchor': 'middle' }, d.count ? tt('Total') : d.yLabel))
   else svg.append(sv('text', { class: 'ch-tick', x: cx, y: cy + 4, 'text-anchor': 'middle' }, d.yLabel))
   return svg
 }
@@ -377,9 +377,9 @@ function chartView(dbp, view, rows, edit) {
   const body = h('div', { class: 'db-body db-chart' })
   const c = chartCfg(dbp, view), d = chartData(dbp, rows, c)
   body.append(h('div', { class: 'ch-head' },
-    h('span', { class: 'ch-title' }, tt('{x}별 {y}', { x: d.xName, y: d.yLabel }), d.gName ? h('span', { class: 'faint' }, ' · ' + tt('묶음: {group}', { group: d.gName })) : null),
-    edit && h('button', { class: 'ch-set', type: 'button', onclick: (e) => openViewSettings(dbp.id, view.id, e.currentTarget, 'layout') }, ico(tt('⚙ 차트 설정')))))
-  if (!d.cats.length) { body.append(h('div', { class: 'db-empty' }, rows.length ? tt('표시할 값이 없습니다. ⋯ 보기 설정에서 축을 확인하세요.') : tt('행이 없습니다'))); return body }
+    h('span', { class: 'ch-title' }, tt('{y} by {x}', { x: d.xName, y: d.yLabel }), d.gName ? h('span', { class: 'faint' }, ' · ' + tt('Grouped by {group}', { group: d.gName })) : null),
+    edit && h('button', { class: 'ch-set', type: 'button', onclick: (e) => openViewSettings(dbp.id, view.id, e.currentTarget, 'layout') }, ico(tt('⚙ Chart settings')))))
+  if (!d.cats.length) { body.append(h('div', { class: 'db-empty' }, rows.length ? tt('Nothing to show. Check the axes in ⋯ View settings.') : tt('No rows'))); return body }
   const plot = h('div', { class: 'ch-plot k-' + c.kind })
   const H = CHART_HEIGHTS[c.height][1]
   if (c.kind !== 'hbar') plot.style.minHeight = H + 'px'
@@ -388,31 +388,31 @@ function chartView(dbp, view, rows, edit) {
   const items = c.kind === 'donut' ? d.cats : d.multi ? d.series : []
   if (c.legend && items.length) {
     const total = d.cats.reduce((a, x) => a + (x.total || 0), 0)
-    body.append(h('div', { class: 'ch-legend', 'aria-label': tt('범례') }, items.map((it) => h('span', { class: 'lg' }, h('i', { style: `background:${it.fill}` }), h('span', { class: 'ln' }, it.label),
+    body.append(h('div', { class: 'ch-legend', 'aria-label': tt('Legend') }, items.map((it) => h('span', { class: 'lg' }, h('i', { style: `background:${it.fill}` }), h('span', { class: 'ln' }, it.label),
       c.kind === 'donut' ? h('span', { class: 'faint' }, ` ${d.fmt(it.total)}${total ? ` · ${Math.round(it.total / total * 1000) / 10}%` : ''}`) : null))))
   }
-  body.append(h('div', { class: 'db-count' }, tt('행 {n}개', { n: rows.length }) + ' · ' + tt('묶음 {n}개', { n: d.cats.length })))
+  body.append(h('div', { class: 'db-count' }, tt('{n} rows', { n: rows.length }) + ' · ' + tt('{n} categories', { n: d.cats.length })))
   return body
 }
 function chartSettings(box, dbp, view, dbId, viewId) {
   const c = chartCfg(dbp, view), props = dbp.db.props
   const set = (patch) => popCommit(() => { const d = dbPageOf(dbId), v = viewOf(dbId, viewId); if (v) v.chart = { ...chartCfg(d, v), ...patch } })
   const xp = propById(dbp, c.x)
-  box.append(h('div', { class: 'sec' }, tt('차트 종류')),
+  box.append(h('div', { class: 'sec' }, tt('Chart type')),
     h('div', { class: 'layouts' }, Object.entries(CHART_KINDS).map(([k, x]) => h('button', { class: 'lay' + (k === c.kind ? ' on' : ''), type: 'button', dataset: { kind: k }, onmousedown: (e) => e.preventDefault(), onclick: () => set({ kind: k }) }, h('span', null, svgIcon(x.icon)), x.label))),
-    h('div', { class: 'sec' }, tt('데이터')),
-    setRow(c.kind === 'donut' ? tt('조각 기준') : tt('X축'), popSel(propPairs(props.filter((p) => p.type !== 'button')), c.x, (x) => set({ x }))))
-  if (opKind(xp) === 'date') box.append(setRow(tt('날짜 단위'), popSel(Object.entries(CHART_UNITS), c.xUnit, (xUnit) => set({ xUnit }))))
-  if (xp.type === 'status' || (propById(dbp, c.group) || {}).type === 'status') box.append(setToggle(tt('상태 그룹으로 묶기 (할 일·진행 중·완료)'), !!c.byGroup, (byGroup) => set({ byGroup })))
-  box.append(setRow(c.kind === 'donut' ? tt('값') : tt('Y축'), popSel([['count', tt('개수')], ...propPairs(props.filter((p) => opKind(p) === 'number'))], c.y, (y) => set({ y }))))
-  if (c.y !== 'count') box.append(setRow(tt('계산'), popSel(Object.entries(CHART_AGGS), c.agg, (agg) => set({ agg }))))
-  if (c.kind !== 'donut') box.append(setRow(tt('묶음'), popSel([['', tt('없음')], ...propPairs(props.filter((p) => p.id !== c.x && p.type !== 'button'))], c.group, (group) => set({ group }))))
-  box.append(setRow(tt('정렬'), popSel(Object.entries(CHART_SORTS), c.sort, (sort) => set({ sort }))),
-    setToggle(tt('빈 값 제외'), c.omitEmpty, (omitEmpty) => set({ omitEmpty })),
-    h('div', { class: 'sec' }, tt('모양')),
-    setRow(tt('색'), popSel([['auto', tt('자동 (옵션 색)')], ['chart', tt('차트 팔레트')], ...COLOR_NAMES.map((n) => [n, tt('{color} 단색', { color: COLOR_LABEL[n] })])], c.palette, (palette) => set({ palette }))))
-  if (c.kind !== 'hbar') box.append(setRow(tt('높이'), popSel(Object.entries(CHART_HEIGHTS).map(([k, x]) => [k, x[0]]), c.height, (height) => set({ height }))))
-  box.append(setToggle(tt('범례'), c.legend, (legend) => set({ legend })), setToggle(tt('값 표시'), c.values, (values) => set({ values })))
-  if (c.kind !== 'donut') box.append(setToggle(tt('격자'), c.grid, (grid) => set({ grid })))
+    h('div', { class: 'sec' }, tt('Data')),
+    setRow(c.kind === 'donut' ? tt('Slice by') : tt('X axis'), popSel(propPairs(props.filter((p) => p.type !== 'button')), c.x, (x) => set({ x }))))
+  if (opKind(xp) === 'date') box.append(setRow(tt('Date grouping'), popSel(Object.entries(CHART_UNITS), c.xUnit, (xUnit) => set({ xUnit }))))
+  if (xp.type === 'status' || (propById(dbp, c.group) || {}).type === 'status') box.append(setToggle(tt('Group by status group (To-do · In progress · Done)'), !!c.byGroup, (byGroup) => set({ byGroup })))
+  box.append(setRow(c.kind === 'donut' ? tt('Value') : tt('Y axis'), popSel([['count', tt('Count')], ...propPairs(props.filter((p) => opKind(p) === 'number'))], c.y, (y) => set({ y }))))
+  if (c.y !== 'count') box.append(setRow(tt('Calculate'), popSel(Object.entries(CHART_AGGS), c.agg, (agg) => set({ agg }))))
+  if (c.kind !== 'donut') box.append(setRow(tt('Group by'), popSel([['', tt('None')], ...propPairs(props.filter((p) => p.id !== c.x && p.type !== 'button'))], c.group, (group) => set({ group }))))
+  box.append(setRow(tt('Sort'), popSel(Object.entries(CHART_SORTS), c.sort, (sort) => set({ sort }))),
+    setToggle(tt('Omit empty values'), c.omitEmpty, (omitEmpty) => set({ omitEmpty })),
+    h('div', { class: 'sec' }, tt('Style')),
+    setRow(tt('Color'), popSel([['auto', tt('Auto (option colors)')], ['chart', tt('Chart palette')], ...COLOR_NAMES.map((n) => [n, tt('{color} monochrome', { color: COLOR_LABEL[n] })])], c.palette, (palette) => set({ palette }))))
+  if (c.kind !== 'hbar') box.append(setRow(tt('Height'), popSel(Object.entries(CHART_HEIGHTS).map(([k, x]) => [k, x[0]]), c.height, (height) => set({ height }))))
+  box.append(setToggle(tt('Legend'), c.legend, (legend) => set({ legend })), setToggle(tt('Show values'), c.values, (values) => set({ values })))
+  if (c.kind !== 'donut') box.append(setToggle(tt('Gridlines'), c.grid, (grid) => set({ grid })))
 }
 

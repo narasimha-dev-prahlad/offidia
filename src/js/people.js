@@ -23,7 +23,7 @@ function personById(id) {
 function personLabel(p) {
   if (p.name) return p.name
   personById(p.id) // PIDX를 지금 목록에 맞춘다
-  return tt('이름 없는 사용자 {n}', { n: PIDX.nameless.get(p.id) || 1 })
+  return tt('Unnamed user {n}', { n: PIDX.nameless.get(p.id) || 1 })
 }
 /** 신뢰하지 않는 문서의 구성원 목록 → 정리(이름 · 얼굴 · 이메일 · 노션 id만 검사, 모르는 필드는 보존) */
 function normalizePeople(doc) {
@@ -48,7 +48,7 @@ function putPeople(list) {
   for (const p of list) byId.set(p.id, { ...(byId.get(p.id) || {}), ...p })
   S.doc.people = [...byId.values()]
 }
-const personName = (id) => { const p = personById(id); return p ? personLabel(p) : tt('알 수 없는 사용자') }
+const personName = (id) => { const p = personById(id); return p ? personLabel(p) : tt('Unknown user') }
 const personColor = (id) => COLOR_NAMES[cyrb53(str(id)) % COLOR_NAMES.length]
 const personInitial = (name) => (Array.from(str(name).trim())[0] || '?').toUpperCase()
 /** 이름으로 찾기(대소문자 무시). create면 없을 때 새 구성원을 만든다 */
@@ -101,11 +101,11 @@ function cleanPersonChip(src) {
 function decoratePeople(root, edit = S.mode === 'edit') {
   for (const s of root.querySelectorAll('span[data-person]')) {
     const id = s.getAttribute('data-person'), p = personById(id)
-    const label = '@' + (p ? personLabel(p) : s.textContent.replace(/^@/, '') || tt('알 수 없는 사용자'))
+    const label = '@' + (p ? personLabel(p) : s.textContent.replace(/^@/, '') || tt('Unknown user'))
     if (s.textContent !== label) s.textContent = label
     s.classList.add('pmention')
     s.classList.toggle('missing', !p)
-    s.title = p ? (p.email ? `${personLabel(p)} <${p.email}>` : personLabel(p)) : tt('이 문서에 없는 사용자')
+    s.title = p ? (p.email ? `${personLabel(p)} <${p.email}>` : personLabel(p)) : tt('Not a member of this document')
     if (edit && s.contentEditable !== 'false') s.contentEditable = 'false'
   }
 }
@@ -117,7 +117,7 @@ function personLinkItems(q, ctx) {
   const score = (p) => { const t = (p.name || '').toLowerCase(); return !ql ? 0 : t === ql ? 3 : t.startsWith(ql) ? 2 : t.includes(ql) || str(p.email).toLowerCase().startsWith(ql) ? 1 : -1 }
   const found = list.map((p) => [p, score(p)]).filter(([, s]) => s >= 0).sort((a, b) => b[1] - a[1] || cmpText(a[0].name, b[0].name)).slice(0, ql ? 6 : 4)
   if (!found.length) return []
-  return [{ section: tt('사람') }, ...found.map(([p]) => ({ person: p.id, label: personLabel(p), icon: personFace(p.id), hint: p.email || null, action: () => pickPerson(ctx, p.id) }))]
+  return [{ section: tt('Person') }, ...found.map(([p]) => ({ person: p.id, label: personLabel(p), icon: personFace(p.id), hint: p.email || null, action: () => pickPerson(ctx, p.id) }))]
 }
 function pickPerson(ctx, id) {
   const el = ctx.el
@@ -160,17 +160,17 @@ function openPersonPop(dbId, rowId, propId, anchor) {
   openPop(anchor, () => {
     if (!ctx()) return null
     const ids = cur()
-    const input = h('input', { type: 'text', class: 'oq', placeholder: tt('사람 검색 또는 추가'), value: q })
+    const input = h('input', { type: 'text', class: 'oq', placeholder: tt('Search or add a person'), value: q })
     const curBox = h('div', { class: 'cur' }, ids.map((id) => h('span', { class: 'pill person-pill' }, personFace(id), ' ', personName(id),
-      h('b', { class: 'x', title: tt('빼기'), onmousedown: (e) => e.preventDefault(), onclick: () => pick({ id }) }, svgIcon('x')))))
+      h('b', { class: 'x', title: tt('Remove'), onmousedown: (e) => e.preventDefault(), onclick: () => pick({ id }) }, svgIcon('x')))))
     const ql = q.trim().toLowerCase()
     items = peopleOf().filter((p) => !ql || p.name.toLowerCase().includes(ql) || str(p.email).toLowerCase().includes(ql)).sort((a, b) => cmpText(a.name, b.name)).map((p) => ({ id: p.id }))
     if (q.trim() && !peopleOf().some((p) => p.name.toLowerCase() === ql)) items.push({ create: q.trim() })
     if (active >= items.length) active = Math.max(0, items.length - 1)
     const list = h('div', { class: 'olist' }, items.map((it, i) => h('div', { class: 'oi' + (i === active ? ' active' : ''), onmousedown: (e) => e.preventDefault(), onclick: () => pick(it), onmousemove: () => { if (active !== i) { active = i; for (const [k, el] of Array.from(list.children).entries()) el.classList.toggle('active', k === i) } } },
       it.id ? [personChip(it.id), ids.includes(it.id) ? h('span', { class: 'ck' }, svgIcon('check')) : null]
-        : [h('span', { class: 'faint' }, tt('추가') + ' '), h('span', { class: 'person' }, h('span', { class: 'pf', dataset: { c: 'gray' } }, personInitial(it.create)), h('span', { class: 'pn' }, it.create))])))
-    if (!items.length) list.append(h('div', { class: 'faint pad' }, tt('이름을 입력해 사람을 추가하세요')))
+        : [h('span', { class: 'faint' }, tt('Add') + ' '), h('span', { class: 'person' }, h('span', { class: 'pf', dataset: { c: 'gray' } }, personInitial(it.create)), h('span', { class: 'pn' }, it.create))])))
+    if (!items.length) list.append(h('div', { class: 'faint pad' }, tt('Type a name to add a person')))
     input.addEventListener('input', () => { q = input.value; active = 0; rebuildPop() })
     input.addEventListener('keydown', (e) => {
       if (e.isComposing || e.keyCode === 229) return
@@ -178,7 +178,7 @@ function openPersonPop(dbId, rowId, propId, anchor) {
       else if (e.key === 'Enter') { e.preventDefault(); pick(items[active]) }
       else if (e.key === 'Backspace' && !input.value && ids.length) { e.preventDefault(); pick({ id: ids[ids.length - 1] }) }
     })
-    return h('div', { class: 'opop ppop' }, curBox, input, h('div', { class: 'sec' }, tt('사람을 고르거나 추가하세요 (여러 명)')), list)
+    return h('div', { class: 'opop ppop' }, curBox, input, h('div', { class: 'sec' }, tt('Pick or add people (multiple)')), list)
   }, { focus: '.oq', cls: 'wide' })
 }
 
@@ -255,25 +255,25 @@ function personUses() {
 }
 async function openPeopleDialog() {
   const list = peopleOf()
-  if (!list.length) { toast(tt('이 문서에는 구성원이 없습니다')); return }
+  if (!list.length) { toast(tt('This document has no members')); return }
   const uses = personUses(), num = (n) => n.toLocaleString(UI_LOCALE)
   const rows = list.map((p) => {
     const u = uses.get(p.id) || { made: 0, edited: 0, mentions: 0, props: 0, recent: [] }
-    const input = h('input', { type: 'text', class: 'pd-name', value: p.name || '', placeholder: personLabel(p), maxlength: 200, 'aria-label': tt('이름') })
-    const facts = [u.made && tt('만든 페이지 {n}', { n: num(u.made) }), u.edited && tt('마지막으로 고친 페이지 {n}', { n: num(u.edited) }),
-      u.mentions && tt('멘션 {n}', { n: num(u.mentions) }), u.props && tt('사람 속성 {n}', { n: num(u.props) })].filter(Boolean)
+    const input = h('input', { type: 'text', class: 'pd-name', value: p.name || '', placeholder: personLabel(p), maxlength: 200, 'aria-label': tt('Name') })
+    const facts = [u.made && tt('Created {n} notes', { n: num(u.made) }), u.edited && tt('Last edited {n} notes', { n: num(u.edited) }),
+      u.mentions && tt('{n} mentions', { n: num(u.mentions) }), u.props && tt('In {n} person properties', { n: num(u.props) })].filter(Boolean)
     const titles = [...new Set(u.recent.sort((a, b) => cmpText(b[0], a[0])).map((x) => str(x[1]).trim()).filter(Boolean))].slice(0, 3)
     return { p, input, el: h('div', { class: 'pd-row' + (p.name ? '' : ' nameless') }, personFace(p.id),
       h('div', { class: 'pd-main' }, input,
-        h('div', { class: 'pd-facts' }, [facts.join(' · ') || tt('이 문서에서 가리키는 곳이 없습니다'), p.email ? ' · ' + p.email : ''].join('')),
-        titles.length ? h('div', { class: 'pd-recent' }, tt('최근: {titles}', { titles: titles.map((t) => '“' + t + '”').join(', ') })) : null)) }
+        h('div', { class: 'pd-facts' }, [facts.join(' · ') || tt('Not referenced in this document'), p.email ? ' · ' + p.email : ''].join('')),
+        titles.length ? h('div', { class: 'pd-recent' }, tt('Recent: {titles}', { titles: titles.map((t) => '“' + t + '”').join(', ') })) : null)) }
   })
   const nameless = list.filter((p) => !p.name).length
   const body = h('div', { class: 'pd' },
-    h('p', { class: 'x-note' }, nameless ? tt('이름이 없는 구성원이 {n}명 있습니다. 노션은 게스트와 작업 공간을 나간 사람의 이름을 알려 주지 않습니다. 만든 페이지를 보고 이름을 채우세요. 노션에서 다시 가져와도 채운 이름은 남습니다.', { n: nameless })
-      : tt('이름을 고칠 수 있습니다. 노션이 이름을 알려 주지 않는 사람은 노션에서 다시 가져와도 고친 이름이 남습니다.')),
+    h('p', { class: 'x-note' }, nameless ? tt("{n} members have no name. Notion doesn't share the names of guests or people who left the workspace. Use the notes they created to fill in the names. Names you fill in stay when you import from Notion again.", { n: nameless })
+      : tt("You can edit names. For people whose names Notion doesn't share, your edits stay when you import from Notion again.")),
     h('div', { class: 'pd-list' }, rows.map((r) => r.el)))
-  const yes = await modal({ title: tt('구성원'), body, actions: [{ label: tt('취소') }, { label: tt('저장'), value: true, primary: true }],
+  const yes = await modal({ title: tt('Members'), body, actions: [{ label: tt('Cancel') }, { label: tt('Save'), value: true, primary: true }],
     onOpen: ({ el }) => { const m = $('.modal', el); if (m) m.classList.add('pd-modal'); const first = el.querySelector('.pd-row.nameless .pd-name') || el.querySelector('.pd-name'); if (first) first.focus() } })
   if (!yes) return
   const put = []
@@ -284,5 +284,5 @@ async function openPeopleDialog() {
   putPeople(put)
   quietTouch() // 페이지의 고친 시각은 그대로(마지막으로 고친 사람 표시가 빠지지 않게 — pageEditor)
   renderAll()
-  toast(tt('구성원 {n}명의 이름을 바꿨습니다', { n: put.length }))
+  toast(tt('Renamed {n} members', { n: put.length }))
 }

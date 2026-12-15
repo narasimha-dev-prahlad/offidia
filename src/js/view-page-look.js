@@ -4,7 +4,7 @@
 //  - font: 'serif' | 'mono' · smallText · fullWidth · locked: true
 //  - 페이지 사용자 지정: backlinks: 'open'(펼쳐 두기) | 'off'(숨기기) — 없으면 접어 둔 단추, discussion: 'off' — 페이지 맨 위 댓글 칸 숨기기
 //  - icon: 이모지 또는 이미지('asset:키' | 'https://…'). 이미지 아이콘은 iconNode()가 <img>로 그린다.
-const PAGE_FONTS = [['', tt('기본'), ''], ['serif', tt('세리프'), 'Georgia,"Noto Serif KR","Nanum Myeongjo",Batang,serif'], ['mono', tt('고정폭'), 'var(--mono)']]
+const PAGE_FONTS = [['', tt('Default'), ''], ['serif', tt('Serif'), 'Georgia,"Noto Serif KR","Nanum Myeongjo",Batang,serif'], ['mono', tt('Mono'), 'var(--mono)']]
 const COVER_PRESETS = {
   red: '#e16259', orange: '#f0a35e', yellow: '#f5d76e', green: '#6fbf9a', blue: '#5b9bd5', purple: '#9a7fd1', pink: '#e58fb5', gray: '#9b9a97',
   sunrise: 'linear-gradient(120deg,#f6d365,#fda085)', peach: 'linear-gradient(120deg,#ffecd2,#fcb69f)', rose: 'linear-gradient(120deg,#ff9a9e,#fecfef)',
@@ -38,12 +38,12 @@ function viewLocked(dbId, viewId) {
 function viewLockGuard(dbId, viewId) {
   if (dbLockGuard(dbId)) return true
   if (!viewLocked(dbId, viewId)) return false
-  toast(tt('잠긴 페이지의 링크된 보기입니다. 보기를 바꾸려면 페이지 잠금을 해제하세요.'))
+  toast(tt('This linked view is on a locked note. Unlock the note to change the view.'))
   return true
 }
 function dbLockGuard(dbId) {
   if (!dbLocked(dbId)) return false
-  toast(tt('잠긴 데이터베이스입니다. 보기와 속성을 바꾸려면 잠금을 해제하세요.'))
+  toast(tt('This database is locked. Unlock it to change views and properties.'))
   return true
 }
 function setPageLook(id, key, val) {
@@ -116,14 +116,14 @@ function initPageLook() {
   ui.lockBadge = h('button', { class: 'lock-badge', hidden: true, onclick: () => {
     const p = pageById(S.pageId) // 휴지통의 페이지는 잠그거나 풀 수 없다
     if (!p) return
-    if (S.mode !== 'edit') { toast(p.locked ? tt('편집 모드에서 잠금을 해제할 수 있습니다') : tt('편집 모드에서 잠글 수 있습니다')); return }
+    if (S.mode !== 'edit') { toast(p.locked ? tt('You can unlock this in edit mode') : tt('You can lock it in edit mode')); return }
     if (p.locked) {
       relockId = p.id
       setPageLook(p.id, 'locked', false)
-      toast(tt('잠금을 해제했습니다'))
+      toast(tt('Unlocked'))
     } else {
       setPageLook(p.id, 'locked', true)
-      toast(tt('다시 잠갔습니다'))
+      toast(tt('Locked again'))
     }
   } })
   ui.status.before(ui.lockBadge)
@@ -147,8 +147,8 @@ function applyPageLook(p, edit) {
   if (relockId !== p.id) relockId = null
   const relock = !p.locked && relockId === p.id && S.mode === 'edit'
   ui.lockBadge.hidden = !p.locked && !relock
-  ui.lockBadge.title = relock ? tt('눌러서 다시 잠금') : tt('눌러서 잠금 해제')
-  ui.lockBadge.replaceChildren(...(relock ? withIcon('lock-open', tt('다시 잠금')) : withIcon('lock', p.db ? tt('데이터베이스 잠김') : tt('잠김'))))
+  ui.lockBadge.title = relock ? tt('Click to lock again') : tt('Click to unlock')
+  ui.lockBadge.replaceChildren(...(relock ? withIcon('lock-open', tt('Lock again')) : withIcon('lock', p.db ? tt('Database locked') : tt('Locked'))))
 }
 
 // 커버
@@ -212,7 +212,7 @@ function renderCover(p, edit) {
   el.hidden = !p.cover
   if (!p.cover) return
   const css = coverCss(p.cover), pos = coverPosOf(p)
-  const missing = () => h('div', { class: 'cover-missing' }, tt('🖼 커버 이미지를 불러올 수 없습니다'))
+  const missing = () => h('div', { class: 'cover-missing' }, tt("🖼 Couldn't load cover image"))
   let img = null
   if (css) el.style.background = css
   else {
@@ -229,16 +229,16 @@ function renderCover(p, edit) {
   if (!edit) return
   const tools = h('div', { class: 'cover-tools' })
   const idle = () => tools.replaceChildren(...[
-    h('button', { onclick: (e) => openCoverPicker(e.currentTarget, p.id) }, tt('커버 변경')),
-    img && h('button', { onclick: startMove }, tt('위치 조정')),
-    h('button', { onclick: () => setCover(p.id, '') }, tt('제거')),
+    h('button', { onclick: (e) => openCoverPicker(e.currentTarget, p.id) }, tt('Change cover')),
+    img && h('button', { onclick: startMove }, tt('Reposition')),
+    h('button', { onclick: () => setCover(p.id, '') }, tt('Remove')),
   ].filter(Boolean))
   // 위치 조정: 세로로 끌어 맞춘 뒤 "위치 저장"
   const startMove = () => {
     if (!img) return
     closeMenu()
     let cur = pos
-    const hint = h('div', { class: 'cover-hint' }, tt('이미지를 위아래로 끌어 위치 조정'))
+    const hint = h('div', { class: 'cover-hint' }, tt('Drag the image up or down to reposition'))
     el.classList.add('moving')
     el.append(hint)
     el.onpointerdown = (e) => {
@@ -261,8 +261,8 @@ function renderCover(p, edit) {
         const v = Math.round(cur)
         stop()
         if (v !== pos) commit(() => { const q = pageById(p.id); if (!q) return; if (v === 50) delete q.coverPos; else q.coverPos = v })
-      } }, tt('위치 저장')),
-      h('button', { onclick: () => { img.style.objectPosition = `center ${pos}%`; stop() } }, tt('취소')))
+      } }, tt('Save position')),
+      h('button', { onclick: () => { img.style.objectPosition = `center ${pos}%`; stop() } }, tt('Cancel')))
   }
   idle()
   el.append(tools)
@@ -290,7 +290,7 @@ function openPicker(anchor, tabs, { onRemove = null, start = 0 } = {}) {
     if (f) f.focus({ preventScroll: true })
   }
   const el = h('div', { class: 'menu epick' },
-    h('div', { class: 'ep-tabs' }, btns, h('span', { class: 'sp' }), onRemove && h('button', { class: 'ep-x', onclick: () => { closeMenu(); onRemove() } }, tt('제거'))), body)
+    h('div', { class: 'ep-tabs' }, btns, h('span', { class: 'sp' }), onRemove && h('button', { class: 'ep-x', onclick: () => { closeMenu(); onRemove() } }, tt('Remove'))), body)
   el.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMenu() } })
   menu = { el, items: [], active: 0, keyboard: false }
   const rect = anchor.getBoundingClientRect()
@@ -307,24 +307,24 @@ function urlRow(placeholder, onUrl) {
   const input = h('input', { type: 'text', placeholder, spellcheck: 'false' })
   const go_ = () => {
     const v = safeSrc(input.value)
-    if (!isRemote(v)) { toast(tt('http:// 또는 https:// 로 시작하는 이미지 주소를 넣으세요')); return }
+    if (!isRemote(v)) { toast(tt('Enter an image URL starting with http:// or https://')); return }
     onUrl(v)
   }
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); go_() } })
-  return h('div', { class: 'row' }, input, h('button', { class: 'primary', onclick: go_ }, tt('적용')))
+  return h('div', { class: 'row' }, input, h('button', { class: 'primary', onclick: go_ }, tt('Apply')))
 }
 function openCoverPicker(anchor, pageId) {
   const sw = (name) => h('button', { title: name, style: 'background:' + COVER_PRESETS[name], onclick: () => setCover(pageId, 'preset:' + name) })
   openPicker(anchor, [
-    { label: tt('갤러리'), build: () => h('div', { class: 'ep-scroll' },
-      h('div', { class: 'ep-sec' }, tt('색상')), h('div', { class: 'cv-grid' }, COVER_SOLIDS.map(sw)),
-      h('div', { class: 'ep-sec' }, tt('그라데이션')), h('div', { class: 'cv-grid' }, Object.keys(COVER_PRESETS).filter((k) => !COVER_SOLIDS.includes(k)).map(sw))) },
-    { label: tt('업로드'), build: () => h('div', { class: 'ep-up' },
-      h('button', { class: 'primary', onclick: () => { closeMenu(); pickImages(async (f) => { const src = f[0] ? await fileToAsset(f[0]) : ''; if (src) setCover(pageId, src) }) } }, tt('이미지 올리기')),
-      h('small', null, tt('이미지는 이 HTML 파일 안에 담깁니다. 큰 사진은 줄여서 넣습니다. 가로로 긴 이미지(1500px 이상)가 잘 어울려요.'))) },
-    { label: tt('링크'), focus: 'input', build: () => h('div', { class: 'ep-up' },
-      urlRow(tt('이미지 주소 붙여넣기…'), (v) => setCover(pageId, v)),
-      h('small', null, tt('링크한 이미지는 이 파일에 담기지 않습니다. 인터넷에 연결되어 있을 때만 보입니다.'))) },
+    { label: tt('Gallery'), build: () => h('div', { class: 'ep-scroll' },
+      h('div', { class: 'ep-sec' }, tt('Color')), h('div', { class: 'cv-grid' }, COVER_SOLIDS.map(sw)),
+      h('div', { class: 'ep-sec' }, tt('Gradient')), h('div', { class: 'cv-grid' }, Object.keys(COVER_PRESETS).filter((k) => !COVER_SOLIDS.includes(k)).map(sw))) },
+    { label: tt('Upload'), build: () => h('div', { class: 'ep-up' },
+      h('button', { class: 'primary', onclick: () => { closeMenu(); pickImages(async (f) => { const src = f[0] ? await fileToAsset(f[0]) : ''; if (src) setCover(pageId, src) }) } }, tt('Upload image')),
+      h('small', null, tt('Images are stored inside this HTML file. Large photos are scaled down. Wide images (1500px or more) work best.'))) },
+    { label: tt('Link'), focus: 'input', build: () => h('div', { class: 'ep-up' },
+      urlRow(tt('Paste an image URL…'), (v) => setCover(pageId, v)),
+      h('small', null, tt("Linked images aren't stored in this file. They only show when you're online."))) },
   ], { onRemove: pageById(pageId) && pageById(pageId).cover ? () => setCover(pageId, '') : null })
 }
 /** 갤러리 보기 카드: 행 페이지에 커버가 있으면 미리보기로 쓴다. */
@@ -373,7 +373,7 @@ function viewerZoomControl() {
     if (value !== getViewerZoom()) lsSet(VIEWER_ZOOM_KEY, value)
   }
   const slider = h('input', { id: 'viewer-zoom-range', type: 'range', min: VIEWER_ZOOM_MIN, max: VIEWER_ZOOM_MAX,
-    step: 1, value: current, 'aria-label': tt('뷰어 배율'), 'aria-valuetext': format(current),
+    step: 1, value: current, 'aria-label': tt('Viewer zoom'), 'aria-valuetext': format(current),
     oninput: preview,
     onchange: persist,
     onpointerdown: () => { pointer = true; slider.focus({ preventScroll: true }) },
@@ -385,7 +385,7 @@ function viewerZoomControl() {
     },
   })
   return h('div', { class: 'viewer-zoom-control' },
-    svgIcon('search', 'viewer-zoom-icon'), h('label', { for: slider.id }, tt('뷰어 배율')), slider, output)
+    svgIcon('search', 'viewer-zoom-icon'), h('label', { for: slider.id }, tt('Viewer zoom')), slider, output)
 }
 
 // ⋯ 메뉴: 뷰어 배율과 문서에 저장되는 페이지 모양
@@ -396,10 +396,10 @@ function pageLookItems(anchor) {
   const tog = (label, icon, key, hint) => ({ label, icon, hint, toggle: !!p[key], action: () => { setPageLook(p.id, key, !p[key]); openMoreMenu(anchor) } })
   return [
     zoom,
-    !p.db && !p.locked && tog(tt('작은 텍스트'), 'ᴀ', 'smallText'),
-    !p.db && !p.locked && tog(tt('전체 너비'), '↔', 'fullWidth'),
-    tog(p.db ? tt('데이터베이스 잠금') : tt('페이지 잠금'), p.locked ? '🔒' : '🔓', 'locked', p.db ? tt('보기와 속성 구조를 바꾸지 못하게') : tt('실수로 고치지 못하게')),
-    !p.db && !p.locked && { label: tt('페이지 사용자 지정'), icon: '⚙', hint: tt('백링크 · 페이지 댓글'), action: () => openPageCustomize(anchor) },
+    !p.db && !p.locked && tog(tt('Small text'), 'ᴀ', 'smallText'),
+    !p.db && !p.locked && tog(tt('Full width'), '↔', 'fullWidth'),
+    tog(p.db ? tt('Lock database') : tt('Lock note'), p.locked ? '🔒' : '🔓', 'locked', p.db ? tt('Prevent changes to views and properties') : tt('Prevent accidental edits')),
+    !p.db && !p.locked && { label: tt('Customize note'), icon: '⚙', hint: tt('Backlinks · Note comments'), action: () => openPageCustomize(anchor) },
   ].filter(Boolean)
 }
 /** 페이지 사용자 지정: 백링크(접어 두기·펼쳐 두기·숨기기), 페이지 맨 위 댓글(보이기·숨기기) */
@@ -409,13 +409,13 @@ function openPageCustomize(anchor) {
   const mark = (on) => (on ? '  ✓' : '')
   const set = (key, val) => () => { setPageLook(p.id, key, val); openPageCustomize(anchor) }
   openMenu(anchor.getBoundingClientRect(), [
-    { section: tt('백링크') },
-    { label: tt('접어 두기') + mark(!p.backlinks), icon: '▸', hint: tt('개수만 보이고 눌러서 펼침'), action: set('backlinks', '') },
-    { label: tt('펼쳐 두기') + mark(p.backlinks === 'open'), icon: '▾', action: set('backlinks', 'open') },
-    { label: tt('숨기기') + mark(p.backlinks === 'off'), icon: '⊘', action: set('backlinks', 'off') },
-    { section: tt('페이지 맨 위 댓글') },
-    { label: tt('보이기') + mark(p.discussion !== 'off'), icon: '💬', action: set('discussion', '') },
-    { label: tt('숨기기') + mark(p.discussion === 'off'), icon: '⊘', hint: tt('열린 댓글이 있으면 그대로 보입니다'), action: set('discussion', 'off') },
+    { section: tt('Backlinks') },
+    { label: tt('Show collapsed') + mark(!p.backlinks), icon: '▸', hint: tt('Shows the count; click to expand'), action: set('backlinks', '') },
+    { label: tt('Show expanded') + mark(p.backlinks === 'open'), icon: '▾', action: set('backlinks', 'open') },
+    { label: tt('Hide') + mark(p.backlinks === 'off'), icon: '⊘', action: set('backlinks', 'off') },
+    { section: tt('Top-of-note comments') },
+    { label: tt('Show') + mark(p.discussion !== 'off'), icon: '💬', action: set('discussion', '') },
+    { label: tt('Hide') + mark(p.discussion === 'off'), icon: '⊘', hint: tt('Still shown while there are open comments'), action: set('discussion', 'off') },
   ], { keyboard: true })
 }
 function decorateMoreMenu(anchor) {
@@ -424,8 +424,8 @@ function decorateMoreMenu(anchor) {
   m.el.classList.add('more-menu')
   for (const it of m.items) if ('toggle' in it) it.row.append(h('span', { class: 'tgl' + (it.toggle ? ' on' : '') }))
   if (S.mode === 'edit' && !p.db && !p.locked) {
-    m.el.prepend(h('div', { class: 'sec' }, tt('스타일')), h('div', { class: 'pl-fonts' }, PAGE_FONTS.map(([k, label, family]) =>
-      h('button', { class: (p.font || '') === k ? 'on' : null, title: tt('{font} 글꼴', { font: label }), onmousedown: (e) => e.preventDefault(),
+    m.el.prepend(h('div', { class: 'sec' }, tt('Style')), h('div', { class: 'pl-fonts' }, PAGE_FONTS.map(([k, label, family]) =>
+      h('button', { class: (p.font || '') === k ? 'on' : null, title: tt('{font} font', { font: label }), onmousedown: (e) => e.preventDefault(),
         onclick: () => { setPageLook(p.id, 'font', k); openMoreMenu(anchor) } }, h('b', { style: family ? 'font-family:' + family : null }, 'Ag'), label))))
   }
   m.el.append(pageStatsEl(p))
@@ -452,30 +452,30 @@ function pageStatsEl(p) {
   const n = (v) => v.toLocaleString(UI_LOCALE)
   const when = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString(UI_LOCALE) }
   // 개수 문구: 글에는 자리 구분을 넣은 수를 쓰고, 복수형은 원래 수(n)로 고른다
-  const words = (v) => tt('단어 {words}개', { words: n(v), n: v })
-  const blocks = (v) => tt('블록 {blocks}개', { blocks: n(v), n: v })
-  const chars = (s) => tt('글자 {chars}자 (공백 제외 {noSpace}자)', { chars: n(s.chars), noSpace: n(s.noSpace), n: s.chars })
+  const words = (v) => tt('{words} words', { words: n(v), n: v })
+  const blocks = (v) => tt('{blocks} blocks', { blocks: n(v), n: v })
+  const chars = (s) => tt('{chars} characters ({noSpace} without spaces)', { chars: n(s.chars), noSpace: n(s.noSpace), n: s.chars })
   const box = h('div', { class: 'pl-stats' })
   const line = (...kids) => box.append(h('div', null, ...kids))
-  if (p.db) { const rows = dbRows(p).length; line(h('b', null, tt('행 {rows}개', { rows: n(rows), n: rows })), ' · ' + tt('보기 {n}개', { n: p.db.views.length }) + ' · ' + tt('속성 {n}개', { n: p.db.props.length })) }
+  if (p.db) { const rows = dbRows(p).length; line(h('b', null, tt('{rows} rows', { rows: n(rows), n: rows })), ' · ' + tt('{n} views', { n: p.db.views.length }) + ' · ' + tt('{n} properties', { n: p.db.props.length })) }
   else {
     const s = textStats(p.blocks.map(blockPlain).join('\n')), m = Math.round(s.minutes)
-    const mins = !s.noSpace ? tt('0분') : s.minutes < 1 ? tt('1분 미만') : tt('약 {min}분', { min: n(m), n: m })
+    const mins = !s.noSpace ? tt('0 minutes') : s.minutes < 1 ? tt('less than a minute') : tt('about {min} minutes', { min: n(m), n: m })
     line(h('b', null, words(s.words)), ' · ' + blocks(p.blocks.length))
     line(chars(s))
-    line(tt('예상 읽기 시간 {time}', { time: mins }))
+    line(tt('Reading time: {time}', { time: mins }))
     const sel = grabSelection() || (selSnap && Date.now() - selSnap.at < 1500 ? selSnap.sel : null)
     if (sel && sel.text.trim()) {
       const q = textStats(sel.text)
-      line(h('b', null, tt('선택 영역')), ' · ' + words(q.words) + ' · ' + chars(q) + (sel.blocks ? ' · ' + blocks(sel.blocks) : ''))
+      line(h('b', null, tt('Selection')), ' · ' + words(q.words) + ' · ' + chars(q) + (sel.blocks ? ' · ' + blocks(sel.blocks) : ''))
     }
   }
   const up = when(p.updated || p.created), cr = when(p.created)
-  if (up) line(h('span', { class: 't' }, tt('마지막 수정 {time}', { time: up })))
-  if (cr) line(h('span', { class: 't' }, tt('만든 날 {time}', { time: cr })))
+  if (up) line(h('span', { class: 't' }, tt('Last edited {time}', { time: up })))
+  if (cr) line(h('span', { class: 't' }, tt('Created {time}', { time: cr })))
   const by = pageCreator(p), ed = pageEditor(p) // 가져온 페이지의 작성자 · 마지막으로 고친 사람
-  if (by) line(h('span', { class: 't' }, tt('만든 사람') + ' '), personChip(by, 'sm'))
-  if (ed) line(h('span', { class: 't' }, tt('마지막으로 고친 사람') + ' '), personChip(ed, 'sm'))
+  if (by) line(h('span', { class: 't' }, tt('Created by') + ' '), personChip(by, 'sm'))
+  if (ed) line(h('span', { class: 't' }, tt('Last edited by') + ' '), personChip(ed, 'sm'))
   return box
 }
 

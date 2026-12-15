@@ -39,6 +39,8 @@ const KEY = 'sk-test-openai-1234567890abcd'
   await page.keyboard.press('Control+j')
   await page.waitForSelector('.ai-panel')
   ok((await page.evaluate(() => 0)) === 0, 'panel open')
+  await page.click('.ai-perm-btn')
+  await page.click('.menu.ai-perm-menu .item:has-text("Ask before editing")')
 
   // ---- 1. 만들기: 인라인 DB · 속성 · 보기 · 첫 행 (허용 카드) ----
   queue = [{ calls: [['create_database', {

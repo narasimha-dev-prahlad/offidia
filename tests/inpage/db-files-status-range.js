@@ -65,7 +65,7 @@
     ok('gallery cover from files', ($('.db-gcard[data-row="r1"] .prev img') || {}).src.startsWith('data:image/png'), true)
     click($('.db-more', T())); await sleep(30)
     click($('.dbpop [data-setting="layout"]')); await sleep(30)
-    ok('gallery cover setting', $$('option', rowLabel('Preview')).map((o) => o.textContent), ['Page cover · content', '📎 첨부', 'None'])
+    ok('gallery cover setting', $$('option', rowLabel('Preview')).map((o) => o.textContent), ['Note cover · content', '📎 첨부', 'None'])
     setSel(rowLabel('Preview').querySelector('select'), 'none'); await sleep(30)
     ok('cover none', [pg('T').db.views.find((v) => v.id === 'vg').cover, $$('.db-gcard .prev').length], ['none', 0])
     E('closePop()')

@@ -354,6 +354,17 @@ const app = new Elysia()
     if (!out) fail(404, 'NOT_FOUND', 'Document not found');
     return out;
   })
+  .delete('/api/docs/:id', async ({ params }: any) => {
+    if (!(await DocumentModel.exists({ _id: params.id }))) fail(404, 'NOT_FOUND', 'Document not found');
+    // 문서를 먼저 지운다: 중간에 실패하면 빈 문서가 되살아나지 않고 남은 행은 목록에 보이지 않는다
+    await DocumentModel.findByIdAndDelete(params.id).lean();
+    await PageModel.deleteMany({ docId: params.id }).lean();
+    await VersionModel.deleteMany({ docId: params.id }).lean();
+    await ChatModel.deleteMany({ docId: params.id }).lean();
+    await DraftModel.findByIdAndDelete(params.id).lean();
+    await PrefModel.findByIdAndDelete(params.id).lean();
+    return { ok: true };
+  })
   .post('/api/docs/:id/import', async ({ params, body }: any) => importDocument(params.id, body.doc), {
     body: t.Object({ doc: t.Any() }),
   })

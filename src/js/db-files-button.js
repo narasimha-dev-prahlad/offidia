@@ -11,7 +11,7 @@ function safeFileSrc(v) {
   return v // 상대 경로 (HTML 파일 옆의 파일)
 }
 function fileNameOf(src) {
-  if (src.startsWith('asset:')) return tt('파일')
+  if (src.startsWith('asset:')) return tt('File')
   try { return decodeURIComponent(src.split(/[?#]/)[0].split(/[\\/]/).filter(Boolean).pop() || src) } catch { return src }
 }
 function normFiles(v) {
@@ -40,12 +40,12 @@ function fileChip(f) {
   return el
 }
 function showImage(src, name) {
-  const back = h('div', { class: 'db-lightbox', 'data-transient': '', title: tt('눌러서 닫기'), onclick: () => back.remove() }, h('img', { src, alt: name, referrerpolicy: 'no-referrer' }))
+  const back = h('div', { class: 'db-lightbox', 'data-transient': '', title: tt('Click to close'), onclick: () => back.remove() }, h('img', { src, alt: name, referrerpolicy: 'no-referrer' }))
   document.body.append(back)
 }
 async function openFile(f) {
   const href = fileHref(f)
-  if (!href) { toast(tt('파일을 찾을 수 없습니다')); return }
+  if (!href) { toast(tt('File not found')); return }
   if (isImageFile(f)) return showImage(href, f.name)
   if (!f.src.startsWith('asset:')) { window.open(href, '_blank', 'noopener'); return }
   const m = /^data:([^;,]*)/.exec(href)
@@ -58,8 +58,8 @@ async function openFile(f) {
 }
 function downloadFile(f) {
   const href = fileHref(f)
-  if (!href) { toast(tt('파일을 찾을 수 없습니다')); return }
-  const a = h('a', { href, download: f.name || tt('파일'), target: '_blank', rel: 'noopener' })
+  if (!href) { toast(tt('File not found')); return }
+  const a = h('a', { href, download: f.name || tt('File'), target: '_blank', rel: 'noopener' })
   document.body.append(a)
   a.click()
   a.remove()
@@ -74,14 +74,14 @@ function pickAnyFiles(cb) {
 async function readFileEntries(files) {
   const add = []
   for (const f of files) {
-    if (f.size > FILE_MAX) { toast(tt('“{name}”({size})은 너무 커서 담지 않았습니다. {max}까지 담을 수 있고, 더 큰 파일은 링크로 추가하세요.', { name: f.name, size: fmtSize(f.size), max: fmtSize(FILE_MAX) }), 7000); continue }
+    if (f.size > FILE_MAX) { toast(tt('“{name}” ({size}) is too large and wasn’t added. Files up to {max} can be embedded; add larger files as links.', { name: f.name, size: fmtSize(f.size), max: fmtSize(FILE_MAX) }), 7000); continue }
     try {
       let src
       if (/^image\/(png|jpeg|webp|gif|avif|bmp)$/.test(f.type)) src = await fileToAsset(f)
       else { const data = await readAsDataURL(f), key = 'file-' + cyrb53(data).toString(36); if (S.doc.assets[key] || docRoom(data.length)) { S.doc.assets[key] = data; src = 'asset:' + key } }
       if (!src) break // 문서 하나에 담을 수 있는 크기를 넘는다(doc-split.js가 나누기를 묻는다)
       add.push({ name: f.name, src, type: f.type || '', size: f.size })
-    } catch { toast(tt('“{name}”을 읽지 못했습니다', { name: f.name })) }
+    } catch { toast(tt('Couldn’t read “{name}”', { name: f.name })) }
   }
   return add
 }
@@ -94,10 +94,10 @@ async function addFiles(dbId, rowId, propId, files) {
 }
 
 // ---- 버튼 ----------------------------------------------------------------------------
-const BUTTON_KINDS = { set: tt('속성 값 바꾸기'), open: tt('행 페이지 열기'), url: tt('URL 열기') }
+const BUTTON_KINDS = { set: tt('Edit property'), open: tt('Open row note'), url: tt('Open URL') }
 const BTN_SETTABLE = new Set(['title', 'text', 'number', 'select', 'status', 'multi_select', 'date', 'checkbox', 'url', 'email', 'phone'])
-const BTN_CHECK = [['true', tt('체크')], ['false', tt('체크 해제')], ['toggle', tt('반대로')]]
-const BTN_DATE = [['today', tt('오늘')], ['now', tt('지금 (시간 포함)')], ['clear', tt('지우기')]]
+const BTN_CHECK = [['true', tt('Check')], ['false', tt('Uncheck')], ['toggle', tt('Toggle')]]
+const BTN_DATE = [['today', tt('Today')], ['now', tt('Now (with time)')], ['clear', tt('Clear')]]
 function buttonSetLabel(dbp, s) {
   const t = propById(dbp, s.prop)
   if (!t) return ''
@@ -107,9 +107,9 @@ function buttonSetLabel(dbp, s) {
 }
 function buttonHint(p, dbp) {
   const a = normAction(p.action)
-  if (a.kind === 'open') return tt('행 페이지 열기')
-  if (a.kind === 'url') return tt('URL 열기: {url}', { url: a.url })
-  return dbp && a.sets.length ? a.sets.map((s) => buttonSetLabel(dbp, s)).filter(Boolean).join('\n') : tt('동작이 없습니다 — 속성 메뉴에서 정하세요')
+  if (a.kind === 'open') return tt('Open row note')
+  if (a.kind === 'url') return tt('Open URL: {url}', { url: a.url })
+  return dbp && a.sets.length ? a.sets.map((s) => buttonSetLabel(dbp, s)).filter(Boolean).join('\n') : tt('No action — set one in the property menu')
 }
 function applyButtonSet(row, t, value) {
   switch (t.type) {
@@ -134,13 +134,13 @@ function runDbButton(dbId, rowId, propId) {
   if (a.kind === 'url') { // {{속성 이름}}은 이 행의 값으로 바뀐다
     const whole = /^\s*\{\{[^{}]+\}\}\s*$/.test(a.url)
     const url = safeHref(a.url.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (m, name) => { const x = dbp.db.props.find((q) => q.name === name); return x ? (whole ? valText(row, x) : encodeURIComponent(valText(row, x))) : m }))
-    if (!url || /[{}]/.test(url)) { toast(tt('열 수 있는 URL이 아닙니다. 속성 메뉴에서 버튼의 URL을 확인하세요.')); return }
+    if (!url || /[{}]/.test(url)) { toast(tt('This URL can’t be opened. Check the button’s URL in the property menu.')); return }
     window.open(url, '_blank', 'noopener')
     return
   }
-  if (S.mode !== 'edit') { toast(tt('값을 바꾸는 버튼은 편집 모드에서 쓸 수 있습니다')); return }
-  if (rowId === S.pageId && pageLocked()) { toast(tt('잠긴 페이지입니다. 값을 바꾸려면 잠금을 해제하세요')); return }
-  if (!a.sets.length) { toast(tt('버튼 동작이 비어 있습니다. 속성 메뉴에서 정하세요.')); return }
+  if (S.mode !== 'edit') { toast(tt('Buttons that change values only work in edit mode')); return }
+  if (rowId === S.pageId && pageLocked()) { toast(tt('This note is locked. Unlock it to change values')); return }
+  if (!a.sets.length) { toast(tt('This button has no actions. Set them in the property menu.')); return }
   dbCommit(() => { for (const s of a.sets) { const t = propById(dbp, s.prop); if (t && BTN_SETTABLE.has(t.type)) applyButtonSet(row, t, s.value) } })
 }
 

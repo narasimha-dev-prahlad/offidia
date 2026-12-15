@@ -55,9 +55,9 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-w03b-2', title: 
   // ---- @ 멘션 메뉴
   await typeIn('b1', '@')
   r = await ev(() => document.querySelector('.menu').textContent)
-  ok(r.includes('Today') && r.includes('Tomorrow') && r.includes('Yesterday') && r.includes('Link to page'), '@ menu has pages + dates', r)
+  ok(r.includes('Today') && r.includes('Tomorrow') && r.includes('Yesterday') && r.includes('Link to note'), '@ menu has pages + dates', r)
   const initialMention = await ev(() => [...document.querySelectorAll('.menu .sec, .menu .item.active')].map((el) => el.textContent.trim()))
-  ok(initialMention[0] === 'Date' && initialMention[1].startsWith('Today') && initialMention[2] === 'Link to page', '@ menu puts dates and the default Today choice before page links', initialMention)
+  ok(initialMention[0] === 'Date' && initialMention[1].startsWith('Today') && initialMention[2] === 'Link to note', '@ menu puts dates and the default Today choice before page links', initialMention)
   await page.keyboard.type('Today'); await w(120)
   r = await ev(() => { const a = document.querySelector('.menu .item.active'); return (a.querySelector('.ic svg') ? a.querySelector('.ic svg').dataset.icon + ':' : '') + a.querySelector('.lb').textContent }); ok(r.startsWith('calendar:Today'), '@Today date first', r)
   await page.keyboard.press('Enter'); await w(150)

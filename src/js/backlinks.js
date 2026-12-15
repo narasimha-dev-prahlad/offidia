@@ -25,14 +25,14 @@ function blToggle(p) {
 function blButton(p, n, { open = false, fixed = false, cls }) {
   const tw = fixed ? null : h('span', { class: 'bl-tw' }, svgIcon(open ? 'chevron-down' : 'chevron-right'))
   if (tw && blTurn && blTurn.id === p.id && moOn()) moAnim(tw, [{ rotate: open ? '-90deg' : '90deg' }, { rotate: '0deg' }], { duration: 320, easing: MO_EASE_OUT })
-  return h('button', { class: cls, type: 'button', dataset: { mo: 'bl-btn' }, title: tt('이 페이지를 링크한 페이지'), onclick: fixed ? null : () => blToggle(p) },
-    h('span', { class: 'bl-ic' }, svgIcon('arrow-down-left')), tt('백링크 {n}개', { n }), tw)
+  return h('button', { class: cls, type: 'button', dataset: { mo: 'bl-btn' }, title: tt('Notes that link to this note'), onclick: fixed ? null : () => blToggle(p) },
+    h('span', { class: 'bl-ic' }, svgIcon('arrow-down-left')), tt('{n} backlinks', { n }), tw)
 }
 /** ⋯ 메뉴의 "백링크 N개": 접혀 있을 때만 */
 function blToolItem(p) {
   if (p.backlinks === 'off' || p.backlinks === 'open' || BL_OPEN.has(p.id)) return null
   const n = backlinksOf(p.id).length
-  return n ? { label: tt('백링크 {n}개', { n }), icon: 'arrow-down-left', action: () => blToggle(p) } : null
+  return n ? { label: tt('{n} backlinks', { n }), icon: 'arrow-down-left', action: () => blToggle(p) } : null
 }
 /** 제목 아래 펼친 목록(펼쳐 두기로 정했거나 단추로 펼쳤을 때) */
 function renderBacklinks(p) {
@@ -45,6 +45,6 @@ function renderBacklinks(p) {
   return h('div', { class: 'backlinks open' + (fresh ? ' bl-in' : '') },
     blButton(p, list.length, { open: true, fixed, cls: 'bl-toggle' + (fixed ? ' fixed' : '') }),
     h('div', { class: 'bl-list', dataset: { mo: 'bl-list' } }, list.map((q, i) => h('a', { class: 'bl', href: '#p/' + q.id, style: `--i:${Math.min(i, 12)}` },
-      h('span', { class: 'bl-i' }, pageIcon(q)), h('span', { class: 'bl-t' }, q.title || tt('제목 없음')),
+      h('span', { class: 'bl-i' }, pageIcon(q)), h('span', { class: 'bl-t' }, q.title || tt('Untitled')),
       pathHint(q) ? h('small', null, pathHint(q)) : null))))
 }

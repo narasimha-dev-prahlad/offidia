@@ -8,7 +8,7 @@ const SIDE_SEC_KEY = 'offidia:side-secs' // { order: ['pages', 'fav', 'recent'],
 const SIDE_FOLD_KEY = 'offidia:side-fold' // { fav: true, recent: true, pages: true } = 접힘
 const SIDE_SHOW_DEFAULT = { fav: 0, recent: 5, pages: 0 } // 0 = 모두
 const SIDE_SHOW_CHOICES = [5, 10, 15, 20, 0]
-const sideSecName = (key) => (key === 'fav' ? tt('즐겨찾기') : key === 'recent' ? tt('최근') : tt('페이지'))
+const sideSecName = (key) => (key === 'fav' ? tt('Favorites') : key === 'recent' ? tt('Recent') : tt('Note', null, 'plural'))
 const sideObj = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? o : {})
 function sideSecs() {
   const v = sideObj(lsGet(SIDE_SEC_KEY, null))
@@ -49,18 +49,18 @@ function sideHead(key) {
   const btn = (icon, title, fn, cls) => h('button', { type: 'button', class: cls, title, 'aria-label': title, 'aria-haspopup': cls === 'sl-menu' ? 'menu' : null,
     onclick: (e) => { e.stopPropagation(); fn(e.currentTarget) } }, svgIcon(icon))
   return h('div', { class: 'side-label', dataset: { sec: key }, onclick: (e) => toggleSideFold(key, e.currentTarget) },
-    h('button', { type: 'button', class: 'sl-name', 'aria-expanded': String(!shut), title: shut ? tt('펼치기') : tt('접기') },
+    h('button', { type: 'button', class: 'sl-name', 'aria-expanded': String(!shut), title: shut ? tt('Expand') : tt('Collapse') },
       sideSecName(key), h('span', { class: 'fold' + (shut ? ' shut' : '') }, svgIcon('chevron-down'))),
     h('span', { class: 'sl-a' },
-      btn('arrow-up-right', tt('라이브러리에서 열기'), () => openLibrary(key)),
-      btn('ellipsis', tt('구획 메뉴'), (b) => openSideSecMenu(key, b), 'sl-menu'),
-      key === 'pages' && btn('plus', tt('새 페이지'), () => sideNewPage(), 'edit-only')))
+      btn('arrow-up-right', tt('Open in Library'), () => openLibrary(key)),
+      btn('ellipsis', tt('Section options'), (b) => openSideSecMenu(key, b), 'sl-menu'),
+      key === 'pages' && btn('plus', tt('New note'), () => sideNewPage(), 'edit-only')))
 }
 /** 표시 개수를 넘어 감춘 줄이 있을 때 구획 끝에 서는 줄: 누르면 라이브러리에서 그 구획을 모두 본다 */
 function sideMore(key, n) {
-  return h('div', { class: 'side-more', role: 'button', tabindex: '0', title: tt('라이브러리에서 모두 보기'),
+  return h('div', { class: 'side-more', role: 'button', tabindex: '0', title: tt('View all in Library'),
     onclick: () => openLibrary(key), onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openLibrary(key) } } },
-  h('span', { class: 'tw' }), h('span', { class: 'ti' }, svgIcon('ellipsis')), h('span', { class: 'tt' }, tt('{n}개 더 보기', { n })))
+  h('span', { class: 'tw' }), h('span', { class: 'ti' }, svgIcon('ellipsis')), h('span', { class: 'tt' }, tt('{n} more', { n })))
 }
 function toggleSideFold(key, anchor) {
   const f = sideFolds()
@@ -93,9 +93,9 @@ function setSideSecHidden(key, hidden) {
 }
 function hideSideSec(key) {
   setSideSecHidden(key, true)
-  toastAction(tt('“{name}” 구획을 사이드바에서 숨겼습니다. 라이브러리에서 다시 추가할 수 있습니다.', { name: sideSecName(key) }), tt('되돌리기'), () => setSideSecHidden(key, false))
+  toastAction(tt('Hid the “{name}” section from the sidebar. You can add it back from Library.', { name: sideSecName(key) }), tt('Undo'), () => setSideSecHidden(key, false))
 }
-const sideShowLabel = (n) => (n ? tt('{n}개', { n }) : tt('모두'))
+const sideShowLabel = (n) => (n ? tt('{n} items', { n }) : tt('All'))
 /** 구획 메뉴(•••). 정렬 · 표시는 같은 자리에 고르기 메뉴를 다시 연다 */
 function openSideSecMenu(key, anchor) {
   const rect = anchor.getBoundingClientRect()
@@ -107,17 +107,17 @@ function openSideSecMenu(key, anchor) {
     const b = m && btn()
     if (b) b.setAttribute('aria-expanded', 'true')
   }
-  const sorts = [['manual', tt('수동')], ['edited', tt('최근 편집')]]
+  const sorts = [['manual', tt('Manual')], ['edited', tt('Last edited')]]
   const sortMenu = () => sub(sorts.map(([v, label]) => ({ label, checked: sideSort() === v,
     action: () => { setSideSecs((s) => { s.sort.pages = v === 'manual' ? null : v }); renderTree() } })))
   const showMenu = () => sub(SIDE_SHOW_CHOICES.map((n) => ({ label: sideShowLabel(n), checked: sideShow(key) === n,
     action: () => { setSideSecs((s) => { s.show[key] = n === SIDE_SHOW_DEFAULT[key] ? null : n }); renderTree() } })))
   sub([
-    key === 'pages' && { label: tt('정렬'), icon: 'arrow-up-down', hint: sorts.find(([v]) => v === sideSort(c))[1], action: sortMenu },
-    { label: tt('표시', null, 'count'), icon: 'list', hint: sideShowLabel(sideShow(key, c)), action: showMenu },
-    { label: tt('위로 이동'), icon: 'arrow-up', off: i <= 0, action: () => moveSideSec(key, -1) },
-    { label: tt('아래로 이동'), icon: 'arrow-down', off: i < 0 || i >= shown.length - 1, action: () => moveSideSec(key, 1) },
-    { label: tt('사이드바에서 숨기기'), icon: 'eye-off', action: () => hideSideSec(key) },
+    key === 'pages' && { label: tt('Sort'), icon: 'arrow-up-down', hint: sorts.find(([v]) => v === sideSort(c))[1], action: sortMenu },
+    { label: tt('Show', null, 'count'), icon: 'list', hint: sideShowLabel(sideShow(key, c)), action: showMenu },
+    { label: tt('Move up'), icon: 'arrow-up', off: i <= 0, action: () => moveSideSec(key, -1) },
+    { label: tt('Move down'), icon: 'arrow-down', off: i < 0 || i >= shown.length - 1, action: () => moveSideSec(key, 1) },
+    { label: tt('Hide from sidebar'), icon: 'eye-off', action: () => hideSideSec(key) },
   ].filter(Boolean))
 }
 
@@ -143,9 +143,9 @@ function renderSideSecs() {
         moTreeFold(e.currentTarget.parentElement, renderSideSecs)
       } }, has ? svgIcon('chevron-right') : ''),
       h('span', { class: 'ti' }, pageIcon(p)),
-      h('span', { class: 'tt' }, p.title || tt('제목 없음')),
+      h('span', { class: 'tt' }, p.title || tt('Untitled')),
       h('span', { class: 'ta' },
-        h('button', { title: tt('페이지 메뉴'), onclick: (e) => { e.stopPropagation(); openPageMenu(p.id, e.currentTarget) } }, svgIcon('ellipsis')))))
+        h('button', { title: tt('Note menu'), onclick: (e) => { e.stopPropagation(); openPageMenu(p.id, e.currentTarget) } }, svgIcon('ellipsis')))))
     if (open && views) out.push(...treeViewRows(p, depth + 1))
     else if (open && depth < 12) for (const k of kids) node(out, k, depth + 1, false)
   }
@@ -177,6 +177,6 @@ function renderSideSecs() {
   if (ui.favBtn) {
     const on = isFav(curPage())
     ui.favBtn.classList.toggle('on', on)
-    ui.favBtn.title = on ? tt('즐겨찾기에서 제거') : tt('즐겨찾기에 추가')
+    ui.favBtn.title = on ? tt('Remove from favorites') : tt('Add to favorites')
   }
 }

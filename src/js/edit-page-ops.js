@@ -1,6 +1,6 @@
 // ---- 페이지 조작 --------------------------------------------------------------
 function addPage(parentId, { link = false, afterBlock = null } = {}) {
-  const np = newPage(tt('새 페이지'), parentId)
+  const np = newPage(tt('New note'), parentId)
   commit(() => {
     const pages = S.doc.pages
     let at = pages.length
@@ -15,11 +15,11 @@ async function deletePage(id) {
   const p = pageById(id)
   if (!p) return
   if (pageLocked(p)) { // 잠긴 페이지는 한 번 묻는다
-    const name = p.title || tt('제목 없음')
-    const ok = await modal({ title: tt('잠긴 페이지 삭제'),
-      body: p.db ? tt('“{name}”은(는) 잠긴 데이터베이스입니다. 휴지통으로 옮길까요? 휴지통에서 복원하면 잠긴 채로 돌아옵니다.', { name })
-        : tt('“{name}”은(는) 잠긴 페이지입니다. 휴지통으로 옮길까요? 휴지통에서 복원하면 잠긴 채로 돌아옵니다.', { name }),
-      actions: [{ label: tt('취소') }, { label: tt('휴지통으로'), value: true, danger: true }] })
+    const name = p.title || tt('Untitled')
+    const ok = await modal({ title: tt('Delete locked note'),
+      body: p.db ? tt('“{name}” is a locked database. Move it to the trash? If you restore it from the trash, it will still be locked.', { name })
+        : tt('“{name}” is a locked note. Move it to the trash? If you restore it from the trash, it will still be locked.', { name }),
+      actions: [{ label: tt('Cancel') }, { label: tt('Move to trash'), value: true, danger: true }] })
     if (!ok) return
   }
   trashPage(id) // 휴지통으로. 묻지 않는다(알림의 "되돌리기"나 휴지통에서 복원)
@@ -42,7 +42,7 @@ function duplicatePage(id) {
     return c
   }
   const idMap = new Map() // 원본 id → 사본 id (데이터베이스의 관계형·ID 속성 뒤처리에 쓴다)
-  const copy = clone(src, src.parent, { title: tt('{name} (사본)', { name: src.title || tt('제목 없음') }) })
+  const copy = clone(src, src.parent, { title: tt('{name} (copy)', { name: src.title || tt('Untitled') }) })
   const extra = []
   const copyRows = (from, to) => { for (const r of dbRows(from)) extra.push(clone(r, to.id)) }
   if (src.db) copyRows(src, copy)

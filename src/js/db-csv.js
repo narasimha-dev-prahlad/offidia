@@ -34,7 +34,7 @@ function inferType(vals) {
  *  fresh: CSV로 새로 만든 표 — 제목 속성 이름도 CSV를 따른다. */
 function importCsv(dbId, text, { fresh = false } = {}) {
   const table = parseCsv(text)
-  if (table.length < 2) { toast(tt('가져올 행이 없습니다 (첫 줄은 속성 이름이어야 합니다)')); return 0 }
+  if (table.length < 2) { toast(tt('No rows to import (the first line must contain property names)')); return 0 }
   const [head, ...body] = table
   let n = 0
   dbCommit(() => {
@@ -43,7 +43,7 @@ function importCsv(dbId, text, { fresh = false } = {}) {
     if (tc < 0) tc = 0
     const map = head.map((name, ci) => {
       if (ci === tc) { const t = propById(dbp, 'title'); if (fresh && name.trim()) t.name = name.trim(); return t }
-      const nm = name.trim() || tt('열 {n}', { n: ci + 1 })
+      const nm = name.trim() || tt('Column {n}', { n: ci + 1 })
       let p = db.props.find((x) => x.name === nm && x.type !== 'title')
       if (!p) {
         p = { id: uid('c'), name: nm, type: inferType(body.map((r) => r[ci] ?? '')) }
@@ -64,7 +64,7 @@ function importCsv(dbId, text, { fresh = false } = {}) {
       n++
     }
   })
-  toast(tt('{n}개 행을 가져왔습니다', { n }))
+  toast(tt('Imported {n} rows', { n }))
   return n
 }
 function csvOf(dbId, viewId) {
@@ -83,7 +83,7 @@ function csvOf(dbId, viewId) {
 }
 function exportCsv(dbId, viewId) {
   const dbp = dbPageOf(dbId)
-  const base = (dbp.title || tt('데이터베이스')).replace(/[\\/:*?"<>|]/g, '_')
+  const base = (dbp.title || tt('Database')).replace(/[\\/:*?"<>|]/g, '_')
   saveText(base + '.csv', '\uFEFF' + csvOf(dbId, viewId), 'text/csv;charset=utf-8')
 }
 function saveText(name, text, type) {

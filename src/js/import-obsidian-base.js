@@ -578,13 +578,13 @@ function obsBasesPlan(nodes, o, R, root, types) {
   const make = (spec, title, extra) => {
     const B = { title, spec, ...extra, err: '' }
     try {
-      if (!isObj(spec)) throw new Error(tt('YAML을 읽지 못했습니다'))
+      if (!isObj(spec)) throw new Error(tt('Could not read the YAML'))
       B.global = obsFilterAst(spec.filters)
       B.views = (Array.isArray(spec.views) ? spec.views : []).filter(isObj).map((v) => ({ raw: v, name: str(v.name).trim(), filter: obsFilterAst(v.filters) }))
       if (!B.views.length) B.views.push({ raw: { type: 'table' }, name: '', filter: null })
       B.formulas = isObj(spec.formulas) ? spec.formulas : {}
       B.display = isObj(spec.properties) ? spec.properties : {}
-    } catch (e) { B.err = e && e.message === 'expr' ? tt('필터 식을 읽지 못했습니다') : (e && e.message) || String(e) }
+    } catch (e) { B.err = e && e.message === 'expr' ? tt('Could not read a filter expression') : (e && e.message) || String(e) }
     bases.push(B)
     return B
   }
@@ -662,7 +662,7 @@ function obsBasesPlan(nodes, o, R, root, types) {
     for (const B of list) for (const nd of B.M) {
       if (seen.has(nd)) continue
       seen.add(nd)
-      if (anc.has(nd.key)) { R.skipped.push(tt('{note} — 베이스 “{base}”의 데이터베이스를 품은 노트라 행으로 옮기지 않았습니다', { note: nd.title, base: main.title })); continue }
+      if (anc.has(nd.key)) { R.skipped.push(tt('{note} — Not moved into a row: it contains the database of base “{base}”', { note: nd.title, base: main.title })); continue }
       D.rows.push(nd)
     }
     for (const nd of D.rows) { nd.upKey = D.node.key; nd.obsRow = D }
@@ -711,7 +711,7 @@ function obsBasesPlan(nodes, o, R, root, types) {
       const M = pick(B, x.self), Ds = linkTo(M)
       if (Ds) { x.show = { link: Ds }; for (const D of Ds) D.viewers.push(B) } else x.show = { own: snapshot(B, M, x) }
     }
-    if (B.loose) R.skipped.push(tt('베이스 “{base}” — 가져올 수 없는 조건은 빼고 노트를 골랐습니다', { base: B.title }))
+    if (B.loose) R.skipped.push(tt('Base “{base}” — Notes were picked without the conditions that could not be imported', { base: B.title }))
   }
   // 5) 데이터베이스마다 속성 · 행 값
   for (const D of dbs) obsPlanProps(D, types, infoOf)
@@ -735,7 +735,7 @@ function obsPlanProps(D, types, infoOf) {
     for (const x of Array.isArray(v.raw.order) ? v.raw.order : []) shown.push(norm(x))
   }
   const disp = (k) => { for (const B of viewers) { const d = B.display[k] || B.display['note.' + k]; if (isObj(d) && str(d.displayName).trim()) return str(d.displayName).trim() } return '' }
-  const props = [{ id: 'title', name: disp('file.name') || disp('file.basename') || tt('이름'), type: 'title' }], byKey = new Map([['file.name', props[0]], ['file.basename', props[0]]])
+  const props = [{ id: 'title', name: disp('file.name') || disp('file.basename') || tt('Name'), type: 'title' }], byKey = new Map([['file.name', props[0]], ['file.basename', props[0]]])
   const names = new Set([props[0].name])
   D.aux = [] // 필터를 옮기려고 만든 열: 보기에서 숨긴다
   const addProp = (key, name, type, aux = false) => {
@@ -755,11 +755,11 @@ function obsPlanProps(D, types, infoOf) {
   const fileGet = (...ks) => (x) => x.t === 'get' && x.o.t === 'id' && x.o.n === 'file' && ks.includes(x.k)
   if (D.rows.some((nd) => infoOf(nd).tags.length) || shown.includes('file.tags') || asks(fileGet('hasTag', 'tags'))) addProp('file.tags', disp('file.tags') || disp('tags') || 'tags', 'multi_select')
   const folderAsk = asks(fileGet('inFolder', 'folder', 'path')) && new Set(D.rows.map((nd) => infoOf(nd).folder)).size > 1
-  if (shown.includes('file.folder') || folderAsk) D.folder = addProp('file.folder', disp('file.folder') || tt('폴더'), 'text', true)
-  if (shown.includes('file.path')) addProp('file.path', disp('file.path') || tt('경로'), 'text')
-  if (shown.includes('file.links') || asks(fileGet('hasLink', 'links'))) addProp('file.links', disp('file.links') || tt('링크'), 'multi_select', true)
-  if (shown.includes('file.mtime') || asks(fileGet('mtime'))) addProp('file.mtime', disp('file.mtime') || tt('수정 일시'), 'last_edited_time', true)
-  if (shown.includes('file.ctime') || asks(fileGet('ctime'))) addProp('file.ctime', disp('file.ctime') || tt('만든 일시'), 'created_time', true)
+  if (shown.includes('file.folder') || folderAsk) D.folder = addProp('file.folder', disp('file.folder') || tt('Folder'), 'text', true)
+  if (shown.includes('file.path')) addProp('file.path', disp('file.path') || tt('Path'), 'text')
+  if (shown.includes('file.links') || asks(fileGet('hasLink', 'links'))) addProp('file.links', disp('file.links') || tt('Link'), 'multi_select', true)
+  if (shown.includes('file.mtime') || asks(fileGet('mtime'))) addProp('file.mtime', disp('file.mtime') || tt('Modified'), 'last_edited_time', true)
+  if (shown.includes('file.ctime') || asks(fileGet('ctime'))) addProp('file.ctime', disp('file.ctime') || tt('Created'), 'created_time', true)
   const T = {
     prop: (k) => byKey.get(k === 'tags' || k === 'file.tags' ? 'file.tags' : norm(k)) || null,
     opt: (p, name) => {
@@ -790,12 +790,12 @@ const obsTimely = (e) => obsUses(e, (x) => obsFileTime(x) || (x.t === 'call' && 
 function obsViewOf(B, bv, D, ctxOf, lost, self) {
   const raw = bv.raw, T = D.T, P = (x) => T.prop(str(x))
   let type = OBS_VIEW[str(raw.type)] || 'table'
-  if (!OBS_VIEW[str(raw.type)] && raw.type) lost.push(tt('{type} 보기는 표로', { type: str(raw.type) }))
+  if (!OBS_VIEW[str(raw.type)] && raw.type) lost.push(tt('{type} view as a table', { type: str(raw.type) }))
   const v = makeView(type, D.props)
   v.name = bv.name || VIEW_TYPES[type].label
   const order = (Array.isArray(raw.order) ? raw.order : []).map((x) => ({ key: str(x), p: P(x) }))
   const miss = order.filter((x) => !x.p).map((x) => x.key)
-  if (miss.length) lost.push(tt('열 {cols}', { cols: miss.join(', ') }))
+  if (miss.length) lost.push(tt('columns {cols}', { cols: miss.join(', ') }))
   if (order.some((x) => x.p)) {
     const ids = ['title', ...order.filter((x) => x.p).map((x) => x.p.id)]
     v.order = [...new Set(ids)]
@@ -803,18 +803,18 @@ function obsViewOf(B, bv, D, ctxOf, lost, self) {
   } else if (D.aux.length) v.hidden = D.aux.slice() // 필터를 위해 만든 열은 숨겨 둔다
   for (const s of Array.isArray(raw.sort) ? raw.sort : []) {
     const p = isObj(s) && P(s.property)
-    if (p) v.sorts.push({ prop: p.id, desc: /^desc/i.test(str(s.direction)) }); else lost.push(tt('정렬'))
+    if (p) v.sorts.push({ prop: p.id, desc: /^desc/i.test(str(s.direction)) }); else lost.push(tt('Sort'))
   }
   if (isObj(raw.groupBy)) {
     const p = P(raw.groupBy.property)
-    if (p) { v.group = p.id; v.groupCfg = { sort: /^desc/i.test(str(raw.groupBy.direction)) ? 'desc' : 'asc' } } else lost.push(tt('그룹'))
+    if (p) { v.group = p.id; v.groupCfg = { sort: /^desc/i.test(str(raw.groupBy.direction)) ? 'desc' : 'asc' } } else lost.push(tt('Group'))
   } else if (type !== 'board') delete v.group
   if (type === 'board' && !(v.group && OPTION_TYPES.has(T.typeOf(v.group)))) {
     const g = D.props.find((p) => p.type === 'select' || p.type === 'status')
-    if (g) v.group = g.id; else { v.type = type = 'table'; delete v.group; lost.push(tt('보드는 묶을 선택 속성이 없어 표로')) }
+    if (g) v.group = g.id; else { v.type = type = 'table'; delete v.group; lost.push(tt('board as a table (no select property to group by)')) }
   }
   if (isObj(raw.columnSize)) for (const [k, w] of Object.entries(raw.columnSize)) { const p = P(k); if (p && Number.isFinite(Number(w))) v.widths[p.id] = Math.round(Number(w)) }
-  if (raw.image) lost.push(tt('카드 그림'))
+  if (raw.image) lost.push(tt('card image'))
   // 필터: 베이스 필터 + 보기 필터. 이 데이터베이스의 모든 행에 참인 조건(시각에 기대지 않는 것)은 뺀다
   const all = obsConj(obsAnd([B.global, bv.filter])).filter((c) => {
     if (obsTimely(c)) return true
@@ -823,10 +823,10 @@ function obsViewOf(B, bv, D, ctxOf, lost, self) {
   if (all.length) {
     const TT = { ...T, self, lost: false, frozen: false }
     const f = obsToFilter(obsAnd(all), TT)
-    if (!f) lost.push(tt('필터'))
+    if (!f) lost.push(tt('Filter'))
     else {
-      if (TT.lost) lost.push(tt('필터 일부'))
-      if (TT.frozen) lost.push(tt('오늘 기준 날짜는 가져온 날로 고정'))
+      if (TT.lost) lost.push(tt('part of the filter'))
+      if (TT.frozen) lost.push(tt('dates relative to today fixed to the import date'))
       if (f.group) { v.filters = f.items; if (f.group === 'or') v.filterOp = 'or' } else v.filters = [f]
     }
   }
@@ -837,7 +837,7 @@ function obsViewsOf(B, D, ctxOf, R, first = '', self = B.self) {
   const list = first ? [...B.views.filter((v) => v.name === first), ...B.views.filter((v) => v.name !== first)] : B.views
   return list.map((bv) => {
     const lost = [], v = obsViewOf(B, bv, D, ctxOf, lost, self)
-    if (lost.length && !B.reported) R.skipped.push(tt('베이스 “{base}” › 보기 “{view}” — 옮기지 못한 것: {what}', { base: B.title, view: v.name, what: [...new Set(lost)].join(' · ') }))
+    if (lost.length && !B.reported) R.skipped.push(tt('Base “{base}” › view “{view}” — not carried over: {what}', { base: B.title, view: v.name, what: [...new Set(lost)].join(' · ') }))
     return v
   })
 }
@@ -846,10 +846,10 @@ function obsViewsOf(B, D, ctxOf, R, first = '', self = B.self) {
 function obsBasesApply(plan, R) {
   const { occs, dbs, ctxOf, notes } = plan
   const propsOf = (id) => { const D = dbs.find((x) => x.node.page.id === id); return D ? D.node.page.db.props : [] }
-  const mention = (nd) => `<a href="#p/${nd.page.id}" data-page="${nd.page.id}">${escapeHtml(nd.page.title || tt('제목 없음'))}</a>`
+  const mention = (nd) => `<a href="#p/${nd.page.id}" data-page="${nd.page.id}">${escapeHtml(nd.page.title || tt('Untitled'))}</a>`
   for (const D of dbs) {
     for (const nd of D.rows) { nd.page.props = D.values.get(nd) || {}; nd.isRow = true }
-    if (D.snap) for (const c of D.rows) c.blocks = [newBlock('p', { html: escapeHtml(tt('원본:')) + ' ' + mention(c.src) })] // 사본 행: 원래 노트로
+    if (D.snap) for (const c of D.rows) c.blocks = [newBlock('p', { html: escapeHtml(tt('Original:')) + ' ' + mention(c.src) })] // 사본 행: 원래 노트로
     const views = obsViewsOf(D.main, D, ctxOf, R, D.first, D.self)
     D.main.reported = true
     D.node.page.blocks = []
@@ -860,18 +860,18 @@ function obsBasesApply(plan, R) {
   const fail = (msg) => [newBlock('p', { html: escapeHtml(msg) })]
   /** 베이스 자리 하나 → 블록들 */
   const blocksFor = (occ) => {
-    if (occ.missing) return fail(tt('옵시디언 베이스 “{base}”를 찾지 못했습니다', { base: occ.missing }))
+    if (occ.missing) return fail(tt('Obsidian base “{base}” was not found', { base: occ.missing }))
     const B = occ.B
-    if (B.err) return fail(tt('옵시디언 베이스 “{base}”를 옮기지 못했습니다: {error}', { base: B.title, error: B.err }))
+    if (B.err) return fail(tt('Could not import Obsidian base “{base}”: {error}', { base: B.title, error: B.err }))
     if (occ.show.own) return [{ id: uid('b'), type: 'database', db: occ.show.own.node.page.id }] // 노트 안의 인라인 데이터베이스
     const Ds = occ.show.link, views = []
-    for (const D of Ds) for (const v of obsViewsOf(B, D, ctxOf, R, occ.first, occ.self)) { if (Ds.length > 1) v.name += ' · ' + (D.node.page.title || tt('데이터베이스')); v.db = D.node.page.id; views.push(v) }
+    for (const D of Ds) for (const v of obsViewsOf(B, D, ctxOf, R, occ.first, occ.self)) { if (Ds.length > 1) v.name += ' · ' + (D.node.page.title || tt('Database')); v.db = D.node.page.id; views.push(v) }
     B.reported = true
     return [{ id: uid('b'), type: 'database', db: views[0].db, views: normLinkedViews({ db: views[0].db, views }, propsOf) }]
   }
   for (const x of occs) {
     if (!x.node || x.node.kind !== 'obsbase') continue
-    if (x.B.err) R.skipped.push(tt('{path} — 옵시디언 베이스를 옮기지 못했습니다: {error}', { path: x.node.path, error: x.B.err }))
+    if (x.B.err) R.skipped.push(tt('{path} — Could not import the Obsidian base: {error}', { path: x.node.path, error: x.B.err }))
     x.node.blocks = blocksFor(x)
   }
   for (const nd of notes) {

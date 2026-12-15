@@ -45,7 +45,7 @@ const DOC = {
 
   await twice('위 막대 More', 'button[title="More"]')
   await twice('사이드바 Document 메뉴', '.ws-name')
-  await twice('사이드바 Page menu', '.tnode[data-id="a"] button[title="Page menu"]', () => page.hover('.tnode[data-id="a"]'))
+  await twice('사이드바 Page menu', '.tnode[data-id="a"] button[title="Note menu"]', () => page.hover('.tnode[data-id="a"]'))
   await twice('Blocks 손잡이(pointerup에서 연다)', '.gutter .g-handle', () => page.hover('.blk[data-id="p1"]'))
   await twice('Page Icons 고르기', '.page-icon')
   await twice('Inline equation 창', '.imath')

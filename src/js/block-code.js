@@ -20,11 +20,11 @@ function codeExtras(el, b, edit, text) {
   if (b.wrap) el.classList.add('wrap')
   const btn = (label, title, onclick, on) => h('button', { type: 'button', tabindex: '-1', title, class: on ? 'on' : null, onmousedown: (e) => e.preventDefault(), onclick }, label)
   body.append(h('div', { class: 'code-tools', contenteditable: 'false' },
-    btn(tt('복사'), tt('코드 복사'), (e) => copyCode(b.id, e.currentTarget)),
-    edit && btn(tt('캡션'), tt('캡션 달기'), () => openCodeCaption(b.id)),
-    edit && btn(tt('줄 바꿈'), b.wrap ? tt('줄 바꿈 끄기') : tt('줄 바꿈 켜기'), () => toggleCodeWrap(b.id), !!b.wrap)))
+    btn(tt('Copy'), tt('Copy code'), (e) => copyCode(b.id, e.currentTarget)),
+    edit && btn(tt('Caption'), tt('Add caption'), () => openCodeCaption(b.id)),
+    edit && btn(tt('Wrap'), b.wrap ? tt('Turn off wrap') : tt('Turn on wrap'), () => toggleCodeWrap(b.id), !!b.wrap)))
   if (b.caption || (edit && codeCapOpen.has(b.id))) {
-    const cap = text(b.caption, b.id + ':caption', tt('캡션'))
+    const cap = text(b.caption, b.id + ':caption', tt('Caption'))
     cap.classList.add('code-cap')
     // 비워 둔 채 떠나면 캡션 칸을 다시 접는다
     if (edit) cap.addEventListener('blur', () => { if (!cap.textContent.trim() && document.contains(cap)) { codeCapOpen.delete(b.id); const cur = blockById(b.id); if (cur && !cur.caption) cap.remove() } })
@@ -35,11 +35,11 @@ const codeCapPlain = (b) => (b.caption ? '\n' + htmlToText(b.caption) : '')
 function copyCode(id, btn) {
   const b = blockById(id)
   if (!b) return
-  copyText(b.text || '', tt('코드를 복사했습니다'))
+  copyText(b.text || '', tt('Code copied'))
   if (!btn) return
-  btn.textContent = tt('복사됨 ✓')
+  btn.textContent = tt('Copied ✓')
   btn.classList.add('done')
-  setTimeout(() => { btn.textContent = tt('복사'); btn.classList.remove('done') }, 1500)
+  setTimeout(() => { btn.textContent = tt('Copy'); btn.classList.remove('done') }, 1500)
 }
 function toggleCodeWrap(id) {
   const b = blockById(id)
@@ -56,9 +56,9 @@ function openCodeCaption(id) {
 function codeMenuItems(b) {
   if (!b || b.type !== 'code') return []
   return [
-    { label: tt('코드 복사'), icon: '⧉', action: () => copyCode(b.id) },
-    { label: b.wrap ? tt('줄 바꿈 끄기') : tt('줄 바꿈 켜기'), icon: '↵', hint: tt('긴 줄을 접어서 보기'), action: () => { toggleCodeWrap(b.id); if (BS.ids.length) focusSink() } },
-    { label: tt('캡션'), icon: '✎', hint: tt('코드 아래에 설명 달기'), action: () => { clearBlockSel(); openCodeCaption(b.id) } },
+    { label: tt('Copy code'), icon: '⧉', action: () => copyCode(b.id) },
+    { label: b.wrap ? tt('Turn off wrap') : tt('Turn on wrap'), icon: '↵', hint: tt('Wrap long lines'), action: () => { toggleCodeWrap(b.id); if (BS.ids.length) focusSink() } },
+    { label: tt('Caption'), icon: '✎', hint: tt('Add a description below the code'), action: () => { clearBlockSel(); openCodeCaption(b.id) } },
   ]
 }
 

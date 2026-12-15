@@ -37,12 +37,12 @@ const isTrashView = () => !!S.doc && !pageById(S.pageId) && isTrashed(S.pageId)
 const trashedIn = (doc, id) => { for (const e of trashOf(doc)) for (const p of e.pages) if (p.id === id) return p; return null }
 function needEdit() {
   if (S.mode === 'edit') return true
-  toast(tt('편집 모드에서만 할 수 있습니다'))
+  toast(tt('Only available in edit mode'))
   return false
 }
 const fmtWhen = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleString(UI_LOCALE) }
 const cloneJson = (v) => JSON.parse(JSON.stringify(v))
-const titleOf = (p) => (p && p.title) || tt('제목 없음')
+const titleOf = (p) => (p && p.title) || tt('Untitled')
 
 /** 저장할 버전 기록: 살아 있거나 휴지통에 있는 페이지의 것만(영구 삭제한 페이지의 기록은 저장할 때 빠진다) */
 function histForSave(doc) {
@@ -125,7 +125,7 @@ function normalizeExtras(doc, raw, fixId) {
     const ids = new Set(pages.map((p) => p.id))
     root.parent = null
     for (const p of pages) if (p !== root && (!ids.has(p.parent) || p.parent === p.id)) p.parent = root.id
-    return { ...t, id: str(t.id) || `tpl${i}`, name: str(t.name) || root.title || tt('제목 없는 템플릿'), icon: str(t.icon),
+    return { ...t, id: str(t.id) || `tpl${i}`, name: str(t.name) || root.title || tt('Untitled template'), icon: str(t.icon),
       created: isoOf(t.created), root: root.id, pages: [root, ...pages.filter((p) => p !== root)] }
   }).filter(Boolean)
   if (templates.length) doc.templates = templates; else delete doc.templates
@@ -148,7 +148,7 @@ function openPanel(title, cls = '') {
   const P = { body, close: () => { back.remove(); document.removeEventListener('keydown', onKey, true) } }
   const back = h('div', { class: 'modal-back', onmousedown: (e) => { if (e.target === back) P.close() } },
     h('div', { class: 'modal xp' + (cls ? ' ' + cls : ''), role: 'dialog', 'aria-modal': 'true' },
-      h('div', { class: 'xp-head' }, h('h2', null, ico(title)), h('button', { class: 'xp-x', title: tt('닫기 (Esc)'), onclick: () => P.close() }, svgIcon('x'))), body))
+      h('div', { class: 'xp-head' }, h('h2', null, ico(title)), h('button', { class: 'xp-x', title: tt('Close (Esc)'), onclick: () => P.close() }, svgIcon('x'))), body))
   const onKey = (e) => { // 위에 확인 창이 떠 있으면 그쪽이 먼저
     if (e.key !== 'Escape' || $$('.modal-back').pop() !== back) return
     e.preventDefault(); e.stopPropagation(); P.close()
@@ -163,7 +163,7 @@ function roBlocks(blocks, mark) {
   const dbRow = (b, ind) => {
     const d = dbPageOf(b.db) || trashedPage(b.db)
     return h('div', { class: 'blk', dataset: { id: b.id, type: 'database' }, style: `--indent:${ind}` },
-      h('div', { class: 'body' }, h('div', { class: 'db-missing' }, ...withIcon('database', tt('데이터베이스') + (d ? ' — ' + titleOf(d) : '')))))
+      h('div', { class: 'body' }, h('div', { class: 'db-missing' }, ...withIcon('database', tt('Database') + (d ? ' — ' + titleOf(d) : '')))))
   }
   try {
     // 편집기와 같은 방식으로 그린다(다단의 열 · 토글 제목 · 표 · 수식 …). 토글은 모두 펼치고 데이터베이스는 자리만 남긴다.
@@ -206,9 +206,9 @@ function toastAction(msg, label, fn, ms = 7000) {
 function moreMenuPageX() {
   const p = curPage(), edit = S.mode === 'edit', ok = isLivePage(p)
   return [
-    ok && !p.db && { label: tt('버전 기록'), icon: '🕘', hint: tt('{n}개', { n: histOf(p.id).length }, 'version') + ' · Ctrl+Alt+H', action: () => openHistory(p.id) },
-    ok && !p.db && edit && { label: tt('지금 버전 저장'), icon: '📌', hint: 'Ctrl+Alt+S', action: () => saveVersionNow(p.id) },
-    ok && edit && { label: tt('페이지 템플릿으로 저장'), icon: '🧩', hint: tt('하위 페이지 포함'), action: () => saveAsTemplate(p.id) },
+    ok && !p.db && { label: tt('Version history'), icon: '🕘', hint: tt('{n} items', { n: histOf(p.id).length }, 'version') + ' · Ctrl+Alt+H', action: () => openHistory(p.id) },
+    ok && !p.db && edit && { label: tt('Save version now'), icon: '📌', hint: 'Ctrl+Alt+S', action: () => saveVersionNow(p.id) },
+    ok && edit && { label: tt('Save as note template'), icon: '🧩', hint: tt('Includes sub-notes'), action: () => saveAsTemplate(p.id) },
   ].filter(Boolean)
 }
 /** 사이드바 문서 메뉴 */
@@ -216,24 +216,24 @@ function moreMenuDocX() {
   const n = trashOf().length
   const editing = S.mode === 'edit' ? tplEditRoots().length : 0
   return [
-    S.mode === 'edit' && { label: tt('페이지 템플릿…'), icon: '🧩', hint: editing ? tt('편집 중 {n}', { n: editing }) : tt('템플릿으로 새 페이지 · 관리'), action: () => openTemplates() },
-    { label: tt('휴지통…'), icon: '🗑', hint: n ? tt('{n}개', { n }) : tt('비어 있음'), action: openTrash },
+    S.mode === 'edit' && { label: tt('Note templates…'), icon: '🧩', hint: editing ? tt('Editing {n}', { n: editing }) : tt('New note from template · Manage'), action: () => openTemplates() },
+    { label: tt('Trash…'), icon: '🗑', hint: n ? tt('{n} items', { n }) : tt('Empty'), action: openTrash },
   ].filter(Boolean)
 }
 /** 사이드바 페이지 메뉴 */
 function pageMenuTplX(id) {
-  return [{ label: tt('페이지 템플릿으로 저장'), icon: '🧩', action: () => saveAsTemplate(id) }]
+  return [{ label: tt('Save as note template'), icon: '🧩', action: () => saveAsTemplate(id) }]
 }
 /** 휴지통의 페이지를 보는 동안의 ⋯ 메뉴. 열었으면 true. */
 function trashMoreMenu(anchor) {
   if (!isTrashView()) return false
   const entry = trashEntryOf(S.pageId), edit = S.mode === 'edit'
   openMenu(anchor.getBoundingClientRect(), [
-    { section: tt('휴지통에 있는 페이지') },
-    edit && { label: tt('복원'), icon: '↩', action: () => restoreTrash([entry.id]) },
-    edit && { label: tt('영구 삭제'), icon: '🗑', danger: true, action: async () => { if (await confirmPurge([entry])) purgeTrash([entry.id]) } },
-    { label: tt('휴지통…'), icon: '🗑', action: openTrash },
-    { label: tt('페이지 검색'), icon: '🔍', hint: 'Ctrl+P', action: openSearch },
+    { section: tt('Note in trash') },
+    edit && { label: tt('Restore'), icon: '↩', action: () => restoreTrash([entry.id]) },
+    edit && { label: tt('Delete permanently'), icon: '🗑', danger: true, action: async () => { if (await confirmPurge([entry])) purgeTrash([entry.id]) } },
+    { label: tt('Trash…'), icon: '🗑', action: openTrash },
+    { label: tt('Search notes'), icon: '🔍', hint: 'Ctrl+P', action: openSearch },
     hiddenDocumentMenuItem(anchor),
   ].filter(Boolean), { keyboard: true })
   return true

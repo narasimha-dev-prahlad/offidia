@@ -181,7 +181,7 @@ const errs = []
   const vpTxt = await page.locator('.dbpop .vpop').innerText()
   ok(/Layout/.test(vpTxt) && !/Property visibility/.test(vpTxt) && /Merge CSV/.test(vpTxt), 'Chart view update settings: Layout 있음 · Property visibility None · CSV 합치기 있음')
   await page.click('.dbpop [data-setting="layout"]')
-  ok(await page.locator('.dbpop label:has-text("Open pages in")').isVisible(), 'Chart Layout에서 Open pages in update settings')
+  ok(await page.locator('.dbpop label:has-text("Open notes in")').isVisible(), 'Chart Layout에서 Open pages in update settings')
   const cols = await page.locator('.dbpop .vpop .layouts').first().evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(' ').length)
   ok(cols === 4 && await page.locator('.dbpop .vpop .layouts').first().locator('.lay').count() === 9, 'Layout 9개(Feed Contains), 4열: ' + cols)
   await page.locator('.dbpop .vpop .layouts').nth(1).locator('button').nth(1).click(); await w()

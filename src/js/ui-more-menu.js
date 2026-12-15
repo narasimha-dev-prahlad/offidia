@@ -22,13 +22,13 @@ function inlineMd(html) {
     if (mdRawTags && (c.nodeName === 'U' || c.nodeName === 'MARK')) { const t = c.nodeName.toLowerCase(); return `<${t}>${walk(c, hard)}</${t}>` }
     if (c.nodeName === 'SPAN' && c.hasAttribute('data-tex')) return '$' + c.getAttribute('data-tex') + '$'
     if (wrap[c.nodeName]) return wrap[c.nodeName] + walk(c, hard + (c.nodeName === 'S' ? '~' : '*')) + wrap[c.nodeName]
-    if (c.nodeName === 'A') { const p = c.getAttribute('data-page') && pageById(c.getAttribute('data-page')); return `[${p ? p.title || tt('제목 없음') : walk(c, hard)}](${c.getAttribute('href')})` }
+    if (c.nodeName === 'A') { const p = c.getAttribute('data-page') && pageById(c.getAttribute('data-page')); return `[${p ? p.title || tt('Untitled') : walk(c, hard)}](${c.getAttribute('href')})` }
     return walk(c, hard)
   }).join('')
   return walk(d)
 }
 function pageToMarkdown(p) {
-  const head = '# ' + (p.title || tt('제목 없음')) + '\n\n'
+  const head = '# ' + (p.title || tt('Untitled')) + '\n\n'
   if (p.db) return head + dbToMarkdown(p) + '\n'
   const props = isRowPage(p) ? rowPropsMarkdown(p) : ''
   return head + (props ? props + '\n\n' : '') + blocksToMarkdown(p.blocks) + '\n'
@@ -53,9 +53,9 @@ function blocksToMarkdown(list) {
       case 'code': line = '```' + (b.lang || '') + '\n' + (b.text || '') + '\n```' + (b.caption ? '\n\n' + inlineMd(b.caption) : ''); break
       case 'divider': line = '---'; break
       case 'button': line = pad + '`[' + buttonText(b) + ']`'; break
-      case 'image': line = /^(https?:|[^:]*$)/.test(b.src || '') ? `![${htmlToText(b.caption)}](${b.src})` : tt('*(이미지: {caption})*', { caption: htmlToText(b.caption) || tt('첨부') }); break
+      case 'image': line = /^(https?:|[^:]*$)/.test(b.src || '') ? `![${htmlToText(b.caption)}](${b.src})` : tt('*(Image: {caption})*', { caption: htmlToText(b.caption) || tt('attachment') }); break
       case 'bookmark': case 'video': case 'audio': case 'file': case 'pdf': case 'embed': line = pad + mediaMarkdown(b); break
-      case 'page': { const q = pageById(b.page); line = `[${q ? q.title || tt('제목 없음') : tt('삭제된 페이지')}](#p/${b.page})`; break }
+      case 'page': { const q = pageById(b.page); line = `[${q ? q.title || tt('Untitled') : tt('Deleted note')}](#p/${b.page})`; break }
       case 'database': { const d = blockDb(b); line = d ? (d.title ? `**${d.title}**\n\n` : '') + dbToMarkdown(d, Array.isArray(b.views) ? b.id : '') : ''; break }
       default: { const def = BLOCK_DEFS[b.type]; line = def ? (def.md ? def.md(b, pad, all) : null) : pad + mdLineEsc(t) }
     }
@@ -97,7 +97,7 @@ function blocksToHtml(list) {
       case 'button': out += `<p>[${escapeHtml(buttonText(b))}]</p>`; break
       case 'image': { const src = resolveSrc(b.src); if (src) out += `<figure><img src="${escapeHtml(src)}"${imageExportAttrs(b)}>${b.caption ? `<figcaption>${b.caption}</figcaption>` : ''}</figure>`; break }
       case 'bookmark': case 'video': case 'audio': case 'file': case 'pdf': case 'embed': out += mediaHtml(b); break
-      case 'page': { const q = pageById(b.page); out += `<p>📄 ${escapeHtml(q ? q.title || tt('제목 없음') : tt('삭제된 페이지'))}</p>`; break }
+      case 'page': { const q = pageById(b.page); out += `<p>📄 ${escapeHtml(q ? q.title || tt('Untitled') : tt('Deleted note'))}</p>`; break }
       case 'database': { const d = blockDb(b); if (d) out += (d.title ? `<h3>${escapeHtml(d.title)}</h3>` : '') + dbToHtml(d, Array.isArray(b.views) ? b.id : ''); break }
       default: { const def = BLOCK_DEFS[b.type]; out += def ? (def.html ? def.html(b, list) : '') : `<p>${html}</p>` }
     }
@@ -108,13 +108,13 @@ function blocksToHtml(list) {
 function openMoreMenu(anchor) {
   if (trashMoreMenu(anchor)) return
   openMenu(anchor.getBoundingClientRect(), [
-    ...pageLookItems(anchor),
     ...pageToolItems(curPage(), S.mode === 'edit' && !pageLocked(curPage()), anchor),
-    { section: tt('페이지', null, 'menu') },
+    ...pageLookItems(anchor),
+    { section: tt('Note', null, 'menu') },
     moreMenuFav(),
-    { label: tt('페이지 검색'), icon: '🔍', hint: 'Ctrl+P', action: openSearch },
-    { label: tt('댓글 보기'), icon: '💬', hint: cmCountHint(), action: () => cmOpenPanel(anchor) },
-    { label: tt('이 페이지를 Markdown으로 복사'), icon: 'M', action: () => copyText(pageToMarkdown(curPage()), tt('Markdown을 복사했습니다')) },
+    { label: tt('Search notes'), icon: '🔍', hint: 'Ctrl+P', action: openSearch },
+    { label: tt('View comments'), icon: '💬', hint: cmCountHint(), action: () => cmOpenPanel(anchor) },
+    { label: tt('Copy note as Markdown'), icon: 'M', action: () => copyText(pageToMarkdown(curPage()), tt('Copied Markdown.')) },
     ...moreMenuPageX(),
     hiddenDocumentMenuItem(anchor),
   ].filter(Boolean), { keyboard: true })
@@ -123,36 +123,39 @@ function openMoreMenu(anchor) {
 
 function hiddenDocumentMenuItem(anchor) {
   if (document.body.classList.contains('side-hidden')) {
-    return { label: tt('문서 설정'), icon: 'settings', action: () => openDocumentMenu(anchor) }
+    return { label: tt('Document settings'), icon: 'settings', action: () => openDocumentMenu(anchor) }
   }
 }
 function openDocumentMenu(anchor) {
   const rect = (anchor === ui.wsName ? anchor.closest('.ws') : anchor).getBoundingClientRect()
   const items = [
-    { section: tt('문서') },
-    { label: tt('이름 바꾸기'), icon: '✎', action: beginDocRename },
-    S.mode === 'edit' && { label: tt('아이콘 바꾸기'), icon: 'smile', action: () => pickDocIcon(anchor === ui.wsName ? ui.wsIcon : anchor) },
-    S.mode === 'edit' && peopleOf().length && { label: tt('구성원…'), icon: 'users', hint: tt('이름 고치기'), action: () => void openPeopleDialog() },
-    { section: tt('설정') },
+    { section: tt('Document') },
+    { label: tt('Rename'), icon: '✎', action: beginDocRename },
+    S.mode === 'edit' && { label: tt('Change icon'), icon: 'smile', action: () => pickDocIcon(anchor === ui.wsName ? ui.wsIcon : anchor) },
+    S.mode === 'edit' && peopleOf().length && { label: tt('Members…'), icon: 'users', hint: tt('Edit names'), action: () => void openPeopleDialog() },
+    { section: tt('Settings') },
     ...moreMenuExtra(anchor),
-    { label: tt('개인정보처리방침'), icon: 'lock', action: () => window.open('https://cr545l.github.io/offidia/privacy.html', '_blank', 'noopener') },
+    { label: tt('Privacy Policy'), icon: 'lock', action: () => window.open('https://cr545l.github.io/offidia/privacy.html', '_blank', 'noopener') },
     mermaidCdnItem(),
-    { section: tt('문서 작업') },
-    { label: tt('새 문서…'), icon: 'square-pen', hint: tt('빈 문서 · 독립된 파일'), action: startNewDocument },
-    { label: tt('사본 다운로드'), icon: 'save', hint: tt('지금 내용이 담긴 새 HTML 파일'), action: downloadCopy },
-    S.mode === 'edit' && { label: tt('문서 나누기…'), icon: 'copy', hint: tt('페이지 일부를 새 HTML 파일로 옮기기'), action: () => void splitFlow() },
-    { label: tt('내보내기…'), icon: 'upload', hint: 'Markdown · HTML · PDF', action: openExportDialog },
-    { label: tt('가져오기…'), icon: 'download', hint: tt('Markdown · 노션(zip · API) · Word · Evernote · offidia 문서'), action: openImportDialog },
+    { section: tt('Document actions') },
+    !MONGO.on && { label: tt('New document…'), icon: 'square-pen', hint: tt('Blank · standalone file'), action: startNewDocument },
+    MONGO.on && { section: tt('Notebooks') },
+    MONGO.on && { label: tt('Notebook list…'), action: () => void openNotebookListMenu(rect) },
+    MONGO.on && { label: tt('New notebook…'), icon: 'square-pen', action: () => void startNewDocument() },
+    { label: tt('Download a copy'), icon: 'save', hint: tt('A new HTML file with the current content'), action: downloadCopy },
+    S.mode === 'edit' && { label: tt('Split document…'), icon: 'copy', hint: tt('Move some notes to new HTML files'), action: () => void splitFlow() },
+    { label: tt('Export…'), icon: 'upload', hint: 'Markdown · HTML · PDF', action: openExportDialog },
+    { label: tt('Import…'), icon: 'download', hint: tt('Markdown · Notion (zip · API) · Word · Evernote · offidia document'), action: openImportDialog },
     ...moreMenuDocX(),
     ((!F.handle && cloudLink()) || (S.mode === 'view' && F.handle?.cloud)) && { label: cloudLocalEditLabel(), icon: 'cloud-off', action: cloudEditLocally },
     // 잇기만 여기에. 파일을 쓸 수 있는 브라우저나 WebDAV 서버가 내준 페이지는 연결 안내(파일 선택 · 서버 · 클라우드…), 아니면 바로 클라우드.
     // 이은 뒤의 메뉴(끊기 · 열 때 바로 연결)는 오른쪽 위 상태 표시를 눌러 연다(sync-file.js의 openConnMenu).
-    (!F.handle || window.offidiaMobile) && { label: tt('서버에 연결'), icon: 'cloud', hint: tt('실시간 저장'), action: () => {
+    (!F.handle || window.offidiaMobile) && !MONGO.on && { label: tt('Connect to server'), icon: 'cloud', hint: tt('Saves in real time'), action: () => {
       const connections = window.offidiaMobile?.connectionMenu() ?? [
-        { label: tt('서버에 연결'), icon: 'cloud', action: async () => {
+        { label: tt('Connect to server'), icon: 'cloud', action: async () => {
           if (await connectFlow()) setMode('edit')
         } },
-        { label: tt('WebDAV 주소로 연결'), icon: 'cloud', action: async () => {
+        { label: tt('Connect by WebDAV URL'), icon: 'cloud', action: async () => {
           if (await davConnectAddress()) setMode('edit')
         } },
       ]
@@ -163,5 +166,88 @@ function openDocumentMenu(anchor) {
   const opened = openMenu(rect, items.filter(Boolean), { keyboard: true, cls: 'doc-menu', minWidth: ui.sidebar.offsetWidth - 16,
     onClose: () => anchor.setAttribute('aria-expanded', 'false') })
   if (opened) anchor.setAttribute('aria-expanded', 'true')
+}
+
+async function openNotebookListMenu(rect) {
+  let docs = []
+  try { docs = (await mongoApi('/api/docs')).docs || [] } catch { toast(tt('Could not load the notebook list'), 4000); return }
+  const items = [
+    { section: tt('Notebooks') },
+    ...docs.map((nb) => ({ label: nb.title || tt('Untitled'), checked: nb.docId === S.doc.docId, hint: nb.modified ? new Date(nb.modified).toLocaleDateString(UI_LOCALE) : '', action: () => openNotebookActionMenu(rect, nb) })),
+    { label: tt('New notebook…'), icon: 'square-pen', action: () => void startNewDocument() },
+  ]
+  openMenu(rect, items, { keyboard: true, cls: 'doc-menu', minWidth: ui.sidebar.offsetWidth - 16 })
+}
+function openNotebookActionMenu(rect, nb) {
+  const cur = nb.docId === S.doc.docId
+  const items = [
+    { section: nb.title || tt('Untitled') },
+    !cur && { label: tt('Open'), action: () => void mongoSwitchDoc(nb.docId) },
+    { label: tt('Rename'), icon: 'pencil', action: () => void renameNotebook(nb, rect) },
+    { label: tt('Delete…'), icon: 'trash-2', danger: true, action: () => void deleteNotebookFlow(nb, rect) },
+  ].filter(Boolean)
+  openMenu(rect, items, { keyboard: true, cls: 'doc-menu', minWidth: ui.sidebar.offsetWidth - 16 })
+}
+async function renameNotebook(nb, rect) {
+  const input = h('input', { type: 'text', value: nb.title || '', spellcheck: 'false', 'aria-label': tt('New name') })
+  const ok = await modal({ title: tt('Rename'), body: h('div', { class: 'x-form' }, input),
+    actions: [{ label: tt('Cancel') }, { label: tt('Save'), value: true, primary: true }],
+    onOpen: () => { input.focus(); input.select() } })
+  if (!ok) return
+  const title = input.value.trim()
+  if (!title || title === nb.title) { void openNotebookListMenu(rect); return }
+  if (nb.docId === S.doc.docId && dirty()) await flush()
+  try {
+    const assembled = await mongoApi(`/api/docs/${encodeURIComponent(nb.docId)}`)
+    const meta = mongoMetaOf(assembled.doc); meta.title = title; meta.assetsManifest = assembled.assetsManifest || {}
+    await mongoApi(`/api/docs/${encodeURIComponent(nb.docId)}/meta`, { method: 'PUT', json: { baseRev: assembled.rev, meta } })
+    if (nb.docId === S.doc.docId) { S.doc.title = title; MONGO.metaHash = mongoMetaHash(S.doc); renderAll() }
+  } catch { toast(tt('Could not rename the notebook'), 4000); return }
+  toast(tt('Saved'), 3000)
+  void openNotebookListMenu(rect)
+}
+async function freshNotebook() {
+  const home = newPage('')
+  const fresh = normalizeDoc({ format: FORMAT, version: 1, docId: uuid(), title: tt('New document'), home: home.id, modified: nowIso(), pages: [home] })
+  endRun(); checkpoint()
+  closeMenu(); closePop(); hideFmt(); clearBlockSel(); hideGutter()
+  if (PEEK) dropPeek()
+  S.doc = fresh; S.undo = []; S.redo = []; S.carried = null; S.detached = false
+  S.rev++; S.savedRev = S.rev; S.expanded = new Set([home.id]); S.pageId = home.id
+  F.error = null; F.conflict = null
+  await mongoCreateForNewDoc(fresh)
+  renderAll(); go(home.id, { replace: true })
+}
+async function deleteNotebookFlow(nb, rect) {
+  const name = nb.title || tt('Untitled')
+  const yes = await modal({ title: tt('Delete notebook'), body: h('p', null, tt('Delete notebook “{name}”? All notes in this notebook will be deleted.', { name })),
+    actions: [{ label: tt('Cancel') }, { label: tt('Delete'), value: true, danger: true }] })
+  if (!yes) return
+  const cur = nb.docId === S.doc.docId
+  try {
+    if (cur) {
+      if (dirty()) await flush()
+      if (dirty() || F.conflict || F.error) { draftPut(); toast(tt('Could not save, so the notebook was not deleted'), 4000); return }
+      mongoFlushChats()
+      lsSet(LAST_DOC_KEY, null)
+      MONGO.epoch++; clearInterval(F.poll); clearTimeout(F.timer); clearTimeout(MONGO.chatsTimer); clearTimeout(draftTimer)
+      MONGO.switching = true
+      let rest = null
+      try {
+        await mongoApi(`/api/docs/${encodeURIComponent(nb.docId)}`, { method: 'DELETE' })
+        lsSet('offidia:draft:' + nb.docId, null)
+        rest = ((await mongoApi('/api/docs')).docs || []).filter((d) => d.docId !== nb.docId)
+      } catch { rest = null }
+      MONGO.switching = false
+      if (rest && rest.length && await mongoSwitchDoc(rest[0].docId)) { /* 다른 노트북으로 전환 완료 */ }
+      else await freshNotebook()
+    } else {
+      await mongoApi(`/api/docs/${encodeURIComponent(nb.docId)}`, { method: 'DELETE' })
+      lsSet('offidia:draft:' + nb.docId, null)
+      if (lsGet(LAST_DOC_KEY, '') === nb.docId) lsSet(LAST_DOC_KEY, S.doc.docId)
+      void openNotebookListMenu(rect)
+    }
+    toast(tt('Notebook deleted'), 3000)
+  } catch { try { mongoAdoptHandle() } catch { /* 무시 */ } toast(tt('Could not delete the notebook'), 4000) }
 }
 

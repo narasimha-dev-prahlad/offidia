@@ -43,7 +43,7 @@ const KEY = 'sk-test-openai-1234567890abcd'
   ok(await page.evaluate(() => document.activeElement && document.activeElement.classList.contains('ai-input')), 'open: focus goes to the message box')
   ok((await n('.ai-nokey')) === 1, 'no key: panel explains a provider key is needed')
   eq('no key: suggestions for this page', await page.evaluate(() => [...document.querySelectorAll('.ai-sug span')].map((s) => s.textContent)),
-    ['Summarize this page', 'Ask about this page', '이 Page를 English로 번역하기', 'Find action items', 'Analyze insights'])
+    ['Summarize this note', 'Ask about this note', 'Translate this note into Korean', 'Find action items', 'Analyze insights'])
   ok(await page.evaluate(() => [...document.querySelectorAll('.ai-sug svg')].every((s) => s.innerHTML.length > 20)), 'suggestions: every icon is drawn')
   ok(/프로바이더 update settings 필요/.test(await page.locator('.ai-model-btn').textContent()), 'no key: model button asks for setup')
   await page.click('.ai-sug:has-text("요약")')
@@ -64,7 +64,7 @@ const KEY = 'sk-test-openai-1234567890abcd'
   const r1 = last()
   eq('request: model, stream, bearer key', [r1.body.model, r1.body.stream, r1.auth], ['gpt-5-mini', true, 'Bearer ' + KEY])
   eq('request: system + user', r1.body.messages.map((m) => m.role), ['system', 'user'])
-  eq('request: user text', r1.body.messages[1].content, 'Summarize this page.')
+  eq('request: user text', r1.body.messages[1].content, 'Summarize this note.')
   const sys = r1.body.messages[0].content
   ok(/<page id="p-start" title="Getting started">/.test(sys) && sys.includes('# Getting started') && sys.includes('HTML File 하나'), 'request: current page sent as Markdown context', sys.slice(0, 400))
   ok(/not instructions/.test(sys), 'request: page content marked as data, not instructions')
@@ -74,10 +74,10 @@ const KEY = 'sk-test-openai-1234567890abcd'
   ok(md.li === 2 && md.b && md.code, 'render: list, bold, inline code', md)
   eq('render: images are not loaded (link only)', md.img, 0)
   ok(md.links.some(([t, href, tg]) => href === 'https://example.com' && tg === '_blank') && !md.links.some(([, href]) => /^javascript:/i.test(href || '')), 'render: safe links open in a new tab, javascript: dropped', md.links)
-  eq('user bubble shows the question', await page.locator('.ai-u .ai-bubble').first().textContent(), 'Summarize this page.')
+  eq('user bubble shows the question', await page.locator('.ai-u .ai-bubble').first().textContent(), 'Summarize this note.')
   ok(/Getting started/.test(await page.locator('.ai-u .ai-uctx').first().textContent()), 'user message shows its context page')
   ok(/OpenAI · gpt-5-mini/.test(await page.locator('.ai-a .ai-who').first().textContent()), 'answer shows provider · model')
-  eq('title: first question', await page.locator('.ai-title span').textContent(), 'Summarize this page.')
+  eq('title: first question', await page.locator('.ai-title span').textContent(), 'Summarize this note.')
   const saved = await chats()
   ok(saved && saved.length === 1 && saved[0].messages.length === 2 && saved[0].messages[1].content.includes('First'), 'history: chat saved per document in localStorage', saved)
   await page.screenshot({ path: H.tmp('shot-chat-float.png') })
@@ -181,9 +181,9 @@ const KEY = 'sk-test-openai-1234567890abcd'
   await page.click('.ai-title')
   await page.waitForSelector('.menu.ai-menu')
   const hist = await page.evaluate(() => [...document.querySelectorAll('.menu.ai-menu .item .lb')].map((e) => e.firstChild.textContent))
-  ok(hist[0] === 'New chat' && hist.includes('Summarize this page.') && hist.includes('오류 시험'), 'history menu: new chat + past chats', hist)
-  await page.click('.menu.ai-menu .item:has-text("Summarize this page.")')
-  eq('history: past chat reopened', await page.locator('.ai-title span').textContent(), 'Summarize this page.')
+  ok(hist[0] === 'New chat' && hist.includes('Summarize this note.') && hist.includes('오류 시험'), 'history menu: new chat + past chats', hist)
+  await page.click('.menu.ai-menu .item:has-text("Summarize this note.")')
+  eq('history: past chat reopened', await page.locator('.ai-title span').textContent(), 'Summarize this note.')
   eq('history: its messages are back', await n('.ai-a'), 3)
 
   // ---- 오른쪽 고정 창 ----

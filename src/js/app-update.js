@@ -81,13 +81,13 @@ function updCheck({ manual = false } = {}) {
       r = await fetch(UPDATE_API, { headers: { Accept: 'application/vnd.github+json' }, cache: manual ? 'no-store' : 'default', signal: ctl.signal })
       if (r.ok) j = await r.json().catch(() => null)
     } catch {
-      throw updError('NetworkError', ctl.signal.aborted ? tt('GitHub이 응답하지 않습니다') : tt('GitHub에 연결할 수 없습니다(오프라인?)'))
+      throw updError('NetworkError', ctl.signal.aborted ? tt('GitHub isn’t responding') : tt('Can’t reach GitHub (offline?)'))
     } finally { clearTimeout(timer) }
     if (r.status === 403 || r.status === 429) { // 요청 한도: 알던 정보는 두고 시각만 남겨 한동안 묻지 않는다
       updSave({ ...(UPD.info || { none: true }), at: Date.now() })
-      throw updError('RateLimit', tt('GitHub 요청 한도를 넘었습니다. 한 시간쯤 뒤에 다시 시도하세요.'))
+      throw updError('RateLimit', tt('Hit GitHub’s request limit. Try again in about an hour.'))
     }
-    if (!r.ok && r.status !== 404) throw updError('HttpError', tt('GitHub 응답 오류 ({status})', { status: r.status }))
+    if (!r.ok && r.status !== 404) throw updError('HttpError', tt('GitHub returned an error ({status})', { status: r.status }))
     let info = { at: Date.now(), none: true } // 404: 아직 릴리즈가 없다
     const tag = isObj(j) ? str(j.tag_name).trim() : ''
     if (verParse(tag)) {
@@ -102,7 +102,7 @@ function updCheck({ manual = false } = {}) {
 function updSave(info) { UPD.info = info; lsSet(UPDATE_KEY, info); renderUpdateBadge() }
 /** ⋯ 메뉴 › 업데이트 확인 */
 async function updManualCheck() {
-  toast(tt('새 버전을 확인하는 중…'), 20000)
+  toast(tt('Checking for a new version…'), 20000)
   let err = null
   try { await updCheck({ manual: true }) } catch (e) { err = e }
   hideToast()
@@ -117,15 +117,15 @@ function renderUpdateBadge() {
   const i = updAvailable()
   el.hidden = !i
   if (!i) { el.textContent = ''; return }
-  el.title = tt('새 버전 {version} — 눌러서 업데이트', { version: i.version })
+  el.title = tt('New version {version} — click to update', { version: i.version })
   el.setAttribute('aria-label', el.title)
-  el.replaceChildren(svgIcon('arrow-up'), h('span', null, tt('새 버전 {version}', { version: i.version })))
+  el.replaceChildren(svgIcon('arrow-up'), h('span', null, tt('New version {version}', { version: i.version })))
 }
 /** ⋯ 메뉴의 설정 칸 */
 function updMenuItem() {
   const i = updAvailable()
-  return i ? { label: tt('새 버전으로 업데이트…'), icon: 'arrow-up', hint: APP_VERSION + ' → ' + i.version, action: () => openUpdateDialog() }
-    : { label: tt('업데이트 확인'), icon: 'refresh-cw', hint: 'v' + APP_VERSION, action: updManualCheck }
+  return i ? { label: tt('Update to the new version…'), icon: 'arrow-up', hint: APP_VERSION + ' → ' + i.version, action: () => openUpdateDialog() }
+    : { label: tt('Check for updates'), icon: 'refresh-cw', hint: 'v' + APP_VERSION, action: updManualCheck }
 }
 /** 새 앱을 어디에 쓰는가: 'file' 연결된 로컬 파일 · 서버(WebDAV)의 이 파일 · 'connect' 이 파일에 먼저 연결 · 'download' 새 파일 내려받기 */
 function updMode() {
@@ -134,10 +134,10 @@ function updMode() {
   return 'download'
 }
 function updModeNote(mode) {
-  return mode === 'file' ? tt('{name}의 앱 부분을 새 버전으로 바꿉니다. 문서 내용은 그대로 둡니다.', { name: F.handle.name })
-    : mode === 'connect' ? tt('이 파일에 쓰기 권한을 주면 앱 부분을 새 버전으로 바꿉니다. 문서 내용은 그대로 둡니다.')
-      : S.detached ? tt('지금 문서(새 문서)를 담은 새 버전 파일을 내려받습니다. 지금 열려 있는 파일은 바뀌지 않습니다.')
-        : tt('지금 문서를 담은 새 버전 파일을 내려받습니다. 지금 파일 대신 그 파일을 여세요.')
+  return mode === 'file' ? tt('Replaces the app part of {name} with the new version. Your document stays as it is.', { name: F.handle.name })
+    : mode === 'connect' ? tt('Give write access to this file and its app part is replaced with the new version. Your document stays as it is.')
+      : S.detached ? tt('Downloads a file with the new version and the current (new) document. The file open now is left unchanged.')
+        : tt('Downloads the new version with your current document inside. Open that file instead of this one.')
 }
 /** 릴리즈 노트(Markdown)를 읽기 좋게: 제목 줄은 굵게, 목록 줄은 점, **굵게** · `코드` · [글](주소)는 글만 남긴다. 모두 글자로 넣는다(HTML로 읽지 않는다) */
 function updNotesEl(md) {
@@ -159,21 +159,21 @@ async function openUpdateDialog(err = null) {
   const parts = []
   if (i) {
     const date = updDate(i.published)
-    parts.push(h('p', null, tt('지금 버전 {current} → 새 버전 {version}', { current: APP_VERSION, version: i.version }) + (date ? ' · ' + date : '')))
+    parts.push(h('p', null, tt('Current version {current} → new version {version}', { current: APP_VERSION, version: i.version }) + (date ? ' · ' + date : '')))
     if (i.notes.trim()) parts.push(updNotesEl(i.notes))
     parts.push(h('p', { class: 'x-note' }, updModeNote(mode)))
   } else {
-    parts.push(h('p', null, err ? tt('업데이트를 확인하지 못했습니다: {error}', { error: err.message })
-      : last && last.none ? tt('아직 올라온 릴리즈가 없습니다.') : tt('최신 버전을 쓰고 있습니다.')))
-    parts.push(h('p', null, tt('지금 버전 {current}', { current: APP_VERSION })
-      + (last && last.at ? ' · ' + tt('마지막 확인 {time}', { time: new Date(last.at).toLocaleString(UI_LOCALE) }) : '')))
+    parts.push(h('p', null, err ? tt('Couldn’t check for updates: {error}', { error: err.message })
+      : last && last.none ? tt('No release has been published yet.') : tt('You’re on the latest version.')))
+    parts.push(h('p', null, tt('Current version {current}', { current: APP_VERSION })
+      + (last && last.at ? ' · ' + tt('Last checked {time}', { time: new Date(last.at).toLocaleString(UI_LOCALE) }) : '')))
   }
-  parts.push(h('p', { class: 'x-note' }, h('a', { href: i ? i.url : UPDATE_PAGE, target: '_blank', rel: 'noopener' }, tt('GitHub에서 릴리즈 보기'))))
-  parts.push(h('label', { class: 'x-row upd-auto' }, h('span', null, tt('시작할 때 새 버전 확인')), auto))
-  const v = await modal({ title: i ? tt('새 버전 {version}', { version: i.version }) : tt('업데이트'), body: h('div', { class: 'upd-body' }, parts),
+  parts.push(h('p', { class: 'x-note' }, h('a', { href: i ? i.url : UPDATE_PAGE, target: '_blank', rel: 'noopener' }, tt('View releases on GitHub'))))
+  parts.push(h('label', { class: 'x-row upd-auto' }, h('span', null, tt('Check for new versions on startup')), auto))
+  const v = await modal({ title: i ? tt('New version {version}', { version: i.version }) : tt('Update'), body: h('div', { class: 'upd-body' }, parts),
     actions: i
-      ? [{ label: tt('받은 파일로…'), value: 'file' }, { label: tt('닫기'), value: null }, { label: mode === 'download' ? tt('새 버전 내려받기') : tt('업데이트'), value: 'go', primary: true }]
-      : [{ label: tt('받은 파일로…'), value: 'file' }, { label: tt('다시 확인'), value: 'check' }, { label: tt('닫기'), value: null, primary: true }] })
+      ? [{ label: tt('From a downloaded file…'), value: 'file' }, { label: tt('Close'), value: null }, { label: mode === 'download' ? tt('Download the new version') : tt('Update'), value: 'go', primary: true }]
+      : [{ label: tt('From a downloaded file…'), value: 'file' }, { label: tt('Check again'), value: 'check' }, { label: tt('Close'), value: null, primary: true }] })
   // 아래는 모두 단추 클릭(사용자 제스처) 안에서 이어진다: 파일 고르기 창 · 쓰기 권한 요청이 막히지 않는다
   if (v === 'go') return updFromRelease(i)
   if (v === 'file') return updFromFile()
@@ -183,11 +183,11 @@ async function openUpdateDialog(err = null) {
 // ---- 받기 ----
 /** 받은 글이 offidia 앱인지 확인하고 그 앱 버전을 돌려준다. want가 있으면 그 버전이어야 한다 */
 function updCheckHtml(html, want) {
-  if (!str(html).slice(0, 4000).includes('<meta name="generator" content="offidia">') || !locateDocBlock(html)) throw updError('InvalidFile', tt('offidia 파일이 아닙니다'))
+  if (!str(html).slice(0, 4000).includes('<meta name="generator" content="offidia">') || !locateDocBlock(html)) throw updError('InvalidFile', tt('Not an offidia file'))
   const m = /\nconst APP_VERSION = '([^'\n]+)'/.exec(html)
   const v = m ? m[1] : ''
-  if (!verParse(v)) throw updError('InvalidFile', tt('이 파일의 앱 버전을 알 수 없습니다(업데이트 기능이 없던 옛 파일?)'))
-  if (want && v !== want) throw updError('InvalidFile', tt('받은 파일의 버전({got})이 릴리즈({want})와 다릅니다', { got: v, want }))
+  if (!verParse(v)) throw updError('InvalidFile', tt('Can’t tell this file’s app version (an old file from before updates?)'))
+  if (want && v !== want) throw updError('InvalidFile', tt('The downloaded file’s version ({got}) doesn’t match the release ({want})', { got: v, want }))
   return v
 }
 async function updFetch(info) {
@@ -195,10 +195,10 @@ async function updFetch(info) {
   try {
     let r
     try { r = await fetch(updateRawUrl(info.tag), { cache: 'no-store', signal: ctl.signal }) } catch {
-      throw updError('NetworkError', ctl.signal.aborted ? tt('내려받기가 너무 오래 걸립니다') : tt('GitHub에 연결할 수 없습니다(오프라인?)'))
+      throw updError('NetworkError', ctl.signal.aborted ? tt('The download is taking too long') : tt('Can’t reach GitHub (offline?)'))
     }
-    if (r.status === 404) throw updError('NotFoundError', tt('릴리즈 {tag}에 offidia.html이 없습니다. Publish 커맨드로 올린 릴리즈인지 확인하세요.', { tag: info.tag }))
-    if (!r.ok) throw updError('HttpError', tt('새 버전을 받지 못했습니다 ({status})', { status: r.status }))
+    if (r.status === 404) throw updError('NotFoundError', tt('Release {tag} has no offidia.html. Check that it was published with the Publish command.', { tag: info.tag }))
+    if (!r.ok) throw updError('HttpError', tt('Couldn’t download the new version ({status})', { status: r.status }))
     const html = await r.text()
     updCheckHtml(html, info.version)
     return html
@@ -209,8 +209,8 @@ async function updConnect() {
   const re = await rememberedHandle()
   if (re && (await adopt(re, true, false, true))) return true // 이 페이지 자신의 파일일 때만(아니면 아래에서 고르게 한다)
   if (IS_WINDOWS_PATH) await copyQuiet(FILE_PATH)
-  toast(IS_WINDOWS_PATH ? tt('선택 창에서 지금 열려 있는 이 파일을 고르세요. 파일 경로를 클립보드에 복사했습니다(Ctrl+V).')
-    : tt('선택 창에서 지금 열려 있는 이 파일을 고르세요.'), 6000)
+  toast(IS_WINDOWS_PATH ? tt('In the file picker, choose this file you have open. Its path is on the clipboard (Ctrl+V).')
+    : tt('In the file picker, choose this file you have open.'), 6000)
   return pickAndAdopt(null)
 }
 async function updFromRelease(info) {
@@ -219,7 +219,7 @@ async function updFromRelease(info) {
   UPD.busy = true
   let html
   try {
-    toast(tt('새 버전 {version} 받는 중…', { version: info.version }), 90000)
+    toast(tt('Downloading version {version}…', { version: info.version }), 90000)
     html = await updFetch(info)
   } catch (err) { UPD.busy = false; hideToast(); return updFailed(err) }
   return updInstall(html, info.version)
@@ -235,10 +235,10 @@ function updFromFile() {
     let html, version
     try { html = await f.text(); version = updCheckHtml(html) } catch (err) { toast(tt('{name}: {error}', { name: f.name, error: err.message }), 5000); return }
     const newer = verCmp(version, APP_VERSION) > 0, mode = updMode()
-    const v = await modal({ title: newer ? tt('받은 파일로 업데이트') : tt('같거나 낮은 버전입니다'), body: h('div', null,
-      h('p', null, tt('지금 버전 {current} → 고른 파일 {version}', { current: APP_VERSION, version })),
+    const v = await modal({ title: newer ? tt('Update from a downloaded file') : tt('Same or older version'), body: h('div', null,
+      h('p', null, tt('Current version {current} → chosen file {version}', { current: APP_VERSION, version })),
       h('p', { class: 'x-note' }, updModeNote(mode))),
-    actions: [{ label: tt('취소'), value: null }, { label: mode === 'download' ? tt('새 버전 내려받기') : newer ? tt('업데이트') : tt('그래도 바꾸기'), value: 'go', primary: newer, danger: !newer }] })
+    actions: [{ label: tt('Cancel'), value: null }, { label: mode === 'download' ? tt('Download the new version') : newer ? tt('Update') : tt('Replace anyway'), value: 'go', primary: newer, danger: !newer }] })
     if (v !== 'go' || UPD.busy) return
     if (mode === 'connect' && !(await updConnect())) return
     UPD.busy = true
@@ -255,22 +255,22 @@ async function updInstall(html, version) {
     if (updMode() !== 'file') {
       hideToast()
       downloadHtml(await docOutData(docOut(html, S.doc)))
-      await modal({ title: tt('새 버전을 내려받았습니다'), body: h('div', null,
-        h('p', null, tt('내려받은 파일에 지금 문서와 새 버전({version}) 앱이 함께 들어 있습니다.', { version })),
-        h('p', null, S.detached ? tt('내려받은 파일을 열어 새 문서를 이어서 쓰세요.') : tt('지금 열려 있는 파일을 내려받은 파일로 바꾼 뒤 그 파일을 여세요.'))) })
+      await modal({ title: tt('New version downloaded'), body: h('div', null,
+        h('p', null, tt('The downloaded file holds your current document and the new app ({version}).', { version })),
+        h('p', null, S.detached ? tt('Open the downloaded file to keep working on the new document.') : tt('Replace the file you have open with the downloaded one, then open it.'))) })
       return
     }
     const handle = F.handle
     await updWrite(html)
     // 이 페이지 자신의 파일에 썼으면 다시 열어 새 앱을 띄운다(서버의 파일은 언제나 이 페이지의 주소다). 새 문서가 쓰는 파일은 이 페이지의 파일이 아니다
     if (!S.detached && !handle.davTarget && (handle.dav || (handle.name === FILE_NAME && location.protocol === 'file:'))) {
-      toast(tt('새 버전({version})으로 다시 엽니다…', { version }), 10000)
+      toast(tt('Reopening with the new version ({version})…', { version }), 10000)
       if (dirty()) draftPut() // 쓰는 사이 들어온 변경: 다시 열면 복구를 묻는다
       S.reloading = true // 떠나기 확인(beforeunload)을 건너뛴다
       location.reload()
     } else {
       hideToast()
-      await modal({ title: tt('새 버전으로 바꿨습니다'), body: tt('{name}을(를) 새 버전({version})으로 바꿨습니다. 그 파일을 다시 열면 새 버전이 실행됩니다.', { name: handle.name, version }) })
+      await modal({ title: tt('Updated to the new version'), body: tt('Updated {name} to the new version ({version}). Open that file again to run the new version.', { name: handle.name, version }) })
     }
   } catch (err) {
     hideToast()
@@ -283,9 +283,9 @@ async function updWrite(html) {
   if (dirty()) await flush()
   return diskTask(async () => {
     const handle = F.handle
-    if (!handle || handle.cloud) throw updError('NotConnected', tt('연결된 파일이 없습니다'))
-    if (F.conflict) throw updError('Conflict', tt('파일과의 충돌을 먼저 해결하세요'))
-    const changed = () => updError('Changed', tt('파일이 다른 곳에서 바뀌었습니다. 바뀐 내용을 불러온 뒤 다시 시도하세요.'))
+    if (!handle || handle.cloud) throw updError('NotConnected', tt('No file is connected'))
+    if (F.conflict) throw updError('Conflict', tt('Resolve the conflict with the file first'))
+    const changed = () => updError('Changed', tt('The file was changed elsewhere. Load the changes, then try again.'))
     const rev = S.rev, o = docOut(html, S.doc), out = await docOutData(o) // 큰 문서는 Blob(core-fileformat.js)
     let after
     if (handle.save) { // 서버: "마지막으로 본 버전일 때만" 쓴다(sync-dav.js)
@@ -310,10 +310,10 @@ async function updWrite(html) {
 }
 async function updFailed(err) {
   console.warn('[offidia] 업데이트 실패', err)
-  const v = await modal({ title: tt('업데이트하지 못했습니다'), body: h('div', null,
+  const v = await modal({ title: tt('Couldn’t update'), body: h('div', null,
     h('p', null, (err && err.message) || String(err)),
-    h('p', null, tt('릴리즈 페이지에서 offidia.html을 내려받은 뒤 “받은 파일로…”를 눌러 그 파일을 고르면 같은 방법으로 업데이트합니다.'))),
-  actions: [{ label: tt('닫기'), value: null }, { label: tt('릴리즈 페이지 열기'), value: 'page' }, { label: tt('받은 파일로…'), value: 'file', primary: true }] })
+    h('p', null, tt('Download offidia.html from the releases page, then click “From a downloaded file…” and choose it to update the same way.'))),
+  actions: [{ label: tt('Close'), value: null }, { label: tt('Open the releases page'), value: 'page' }, { label: tt('From a downloaded file…'), value: 'file', primary: true }] })
   if (v === 'page') window.open((UPD.info && UPD.info.url) || UPDATE_PAGE, '_blank', 'noopener')
   if (v === 'file') updFromFile()
 }

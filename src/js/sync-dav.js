@@ -49,7 +49,7 @@ async function davFetch(method, opt = {}, target) {
       cache: method === 'GET' ? 'no-cache' : 'no-store', signal: ctl.signal })
     return { status: r.status, ok: r.ok, headers: r.headers, body: as === 'blob' && r.ok ? await r.blob() : await r.text() }
   } catch (e) {
-    throw cloudError('NetworkError', e && e.name === 'AbortError' ? tt('서버가 응답하지 않습니다(시간 초과)') : tt('서버에 연결할 수 없습니다(네트워크를 확인하세요)'))
+    throw cloudError('NetworkError', e && e.name === 'AbortError' ? tt("The server isn't responding (timed out)") : tt("Can't reach the server (check your network)"))
   } finally { clearTimeout(timer) }
 }
 /** ETag → 견주고 If-Match에 쓸 값. 압축이 붙인 표시를 뗀다: W/"x"(nginx gzip) → "x", "x-gzip" · "x;gzip"(Apache mod_deflate) → "x" */
@@ -64,23 +64,23 @@ function davMeta(hd, target) {
   const modified = Date.parse(hd.get('last-modified') || '') || 0
   return { rev: tag || (modified ? 'm' + modified : ''), size: hd.get('content-encoding') ? 0 : +hd.get('content-length') || 0, modified }
 }
-const davConflict = () => cloudError('ConflictError', tt('서버의 파일이 그 사이 다른 곳에서 바뀌었습니다'))
+const davConflict = () => cloudError('ConflictError', tt('The file on the server was changed elsewhere in the meantime'))
 /** 실패 응답 → 알맞은 오류(sync-file.js가 이름으로 나눠 다룬다) */
 function davCheck(res, what) {
   if (res.ok) return res
   const s = res.status
   if (s === 412) throw davConflict()
-  if (s === 401) throw cloudError('NotAllowedError', tt('서버에 로그인해야 합니다 (HTTP 401)'))
-  if (s === 403 || s === 405) throw cloudError('NotAllowedError', tt('서버가 이 요청을 허락하지 않습니다 (HTTP {status})', { status: s }))
-  if (s === 404 || s === 410) throw cloudError('NotFoundError', tt('서버에서 파일을 찾을 수 없습니다'))
-  if (s === 507) throw cloudError('QuotaExceededError', tt('서버의 저장 공간이 부족합니다'))
-  if (s === 423) throw cloudError('NetworkError', tt('서버에서 파일이 잠겨 있습니다. 잠시 뒤 다시 시도합니다'))
-  if (s === 408 || s === 429 || s >= 500) throw cloudError('NetworkError', tt('서버가 잠시 응답하지 않습니다'))
-  throw new Error(tt('서버 {what} 실패: HTTP {status}', { what, status: s }))
+  if (s === 401) throw cloudError('NotAllowedError', tt('You need to sign in to the server (HTTP 401)'))
+  if (s === 403 || s === 405) throw cloudError('NotAllowedError', tt("The server doesn't allow this request (HTTP {status})", { status: s }))
+  if (s === 404 || s === 410) throw cloudError('NotFoundError', tt("Couldn't find the file on the server"))
+  if (s === 507) throw cloudError('QuotaExceededError', tt('Not enough storage on the server'))
+  if (s === 423) throw cloudError('NetworkError', tt('The file is locked on the server. Trying again shortly'))
+  if (s === 408 || s === 429 || s >= 500) throw cloudError('NetworkError', tt('The server is temporarily not responding'))
+  throw new Error(tt('Server: {what} failed: HTTP {status}', { what, status: s }))
 }
-async function davStat(target) { return davMeta(davCheck(await davFetch('HEAD', {}, target), tt('파일 정보', null, 'op')).headers, target) }
+async function davStat(target) { return davMeta(davCheck(await davFetch('HEAD', {}, target), tt('file info', null, 'op')).headers, target) }
 async function davRead(target, as) {
-  const res = davCheck(await davFetch('GET', { timeout: DAV_UPLOAD_TIMEOUT, as }, target), tt('내려받기', null, 'op'))
+  const res = davCheck(await davFetch('GET', { timeout: DAV_UPLOAD_TIMEOUT, as }, target), tt('Download', null, 'op'))
   return { text: res.body, ...davMeta(res.headers, target), size: utf8Len(res.body) }
 }
 /** 마지막으로 본 버전(rev)일 때만 쓴다. 그 사이 바뀌었으면 ConflictError. 돌려주는 값: 새 파일 정보 */
@@ -89,8 +89,8 @@ async function davWrite(data, rev, target) {
   const put = (match) => davFetch('PUT', { timeout: DAV_UPLOAD_TIMEOUT, body: data,
     headers: { 'Content-Type': 'text/html; charset=utf-8', ...(match ? { 'If-Match': match } : null) } }, target)
   if (target) {
-    if (!rev?.startsWith('"')) throw new Error(tt('안전하게 저장하려면 서버가 강한 ETag를 제공해야 합니다.'))
-    const res = davCheck(await put(rev), tt('저장', null, 'op'))
+    if (!rev?.startsWith('"')) throw new Error(tt('The server must provide a strong ETag for safe saving.'))
+    const res = davCheck(await put(rev), tt('Save', null, 'op'))
     const meta = davMeta(res.headers, target)
     if (meta.rev.startsWith('"')) return { ...meta, size: len }
     const current = await davRead(target, typeof data === 'string' ? undefined : 'blob')
@@ -122,7 +122,7 @@ async function davWrite(data, rev, target) {
     if (rev) await precheck()
     res = await put(null)
   }
-  davCheck(res, tt('저장', null, 'op'))
+  davCheck(res, tt('Save', null, 'op'))
   const tag = davTag(res.headers.get('etag'))
   if (tag) return { rev: tag, size: len, modified: Date.parse(res.headers.get('last-modified') || '') || Date.now() }
   const m = await davStat()
@@ -167,38 +167,38 @@ async function davConnectAddress() {
   const password = h('input', { type: 'password', autocomplete: 'current-password' })
   const row = (label, input) => h('label', { class: 'cl-field' }, h('span', null, label), input)
   const body = h('div', { class: 'x-form cl-form' },
-    row(tt('WebDAV 문서 주소'), address), row(tt('사용자 이름 (선택)'), user), row(tt('비밀번호 (선택)'), password),
-    h('p', { class: 'x-note' }, tt('다른 출처에 연결하려면 서버에서 CORS를 허용해야 합니다. 로그인 정보는 이 연결에만 사용합니다.')))
-  if (!await modal({ title: tt('WebDAV 주소로 연결'), body,
-    actions: [{ label: tt('취소') }, { label: tt('연결'), value: true, primary: true }],
+    row(tt('WebDAV document URL'), address), row(tt('Username (optional)'), user), row(tt('Password (optional)'), password),
+    h('p', { class: 'x-note' }, tt('The server must allow CORS for cross-origin connections. Credentials are used only for this connection.')))
+  if (!await modal({ title: tt('Connect by WebDAV URL'), body,
+    actions: [{ label: tt('Cancel') }, { label: tt('Connect'), value: true, primary: true }],
     onOpen: () => address.focus() })) return false
   try {
     let url
     try { url = new URL(address.value.trim()) } catch { /* 아래에서 주소 오류 안내 */ }
     if (!url || url.protocol !== 'https:' || url.username || url.password || url.hash || url.pathname.endsWith('/')) {
-      throw new Error(tt('사용자 정보나 앵커가 없는 HTTPS 문서 주소를 입력하세요.'))
+      throw new Error(tt('Enter an HTTPS document URL without user credentials or a fragment.'))
     }
     const username = user.value
     const secret = password.value
-    if (username.includes(':') || (!username && secret)) throw new Error(tt('WebDAV 사용자 이름과 비밀번호를 확인하세요.'))
+    if (username.includes(':') || (!username && secret)) throw new Error(tt('Check the WebDAV username and password.'))
     const authorization = username
       ? 'Basic ' + btoa(Array.from(new TextEncoder().encode(username + ':' + secret), byte => String.fromCharCode(byte)).join(''))
       : ''
     const target = { url: url.href, name: decodeURIComponent(url.pathname.split('/').pop()), authorization }
     const initial = await davRead(target, 'blob')
-    if (!initial.rev.startsWith('"')) throw new Error(tt('문서를 읽었지만 안전하게 저장하려면 서버가 강한 ETag를 제공하고 CORS에서 노출해야 합니다.'))
+    if (!initial.rev.startsWith('"')) throw new Error(tt('The document is readable, but safe saving requires a strong ETag that the server exposes through CORS.'))
     const parsed = await readDocFile(initial.text, { assets: false })
-    if (!parseDocText(parsed.body || '')) throw new Error(tt('주소에 올바른 Offidia HTML 문서가 없습니다.'))
+    if (!parseDocText(parsed.body || '')) throw new Error(tt('The URL does not contain a valid Offidia HTML document.'))
     if (F.handle && dirty()) {
       await flush()
-      if (dirty()) throw new Error(tt('현재 문서의 변경을 먼저 저장하세요.'))
+      if (dirty()) throw new Error(tt('Save the changes to the current document first.'))
     }
     if (!(await adopt(davHandle(target, initial), true))) return false
     if (!url.search) lsSet(davAddressKey(), url.href)
     return true
   } catch (error) {
-    const message = error.name === 'NetworkError' ? tt('WebDAV 주소에 연결할 수 없습니다. HTTPS 주소와 서버의 CORS 설정을 확인하세요.') : error.message
-    await modal({ title: tt('WebDAV 연결 실패'), body: message })
+    const message = error.name === 'NetworkError' ? tt("Can't connect to WebDAV. Check the HTTPS address and the server's CORS settings.") : error.message
+    await modal({ title: tt('WebDAV connection failed'), body: message })
     return false
   } finally { password.value = '' }
 }
@@ -234,16 +234,16 @@ async function davConnect(interactive) {
 /** 연결 안내(서버판): 이 페이지를 내준 서버에 잇는다. why · 돌려주는 값은 connectFlow와 같다 */
 async function davConnectFlow(why = 'connect') {
   const alt = connectAlt(why), linked = !!cloudLink()
-  const v = await modal({ title: tt('서버에 실시간 저장'), body: h('div', { class: 'x-form sc-form' },
+  const v = await modal({ title: tt('Save to the server in real time'), body: h('div', { class: 'x-form sc-form' },
     connectCloudNote(),
-    h('p', { class: 'sc-lead', html: tt('이 페이지를 내준 서버(<b>{host}</b>)가 WebDAV로 파일 쓰기를 받습니다. 연결하면 편집 내용이 서버의 <b>{name}</b>에 바로 저장되고, 다른 곳에서 이 파일을 고치면 몇 초 안에 화면에 반영됩니다.',
+    h('p', { class: 'sc-lead', html: tt('The server this note came from (<b>{host}</b>) accepts file writes over WebDAV. Once connected, edits are saved straight to <b>{name}</b> on the server, and changes made to this file elsewhere show up here within seconds.',
       { host: escapeHtml(location.host), name: escapeHtml(FILE_NAME) }) }),
-    h('p', { class: 'x-note' }, tt('서버가 로그인을 요구하면 브라우저가 아이디와 비밀번호를 묻습니다. offidia는 로그인 정보를 받거나 저장하지 않습니다.')),
+    h('p', { class: 'x-note' }, tt('If the server requires a sign-in, your browser will ask for a username and password. offidia never receives or stores your sign-in details.')),
     alt && h('p', { class: 'x-note' }, alt.note),
     connectImportNote()), // 다른 파일을 열려는 사람은 가져오기로(sync-connect.js connectFlow와 같다)
   // 이어 둔 클라우드 파일이 있으면 그 파일에 다시 잇는 것이 기본(sync-connect.js connectFlow와 같다)
-  actions: [{ label: tt('취소'), value: null }, alt, ...(linked ? [{ label: tt('서버에 연결'), value: 'dav' }, connectCloudAction(true)]
-    : [connectCloudAction(), { label: tt('서버에 연결'), value: 'dav', primary: true }])].filter(Boolean),
+  actions: [{ label: tt('Cancel'), value: null }, alt, ...(linked ? [{ label: tt('Connect to server'), value: 'dav' }, connectCloudAction(true)]
+    : [connectCloudAction(), { label: tt('Connect to server'), value: 'dav', primary: true }])].filter(Boolean),
   onOpen: connectModalOpen })
   if (v === 'import') return importRoute(why, openImportDialog)
   if (v === 'dav') return (await davConnect(true)) ? true : null

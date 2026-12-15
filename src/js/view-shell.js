@@ -2,8 +2,8 @@
 // C. 렌더링: 앱 셸, 사이드바 트리, 경로, 페이지, 블록 / 내비게이션
 // ===================================================================
 const ui = {}
-const PH = { p: tt("'/'를 입력해 명령어 사용"), h1: tt('제목 1'), h2: tt('제목 2'), h3: tt('제목 3'), bullet: tt('목록'), number: tt('목록'),
-  todo: tt('할 일'), toggle: tt('토글'), quote: tt('인용'), callout: tt('내용을 입력하세요') }
+const PH = { p: tt("Type '/' for commands"), h1: tt('Heading 1'), h2: tt('Heading 2'), h3: tt('Heading 3'), bullet: tt('List'), number: tt('List'),
+  todo: tt('To-do'), toggle: tt('Toggle'), quote: tt('Quote'), callout: tt('Type something…') }
 const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v) } catch { return d } }
 const lsSet = (k, v) => {
   try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)) } catch { /* 용량 초과 등 */ }
@@ -20,39 +20,39 @@ function buildShell() {
   ui.sideScroll = h('div', { class: 'side-scroll' })
   ui.favBtn = h('button', { class: 'tb-btn fav-btn', onclick: () => toggleFav(S.pageId) }, svgIcon('star'))
   ui.remindBadge = h('span', { class: 'remind-count', hidden: true, 'aria-hidden': 'true' })
-  ui.remindBtn = h('button', { class: 'tb-btn remind-btn bell-btn', type: 'button', title: tt('수신함'), 'aria-haspopup': 'menu',
+  ui.remindBtn = h('button', { class: 'tb-btn remind-btn bell-btn', type: 'button', title: tt('Inbox'), 'aria-haspopup': 'menu',
     onclick: (e) => openReminderList(e.currentTarget) }, svgIcon('bell'), ui.remindBadge)
   ui.sidebar = h('aside', { class: 'sidebar' },
     h('div', { class: 'side-header' },
-      h('button', { class: 'tb-btn side-new', type: 'button', title: tt('신규'), 'aria-haspopup': 'menu',
+      h('button', { class: 'tb-btn side-new', type: 'button', title: tt('New'), 'aria-haspopup': 'menu',
         onclick: (e) => openSideNewMenu(e.currentTarget) }, svgIcon('square-pen'))),
-    h('button', { class: 'side-btn', onclick: openSearch }, sideIcon('🔍'), tt('검색'), h('span', { style: 'margin-left:auto;font-size:12px;color:var(--faint)' }, shortcutLabel('Ctrl+P'))),
-    h('button', { class: 'side-btn side-lib', onclick: () => openLibrary() }, h('span', { class: 'si' }, svgIcon('library')), tt('라이브러리')),
+    h('button', { class: 'side-btn', onclick: openSearch }, sideIcon('🔍'), tt('Search'), h('span', { style: 'margin-left:auto;font-size:12px;color:var(--faint)' }, shortcutLabel('Ctrl+P'))),
+    h('button', { class: 'side-btn side-lib', onclick: () => openLibrary() }, h('span', { class: 'si' }, svgIcon('library')), tt('Library')),
     ui.sideScroll,
     h('div', { class: 'ws' }, ui.wsIcon,
       h('div', { class: 'ws-title', onclick: () => { if (!ui.wsName.isContentEditable) openDocumentMenu(ui.wsName) } }, ui.wsName, svgIcon('chevron-down', 'ws-caret')),
       h('div', { class: 'ws-actions' },
-        h('button', { class: 'tb-btn', type: 'button', title: tt('휴지통'), onclick: openTrash }, svgIcon('trash-2')),
-        h('button', { class: 'tb-btn', type: 'button', title: tt('가져오기'), onclick: openImportDialog }, svgIcon('download')))))
+        h('button', { class: 'tb-btn', type: 'button', title: tt('Trash'), onclick: openTrash }, svgIcon('trash-2')),
+        h('button', { class: 'tb-btn', type: 'button', title: tt('Import'), onclick: openImportDialog }, svgIcon('download')))))
   ui.crumbs = h('nav', { class: 'crumbs' })
   ui.status = h('div', { class: 'status edit-only', onclick: onStatusClick })
   ui.modeBtn = h('button', { class: 'mode-btn', onclick: () => (S.mode === 'edit' ? exitEdit() : enterEdit()) })
-  ui.discardBtn = h('button', { class: 'discard-btn', type: 'button', hidden: true, onclick: () => discardCarried() }, tt('버리기')) // 이어 온 문서일 때만(S.carried)
+  ui.discardBtn = h('button', { class: 'discard-btn', type: 'button', hidden: true, onclick: () => discardCarried() }, tt('Discard')) // 이어 온 문서일 때만(S.carried)
   ui.banner = h('div', { class: 'banner', hidden: true })
   ui.page = h('article', { class: 'page' })
   ui.gutter = h('div', { class: 'gutter', hidden: true },
-    h('button', { class: 'g-add', tabindex: '-1', title: tt('클릭: 아래에 블록 추가\nAlt+클릭: 위에 추가'), onmousedown: (e) => e.preventDefault(), onclick: onGutterAdd }, svgIcon('plus')),
-    h('div', { class: 'g-handle', title: tt('끌어서 옮기기\n클릭해서 메뉴 열기'), onpointerdown: onHandleDown }, svgIcon('grip-vertical')))
+    h('button', { class: 'g-add', tabindex: '-1', title: tt('Click: add a block below\nAlt+click: add above'), onmousedown: (e) => e.preventDefault(), onclick: onGutterAdd }, svgIcon('plus')),
+    h('div', { class: 'g-handle', title: tt('Drag to move\nClick to open menu'), onpointerdown: onHandleDown }, svgIcon('grip-vertical')))
   ui.scroller = h('div', { class: 'scroller' }, ui.page, ui.gutter)
   ui.main = h('main', { class: 'main' },
     h('div', { class: 'topbar' },
-      h('button', { class: 'tb-btn side-toggle', title: shortcutLabel(tt('사이드바 (Ctrl+\\)')), onclick: toggleSidebar }, svgIcon('panel-left')),
+      h('button', { class: 'tb-btn side-toggle', title: shortcutLabel(tt('Sidebar (Ctrl+\\)')), onclick: toggleSidebar }, svgIcon('panel-left')),
       ui.crumbs,
       (ui.updBadge = h('button', { class: 'upd-badge', type: 'button', hidden: true, onclick: () => openUpdateDialog() })), // 새 버전 알림(app-update.js)
       ui.status,
       ui.favBtn,
       ui.remindBtn,
-      h('button', { class: 'tb-btn', title: tt('더 보기'), onclick: (e) => openMoreMenu(e.currentTarget) }, svgIcon('ellipsis')),
+      h('button', { class: 'tb-btn', title: tt('More'), onclick: (e) => openMoreMenu(e.currentTarget) }, svgIcon('ellipsis')),
       ui.discardBtn,
       ui.modeBtn),
     ui.banner, ui.scroller)
@@ -83,10 +83,10 @@ function openSideNewMenu(anchor) {
     action()
   }
   openMenu(anchor.getBoundingClientRect(), [
-    { label: tt('새 페이지'), icon: 'file-text', action: () => create(() => addPage(null)) },
-    { label: tt('새 할 일'), icon: 'square-check', action: () => create(createTodoPage) },
-    { label: tt('새 채팅'), icon: 'message-square', action: () => { if (sideNarrow()) setSideHidden(true); aiChatOpen(); aiStartChat() } },
-    { label: tt('새 데이터베이스'), icon: 'table', action: () => create(addRootDatabase) },
+    { label: tt('New note'), icon: 'file-text', action: () => create(() => addPage(null)) },
+    { label: tt('New to-do'), icon: 'square-check', action: () => create(createTodoPage) },
+    { label: tt('New chat'), icon: 'message-square', action: () => { if (sideNarrow()) setSideHidden(true); aiChatOpen(); aiStartChat() } },
+    { label: tt('New database'), icon: 'table', action: () => create(addRootDatabase) },
   ], { keyboard: true, cls: 'side-new-menu' })
 }
 async function beginDocRename() {
@@ -110,7 +110,7 @@ function endDocRename() {
   name.setAttribute('role', 'button')
   name.setAttribute('aria-haspopup', 'menu')
   if (!name.hasAttribute('aria-expanded')) name.setAttribute('aria-expanded', 'false')
-  name.textContent = S.doc.title || tt('제목 없음')
+  name.textContent = S.doc.title || tt('Untitled')
 }
 /** 사이드바 단추의 아이콘: 글리프마다 너비가 달라도 글자가 한 줄로 맞게 자리를 고정한다 */
 const sideIcon = (ch) => h('span', { class: 'si' }, uiIcon(ch))
@@ -191,8 +191,8 @@ const setSideW = (w) => { if (w === SIDE_DEF) ui.sidebar.style.removeProperty('-
 function sideRzInit() {
   const w = Number(lsGet(SIDE_W, 0))
   if (w) setSideW(Math.round(Math.max(SIDE_MIN, Math.min(SIDE_MAX, w))))
-  ui.sidebar.append(h('div', { class: 'side-rz', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': tt('사이드바 너비'),
-    title: tt('끌어서 너비 조절\n클릭해서 접기'), onpointerdown: sideRzDown }))
+  ui.sidebar.append(h('div', { class: 'side-rz', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': tt('Sidebar width'),
+    title: tt('Drag to resize\nClick to collapse'), onpointerdown: sideRzDown }))
 }
 function sideRzDown(e) {
   if (e.button !== 0) return
@@ -232,8 +232,8 @@ function renderWsIcon() {
   el.hidden = !icon && !edit
   el.disabled = !edit
   el.classList.toggle('empty', !icon)
-  el.title = !edit ? '' : icon ? tt('문서 아이콘 바꾸기') : tt('문서 아이콘 추가')
-  el.setAttribute('aria-label', el.title || tt('문서 아이콘'))
+  el.title = !edit ? '' : icon ? tt('Change workspace icon') : tt('Add workspace icon')
+  el.setAttribute('aria-label', el.title || tt('Workspace icon'))
   if (el.dataset.icon === icon && el.firstChild) return // 같은 아이콘이면 그림을 다시 만들지 않는다
   el.dataset.icon = icon
   el.replaceChildren(icon ? iconNode(icon) : svgIcon('smile-plus'))
@@ -244,7 +244,7 @@ function pickDocIcon(anchor) {
 }
 function updateDocTitle() {
   const p = curPage()
-  document.title = `${(p && p.title) || tt('제목 없음')} — ${S.doc.title}`
+  document.title = `${(p && p.title) || tt('Untitled')} — ${S.doc.title}`
   updateFavicon(p)
 }
 
@@ -256,10 +256,10 @@ function renderAll() {
   if (S.mode !== 'edit' || !ui.wsName.isContentEditable) endDocRename()
   else ui.wsName.textContent = S.doc.title
   renderWsIcon()
-  ui.modeBtn.textContent = S.mode === 'edit' ? tt('완료') : tt('✏️ 편집')
-  ui.modeBtn.title = S.mode === 'edit' ? tt('보기 모드로 (편집 내용은 이미 저장 중)') : tt('편집 모드 — 이 파일에 실시간 저장')
+  ui.modeBtn.textContent = S.mode === 'edit' ? tt('Done') : tt('✏️ Edit')
+  ui.modeBtn.title = S.mode === 'edit' ? tt('Switch to view mode (edits are already being saved)') : tt('Edit mode — saves to this file in real time')
   ui.discardBtn.hidden = !S.carried
-  ui.discardBtn.title = S.carried ? tt('{from}에서 이어 온 문서입니다. 버리고 이 HTML 파일의 문서로 돌아갑니다', { from: S.carried.from }) : ''
+  ui.discardBtn.title = S.carried ? tt('This document was carried over from {from}. Discard it and go back to this HTML file’s document', { from: S.carried.from }) : ''
   noteVisit()
   renderTree()
   renderCrumbs()

@@ -51,7 +51,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-doc', title: 'T'
   // Ctrl+/ menu: w04 items
   await page.click('[data-edit="b1"]'); await page.keyboard.press('Control+/'); await page.waitForTimeout(100)
   const labels = await ev(() => [...document.querySelectorAll('.menu .item .lb')].map((e) => e.firstChild.textContent))
-  ok(['Comment', 'Copy link to block', 'Move to', 'Page'].every((l) => labels.includes(l)), 'block command menu has w04 items', labels)
+  ok(['Comment', 'Copy link to block', 'Move to', 'Note'].every((l) => labels.includes(l)), 'block command menu has w04 items', labels)
   await page.keyboard.type('Copy link'); await page.waitForTimeout(80); await page.keyboard.press('Enter'); await page.waitForTimeout(150)
   const clip = await ev(() => navigator.clipboard.readText()).catch((e) => 'ERR ' + e.message)
   ok(/#p\/pA\/b\/b1$/.test(clip), 'block cmd: copy block link', clip)

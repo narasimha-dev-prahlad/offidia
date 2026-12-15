@@ -20,19 +20,19 @@ let IMPORT_RUN = null
  *  o.collapse: "접기" 단추 — 창을 화면 구석의 작은 막대로 줄여, 가져오는 동안 문서를 편집할 수 있게 한다(막대를 누르면 다시 펼친다).
  *  o.preview(): "미리 보기" 단추가 부를 함수. finish(글, 단추 이름, 누르면 할 일): 접혀 있을 때 막대를 "끝남" 모양으로 바꾸고 true(펼쳐 있으면 false) */
 function importProgress(title, onCancel = null, o = {}) {
-  const msg = h('p', { class: 'x-msg' }, tt('준비 중…')), fill = h('i'), sub = h('p', { class: 'x-note x-eta', hidden: true })
+  const msg = h('p', { class: 'x-msg' }, tt('Preparing…')), fill = h('i'), sub = h('p', { class: 'x-note x-eta', hidden: true })
   let stopped = false, folded = false, lastFrac = 0, lastNote = ''
   const pillText = h('span', { class: 'imp-n' }), pillFill = h('i'), pillTitle = h('span', { class: 'imp-t' }, title)
-  const pvBtn = (cls) => (o.preview ? h('button', { type: 'button', class: cls, title: tt('가져오는 중인 페이지 미리 보기'), onclick: () => o.preview() }, svgIcon('eye'), cls === 'imp-pv' ? null : ' ' + tt('미리 보기')) : null)
-  const pillMain = h('button', { type: 'button', class: 'imp-main', title: tt('진행 창 펼치기'), onclick: () => unfold() }, pillTitle, pillText, h('span', { class: 'imp-bar' }, pillFill))
+  const pvBtn = (cls) => (o.preview ? h('button', { type: 'button', class: cls, title: tt('Preview the notes being imported'), onclick: () => o.preview() }, svgIcon('eye'), cls === 'imp-pv' ? null : ' ' + tt('Preview')) : null)
+  const pillMain = h('button', { type: 'button', class: 'imp-main', title: tt('Expand the progress window'), onclick: () => unfold() }, pillTitle, pillText, h('span', { class: 'imp-bar' }, pillFill))
   const pill = h('div', { class: 'imp-pill', role: 'status' }, pillMain, pvBtn('imp-pv'))
   const acts = onCancel || o.collapse || o.preview ? h('div', { class: 'acts' },
     pvBtn('imp-pv-wide'),
-    o.collapse ? h('button', { type: 'button', class: 'imp-fold', title: tt('창을 접고 가져오는 동안 문서를 편집합니다'), onclick: () => fold() }, svgIcon('minimize-2'), ' ' + tt('접기')) : null,
+    o.collapse ? h('button', { type: 'button', class: 'imp-fold', title: tt('Collapse this window and keep editing while importing'), onclick: () => fold() }, svgIcon('minimize-2'), ' ' + tt('Collapse')) : null,
     onCancel ? h('button', { type: 'button', onclick: (e) => {
       if (stopped) return
-      stopped = true; e.currentTarget.disabled = true; msg.textContent = o.stopping || tt('취소하는 중…'); onCancel()
-    } }, o.label || tt('취소')) : null) : null
+      stopped = true; e.currentTarget.disabled = true; msg.textContent = o.stopping || tt('Canceling…'); onCancel()
+    } }, o.label || tt('Cancel')) : null) : null
   const back = h('div', { class: 'modal-back' }, h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true' }, h('h2', null, title), msg, h('div', { class: 'x-bar' }, fill), sub, acts))
   document.body.append(back)
   const paintPill = () => {
@@ -60,7 +60,7 @@ function importProgress(title, onCancel = null, o = {}) {
       pill.textContent = ''
       pill.classList.add('done')
       pill.append(h('button', { type: 'button', class: 'imp-main', onclick: () => { pill.remove(); run() } }, h('span', { class: 'imp-t' }, svgIcon('check'), ' ', text), h('span', { class: 'imp-n' }, label)),
-        h('button', { type: 'button', class: 'imp-pv', title: tt('닫기'), onclick: () => pill.remove() }, svgIcon('x')))
+        h('button', { type: 'button', class: 'imp-pv', title: tt('Close'), onclick: () => pill.remove() }, svgIcon('x')))
       return true
     },
     close: () => { back.remove(); if (!pill.classList.contains('done')) pill.remove() },
@@ -70,7 +70,7 @@ function importProgress(title, onCancel = null, o = {}) {
 function importBusy() {
   if (!IMPORT_RUN) return false
   IMPORT_RUN.prog.unfold()
-  toast(tt('이미 가져오는 중입니다'))
+  toast(tt('An import is already running'))
   return true
 }
 function importStart(title, o = {}) {
@@ -82,8 +82,8 @@ function importStart(title, o = {}) {
 /** 넣기 직전 확인(접고 편집하는 사이에 바뀌었을 수 있다: 다른 문서를 열었거나, 보기 모드로 바꿨거나, 넣을 곳을 지웠거나). 넣을 부모 id | null. 넣을 수 없으면 오류 */
 async function importReady(run, parent) {
   const stale = (msg) => Object.assign(new Error(msg), { quiet: true }) // 사용자가 한 일 때문: 알림만(콘솔 오류로 남기지 않는다)
-  if (S.doc.docId !== run.docId) throw stale(tt('가져오는 동안 다른 문서를 열어 넣지 않았습니다'))
-  if (S.mode !== 'edit') { await enterEdit(); if (S.mode !== 'edit') throw stale(tt('편집 모드가 아니어서 문서에 넣지 못했습니다')) }
+  if (S.doc.docId !== run.docId) throw stale(tt('Another document was opened during the import, so nothing was added'))
+  if (S.mode !== 'edit') { await enterEdit(); if (S.mode !== 'edit') throw stale(tt("Couldn't add to the document because it isn't in edit mode")) }
   if (run.pv) run.pv.close()
   const at = pageById(parent)
   return parent && at && !at.db ? parent : null
@@ -98,7 +98,7 @@ async function importFinish(run, r) {
   if (IMPORT_RUN === run) IMPORT_RUN = null
   if (run.pv) run.pv.close()
   // 접어 두고 편집하던 중이면 자리를 옮기지 않는다: 사이드바만 다시 그리고(넣을 곳이 지금 페이지면 페이지도), 구석의 막대에서 결과를 본다
-  if (run.prog.finish(r.title, tt('결과 보기'), () => r.summary(true))) {
+  if (run.prog.finish(r.title, tt('View result'), () => r.summary(true))) {
     if (r.parent && r.parent === S.pageId) renderAll(); else renderTree()
     return
   }
@@ -108,7 +108,7 @@ async function importFinish(run, r) {
 }
 /** 결과 창: 접혀 있었으면 "열기"(넣은 첫 페이지로)를 함께 둔다 */
 function importSummary(title, body, first, folded) {
-  return modal({ title, body, actions: folded && first && pageById(first) ? [{ label: tt('닫기') }, { label: tt('열기'), primary: true, run: () => { if (pageById(first)) go(first); return true } }] : undefined })
+  return modal({ title, body, actions: folded && first && pageById(first) ? [{ label: tt('Close') }, { label: tt('Open'), primary: true, run: () => { if (pageById(first)) go(first); return true } }] : undefined })
 }
 
 // ---- 가져오는 중 미리 보기(읽기 전용): 지금까지 읽은 페이지 나무와 본문. 1초마다 새로 읽은 것을 반영한다 ----
@@ -117,16 +117,16 @@ const ipvLine = (b, text, id) => ({ id: b.id, type: 'p', html: escapeHtml(text),
 function importPreview(run) {
   if (run.pv || !run.source) return
   const src = run.source()
-  const P = openPanel(tt('가져오는 중인 페이지'), 'ipv')
+  const P = openPanel(tt('Notes being imported'), 'ipv')
   const tree = h('div', { class: 'ipv-tree' }), view = h('div', { class: 'ipv-view' })
-  P.body.append(h('p', { class: 'x-note ipv-note' }, tt('지금까지 읽은 페이지를 읽기 전용으로 보여 줍니다. 다 읽으면 문서에 한꺼번에 넣습니다.')), h('div', { class: 'ipv-split' }, tree, view))
+  P.body.append(h('p', { class: 'x-note ipv-note' }, tt('Shows the notes read so far, read-only. They are added to the document all at once when reading finishes.')), h('div', { class: 'ipv-split' }, tree, view))
   EXTRA_ASSETS = src.assets || null // 아직 문서에 넣지 않은 그림 · 파일
   let sel = '', sigT = '', sigV = '', items = [], byId = new Map(), kids = new Map(), tops = []
   const open = new Map() // 나무에서 펼친 것(데이터베이스는 처음에 접혀 있다)
   const isOpen = (it) => (open.has(it.id) ? open.get(it.id) : it.kind !== 'db')
   const icon = (it) => h('span', { class: 'ipv-ic' }, it.icon ? iconNode(it.icon) : it.kind === 'db' ? '🗃️' : it.kind === 'folder' ? '📁' : '📄')
-  const busy = (it) => (it.done ? null : h('span', { class: 'ipv-busy' }, tt('읽는 중')))
-  const name = (it) => it.title || tt('제목 없음')
+  const busy = (it) => (it.done ? null : h('span', { class: 'ipv-busy' }, tt('Reading')))
+  const name = (it) => it.title || tt('Untitled')
   const pick = (id) => { sel = id; sigT = sigV = ''; view.scrollTop = 0; paint() }
   const load = () => {
     items = src.list()
@@ -147,13 +147,13 @@ function importPreview(run) {
     const walk = (it, depth) => {
       const list = kids.get(it.id) || [], shut = !isOpen(it)
       tree.append(h('div', { class: 'ipv-item' + (it.id === sel ? ' on' : ''), style: `--d:${depth}`, onclick: () => pick(it.id) },
-        list.length ? h('button', { type: 'button', class: 'ipv-tw', 'aria-label': shut ? tt('펼치기') : tt('접기'), onclick: (e) => { e.stopPropagation(); open.set(it.id, shut); paint() } }, svgIcon(shut ? 'chevron-right' : 'chevron-down')) : h('span', { class: 'ipv-tw' }),
+        list.length ? h('button', { type: 'button', class: 'ipv-tw', 'aria-label': shut ? tt('Expand') : tt('Collapse'), onclick: (e) => { e.stopPropagation(); open.set(it.id, shut); paint() } }, svgIcon(shut ? 'chevron-right' : 'chevron-down')) : h('span', { class: 'ipv-tw' }),
         icon(it), h('span', { class: 'ipv-name' }, name(it)),
-        it.kind === 'db' ? h('span', { class: 'ipv-kind' }, tt('행 {n}개', { n: it.rows != null ? it.rows : list.length })) : null, busy(it)))
+        it.kind === 'db' ? h('span', { class: 'ipv-kind' }, tt('{n} rows', { n: it.rows != null ? it.rows : list.length })) : null, busy(it)))
       if (!shut) for (const c of list) walk(c, depth + 1)
     }
     for (const it of tops) walk(it, 0)
-    if (!tops.length) tree.append(h('p', { class: 'x-note' }, tt('아직 읽은 페이지가 없습니다')))
+    if (!tops.length) tree.append(h('p', { class: 'x-note' }, tt('No notes read yet')))
     tree.scrollTop = top
   }
   const paintView = () => {
@@ -164,7 +164,7 @@ function importPreview(run) {
     const keep = it && sigV.split('|')[0] === it.id ? view.scrollTop : 0
     sigV = sig
     view.textContent = ''
-    if (!it) { view.append(h('p', { class: 'x-note' }, tt('아직 읽은 페이지가 없습니다'))); return }
+    if (!it) { view.append(h('p', { class: 'x-note' }, tt('No notes read yet'))); return }
     const up = it.up && byId.get(it.up)
     view.append(h('div', { class: 'ipv-head' },
       up ? h('button', { type: 'button', class: 'ipv-up', onclick: () => pick(up.id) }, svgIcon('arrow-left'), ' ', name(up)) : null,
@@ -174,7 +174,7 @@ function importPreview(run) {
     const lists = it.kind === 'db' || it.kind === 'folder'
     if (lists && list.length) view.append(h('div', { class: 'ipv-rows' }, list.map((c) => h('button', { type: 'button', class: 'ipv-row', onclick: () => pick(c.id) }, icon(c), h('span', { class: 'ipv-name' }, name(c)), busy(c)))))
     if (!blocks.length && !(lists && list.length)) {
-      view.append(h('p', { class: 'x-note' }, it.kind === 'db' ? (it.done ? tt('행이 없습니다') : tt('행을 읽는 중…')) : it.done ? tt('본문이 비어 있습니다') : tt('본문을 읽는 중…')))
+      view.append(h('p', { class: 'x-note' }, it.kind === 'db' ? (it.done ? tt('No rows') : tt('Reading rows…')) : it.done ? tt('The note is empty') : tt('Reading the note…')))
     }
     view.scrollTop = keep
   }

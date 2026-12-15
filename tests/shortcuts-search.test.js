@@ -22,8 +22,8 @@ const errs = []
   // ---- search
   await page.keyboard.press('Control+p')
   let r = await res()
-  ok((await ev(() => document.querySelector('.search .results .sec').textContent)) === 'Recent pages' && r[0].includes('Getting started') && r[1].includes('Block tour'), 'empty query shows recents first', r.slice(0, 3))
-  ok(await ev(() => [...document.querySelectorAll('.search .results .sec')].some((n) => n.textContent === 'All pages')), 'then all pages')
+  ok((await ev(() => document.querySelector('.search .results .sec').textContent)) === 'Recent notes' && r[0].includes('Getting started') && r[1].includes('Block tour'), 'empty query shows recents first', r.slice(0, 3))
+  ok(await ev(() => [...document.querySelectorAll('.search .results .sec')].some((n) => n.textContent === 'All notes')), 'then all pages')
   await page.keyboard.type('Highlight')
   r = await res()
   ok(r.length === 1 && r[0].includes('Block tour') && r[0].includes('Getting started'), 'content hit with path', r)

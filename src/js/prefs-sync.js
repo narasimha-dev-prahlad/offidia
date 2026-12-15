@@ -8,6 +8,7 @@ const PREFS_EXCLUDE = [
   (k) => k.startsWith('offidia:ai-chats:'), // 채팅은 chats 컬렉션 전용 (sync-mongo.js)
   (k) => k === 'offidia:notion',
   (k) => k === 'offidia:server-token',
+  (k) => k === 'offidia:last-doc', // 이 브라우저에서 마지막으로 연 노트북: 기기마다 다름
 ]
 const prefsSyncable = (k) => !PREFS_EXCLUDE.some((f) => f(k))
 function prefsStrip(key, v) {
@@ -41,6 +42,7 @@ async function prefsSeed(docId) {
         const r = await mongoApi('/api/prefs/' + encodeURIComponent(scope))
         const data = (r && r.data) || {}
         for (const [k, v] of Object.entries(data)) {
+          if (!prefsSyncable(k)) continue
           if (k === 'offidia:ai-providers' && isObj(v)) {
             const local = lsGet(k, null)
             const merged = { ...v }

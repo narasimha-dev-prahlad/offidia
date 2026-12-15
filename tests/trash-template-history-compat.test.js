@@ -40,10 +40,10 @@ const base = () => ({ format: 'offidia/notes', version: 1, docId: 'test-w06-2', 
     // 보기 모드: 사이드바 하단 숨김, ⋯ 메뉴의 휴지통은 보임, 바꾸는 동작은 막힘
     await page.click('.topbar .tb-btn[title="More"]'); await w(page)
     let mt = await ev(() => document.querySelector('.menu').textContent)
-    ok(mt.includes('Version history') && !mt.includes('Save version now') && !mt.includes('Page templates'), 'view-mode page menu', mt)
+    ok(mt.includes('Version history') && !mt.includes('Save version now') && !mt.includes('Note templates'), 'view-mode page menu', mt)
     await page.click('.ws-name')
     mt = await page.textContent('.doc-menu')
-    ok(mt.includes('Trash…') && !mt.includes('Page templates'), 'view-mode document menu', mt)
+    ok(mt.includes('Trash…') && !mt.includes('Note templates'), 'view-mode document menu', mt)
     await page.keyboard.press('Escape')
     ok(await ev(() => offidia.history.save('pA')) === null && !(await ev(() => offidia.doc().history)), 'no snapshot in view mode')
     ok(page.errs.length === 0, 'no errors (1)', page.errs)
@@ -164,13 +164,13 @@ const base = () => ({ format: 'offidia/notes', version: 1, docId: 'test-w06-2', 
     const rt = await ev(() => { const st = (x) => x.replace(/"modified": "[^"]+"/, '').replace(/"updated":"[^"]+"/g, ''); const t = offidia.docText(); offidia.loadDoc(t); return st(offidia.docText()) === st(t) })
     ok(rt, 'round trip stable (3)')
     // 템플릿 편집용 페이지: 변경 취소
-    await page.click('.ws-name'); await page.click('.doc-menu .item:has-text("Page templates…")'); await w(page)
+    await page.click('.ws-name'); await page.click('.doc-menu .item:has-text("Note templates…")'); await w(page)
     await page.click('.modal.xp .xp-row .xb:has-text("Edit")'); await w(page, 300)
     const n1 = (await ev(() => offidia.doc().pages.length))
     await page.click('.x-banner.tpl button:has-text("Discard changes")'); await w(page); await page.click('.modal .acts button.danger'); await w(page, 300)
     ok((await ev(() => offidia.doc().pages.length)) < n1 && !(await ev(() => offidia.doc().pages.some((p) => p.tplEdit))) && !(await page.$('.x-banner.tpl')), 'cancel template edit removes working page')
     // 기본 템플릿 복사해서 고치기
-    await page.click('.ws-name'); await page.click('.doc-menu .item:has-text("Page templates…")'); await w(page)
+    await page.click('.ws-name'); await page.click('.doc-menu .item:has-text("Note templates…")'); await w(page)
     await page.click('.modal.xp .xp-row[data-tpl="builtin:reading"] .xb:has-text("Copy and edit")'); await w(page, 400)
     ok(!!(await page.$('.x-banner.tpl')) && (await ev(() => offidia.templates.list().filter((t) => !t.builtin).length)) === 2, 'copy builtin to own template and edit')
     await page.screenshot({ path: path.join(H.dir, 's-tplcopy.png') })

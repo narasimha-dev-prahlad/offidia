@@ -34,8 +34,8 @@ async function ensureWrite(handle, interactive) {
   // 사용자가 거절하면 그대로 따른다. 요청 자체가 실패했을 때(사용자 제스처 만료)만 아래에서 다시 묻는다.
   try { return (await handle.requestPermission({ mode: 'readwrite' })) === 'granted' } catch { /* 제스처 만료 */ }
   // 새 클릭(사용자 제스처) 안에서 한 번 더 요청한다
-  return !!(await modal({ title: tt('쓰기 권한 허용'), body: tt('{name}에 편집 내용을 저장하려면 쓰기 권한이 필요합니다.', { name: handle.name }),
-    actions: [{ label: tt('취소'), value: false }, { label: tt('권한 허용'), primary: true,
+  return !!(await modal({ title: tt('Allow write access'), body: tt('Write access is needed to save your edits to {name}.', { name: handle.name }),
+    actions: [{ label: tt('Cancel'), value: false }, { label: tt('Allow'), primary: true,
       run: () => handle.requestPermission({ mode: 'readwrite' }).then((p) => p === 'granted', () => false) }] }))
 }
 // 이 페이지 자신의 파일이 마지막으로 담고 있던 문서 블록: 연 때의 글(BOOT_BLOCK)과, 그 파일에 이어 읽고 쓴 마지막 글(연결을 끊을 때 남긴다).
@@ -59,19 +59,19 @@ const isOwnBlock = (b) => b != null && (normBlock(b) === normBlock(BOOT_BLOCK) |
  * 묻지 않고(interactive가 아닐 때) 이 파일에 없던 문서를 불러오면 S.carried에 남긴다: 위쪽의 [버리기]로 이 파일의 문서로 돌아간다.
  */
 async function adopt(handle, interactive, trusted = false, own = false) {
-  if (!(await ensureWrite(handle, interactive))) { if (interactive) toast(tt('쓰기 권한이 없어 연결하지 못했습니다')); return false }
+  if (!(await ensureWrite(handle, interactive))) { if (interactive) toast(tt('Couldn’t connect without write access')); return false }
   let file, r
   try { file = await handle.getFile(); r = await readDocFile(file) } catch (err) { // 큰 파일은 조각으로 읽는다
-    if (interactive && !handle.signal?.aborted) toast(tt('파일을 읽을 수 없습니다: {error}', { error: err.message || err.name }))
+    if (interactive && !handle.signal?.aborted) toast(tt('Can’t read the file: {error}', { error: err.message || err.name }))
     return false
   }
   if (handle.signal?.aborted) return false
   const block = r.body
   if (own && !isOwnBlock(block)) return false
-  const say = (title, body) => interactive && modal({ title, body, actions: [{ label: tt('확인'), value: true, primary: true }] })
-  if (block === null) { await say(tt('offidia 문서가 아닙니다'), tt('{name}에는 문서 블록(#{id})이 없습니다. 지금 열려 있는 이 HTML 파일을 선택하세요.', { name: handle.name, id: DOC_BLOCK_ID })); return false }
+  const say = (title, body) => interactive && modal({ title, body, actions: [{ label: tt('OK'), value: true, primary: true }] })
+  if (block === null) { await say(tt('Not an offidia document'), tt('{name} has no document block (#{id}). Choose the HTML file that’s open right now.', { name: handle.name, id: DOC_BLOCK_ID })); return false }
   const disk = block ? parseDocText(block, r.assets) : null
-  if (block && !disk) { await say(tt('문서를 읽을 수 없습니다'), tt('{name}의 문서 JSON이 손상되어 있어 연결하지 않았습니다. 파일을 고친 뒤 다시 시도하세요.', { name: handle.name })); return false }
+  if (block && !disk) { await say(tt('Can’t read the document'), tt('The document JSON in {name} is damaged, so it wasn’t connected. Fix the file and try again.', { name: handle.name })); return false }
   // how: 무엇을 했는지(알림 글) — same 내용이 같음 · empty 빈 파일에 씀 · mine 화면의 변경을 씀 · sync 파일을 따라감 · load/overwrite 사용자가 고름
   let action = disk ? 'keep' : 'overwrite', how = disk ? 'same' : 'empty'
   if (disk && !docSame(disk, S.doc)) {
@@ -108,12 +108,12 @@ async function adopt(handle, interactive, trusted = false, own = false) {
   // 무엇을 했는지 알린다. 클라우드는 부르는 쪽(cloud-ui.js · cloud-core.js)이 알리고, 기억한 이 파일에 말없이 다시 이은 것은 알리지 않는다
   if (interactive && !handle.cloud && !(own && how === 'same')) {
     const name = handleLabel(handle)
-    toast(how === 'same' ? tt('{name}에 연결했습니다. 편집 내용이 실시간으로 저장됩니다', { name })
-      : how === 'empty' ? tt('{name}에 지금 문서를 저장하고 연결했습니다', { name })
-        : how === 'mine' ? tt('저장 안 된 변경을 {name}에 저장하고 연결했습니다', { name })
-          : how === 'overwrite' ? tt('{name}을(를) 지금 화면 내용으로 덮어쓰고 연결했습니다', { name })
-            : how === 'load' ? tt('{name}의 내용을 불러오고 연결했습니다. Ctrl+Z로 이전 화면으로 돌아갈 수 있습니다', { name })
-              : tt('{name}의 최신 내용을 불러오고 연결했습니다', { name }), how === 'same' || how === 'sync' ? 3500 : 5000)
+    toast(how === 'same' ? tt('Connected to {name}. Edits are saved to it in real time', { name })
+      : how === 'empty' ? tt('Saved the current document to {name} and connected', { name })
+        : how === 'mine' ? tt('Saved your unsaved changes to {name} and connected', { name })
+          : how === 'overwrite' ? tt('Overwrote {name} with what’s on screen and connected', { name })
+            : how === 'load' ? tt('Loaded the contents of {name} and connected. Press Ctrl+Z to go back to the previous screen', { name })
+              : tt('Loaded the latest contents of {name} and connected', { name }), how === 'same' || how === 'sync' ? 3500 : 5000)
   }
   return true
 }
@@ -140,48 +140,48 @@ function askSync(handle, file, disk, st) {
   const fileAt = docEdited(disk) || file.lastModified || 0, screenAt = docEdited(S.doc)
   const newer = fileAt && screenAt && fileAt !== screenAt ? (fileAt > screenAt ? 'file' : 'screen') : ''
   const card = (side, head, sub, doc, at, tags) => h('section', { class: 'sc-side', dataset: { side } },
-    h('div', { class: 'sc-head' }, h('b', null, head), newer === side && h('span', { class: 'sc-newer' }, tt('더 최근'))),
+    h('div', { class: 'sc-head' }, h('b', null, head), newer === side && h('span', { class: 'sc-newer' }, tt('Newer'))),
     h('div', { class: 'sc-name', title: sub }, sub),
     h('dl', { class: 'sc-meta' },
-      h('dt', null, tt('문서')), h('dd', null, doc.title || tt('제목 없음')),
-      h('dt', null, tt('마지막 편집')), h('dd', null, syncWhen(at) || '—'),
-      h('dt', null, tt('페이지')), h('dd', null, String(doc.pages.length))),
+      h('dt', null, tt('Document')), h('dd', null, doc.title || tt('Untitled')),
+      h('dt', null, tt('Last edited')), h('dd', null, syncWhen(at) || '—'),
+      h('dt', null, tt('Note', null, 'plural')), h('dd', null, String(doc.pages.length))),
     h('div', { class: 'sc-tags' }, tags.filter(Boolean).map(([cls, text]) => h('span', { class: 'sc-tag ' + cls }, text))))
-  const fileTags = [!st.sameDoc ? ['warn', tt('다른 문서')] : st.changed ? ['warn', tt('이 화면을 연 뒤 바뀜')] : ['', tt('이 화면을 열 때와 같음')]]
-  const screenTags = [st.mine ? ['warn', tt('저장 안 된 변경 있음')] : ['', tt('저장 안 된 변경 없음')]]
+  const fileTags = [!st.sameDoc ? ['warn', tt('Different document')] : st.changed ? ['warn', tt('Changed since this note was opened')] : ['', tt('Same as when this note was opened')]]
+  const screenTags = [st.mine ? ['warn', tt('Unsaved changes')] : ['', tt('No unsaved changes')]]
   // 같은 문서면 무엇이 다른지 페이지 단위로 보인다
   let diff = null
   if (st.sameDoc) {
     const d = pageDiff(disk, S.doc)
-    const names = (list) => list.slice(0, 3).map((p) => '“' + (p.title || tt('제목 없음')) + '”').join(', ') + (list.length > 3 ? ' ' + tt('외 {n}개', { n: list.length - 3 }) : '')
+    const names = (list) => list.slice(0, 3).map((p) => '“' + (p.title || tt('Untitled')) + '”').join(', ') + (list.length > 3 ? ' ' + tt('+{n} more', { n: list.length - 3 }) : '')
     const rows = [
-      d.onlyFile.length && [tt('파일에만 있는 페이지 {n}개', { n: d.onlyFile.length }), names(d.onlyFile)],
-      d.onlyScreen.length && [tt('화면에만 있는 페이지 {n}개', { n: d.onlyScreen.length }), names(d.onlyScreen)],
-      d.changed.length && [tt('내용이 다른 페이지 {n}개', { n: d.changed.length }), names(d.changed)],
+      d.onlyFile.length && [tt('Only in the file: {n} notes', { n: d.onlyFile.length }), names(d.onlyFile)],
+      d.onlyScreen.length && [tt('Only on screen: {n} notes', { n: d.onlyScreen.length }), names(d.onlyScreen)],
+      d.changed.length && [tt('Different in both: {n} notes', { n: d.changed.length }), names(d.changed)],
     ].filter(Boolean)
-    diff = h('div', { class: 'sc-diff' }, h('b', null, tt('다른 곳')),
+    diff = h('div', { class: 'sc-diff' }, h('b', null, tt('What’s different')),
       rows.length ? h('ul', null, rows.map(([a, b]) => h('li', null, h('span', null, a), ' ', h('span', { class: 'sc-pages' }, b))))
-        : h('p', { class: 'x-note' }, tt('페이지 내용은 같고, 문서 이름 · 휴지통 · 기록 같은 문서 설정만 다릅니다.')))
+        : h('p', { class: 'x-note' }, tt('The notes are the same; only document settings such as the name, trash, or history differ.')))
   }
   // 상황 설명과 권하는 쪽: 화면에 변경이 없고 파일만 달라졌으면 파일을 불러오는 것이 맞다
   const recommendLoad = st.sameDoc && !st.mine && st.changed
-  const lead = !st.sameDoc ? tt('{name}에는 다른 문서(“{title}”)가 들어 있습니다. 이 파일을 저장할 곳으로 정하기 전에, 어느 쪽 내용을 남길지 고르세요.', { name: label, title: disk.title || tt('제목 없음') })
-    : st.changed && st.mine ? tt('{name}이(가) 이 화면을 연 뒤에 바뀌었고, 화면에도 저장 안 된 변경이 있습니다. 한쪽을 고르면 다른 쪽의 변경은 사라집니다.', { name: label })
-      : recommendLoad ? tt('{name}이(가) 이 화면을 연 뒤에 바뀌었습니다. 화면에는 저장 안 된 변경이 없으니 파일 내용을 불러오면 됩니다.', { name: label })
-        : tt('{name}의 내용이 지금 화면과 다릅니다. 이 파일을 저장할 곳으로 정하기 전에, 어느 쪽 내용을 남길지 고르세요.', { name: label })
+  const lead = !st.sameDoc ? tt('{name} contains a different document (“{title}”). Before making this file the place you save to, choose which contents to keep.', { name: label, title: disk.title || tt('Untitled') })
+    : st.changed && st.mine ? tt('{name} changed after this note was opened, and there are unsaved changes on screen too. Whichever side you choose, the other side’s changes will be lost.', { name: label })
+      : recommendLoad ? tt('{name} changed after this note was opened. There are no unsaved changes on screen, so you can simply load the file’s contents.', { name: label })
+        : tt('The contents of {name} differ from what’s on screen. Before making this file the place you save to, choose which contents to keep.', { name: label })
   const body = h('div', { class: 'x-form sc-form' },
     h('p', { class: 'sc-lead' }, lead),
     h('div', { class: 'sc-sides' },
-      card('file', tt('파일'), label, disk, fileAt, fileTags),
-      card('screen', tt('지금 화면'), tt('이 창에 보이는 내용'), S.doc, screenAt, screenTags)),
+      card('file', tt('File'), label, disk, fileAt, fileTags),
+      card('screen', tt('On screen'), tt('What this window shows'), S.doc, screenAt, screenTags)),
     diff,
     h('ul', { class: 'sc-what x-note' },
-      h('li', null, h('b', null, tt('파일 내용 불러오기')), ' — ', tt('화면이 파일 내용으로 바뀝니다. Ctrl+Z로 지금 화면으로 돌아갈 수 있습니다.')),
-      h('li', null, h('b', null, tt('지금 화면으로 파일 덮어쓰기')), ' — ', tt('파일에 있던 내용 대신 지금 화면이 저장됩니다. 파일의 내용은 되돌릴 수 없습니다.'))))
-  return modal({ title: st.sameDoc ? tt('파일과 화면의 내용이 다릅니다') : tt('다른 문서가 들어 있는 파일입니다'), body,
+      h('li', null, h('b', null, tt('Load file contents')), ' — ', tt('The screen switches to the file’s contents. Press Ctrl+Z to return to what’s on screen now.')),
+      h('li', null, h('b', null, tt('Overwrite the file with the screen')), ' — ', tt('What’s on screen is saved in place of the file’s contents. The file’s contents can’t be restored.'))))
+  return modal({ title: st.sameDoc ? tt('The file and the screen differ') : tt('This file contains a different document'), body,
     // 위험한 쪽(덮어쓰기)을 가운데에 두어 기본 포커스(마지막 단추)가 되돌릴 수 있는 불러오기에 가게 한다
-    actions: [{ label: tt('취소'), value: null }, { label: tt('지금 화면으로 파일 덮어쓰기'), value: 'overwrite', danger: true },
-      { label: tt('파일 내용 불러오기'), value: 'load', primary: recommendLoad }],
+    actions: [{ label: tt('Cancel'), value: null }, { label: tt('Overwrite the file with the screen'), value: 'overwrite', danger: true },
+      { label: tt('Load file contents'), value: 'load', primary: recommendLoad }],
     onOpen: ({ el }) => { const m = $('.modal', el); if (m) m.classList.add('sc-modal') } })
 }
 // 파일 선택 창의 시작 위치.
@@ -208,17 +208,17 @@ function copyQuiet(text) {
 }
 async function pickAndAdopt(startHandle) {
   const opts = { id: PICKER_ID, multiple: false,
-    types: [{ description: tt('offidia 문서 (HTML)'), accept: { 'text/html': ['.html', '.htm'] } }] }
+    types: [{ description: tt('offidia document (HTML)'), accept: { 'text/html': ['.html', '.htm'] } }] }
   if (startHandle) opts.startIn = startHandle
   let handle
   try {
     [handle] = await window.showOpenFilePicker(opts)
   } catch (err) {
     if (err.name === 'AbortError') return false
-    if (!startHandle) { toast(tt('파일을 열 수 없습니다: {error}', { error: err.message })); return false }
+    if (!startHandle) { toast(tt('Can’t open the file: {error}', { error: err.message })); return false }
     // 기억해 둔 파일이 옮겨졌거나 지워졌으면 시작 위치 없이 한 번 더
     try { [handle] = await window.showOpenFilePicker({ ...opts, startIn: undefined }) } catch (e2) {
-      if (e2.name !== 'AbortError') toast(tt('파일을 열 수 없습니다: {error}', { error: e2.message }))
+      if (e2.name !== 'AbortError') toast(tt('Can’t open the file: {error}', { error: e2.message }))
       return false
     }
   }
@@ -239,14 +239,14 @@ async function pickedNotDoc(handle) {
  *  가져올 수 있는 파일이면 가져올지 묻는다: { file } 가져오기 · false 취소. 아니면 이 HTML 파일을 고르라고만 알린다 */
 async function notDocPicked(file) {
   if (!IMPORT_KINDS.test(extOf(file.name))) {
-    await modal({ title: tt('offidia 문서가 아닙니다'), body: tt('{name}에는 문서 블록(#{id})이 없습니다. 지금 열려 있는 이 HTML 파일을 선택하세요.', { name: file.name, id: DOC_BLOCK_ID }),
-      actions: [{ label: tt('확인'), value: true, primary: true }] })
+    await modal({ title: tt('Not an offidia document'), body: tt('{name} has no document block (#{id}). Choose the HTML file that’s open right now.', { name: file.name, id: DOC_BLOCK_ID }),
+      actions: [{ label: tt('OK'), value: true, primary: true }] })
     return false
   }
-  const v = await modal({ title: tt('offidia 문서가 아닙니다'), body: h('div', { class: 'x-form sc-form' },
-    h('p', { class: 'sc-lead' }, ttParts('{name}은(는) 편집 내용을 저장할 offidia 문서가 아닙니다. 이 파일의 내용은 이 문서에 페이지로 가져올 수 있습니다.', { name: h('b', null, file.name) })),
-    h('p', { class: 'x-note' }, tt('실시간으로 저장하려면 지금 열려 있는 이 HTML 파일을 고르세요. 가져오기는 문서 메뉴의 “가져오기…”에서도 할 수 있습니다.'))),
-  actions: [{ label: tt('취소'), value: null }, { label: tt('페이지로 가져오기'), value: 'import', primary: true }],
+  const v = await modal({ title: tt('Not an offidia document'), body: h('div', { class: 'x-form sc-form' },
+    h('p', { class: 'sc-lead' }, ttParts("{name} isn't an offidia document, so edits can't be saved to it. You can import its contents into this document as notes.", { name: h('b', null, file.name) })),
+    h('p', { class: 'x-note' }, tt("To save in real time, choose the HTML file that's open right now. You can also import from “Import…” in the document menu."))),
+  actions: [{ label: tt('Cancel'), value: null }, { label: tt('Import as notes'), value: 'import', primary: true }],
   onOpen: ({ el }) => { const m = $('.modal', el); if (m) m.classList.add('sc-modal') } })
   return v === 'import' ? { file } : false
 }
@@ -261,8 +261,8 @@ function importRoute(why, run) {
 /** 연결 안내의 끝줄: 편집 단추의 [파일 선택…]을 "파일 열기"로 알고 Markdown 등을 고르는 일이 흔하다(GitHub 이슈 #2).
  *  다른 파일을 열려는 사람은 여기서 가져오기로 간다. 누르면 안내가 'import'로 닫힌다(connectModalOpen) */
 function connectImportNote() {
-  const link = h('button', { type: 'button', class: 'sc-link' }, tt('가져오기…'))
-  return h('p', { class: 'x-note sc-import' }, ttParts('Markdown · Word 같은 다른 파일을 열려면 {import}를 쓰세요. 이 문서에 페이지로 들어옵니다.', { import: link }))
+  const link = h('button', { type: 'button', class: 'sc-link' }, tt('Import…'))
+  return h('p', { class: 'x-note sc-import' }, ttParts('To open other files such as Markdown or Word, use {import} — they come into this document as notes.', { import: link }))
 }
 /** 연결 안내(파일 · 서버)를 열 때: 넓은 모양으로 하고, 가져오기 줄을 누르면 'import'로 닫는다 */
 function connectModalOpen({ el, close }) {
@@ -271,19 +271,19 @@ function connectModalOpen({ el, close }) {
 }
 /** 연결 안내의 다른 길: 어디서 열었는지에 따라 하나(편집 → 연결 없이 편집 · Ctrl+S → 사본 다운로드), 메뉴 · 상태 표시면 없다. 고르면 false를 돌려준다 */
 function connectAlt(why) {
-  return why === 'edit' ? { label: tt('연결 없이 편집'), value: 'alt', note: tt('연결 없이 편집하면 변경은 이 브라우저에 임시로 보관됩니다. 나중에 연결하거나 Ctrl+S로 새 파일을 내려받아 저장하세요.') }
-    : why === 'save' ? { label: tt('사본 다운로드'), value: 'alt', note: tt('사본 다운로드는 지금 내용이 담긴 새 HTML 파일을 내려받습니다. 연결하지 않으므로 이 파일은 바뀌지 않습니다.') }
+  return why === 'edit' ? { label: tt('Edit without connecting'), value: 'alt', note: tt('If you edit without connecting, changes are kept in this browser for now. Connect later, or press Ctrl+S to download a new file.') }
+    : why === 'save' ? { label: tt('Download a copy'), value: 'alt', note: tt('“Download a copy” downloads a new HTML file with the current contents. Nothing gets connected, so this file stays unchanged.') }
       : null
 }
 /** 연결 안내의 클라우드 단추: 이 파일이 이어 둔 클라우드 파일이 있으면 그 파일에 다시 잇는 단추(어디인지 밝힌다), 없으면 클라우드 연결 대화상자를 여는 단추 */
 function connectCloudAction(primary = false) {
   const link = cloudLink()
-  return { label: link ? tt('{service}에 다시 연결', { service: CLOUD[link.p].name }) : tt('클라우드…'), value: 'cloud', primary }
+  return { label: link ? tt('Reconnect to {service}', { service: CLOUD[link.p].name }) : tt('Cloud…'), value: 'cloud', primary }
 }
 /** 연결 안내의 한 줄: 이어 둔 클라우드 파일이 있으면 어디인지, 다시 이으면 무슨 일이 일어나는지. 없으면 null */
 function connectCloudNote() {
   const link = cloudLink()
-  return link ? h('p', { class: 'sc-lead sc-cloud' }, ttParts('이 파일은 {target}에 이어져 있습니다. 다시 연결하면 화면이 클라우드의 최신 내용으로 바뀝니다.', { target: h('b', null, cloudTarget(link)) })) : null
+  return link ? h('p', { class: 'sc-lead sc-cloud' }, ttParts('This file is linked to {target}. Reconnecting replaces the screen with the latest cloud content.', { target: h('b', null, cloudTarget(link)) })) : null
 }
 /** 연결 안내에서 클라우드를 골랐다: 이어 둔 파일이 있으면 다시 잇고(띠에 진행 상황과 [중단]), 없으면 클라우드 연결 대화상자. true 연결됨 · null 못 이음 · 중단 · 취소 */
 async function connectCloud() {
@@ -294,8 +294,8 @@ async function connectCloud() {
 /** 파일에 직접 쓸 수 없는 브라우저인데 이 파일이 클라우드 파일에 이어져 있다: 다시 이을지, 다른 길(연결 없이 편집)로 갈지 고른다 */
 async function cloudLinkFlow(why) {
   const alt = connectAlt(why)
-  const v = await modal({ title: tt('클라우드에 이어 둔 파일'), body: h('div', { class: 'x-form sc-form' }, connectCloudNote()),
-    actions: [{ label: tt('취소'), value: null }, alt, connectCloudAction(true)].filter(Boolean),
+  const v = await modal({ title: tt('Linked cloud file'), body: h('div', { class: 'x-form sc-form' }, connectCloudNote()),
+    actions: [{ label: tt('Cancel'), value: null }, alt, connectCloudAction(true)].filter(Boolean),
     onOpen: ({ el }) => { const m = $('.modal', el); if (m) m.classList.add('sc-modal') } })
   if (v === 'cloud') return connectCloud()
   return v === 'alt' ? false : null
@@ -313,7 +313,7 @@ async function cloudLinkFlow(why) {
  * 돌려주는 값: true 연결됨 · false 다른 길을 골랐다(연결 없이 편집 · 사본 다운로드) · null 취소
  */
 async function connectFlow(why = 'connect', davAsked = false) {
-  if (F.handle && F.handle.mongo) return true
+  if (MONGO.on || (F.handle && F.handle.mongo)) return true
   if (S.detached) return newDocSaveFlow(why)
   // http(s)로 연 페이지: 그 서버가 WebDAV 쓰기를 받으면 이 파일 대신 서버의 이 파일에 잇는다(sync-dav.js)
   if (davAsked ? DAV.state === 'yes' : await davDetect(true)) return davConnectFlow(why)
@@ -321,23 +321,23 @@ async function connectFlow(why = 'connect', davAsked = false) {
   if (!hasFsa && davEligible() && why === 'save') return false
   if (!hasFsa && cloudLink() && connectAlt(why)) return cloudLinkFlow(why) // 이어 둔 클라우드 파일: 다시 이을지 먼저 고른다
   if (!hasFsa && davEligible()) return (await cloudConnectFlow(cloudLink())) ? true : null
-  const name = FILE_NAME || tt('이 HTML 파일')
+  const name = FILE_NAME || tt('this HTML file')
   const startHandle = await rememberedHandle()
   const copyPath = !startHandle && IS_WINDOWS_PATH
   const alt = connectAlt(why), linked = !!cloudLink()
   // 본문은 한 줄: 이어 둔 클라우드 파일이 있으면 그것을, 없으면 이 파일을 고르라고만 한다(무엇을 고를 수 있는지는 단추가 말한다).
   // 끝줄은 다른 파일을 열려는 사람을 가져오기로 보낸다
-  const v = await modal({ title: tt('이 파일에 실시간 저장'), body: h('div', { class: 'x-form sc-form' },
-    linked ? connectCloudNote() : h('p', { class: 'sc-lead', html: tt('지금 연 <b>{name}</b>을(를) 고르면 편집 내용이 그 파일에 실시간으로 저장됩니다.', { name: escapeHtml(name) }) }),
+  const v = await modal({ title: tt('Save to this file in real time'), body: h('div', { class: 'x-form sc-form' },
+    linked ? connectCloudNote() : h('p', { class: 'sc-lead', html: tt('Choose <b>{name}</b>, the file that’s open now, and your edits are saved to it in real time.', { name: escapeHtml(name) }) }),
     connectImportNote()),
   // 이어 둔 클라우드 파일이 있으면 그 파일에 다시 잇는 것이 기본(맨 끝 · 포커스), 없으면 파일 선택이 기본
-  actions: [{ label: tt('취소'), value: null }, alt, ...(linked ? [{ label: tt('파일 선택…'), value: 'pick' }, connectCloudAction(true)]
-    : [connectCloudAction(), { label: tt('파일 선택…'), value: 'pick', primary: true }])].filter(Boolean),
+  actions: [{ label: tt('Cancel'), value: null }, alt, ...(linked ? [{ label: tt('Choose file…'), value: 'pick' }, connectCloudAction(true)]
+    : [connectCloudAction(), { label: tt('Choose file…'), value: 'pick', primary: true }])].filter(Boolean),
   onOpen: connectModalOpen })
   if (v === 'import') return importRoute(why, openImportDialog)
   if (v === 'pick') {
     // 처음(기억한 핸들이 없을 때)에는 이 파일의 경로를 클립보드에 넣어, 선택 창의 파일 이름 칸에 붙여 넣고 Enter로 바로 열게 한다. 클릭(사용자 제스처) 안에서, 선택 창을 열기 전에
-    if (copyPath && (await copyQuiet(FILE_PATH))) toast(tt('이 파일의 경로를 복사했습니다. 선택 창의 파일 이름 칸에 Ctrl+V를 누르고 Enter를 누르세요.'), 8000)
+    if (copyPath && (await copyQuiet(FILE_PATH))) toast(tt('Copied this file’s path. In the picker, press Ctrl+V in the file name box, then Enter.'), 8000)
     const r = await pickAndAdopt(startHandle)
     // 문서가 아닌 파일(Markdown …)을 골랐고 가져오기를 골랐다. offidia JSON 문서는 고르기 창으로, 나머지는 importFiles
     if (r && r.file) return importRoute(why, () => void offidiaRouteFiles([r.file], { frontmatter: !!lsGet(IMPORT_KEY, {}).frontmatter }))
@@ -350,11 +350,11 @@ async function connectFlow(why = 'connect', davAsked = false) {
  *  why · 돌려주는 값은 connectFlow와 같다: true 연결됨 · false 다른 길(연결 없이 편집 · 사본 다운로드) · null 취소. */
 async function newDocSaveFlow(why = 'connect') {
   const alt = connectAlt(why)
-  const v = await modal({ title: tt('새 문서 저장'), body: h('div', null,
-    h('p', null, tt('이 문서는 아직 어디에도 저장되지 않은 새 문서입니다. 새 HTML 파일로 저장하면 이후의 편집 내용이 그 파일에 실시간으로 저장됩니다.')),
-    h('p', null, tt('지금 열려 있는 HTML 파일과 그 안의 문서는 바뀌지 않습니다.')),
+  const v = await modal({ title: tt('Save new document'), body: h('div', null,
+    h('p', null, tt('This is a new document that hasn’t been saved anywhere yet. Save it as a new HTML file and later edits are saved to that file as you type.')),
+    h('p', null, tt('The HTML file open now and its document are left unchanged.')),
     alt && h('p', null, alt.note)),
-  actions: [{ label: tt('취소'), value: null }, alt, connectCloudAction(), { label: tt('새 파일로 저장…'), value: 'save', primary: true }].filter(Boolean) })
+  actions: [{ label: tt('Cancel'), value: null }, alt, connectCloudAction(), { label: tt('Save as new file…'), value: 'save', primary: true }].filter(Boolean) })
   if (v === 'save') return (await saveAsNewFile()) ? true : null
   if (v === 'cloud') return connectCloud()
   return v === 'alt' ? false : null
@@ -365,9 +365,9 @@ async function saveAsNewFile() {
   let handle
   try {
     handle = await window.showSaveFilePicker({ id: PICKER_ID, suggestedName: fileSafe(S.doc.title) + '.html',
-      types: [{ description: tt('offidia 문서 (HTML)'), accept: { 'text/html': ['.html', '.htm'] } }] })
+      types: [{ description: tt('offidia document (HTML)'), accept: { 'text/html': ['.html', '.htm'] } }] })
   } catch (err) {
-    if (err.name !== 'AbortError') toast(tt('파일을 저장할 수 없습니다: {error}', { error: err.message }))
+    if (err.name !== 'AbortError') toast(tt('Couldn’t save the file: {error}', { error: err.message }))
     return false
   }
   try {
@@ -375,9 +375,9 @@ async function saveAsNewFile() {
     const w = await handle.createWritable()
     await w.write(data)
     await w.close()
-  } catch (err) { toast(tt('파일을 저장할 수 없습니다: {error}', { error: err.message || err.name })); return false }
+  } catch (err) { toast(tt('Couldn’t save the file: {error}', { error: err.message || err.name })); return false }
   if (!(await adopt(handle, true))) return false
-  toast(tt('{name}에 저장했습니다. 이제 이 파일에 실시간으로 저장됩니다.', { name: handle.name }), 4000)
+  toast(tt('Saved to {name}. Changes are now saved to this file as you type.', { name: handle.name }), 4000)
   return true
 }
 function disconnect(forget) {

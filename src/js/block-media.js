@@ -3,12 +3,12 @@
 //       video|audio|file|pdf {src,name,size?,caption} (pdf는 height?도)
 // src는 이미지처럼 'asset:<키>'(이 파일에 담김) · http(s) 주소 · 상대 경로(HTML 파일 옆의 파일) 가운데 하나다.
 const MEDIA_META = {
-  bookmark: { icon: '🔖', label: tt('웹 북마크'), add: tt('웹 북마크 추가 — 클릭해서 주소를 넣으세요') },
-  video: { icon: '🎬', label: tt('동영상'), add: tt('동영상 추가 — 클릭해서 파일을 고르거나 주소를 넣으세요'), accept: 'video/*' },
-  audio: { icon: '🎵', label: tt('오디오'), add: tt('오디오 추가 — 클릭해서 파일을 고르거나 주소를 넣으세요'), accept: 'audio/*' },
-  file: { icon: '📎', label: tt('파일'), add: tt('파일 추가 — 클릭해서 파일을 고르거나 주소를 넣으세요'), accept: '' },
-  pdf: { icon: '📄', label: 'PDF', add: tt('PDF 추가 — 클릭해서 파일을 고르거나 주소를 넣으세요'), accept: 'application/pdf,.pdf' },
-  embed: { icon: '🌐', label: tt('임베드'), add: tt('임베드 추가 — 클릭해서 주소를 넣으세요 (YouTube · Vimeo · Figma · Google 지도 · CodePen …)') },
+  bookmark: { icon: '🔖', label: tt('Web bookmark'), add: tt('Add a web bookmark — click to enter a URL') },
+  video: { icon: '🎬', label: tt('Video'), add: tt('Add a video — click to choose a file or enter a URL'), accept: 'video/*' },
+  audio: { icon: '🎵', label: tt('Audio'), add: tt('Add audio — click to choose a file or enter a URL'), accept: 'audio/*' },
+  file: { icon: '📎', label: tt('File'), add: tt('Add a file — click to choose a file or enter a URL'), accept: '' },
+  pdf: { icon: '📄', label: 'PDF', add: tt('Add a PDF — click to choose a file or enter a URL'), accept: 'application/pdf,.pdf' },
+  embed: { icon: '🌐', label: tt('Embed'), add: tt('Add an embed — click to enter a URL (YouTube · Vimeo · Figma · Google Maps · CodePen …)') },
 }
 const MEDIA_KEYS = ['url', 'title', 'desc', 'thumb', 'name', 'size', 'height']
 const MEDIA_WARN = 5 * 1024 * 1024 // 이보다 크면 담을지 링크로 둘지 묻는다
@@ -114,23 +114,23 @@ function findBlockAnywhere(id) {
 // -- 자산: 파일 → data: 주소(문서에 저장) → blob: 주소(화면에 쓸 때) --
 /** 파일 하나를 문서에 담거나(작으면 바로, 크면 물어보고) 같은 폴더의 상대 경로 링크로 둔다. 취소하면 null. */
 async function fileToMedia(file) {
-  const name = file.name || tt('파일'), size = file.size || 0
+  const name = file.name || tt('File'), size = file.size || 0
   if (size > MEDIA_WARN) {
     const tooBig = size > MEDIA_MAX
     const how = await modal({
-      title: tt('큰 파일'),
+      title: tt('Large file'),
       body: h('div', null,
         h('p', null, `‘${name}’ (${fmtBytes(size)})`),
-        h('p', null, tooBig ? tt('{size}보다 큰 파일은 이 HTML 파일에 담을 수 없습니다. 링크로만 둘 수 있습니다.', { size: fmtBytes(MEDIA_MAX) })
-          : tt('파일에 담으면 이 HTML 파일이 그만큼 커지고 저장이 느려집니다.')),
-        h('p', null, tt('링크로 두면 문서에는 이름만 적고, 이 HTML 파일과 같은 폴더에 있는 ‘{name}’을(를) 불러옵니다. 파일을 그 폴더에 두고 함께 옮겨야 합니다.', { name }))),
-      actions: [{ label: tt('취소'), value: null }, !tooBig && { label: tt('파일에 담기'), value: 'embed' }, { label: tt('링크로 두기'), value: 'link', primary: true }].filter(Boolean),
+        h('p', null, tooBig ? tt("Files larger than {size} can't be embedded in this HTML file. They can only be linked.", { size: fmtBytes(MEDIA_MAX) })
+          : tt('Embedding it makes this HTML file that much larger and slows down saving.')),
+        h('p', null, tt('If you link it, only the name is stored in the document and ‘{name}’ is loaded from the same folder as this HTML file. Keep the file in that folder and move them together.', { name }))),
+      actions: [{ label: tt('Cancel'), value: null }, !tooBig && { label: tt('Embed in file'), value: 'embed' }, { label: tt('Keep as link'), value: 'link', primary: true }].filter(Boolean),
     })
     if (!how) return null
     if (how === 'link') return { src: encodeURIComponent(name), name, size }
   }
   let data
-  try { data = await readAsDataURL(file) } catch { toast(tt('‘{name}’을(를) 읽지 못했습니다', { name })); return null }
+  try { data = await readAsDataURL(file) } catch { toast(tt("Couldn't read ‘{name}’", { name })); return null }
   if (!validAssetData(data)) data = 'data:application/octet-stream;base64,' + data.slice(data.indexOf(',') + 1)
   const key = 'file-' + cyrb53(data).toString(36)
   if (!S.doc.assets[key] && !docRoom(data.length)) return null // 문서 하나에 담을 수 있는 크기를 넘는다(doc-split.js)
@@ -190,13 +190,13 @@ async function embedRemoteMedia(id) {
   const hit = findBlockAnywhere(id)
   if (!hit || !isRemote(hit[1].src)) return
   const url = hit[1].src
-  toast(tt('파일을 이 파일에 담는 중…'), 10000)
+  toast(tt('Embedding the file in this file…'), 10000)
   let got = null
   try {
     const res = await fetch(url, { mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer' })
     if (res.ok) {
       const blob = await res.blob()
-      if (blob.size > MEDIA_MAX) { toast(tt('{size}보다 큰 파일은 담을 수 없습니다', { size: fmtBytes(MEDIA_MAX) })); return }
+      if (blob.size > MEDIA_MAX) { toast(tt("Files larger than {size} can't be embedded", { size: fmtBytes(MEDIA_MAX) })); return }
       let data = await readAsDataURL(blob)
       if (!validAssetData(data)) data = 'data:application/octet-stream;base64,' + data.slice(data.indexOf(',') + 1)
       const key = 'file-' + cyrb53(data).toString(36)
@@ -206,12 +206,12 @@ async function embedRemoteMedia(id) {
     }
   } catch { /* 허용하지 않음, 네트워크 오류 */ }
   const now = findBlockAnywhere(id)
-  if (!got || !now || now[1].src !== url) { if (!got) toast(tt('원본 사이트가 허용하지 않아 이 파일에 담지 못했습니다. 파일을 내려받아 직접 고르거나 끌어다 놓으세요.'), 7000); return }
+  if (!got || !now || now[1].src !== url) { if (!got) toast(tt("Couldn't embed it in this file because the source site doesn't allow it. Download the file, then choose it or drag and drop it."), 7000); return }
   Object.assign(now[1], got)
   if (!now[1].name) now[1].name = nameOfUrl(url)
   touched()
   if (now[0].id === S.pageId) refreshRow(now[1])
-  toast(tt('파일을 이 파일에 담았습니다'))
+  toast(tt('Embedded the file in this file'))
 }
 
 // -- 임베드: 주소 → 임베드용 주소 --
@@ -265,7 +265,7 @@ function embedInfo(url) {
     return { kind: 'figma', label: 'Figma', icon: '🎨', height: 450, src: 'https://www.figma.com/embed?embed_host=offidia&url=' + encodeURIComponent(u.href) }
   if (host === 'figma.com' && path === '/embed') return { kind: 'figma', label: 'Figma', icon: '🎨', height: 450, src: u.href }
   if (/^(maps\.)?google\.[a-z.]{2,6}$/.test(host) && (host.startsWith('maps.') || /^\/maps(\/|$)/.test(path))) {
-    const mk = (src) => ({ kind: 'gmaps', label: tt('Google 지도'), icon: '🗺', height: 400, src })
+    const mk = (src) => ({ kind: 'gmaps', label: tt('Google Maps'), icon: '🗺', height: 400, src })
     if (/^\/maps\/embed/.test(path) || q.get('output') === 'embed') return mk(u.href)
     if ((m = path.match(/^\/maps\/d\/(?:u\/\d+\/)?(?:edit|viewer|embed)/)) && q.get('mid')) return mk('https://www.google.com/maps/d/embed?mid=' + encodeURIComponent(q.get('mid')))
     const p = new URLSearchParams()
@@ -275,18 +275,18 @@ function embedInfo(url) {
     if (place) p.set('q', place); else if (at) p.set('q', `${at[1]},${at[2]}`)
     if (at) { p.set('ll', `${at[1]},${at[2]}`); if (at[3]) p.set('z', String(Math.round(Number(at[3])))) }
     if (p.has('q')) { p.set('output', 'embed'); return mk('https://www.google.com/maps?' + p.toString()) }
-    return { kind: 'link', label: tt('Google 지도'), icon: '🗺', note: tt('이 지도 주소는 임베드할 수 없습니다. 장소를 연 뒤 주소창의 주소나 “공유 → 지도 퍼가기”의 주소를 넣으세요.') }
+    return { kind: 'link', label: tt('Google Maps'), icon: '🗺', note: tt("This map URL can't be embedded. Open the place, then use the URL from the address bar or from “Share → Embed a map”.") }
   }
   if (host === 'maps.app.goo.gl' || (host === 'goo.gl' && /^\/maps\//.test(path)))
-    return { kind: 'link', label: tt('Google 지도'), icon: '🗺', note: tt('짧은 지도 주소는 임베드할 수 없습니다. 장소를 연 뒤 주소창의 전체 주소나 “공유 → 지도 퍼가기”의 주소를 넣으세요.') }
+    return { kind: 'link', label: tt('Google Maps'), icon: '🗺', note: tt("Short map URLs can't be embedded. Open the place, then use the full URL from the address bar or from “Share → Embed a map”.") }
   if (host === 'codepen.io' && (m = path.match(/^\/([\w-]+)\/(?:pen|full|details|embed|pres|debug)\/(?:preview\/)?(\w+)/)))
     return { kind: 'codepen', label: 'CodePen', icon: '✒', height: 420, src: `https://codepen.io/${m[1]}/embed/${m[2]}?default-tab=result` }
   if (host === 'loom.com' && (m = path.match(/^\/(?:share|embed)\/(\w+)/))) return { kind: 'loom', label: 'Loom', icon: '▶', video: true, ratio: '16/9', src: `https://www.loom.com/embed/${m[1]}` }
   if (host === 'open.spotify.com' && (m = path.match(/^\/(?:intl-\w+\/)?(?:embed\/)?(track|album|playlist|episode|show|artist)\/(\w+)/)))
     return { kind: 'spotify', label: 'Spotify', icon: '🎧', height: m[1] === 'track' || m[1] === 'episode' ? 152 : 352, src: `https://open.spotify.com/embed/${m[1]}/${m[2]}` }
   if (host === 'docs.google.com' && (m = path.match(/^\/(document|spreadsheets|presentation)\/d\/(e\/)?([\w-]+)/)))
-    return { kind: 'gdocs', label: tt('Google 문서'), icon: '📝', height: 520, src: m[2] ? u.href : `https://docs.google.com/${m[1]}/d/${m[3]}/${m[1] === 'presentation' ? 'embed' : 'preview'}` }
-  if (host === 'drive.google.com' && (m = path.match(/^\/file\/d\/([\w-]+)/))) return { kind: 'gdrive', label: tt('Google 드라이브'), icon: '📁', height: 480, src: `https://drive.google.com/file/d/${m[1]}/preview` }
+    return { kind: 'gdocs', label: tt('Google Docs'), icon: '📝', height: 520, src: m[2] ? u.href : `https://docs.google.com/${m[1]}/d/${m[3]}/${m[1] === 'presentation' ? 'embed' : 'preview'}` }
+  if (host === 'drive.google.com' && (m = path.match(/^\/file\/d\/([\w-]+)/))) return { kind: 'gdrive', label: tt('Google Drive'), icon: '📁', height: 480, src: `https://drive.google.com/file/d/${m[1]}/preview` }
   if (host === 'codesandbox.io' && (m = path.match(/^\/(?:s|embed)\/([\w-]+)/))) return { kind: 'codesandbox', label: 'CodeSandbox', icon: '📦', height: 480, src: `https://codesandbox.io/embed/${m[1]}` }
   return { kind: 'iframe', label: host, icon: '🌐', height: 480, src: u.href }
 }
@@ -339,8 +339,8 @@ function renderMedia(el, b, edit, text) {
   else if (t === 'embed') renderEmbed(fig, b, edit)
   else renderMediaFile(fig, b, edit)
   if (edit) fig.append(h('div', { class: 'md-tools' },
-    h('button', { type: 'button', onclick: () => openMediaDialog(b.id) }, ico(t === 'bookmark' ? tt('✎ 편집') : isLinkMedia(t) ? tt('✎ 주소') : tt('✎ 바꾸기')))))
-  if (edit || b.caption) fig.append(text(b.caption, b.id + ':caption', tt('캡션'), 'figcaption'))
+    h('button', { type: 'button', onclick: () => openMediaDialog(b.id) }, ico(t === 'bookmark' ? tt('✎ Edit') : isLinkMedia(t) ? tt('✎ URL') : tt('✎ Replace')))))
+  if (edit || b.caption) fig.append(text(b.caption, b.id + ':caption', tt('Caption'), 'figcaption'))
   el.append(fig)
 }
 function bookmarkCard(b) {
@@ -371,10 +371,10 @@ function mediaLinkCard(url, icon, title, note) {
   return h('a', { class: 'md-file', href: url, target: '_blank', rel: 'noopener noreferrer', draggable: 'false' },
     h('span', { class: 'ic' }, icon),
     h('span', { class: 'nm' }, h('b', null, title), h('small', null, note || url)),
-    h('span', { class: 'dl' }, ico(tt('↗ 열기'))))
+    h('span', { class: 'dl' }, ico(tt('↗ Open'))))
 }
 function resizeHandle(id, frame) {
-  return h('div', { class: 'md-resize', title: tt('끌어서 높이 조절'), onmousedown: (e) => startMediaResize(e, id, frame) })
+  return h('div', { class: 'md-resize', title: tt('Drag to resize height'), onmousedown: (e) => startMediaResize(e, id, frame) })
 }
 function startMediaResize(e, id, frame) {
   if (e.button !== 0 || S.mode !== 'edit') return
@@ -400,8 +400,8 @@ function startMediaResize(e, id, frame) {
 function renderEmbed(fig, b, edit) {
   const info = embedInfo(b.url), offline = navigator.onLine === false
   if (!info || info.kind === 'link' || offline) {
-    fig.append(mediaLinkCard(b.url, info ? info.icon : '🌐', info ? info.label : tt('링크'),
-      offline ? tt('오프라인입니다 — 연결되면 임베드로 보입니다 · {url}', { url: b.url }) : info && info.note))
+    fig.append(mediaLinkCard(b.url, info ? info.icon : '🌐', info ? info.label : tt('Link'),
+      offline ? tt("You're offline — the embed will appear once you're connected · {url}", { url: b.url }) : info && info.note))
     return
   }
   const frame = h('div', { class: 'md-frame', style: b.height ? `height:${b.height}px` : info.ratio ? `aspect-ratio:${info.ratio}` : `height:${info.height || 480}px` })
@@ -410,21 +410,21 @@ function renderEmbed(fig, b, edit) {
     // 그래서 로컬 파일에서는 썸네일 카드로 보여 주고 누르면 새 탭에서 연다. http(s)로 열린 문서에서는 플레이어를 넣는다.
     const img = info.thumb ? h('img', { src: info.thumb, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }) : null
     if (img) img.addEventListener('error', () => img.remove())
-    frame.append(h('a', { class: 'md-poster', href: b.url, target: '_blank', rel: 'noopener noreferrer', draggable: 'false', title: tt('YouTube에서 열기') },
-      img, h('span', { class: 'play' }, svgIcon('play', 'tri')), h('span', { class: 'note' }, tt('YouTube는 로컬 파일에서 페이지 안 재생을 막습니다 — 누르면 새 탭에서 열립니다'))))
-  } else frame.append(keepNode(`${b.id}|embed|${info.src}`, () => h('iframe', { src: info.src, title: tt('{name} 임베드', { name: info.label }), sandbox: EMBED_SANDBOX, allow: EMBED_ALLOW,
+    frame.append(h('a', { class: 'md-poster', href: b.url, target: '_blank', rel: 'noopener noreferrer', draggable: 'false', title: tt('Open in YouTube') },
+      img, h('span', { class: 'play' }, svgIcon('play', 'tri')), h('span', { class: 'note' }, tt('YouTube blocks in-page playback from local files — click to open in a new tab'))))
+  } else frame.append(keepNode(`${b.id}|embed|${info.src}`, () => h('iframe', { src: info.src, title: tt('{name} embed', { name: info.label }), sandbox: EMBED_SANDBOX, allow: EMBED_ALLOW,
     allowfullscreen: true, loading: 'lazy', referrerpolicy: 'strict-origin-when-cross-origin' })))
   if (edit) frame.append(resizeHandle(b.id, frame))
   fig.append(frame, h('div', { class: 'md-src' }, h('span', null, info.icon + ' ' + info.label),
-    h('a', { href: b.url, target: '_blank', rel: 'noopener noreferrer', draggable: 'false', title: tt('원본 열기') }, b.url)))
+    h('a', { href: b.url, target: '_blank', rel: 'noopener noreferrer', draggable: 'false', title: tt('Open original') }, b.url)))
 }
 function mediaFileCard(b, name) {
   const asset = b.src.startsWith('asset:'), remote = isRemote(b.src)
-  const sub = [fmtBytes(b.size), asset ? '' : remote ? hostOf(b.src) : tt('같은 폴더의 파일')].filter(Boolean).join(' · ')
-  const a = h('a', { class: 'md-file', draggable: 'false', title: asset ? tt('다운로드') : tt('열기') },
+  const sub = [fmtBytes(b.size), asset ? '' : remote ? hostOf(b.src) : tt('File in the same folder')].filter(Boolean).join(' · ')
+  const a = h('a', { class: 'md-file', draggable: 'false', title: asset ? tt('Download') : tt('Open') },
     h('span', { class: 'ic' }, fileIcon(name, b.type)),
     h('span', { class: 'nm' }, h('b', null, name), sub ? h('small', null, sub) : null),
-    h('span', { class: 'dl' }, ico(asset ? tt('⬇ 다운로드') : tt('↗ 열기'))))
+    h('span', { class: 'dl' }, ico(asset ? tt('⬇ Download') : tt('↗ Open'))))
   if (asset) {
     // 내려받기 전용: 형식을 octet-stream으로 못박아 브라우저가 내용을 페이지로 열지 않게 한다
     a.setAttribute('download', name)
@@ -440,7 +440,7 @@ function renderMediaFile(fig, b, edit) {
   const t = b.type, meta = MEDIA_META[t], asset = b.src.startsWith('asset:'), key = asset ? b.src.slice(6) : '', remote = isRemote(b.src)
   const name = b.name || nameOfUrl(b.src) || meta.label
   const missing = (why) => h('div', { class: 'img-missing' }, `${meta.icon} ${why}`, h('small', null, asset ? name : b.src))
-  if (asset && !assetData(key)) { fig.append(missing(tt('파일이 이 문서에 들어 있지 않습니다'))); return }
+  if (asset && !assetData(key)) { fig.append(missing(tt("The file isn't included in this document"))); return }
   const setSrc = (node, type) => {
     if (asset) assetBlobUrl(key, type).then((u) => { if (u) node.src = u })
     else node.src = b.src
@@ -449,7 +449,7 @@ function renderMediaFile(fig, b, edit) {
   if (t === 'video' || t === 'audio') {
     fig.append(keepNode(keepKey, () => {
       const v = h(t, { controls: true, preload: 'metadata', playsinline: t === 'video' })
-      v.addEventListener('error', () => v.replaceWith(missing(tt('{type}을(를) 불러올 수 없습니다', { type: meta.label }))))
+      v.addEventListener('error', () => v.replaceWith(missing(tt("Couldn't load {type}", { type: meta.label }))))
       setSrc(v, '')
       return v
     }))
@@ -462,9 +462,9 @@ function renderMediaFile(fig, b, edit) {
     fig.append(frame, mediaFileCard(b, name))
   } else fig.append(mediaFileCard(b, name))
   if (edit && !asset) fig.append(h('div', { class: 'img-remote md-note' },
-    h('span', null, ico(remote ? tt('🔗 외부 링크 파일 — 이 파일에 담기지 않았습니다') : tt('📁 링크로 둔 파일 — 이 HTML 파일과 같은 폴더의 ‘{name}’을(를) 불러옵니다', { name }))),
-    remote ? h('button', { onclick: () => embedRemoteMedia(b.id) }, tt('파일에 담기')) : null,
-    h('button', { onclick: () => pickMediaFile(t, (f) => setMediaFile(b.id, f)) }, tt('파일에서 고르기'))))
+    h('span', null, ico(remote ? tt('🔗 Externally linked file — not embedded in this file') : tt('📁 Linked file — loads ‘{name}’ from the same folder as this HTML file', { name }))),
+    remote ? h('button', { onclick: () => embedRemoteMedia(b.id) }, tt('Embed in file')) : null,
+    h('button', { onclick: () => pickMediaFile(t, (f) => setMediaFile(b.id, f)) }, tt('Choose file'))))
 }
 /** 온라인/오프라인이 바뀌면 임베드·북마크·PDF 줄을 다시 그린다(링크 카드 ↔ 임베드). */
 function refreshMediaRows() {
@@ -551,43 +551,43 @@ async function editBookmark(id) {
   if (!b || b.type !== 'bookmark' || S.mode !== 'edit') return
   let assetThumb = str(b.thumb).startsWith('asset:') ? b.thumb : ''
   const fUrl = h('input', { type: 'text', value: b.url, spellcheck: 'false', placeholder: 'https://…' })
-  const fTitle = h('input', { type: 'text', value: b.title, placeholder: hostOf(b.url) || tt('제목') })
-  const fDesc = h('textarea', { rows: '3', placeholder: tt('설명') })
+  const fTitle = h('input', { type: 'text', value: b.title, placeholder: hostOf(b.url) || tt('Title') })
+  const fDesc = h('textarea', { rows: '3', placeholder: tt('Description') })
   fDesc.value = b.desc || ''
-  const fThumb = h('input', { type: 'text', value: assetThumb ? '' : b.thumb, spellcheck: 'false', placeholder: tt('이미지 주소 (https://…)') })
+  const fThumb = h('input', { type: 'text', value: assetThumb ? '' : b.thumb, spellcheck: 'false', placeholder: tt('Image URL (https://…)') })
   const status = h('span', { class: 'st' })
   const preview = h('div', { class: 'md-thumb' })
   const paint = () => {
     const src = httpUrl(fThumb.value) || resolveSrc(assetThumb)
-    preview.replaceChildren(src ? h('img', { src, alt: '', referrerpolicy: 'no-referrer' }) : tt('썸네일 없음'))
-    fThumb.placeholder = assetThumb ? tt('파일에 담긴 이미지 사용 중 — 주소를 넣으면 바뀝니다') : tt('이미지 주소 (https://…)')
+    preview.replaceChildren(src ? h('img', { src, alt: '', referrerpolicy: 'no-referrer' }) : tt('No thumbnail'))
+    fThumb.placeholder = assetThumb ? tt('Using an image embedded in the file — enter a URL to replace it') : tt('Image URL (https://…)')
   }
   fThumb.addEventListener('input', paint)
   const body = h('div', { class: 'md-form' },
-    h('label', null, tt('주소'), fUrl),
-    h('label', null, tt('제목'), fTitle),
-    h('label', null, tt('설명'), fDesc),
-    h('label', null, tt('썸네일'), fThumb),
+    h('label', null, tt('URL'), fUrl),
+    h('label', null, tt('Title'), fTitle),
+    h('label', null, tt('Description'), fDesc),
+    h('label', null, tt('Thumbnail'), fThumb),
     h('div', { class: 'row' }, preview,
-      h('button', { type: 'button', onclick: () => pickImages(async (f) => { if (f[0]) { assetThumb = await fileToAsset(f[0]); fThumb.value = ''; paint() } }) }, tt('이미지 고르기')),
-      h('button', { type: 'button', onclick: () => { assetThumb = ''; fThumb.value = ''; paint() } }, tt('썸네일 지우기')),
+      h('button', { type: 'button', onclick: () => pickImages(async (f) => { if (f[0]) { assetThumb = await fileToAsset(f[0]); fThumb.value = ''; paint() } }) }, tt('Choose image')),
+      h('button', { type: 'button', onclick: () => { assetThumb = ''; fThumb.value = ''; paint() } }, tt('Remove thumbnail')),
       h('button', { type: 'button', onclick: async () => {
         const url = toHttpUrl(fUrl.value)
-        if (!url) { status.textContent = tt('http(s) 주소를 넣으세요'); return }
-        status.textContent = tt('가져오는 중…')
+        if (!url) { status.textContent = tt('Enter an http(s) URL'); return }
+        status.textContent = tt('Fetching…')
         const m = await fetchPageMeta(url)
         if (m && m.title) fTitle.value = m.title
         if (m && m.desc) fDesc.value = m.desc
         if (m && m.thumb) { fThumb.value = m.thumb; assetThumb = '' }
         paint()
-        status.textContent = m && (m.title || m.desc) ? tt('가져왔습니다') : m ? tt('썸네일만 가져왔습니다. 제목과 설명은 직접 넣으세요') : tt('이 사이트는 정보를 읽을 수 없습니다. 직접 넣으세요')
-      } }, tt('정보 가져오기'))),
+        status.textContent = m && (m.title || m.desc) ? tt('Fetched') : m ? tt('Only the thumbnail was fetched. Enter the title and description yourself') : tt("Can't read info from this site. Enter it yourself")
+      } }, tt('Fetch info'))),
     status)
   paint()
-  const save = await modal({ title: tt('북마크 편집'), body, actions: [{ label: tt('취소'), value: null }, { label: tt('저장'), value: true, primary: true }] })
+  const save = await modal({ title: tt('Edit bookmark'), body, actions: [{ label: tt('Cancel'), value: null }, { label: tt('Save'), value: true, primary: true }] })
   if (!save) return
   const url = toHttpUrl(fUrl.value)
-  if (!url) { toast(tt('http(s) 주소만 넣을 수 있습니다')); return }
+  if (!url) { toast(tt('Only http(s) URLs are allowed')); return }
   const cur = blockById(id)
   if (!cur || cur.type !== 'bookmark') return
   commit(() => {
@@ -606,21 +606,21 @@ async function openMediaDialog(id) {
   if (t === 'bookmark' && b.url) return editBookmark(id)
   const cur = link ? b.url : isRemote(b.src) ? b.src : ''
   const input = h('input', { type: 'text', value: cur, spellcheck: 'false',
-    placeholder: t === 'embed' ? tt('https://… 또는 <iframe> 코드') : link ? 'https://…' : tt('https://… 또는 이 HTML 파일 옆의 파일 이름') })
-  const desc = t === 'bookmark' ? tt('주소를 넣으면 제목·설명·썸네일이 있는 카드가 됩니다. 정보를 읽을 수 없는 사이트는 주소만으로 카드를 만들고, 나중에 직접 고칠 수 있습니다.')
-    : t === 'embed' ? tt('YouTube · Vimeo · Figma · Google 지도 · CodePen 주소는 임베드용 주소로 바꿔 넣습니다. 그 밖의 주소는 그대로 넣습니다(임베드를 막아 둔 사이트는 보이지 않을 수 있습니다).')
-      : tt('파일을 고르면 이 HTML 파일 안에 담습니다({size}보다 크면 링크로 둘지 묻습니다). 주소를 넣으면 링크로 둡니다.', { size: fmtBytes(MEDIA_WARN) })
+    placeholder: t === 'embed' ? tt('https://… or <iframe> code') : link ? 'https://…' : tt('https://… or the name of a file next to this HTML file') })
+  const desc = t === 'bookmark' ? tt("Enter a URL to make a card with a title, description, and thumbnail. For sites whose info can't be read, the card uses just the URL, and you can edit it later.")
+    : t === 'embed' ? tt('YouTube · Vimeo · Figma · Google Maps · CodePen URLs are converted to embed URLs. Other URLs are used as is (sites that block embedding may not appear).')
+      : tt("Choosing a file embeds it in this HTML file (for files over {size}, you'll be asked whether to link instead). Entering a URL keeps it as a link.", { size: fmtBytes(MEDIA_WARN) })
   const body = h('div', { class: 'md-form' }, h('p', null, desc), input)
-  const actions = [{ label: tt('취소'), value: null }]
-  if (!link) actions.push({ label: tt('📁 파일 고르기'), run: () => { pickMediaFile(t, (f) => setMediaFile(id, f)); return null } })
-  actions.push({ label: t === 'bookmark' ? tt('북마크 만들기') : t === 'embed' ? tt('임베드') : tt('주소로 넣기'), primary: true, run: () => input.value })
+  const actions = [{ label: tt('Cancel'), value: null }]
+  if (!link) actions.push({ label: tt('📁 Choose file'), run: () => { pickMediaFile(t, (f) => setMediaFile(id, f)); return null } })
+  actions.push({ label: t === 'bookmark' ? tt('Create bookmark') : t === 'embed' ? tt('Embed') : tt('Add from URL'), primary: true, run: () => input.value })
   input.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' || e.isComposing) return
     e.preventDefault()
     const btn = input.closest('.modal') && input.closest('.modal').querySelector('.acts .primary')
     if (btn) btn.click()
   })
-  const answer = modal({ title: (b.url || b.src ? tt('{type} 바꾸기', { type: meta.label }) : tt('{type} 추가', { type: meta.label })), body, actions })
+  const answer = modal({ title: (b.url || b.src ? tt('Replace {type}', { type: meta.label }) : tt('Add {type}', { type: meta.label })), body, actions })
   input.focus()
   input.select()
   const v = await answer
@@ -632,7 +632,7 @@ function applyMediaUrl(id, raw) {
   const t = b.type
   if (isLinkMedia(t)) {
     const url = toHttpUrl(t === 'embed' ? iframeSrcOf(raw) : raw)
-    if (!url) { toast(tt('http(s) 주소만 넣을 수 있습니다')); return }
+    if (!url) { toast(tt('Only http(s) URLs are allowed')); return }
     if (url === b.url) return
     commit(() => {
       b.url = url
@@ -642,7 +642,7 @@ function applyMediaUrl(id, raw) {
     return
   }
   const url = toHttpUrl(raw, false), src = url || mediaSrc(raw)
-  if (!src || src.startsWith('asset:') || (/^https?:/i.test(raw.trim()) && !url)) { toast(tt('주소를 읽을 수 없습니다')); return }
+  if (!src || src.startsWith('asset:') || (/^https?:/i.test(raw.trim()) && !url)) { toast(tt("Couldn't read the URL")); return }
   const info = t === 'video' && url ? embedInfo(url) : null
   if (info && info.video) { // YouTube·Vimeo 주소는 플레이어 임베드로
     commit(() => { const cap = b.caption; convertBlock(b, 'embed'); b.url = url; b.caption = cap || '' })
@@ -662,14 +662,14 @@ function mediaMenuItems(b) {
     if (to === 'bookmark') fillBookmark(id)
   }
   return [
-    t === 'bookmark' && b.url && { label: tt('북마크 편집'), icon: '✎', hint: tt('제목 · 설명 · 썸네일'), action: () => editBookmark(id) },
-    t === 'bookmark' && b.url && { label: tt('정보 다시 가져오기'), icon: '⟳', action: () => { fillBookmark(id, true).then((ok) => toast(ok ? tt('북마크 정보를 가져왔습니다') : tt('이 사이트는 정보를 읽을 수 없습니다. 북마크 편집에서 직접 넣으세요'), 4000)) } },
-    t !== 'bookmark' && { label: link ? tt('주소 바꾸기') : tt('파일 바꾸기'), icon: MEDIA_META[t].icon, action: () => openMediaDialog(id) },
-    t === 'bookmark' && b.url && { label: tt('임베드로 바꾸기'), icon: '🌐', action: swap('embed') },
-    t === 'embed' && b.url && { label: tt('북마크로 바꾸기'), icon: '🔖', action: swap('bookmark') },
-    (t === 'embed' || t === 'pdf') && b.height && { label: tt('기본 높이로'), icon: '↕', action: () => { const cur = blockById(id); if (cur) commit(() => { delete cur.height }) } },
-    !link && isRemote(b.src) && { label: tt('파일에 담기'), icon: '⬇', hint: tt('외부 파일을 이 파일 안으로'), action: () => embedRemoteMedia(id) },
-    url && { label: tt('주소 복사'), icon: '🔗', action: () => copyText(url, tt('주소를 복사했습니다')) },
+    t === 'bookmark' && b.url && { label: tt('Edit bookmark'), icon: '✎', hint: tt('Title · Description · Thumbnail'), action: () => editBookmark(id) },
+    t === 'bookmark' && b.url && { label: tt('Refetch info'), icon: '⟳', action: () => { fillBookmark(id, true).then((ok) => toast(ok ? tt('Fetched bookmark info') : tt("Can't read info from this site. Enter it yourself in Edit bookmark"), 4000)) } },
+    t !== 'bookmark' && { label: link ? tt('Change URL') : tt('Replace file'), icon: MEDIA_META[t].icon, action: () => openMediaDialog(id) },
+    t === 'bookmark' && b.url && { label: tt('Turn into embed'), icon: '🌐', action: swap('embed') },
+    t === 'embed' && b.url && { label: tt('Turn into bookmark'), icon: '🔖', action: swap('bookmark') },
+    (t === 'embed' || t === 'pdf') && b.height && { label: tt('Default height'), icon: '↕', action: () => { const cur = blockById(id); if (cur) commit(() => { delete cur.height }) } },
+    !link && isRemote(b.src) && { label: tt('Embed in file'), icon: '⬇', hint: tt('Bring the external file into this file'), action: () => embedRemoteMedia(id) },
+    url && { label: tt('Copy URL'), icon: '🔗', action: () => copyText(url, tt('URL copied')) },
   ]
 }
 
@@ -719,10 +719,10 @@ function openUrlMenu(el, id, start, text, url) {
   }
   const onType = () => { if (menu === m) closeMenu() }
   const m = openMenu(caretRect() || el.getBoundingClientRect(), [
-    { label: tt('링크로 두기'), icon: '🔗', hint: tt('닫기'), action: () => {} },
-    { label: tt('북마크로 만들기'), icon: '🔖', hint: tt('제목·설명·썸네일 카드'), action: make('bookmark') },
-    { label: tt('임베드'), icon: '🌐', hint: info && info.kind !== 'iframe' && info.kind !== 'link' ? info.label : tt('페이지 안에 넣어 보기'), action: make('embed') },
-    ft && { label: tt('{type} 블록으로 넣기', { type: MEDIA_META[ft].label }), icon: MEDIA_META[ft].icon, action: make(ft) },
+    { label: tt('Keep as link'), icon: '🔗', hint: tt('Close'), action: () => {} },
+    { label: tt('Create bookmark'), icon: '🔖', hint: tt('Card with title, description, and thumbnail'), action: make('bookmark') },
+    { label: tt('Embed'), icon: '🌐', hint: info && info.kind !== 'iframe' && info.kind !== 'link' ? info.label : tt('View inside the note'), action: make('embed') },
+    ft && { label: tt('Insert as {type} block', { type: MEDIA_META[ft].label }), icon: MEDIA_META[ft].icon, action: make(ft) },
   ].filter(Boolean), { keyboard: true, onClose: () => ui.page.removeEventListener('input', onType) })
   ui.page.addEventListener('input', onType) // 계속 입력하면 메뉴는 닫힌다(링크로 남는다)
 }
@@ -730,8 +730,8 @@ function openUrlMenu(el, id, start, text, url) {
 function mediaDrop(e) {
   const files = Array.from(e.dataTransfer.files || []).filter((f) => !/\.html?$/i.test(f.name || ''))
   if (!files.some((f) => !f.type.startsWith('image/'))) return false
-  if (S.mode !== 'edit') { toast(tt('파일을 넣으려면 편집 모드로 바꾸세요')); return true }
-  if (pageLocked()) { toast(tt('잠긴 페이지입니다. 파일을 넣으려면 잠금을 해제하세요')); return true }
+  if (S.mode !== 'edit') { toast(tt('Switch to edit mode to add files')); return true }
+  if (pageLocked()) { toast(tt('This note is locked. Unlock it to add files')); return true }
   const row = e.target.closest && e.target.closest('.blk')
   addMediaFiles(files, row ? row.dataset.id : null)
   return true
