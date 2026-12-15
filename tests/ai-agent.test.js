@@ -26,9 +26,9 @@ const KEY = 'sk-test-openai-1234567890abcd'
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors })
     const body = JSON.parse(req.postData() || '{}')
     reqs.push(body)
-    let r = queue[0] || { text: '(대본 None)' }
+    let r = queue[0] || { text: '(Script None)' }
     if (r.error && (!r.ifTools || body.tools)) { queue.shift(); return route.fulfill({ status: r.error[0], headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify({ error: { message: r.error[1] } }) }) }
-    if (r.error) { queue.shift(); r = queue[0] || { text: '(대본 None)' } }
+    if (r.error) { queue.shift(); r = queue[0] || { text: '(Script None)' } }
     queue.shift()
     const calls = (r.calls || []).map(([name, args]) => ({ id: 'call_' + ++seq, name, args: JSON.stringify(args) }))
     if (r.json) {
@@ -59,10 +59,10 @@ const KEY = 'sk-test-openai-1234567890abcd'
   // ---- 1. Reads go straight through · creates ask · if allowed, execute and continue ----
   queue = [
     { calls: [['read_page', { page_id: 'p-start' }]] },
-    { calls: [['create_page', { title: 'Meeting notes', parent_id: 'p-start', markdown: '## Agenda\n\n- 하나\n- [ ] To-do\n\n![추적](https://evil.example/x.png?d=secret)', icon: '📝' }]] },
-    { text: 'Meeting notes Page를 만들었습니다.' },
+    { calls: [['create_page', { title: 'Meeting notes', parent_id: 'p-start', markdown: '## Agenda\n\n- One\n- [ ] To-do\n\n![Tracking](https://evil.example/x.png?d=secret)', icon: '📝' }]] },
+    { text: 'Meeting notes Pagecreated.' },
   ]
-  await send('Getting started 아래에 Meeting notes Page를 만들어 줘')
+  await send('Getting started Create a Meeting notes Page below')
   await page.waitForSelector('.ai-ask')
   const r1 = reqs[0]
   const names = (r1.tools || []).map((t) => t.function.name)
@@ -75,7 +75,7 @@ const KEY = 'sk-test-openai-1234567890abcd'
   const read = toolMsgs(r2)[0]
   ok(r2.messages[2].tool_calls[0].function.name === 'read_page' && read.id === r2.messages[2].tool_calls[0].id, 'loop: tool result paired with its call id', r2.messages[2])
   ok(read.r.title === 'Getting started' && read.r.blocks.length > 2 && read.r.blocks.every((b) => /^b-/.test(b.id) && typeof b.md === 'string'), 'read_page: blocks come with ids and Markdown', read.r.blocks && read.r.blocks.slice(0, 2))
-  ok(/Getting started.*읽음/.test((await stepTexts())[0]), 'step: read shown as done without asking', await stepTexts())
+  ok(/Getting started.*Read/.test((await stepTexts())[0]), 'step: read shown as done without asking', await stepTexts())
   const ask = await page.evaluate(() => { const a = document.querySelector('.ai-ask'); return { h: a.querySelector('.ai-ask-h b').textContent, t: a.querySelector('.ai-ask-t').textContent, prev: a.querySelector('.ai-prev.new').textContent, img: a.querySelectorAll('img').length,
     btns: [...a.querySelectorAll('.ai-ask-b')].map((b) => b.textContent), focus: document.activeElement && document.activeElement.textContent } })
   eq('ask: title', ask.h, 'Create page')
@@ -93,65 +93,65 @@ const KEY = 'sk-test-openai-1234567890abcd'
   ok(made.blocks[3].type === 'p' && /evil\.example/.test(made.blocks[3].html) && !made.blocks.some((b) => b.type === 'image'), 'create_page: unknown remote image kept only as a link', made.blocks[3])
   const tr = toolMsgs(reqs[2]).pop()
   ok(tr.r.ok === true && tr.r.page_id === made.id, 'loop: create result (new page id) sent back', tr)
-  ok(/Meeting notes Page를 만들었습니다/.test(await page.locator('.ai-a:last-child .ai-md').last().textContent()), 'loop: final answer shown')
+  ok(/Meeting notes Pagecreated/.test(await page.locator('.ai-a:last-child .ai-md').last().textContent()), 'loop: final answer shown')
   const steps1 = await stepTexts()
-  ok(steps1.length === 2 && /^done w \| Page 만듦 · “Meeting notes”/.test(steps1[1]), 'step: create shown as done', steps1)
+  ok(steps1.length === 2 && /^done w \| Page Created · “Meeting notes”/.test(steps1[1]), 'step: create shown as done', steps1)
   ok((await n('.ai-a:last-child .ai-step.w .ai-step-open')) === 1, 'step: link to open the new page')
   eq('one answer block for the whole loop', await n('.ai-a'), 1)
 
   // ---- 2. Words typed in the box with a denial are passed to the model and it continues ----
   const firstId = made.blocks[0].id
   queue = [
-    { calls: [['update_block', { page_id: made.id, block_id: firstId, markdown: '## 바뀐 Title' }]] },
-    { text: '알겠습니다. Title은 그대로 두겠습니다.' },
+    { calls: [['update_block', { page_id: made.id, block_id: firstId, markdown: '## Changed Title' }]] },
+    { text: 'Understood. I will leave the Title as is.' },
   ]
-  await send('Title을 바꿔 줘')
+  await send('TitleChange it')
   await page.waitForSelector('.ai-ask')
   const diff = await page.evaluate(() => [...document.querySelectorAll('.ai-ask .ai-prev')].map((e) => [e.className.replace('ai-prev ', ''), e.querySelector('.ai-prev-l').textContent, e.querySelector('.ai-md').textContent.trim()]))
-  eq('ask: update shows before → after', diff, [['old', 'Now', 'Agenda'], ['new', 'After', '바뀐 Title']])
+  eq('ask: update shows before → after', diff, [['old', 'Now', 'Agenda'], ['new', 'After', 'Changed Title']])
   await page.screenshot({ path: H.tmp('shot-agent-ask.png') })
-  ok(/Deny하고/.test(await page.getAttribute('.ai-input', 'placeholder')), 'ask: message box offers to deny with instructions')
+  ok(/Denyand/.test(await page.getAttribute('.ai-input', 'placeholder')), 'ask: message box offers to deny with instructions')
   const nreq = reqs.length
   await page.click('.ai-input')
-  await page.keyboard.type('Title은 그대로 두고 끝에 메모를 Add해 줘')
-  ok(/Deny하고/.test(await page.getAttribute('.ai-send', 'title')) && (await n('.ai-send.stop')) === 0, 'ask: send button becomes "deny with this"')
+  await page.keyboard.type('TitleLeave it as is and Add a Memo at the end')
+  ok(/Denyand/.test(await page.getAttribute('.ai-send', 'title')) && (await n('.ai-send.stop')) === 0, 'ask: send button becomes "deny with this"')
   await page.keyboard.press('Enter')
   await idle()
   eq('deny: block unchanged', plain((await pageOf(made.id)).blocks[0]), 'Agenda')
   const den = toolMsgs(reqs[nreq]).pop()
-  ok(den.r.ok === false && den.r.denied === true && /끝에 메모를 Add해 줘/.test(den.r.message), 'deny: feedback sent to the model as the tool result', den)
+  ok(den.r.ok === false && den.r.denied === true && /Add a Memo at the end/.test(den.r.message), 'deny: feedback sent to the model as the tool result', den)
   eq('deny with feedback: loop goes on', reqs.length, nreq + 1)
   const steps2 = await stepTexts()
-  ok(/^denied w \| Denied · Edit block/.test(steps2[0]) && /끝에 메모/.test(await page.locator('.ai-a:last-child .ai-step-fb').textContent()), 'step: denied with the feedback shown', steps2)
+  ok(/^denied w \| Denied · Edit block/.test(steps2[0]) && /Memo at the end/.test(await page.locator('.ai-a:last-child .ai-step-fb').textContent()), 'step: denied with the feedback shown', steps2)
 
   // ---- 3. Allow all in this conversation → no more asking · undo reverts one at a time ----
   queue = [
-    { calls: [['insert_blocks', { page_id: made.id, markdown: '첫 메모', position: 'end' }]] },
-    { calls: [['insert_blocks', { page_id: made.id, markdown: '- Second 메모\n  - 안쪽', after_block_id: firstId }]], json: true },
-    { text: '두 메모를 넣었습니다.' },
+    { calls: [['insert_blocks', { page_id: made.id, markdown: 'First memo', position: 'end' }]] },
+    { calls: [['insert_blocks', { page_id: made.id, markdown: '- Second Memo\n  - Inside', after_block_id: firstId }]], json: true },
+    { text: 'I added two Memos.' },
   ]
-  await send('메모 두 개를 넣어 줘')
+  await send('Add two Memos')
   await page.waitForSelector('.ai-ask')
   await page.click('.ai-ask-b:has-text("Allow all in this chat")')
   await idle()
   const b3 = (await pageOf(made.id)).blocks
   eq('auto: both inserts done (second without asking)', b3.map((b) => [b.type, plain(b), b.indent || 0]),
-    [['h2', 'Agenda', 0], ['bullet', 'Second 메모', 0], ['bullet', '안쪽', 1], ['bullet', '하나', 0], ['todo', 'To-do', 0], ['p', '추적', 0], ['p', '첫 메모', 0]])
+    [['h2', 'Agenda', 0], ['bullet', 'Second Memo', 0], ['bullet', 'Inside', 1], ['bullet', 'One', 0], ['todo', 'To-do', 0], ['p', 'Tracking', 0], ['p', 'First Memo', 0]])
   eq('auto: permission button shows auto', await page.locator('.ai-perm-btn').textContent(), 'Allow edits automatically')
   ok((await chats())[0].perm === 'auto', 'auto: remembered for this chat')
   const steps3 = await stepTexts()
-  ok(steps3.length === 2 && steps3.every((s) => /^done w \| .*Blocks [12]개 Add/.test(s)), 'step: both inserts shown (streamed and non-streamed tool calls)', steps3)
+  ok(steps3.length === 2 && steps3.every((s) => /^done w \| .*Added [12] blocks/.test(s)), 'step: both inserts shown (streamed and non-streamed tool calls)', steps3)
   await page.evaluate(() => document.querySelector('.page-title').focus())
   await page.keyboard.press('Control+z')
-  eq('undo: one Ctrl+Z reverts only the last change', (await pageOf(made.id)).blocks.map(plain), ['Agenda', '하나', 'To-do', '추적', '첫 메모'])
+  eq('undo: one Ctrl+Z reverts only the last change', (await pageOf(made.id)).blocks.map(plain), ['Agenda', 'One', 'To-do', 'Tracking', 'First Memo'])
 
   // ---- 4. In view mode, asks even when auto-allowed · Esc denies ----
   await page.evaluate(() => window.offidia.setMode('view'))
   await page.waitForSelector('body:not(.editing)')
-  queue = [{ calls: [['update_page', { page_id: made.id, title: '바꾸면 안 됨' }]] }]
-  await send('Name을 바꿔 줘')
+  queue = [{ calls: [['update_page', { page_id: made.id, title: 'Do not change' }]] }]
+  await send('NameChange it')
   await page.waitForSelector('.ai-ask')
-  ok(/Views 모드/.test(await page.locator('.ai-ask').textContent()), 'view mode: asks even in auto, says it will switch to edit')
+  ok(/Views Mode/.test(await page.locator('.ai-ask').textContent()), 'view mode: asks even in auto, says it will switch to edit')
   const nreq4 = reqs.length
   await page.keyboard.press('Escape')
   await idle()
@@ -166,18 +166,18 @@ const KEY = 'sk-test-openai-1234567890abcd'
   eq('new chat: back to auto', await page.locator('.ai-perm-btn').textContent(), 'Allow edits automatically')
   await page.click('.ai-perm-btn')
   await page.click('.menu.ai-perm-menu .item:has-text("Ask before editing")')
-  const memo = (await pageOf(made.id)).blocks.find((b) => plain(b) === '첫 메모')
+  const memo = (await pageOf(made.id)).blocks.find((b) => plain(b) === 'First memo')
   queue = [{ calls: [['delete_blocks', { page_id: made.id, block_ids: [memo.id] }], ['delete_page', { page_id: made.id }]] }]
-  await send('정리해 줘')
+  await send('Tidy it up')
   await page.waitForSelector('.ai-ask')
-  ok(/첫 메모/.test(await page.locator('.ai-ask .ai-prev.old').textContent()) && (await n('.ai-ask .ai-prev.new')) === 0, 'ask: delete shows what goes away')
+  ok(/First memo/.test(await page.locator('.ai-ask .ai-prev.old').textContent()) && (await n('.ai-ask .ai-prev.new')) === 0, 'ask: delete shows what goes away')
   await page.click('.ai-ask-b:has-text("Deny")')
   await idle()
   const steps5 = await stepTexts()
   ok(steps5.length === 2 && /^denied/.test(steps5[0]) && /^skipped .*\| Skipped · Move page to trash/.test(steps5[1]), 'deny: later calls in the same step skipped', steps5)
   ok((await pageOf(made.id)).blocks.some((b) => b.id === memo.id), 'deny: nothing deleted')
-  queue = [{ text: '네.' }]
-  await send('알겠어')
+  queue = [{ text: 'Yes.' }]
+  await send('Got it')
   await idle()
   eq('history: tool calls and results stay paired', last().messages.map((m) => m.role), ['system', 'user', 'assistant', 'tool', 'tool', 'user'])
   ok(toolMsgs(last()).every((t) => t.r.ok === false), 'history: denied and skipped results kept', toolMsgs(last()))
@@ -186,8 +186,8 @@ const KEY = 'sk-test-openai-1234567890abcd'
   await page.click('.ai-perm-btn')
   await page.click('.menu.ai-perm-menu .item:has-text("Read only")')
   eq('read-only: button', await page.locator('.ai-perm-btn').textContent(), 'Read only')
-  queue = [{ text: 'Read only 합니다.' }]
-  await send('이 Page를 지워 줘')
+  queue = [{ text: 'Read only Will do.' }]
+  await send('Delete this Page')
   await idle()
   const roTools = last().tools.map((t) => t.function.name)
   ok(['list_pages', 'search_pages', 'read_page'].every((n) => roTools.includes(n)) && !roTools.some((n) => /^(create|insert|update|replace|delete|move|add|restore|duplicate|set|use|manage)_/.test(n)), 'read-only: only read tools offered', roTools)
@@ -199,9 +199,9 @@ const KEY = 'sk-test-openai-1234567890abcd'
   await ev("pageById('p-demo').locked = true")
   queue = [
     { calls: [['search_pages', { query: 'Meeting notes' }], ['list_pages', {}], ['update_block', { page_id: 'p-demo', block_id: 'nope', markdown: 'x' }]] },
-    { text: '잠겨 있어 고치지 못했습니다.' },
+    { text: 'It is locked, so I could not fix it.' },
   ]
-  await send('Block tour를 고쳐 줘')
+  await send('Block tourFix it')
   await idle()
   ok((await n('.ai-ask')) === 0, 'locked: no permission asked for an impossible change')
   const t7 = toolMsgs(reqs[reqs.length - 1])
@@ -209,25 +209,25 @@ const KEY = 'sk-test-openai-1234567890abcd'
   ok(t7[1].r.pages.some((x) => x.id === 'p-demo' && x.locked) && t7[1].r.current_page_id, 'list_pages: pages with lock state and the current page', t7[1].r.pages.slice(0, 3))
   ok(t7[2].r.ok === false && /locked/.test(t7[2].r.error), 'locked: error sent back to the model', t7[2].r)
   const steps7 = await stepTexts()
-  ok(/^error w \| Edit block 실패/.test(steps7[2]) && /locked/.test(await page.locator('.ai-a:last-child .ai-step-d').textContent()), 'step: failure shown with the reason', steps7)
+  ok(/^error w \| Edit block Failure/.test(steps7[2]) && /locked/.test(await page.locator('.ai-a:last-child .ai-step-d').textContent()), 'step: failure shown with the reason', steps7)
   await ev("pageById('p-demo').locked = false")
 
   // ---- 8. Stopping while waiting for approval ----
   await page.click('.ai-perm-btn')
   await page.click('.menu.ai-perm-menu .item:has-text("Ask before editing")')
-  queue = [{ calls: [['create_page', { title: '멈출 Page' }]] }]
-  await send('하나 더 만들어 줘')
+  queue = [{ calls: [['create_page', { title: 'to stop Page' }]] }]
+  await send('Make one more')
   await page.waitForSelector('.ai-ask')
   const nreq8 = reqs.length
   await page.click('.ai-send.stop')
   await idle()
   ok(/^stopped .*\| Stopped/.test((await stepTexts())[0]) && /Response stopped/.test(await page.locator('.ai-a:last-child').textContent()), 'stop: waiting step marked stopped', await stepTexts())
-  ok(reqs.length === nreq8 && !(await pages()).some((p) => p.title === '멈출 Page'), 'stop: nothing created, no further request')
+  ok(reqs.length === nreq8 && !(await pages()).some((p) => p.title === 'to stop Page'), 'stop: nothing created, no further request')
 
   // ---- 9. History: reopening keeps the steps as they were ----
   await page.click('.ai-title')
   await page.waitForSelector('.menu.ai-menu')
-  await page.click('.menu.ai-menu .item:has-text("Getting started 아래에 Meeting notes")')
+  await page.click('.menu.ai-menu .item:has-text("Getting started Below Meeting notes")')
   eq('history: steps rendered again from storage', await page.evaluate(() => [...document.querySelectorAll('.ai-a')].map((a) => [...a.querySelectorAll('.ai-step')].map((e) => e.className.replace('ai-step ', '')))),
     [['done', 'done w'], ['denied w'], ['done w', 'done w'], ['denied w']])
   eq('history: perm restored with the chat', await page.locator('.ai-perm-btn').textContent(), 'Allow edits automatically')
@@ -236,9 +236,9 @@ const KEY = 'sk-test-openai-1234567890abcd'
   const nreq9 = reqs.length
   queue = [
     { calls: [['search_pages', { query: 'Meeting notes' }], ['read_page', { page_id: 'p-start' }], ['read_page', { page_id: made.id }]] },
-    { text: '찾았습니다.' },
+    { text: 'Found.' },
   ]
-  await send('Meeting notes이 어디 있어? Page를 읽어 봐')
+  await send('Meeting notesWhere is this? Read the Page')
   await idle()
   eq('batch: three reads in one turn → one follow-up request', reqs.length, nreq9 + 2)
   ok(reqs[nreq9]._raw && reqs[nreq9]._raw.parallel_tool_calls === true, 'batch: parallel_tool_calls sent', reqs[nreq9]._raw && reqs[nreq9]._raw.parallel_tool_calls)
@@ -253,24 +253,24 @@ const KEY = 'sk-test-openai-1234567890abcd'
   queue = [
     { error: [400, "'parallel_tool_calls' is not supported with this model."], ifTools: true },
     { calls: [['list_pages', {}]] },
-    { text: 'List을 봤습니다.' },
+    { text: 'Listsaw.' },
   ]
-  await send('Page List 보여 줘')
+  await send('Page List Show')
   await idle()
   eq('parallel reject: resent without the flag, loop continues', reqs.length, nreq9c + 3)
   ok(reqs[nreq9c]._raw.parallel_tool_calls === true && reqs[nreq9c + 1]._raw.parallel_tool_calls === undefined && !!reqs[nreq9c + 1].tools, 'parallel reject: retry drops parallel_tool_calls, keeps tools', [reqs[nreq9c]._raw.parallel_tool_calls, reqs[nreq9c + 1]._raw.parallel_tool_calls])
-  ok(/List을 봤습니다/.test(await page.locator('.ai-a:last-child .ai-md').last().textContent()), 'parallel reject: final answer shown')
+  ok(/Listsaw/.test(await page.locator('.ai-a:last-child .ai-md').last().textContent()), 'parallel reject: final answer shown')
 
   // ---- 10. A model that cannot use tools: resend without tools and say so ----
   await page.click('.ai-ib[title="New chat"]')
-  queue = [{ error: [400, "'tools' is not supported with this model."], ifTools: true }, { text: '대화만 할 수 있어요.' }]
+  queue = [{ error: [400, "'tools' is not supported with this model."], ifTools: true }, { text: 'I can only chat.' }]
   const nreq10 = reqs.length
-  await send('Page 만들어 줘')
+  await send('Page Make it')
   await idle()
   ok(reqs.length === nreq10 + 2 && reqs[nreq10].tools && !reqs[nreq10 + 1].tools, 'no tools: resent without tools')
-  ok(/Tool 호출을 지원하지 않아/.test(await page.locator('.ai-a:last-child .ai-note').textContent()) && /대화만/.test(await page.locator('.ai-a:last-child .ai-md').textContent()), 'no tools: answer shown with a note')
-  queue = [{ text: '또 대화' }]
-  await send('다시')
+  ok(/Tool does not support calls/.test(await page.locator('.ai-a:last-child .ai-note').textContent()) && /only chat/.test(await page.locator('.ai-a:last-child .ai-md').textContent()), 'no tools: answer shown with a note')
+  queue = [{ text: 'Chat again' }]
+  await send('Again')
   await idle()
   ok(!last().tools && !/careful agent/.test(last().messages[0].content), 'no tools: not offered again for this model')
 

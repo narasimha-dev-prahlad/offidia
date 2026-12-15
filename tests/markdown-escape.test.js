@@ -7,7 +7,7 @@ const { open } = require('./lib/core-env')
     'plain text', 'snake_case_name and a*b', '2 * 3 * 4 = 24', 'a *b* c', 'x **y** z', 'costs $5 and $10', 'math $a$ literal', 'tick ` alone', 'two `ticks` here',
     '<code>C:\\dir\\</code> path', '<code>a*b*c</code> and <b>bold*star</b>', '<code>x</code>\\ back', 'back\\slash', 'a\\*b', '[link](x) text', '[[wiki]]', '~~not strike~~', 'a &lt; b &gt; c &amp; d',
     '&lt;u&gt;not tag&lt;/u&gt;', '# not heading', '#hashtag', '- not list', '+ plus', '1. not number', '1) paren', '&gt; not quote', '[ ] not todo', '[x] not todo', '--- ', '---', '```', '$$ x', '![img](u)',
-    '<i>it</i> and <s>st</s> and <a href="https://x.invalid/a_b_c">l_i_n_k</a>', '<span data-tex="a_1*b">a_1*b</span> eq', '한글 *별표* 섞임', 'line<br>break *x*',
+    '<i>it</i> and <s>st</s> and <a href="https://x.invalid/a_b_c">l_i_n_k</a>', '<span data-tex="a_1*b">a_1*b</span> eq', 'Korean *asterisks* mixed', 'line<br>break *x*',
   ]
   for (const join of [false, true]) for (const c of cases) {
     const r = await rt(c, join)
@@ -21,8 +21,8 @@ const { open } = require('./lib/core-env')
     ok(!r.md.includes('\\'), 'no needless escape: ' + c, r.md)
   }
   // [ ] notation in list items
-  const l = await ev(`JSON.stringify(mdToBlocks(blocksToMarkdown([{ id: 'a', type: 'bullet', html: '[x] 글머리' }, { id: 'b', type: 'number', html: '[ ] 번호' }, { id: 'c', type: 'todo', html: 'To-do', checked: true }])).map((b) => b.type + ':' + b.html + ':' + !!b.checked))`).then(JSON.parse)
-  ok(l.join('|') === 'bullet:[x] 글머리:false|number:[ ] 번호:false|todo:To-do:true', 'list items starting with [ ]', l)
+  const l = await ev(`JSON.stringify(mdToBlocks(blocksToMarkdown([{ id: 'a', type: 'bullet', html: '[x] Bullet' }, { id: 'b', type: 'number', html: '[ ] Number' }, { id: 'c', type: 'todo', html: 'To-do', checked: true }])).map((b) => b.type + ':' + b.html + ':' + !!b.checked))`).then(JSON.parse)
+  ok(l.join('|') === 'bullet:[x] Bullet:false|number:[ ] Number:false|todo:To-do:true', 'list items starting with [ ]', l)
   // Import side: existing syntax unchanged
   const imp = (md) => ev(`JSON.stringify(mdToBlocks(${JSON.stringify(md)}, { join: true }).map((b) => b.type + ':' + (b.html ?? b.text)))`).then(JSON.parse)
   ok((await imp('`C:\\dir\\` and `x`'))[0] === 'p:<code>C:\\dir\\</code> and <code>x</code>', 'code span ending in backslash', await imp('`C:\\dir\\` and `x`'))

@@ -11,7 +11,7 @@ function cleanRemind(v) {
   const rm = str(v.rm)
   return { date, rm: ['0', '5m', '10m', '15m', '30m', '1h', '2h', '1d', '2d', '1w'].includes(rm) ? rm : '0' } // Hour/day units are also allowed for dateless dates (based on 09:00 that day). Do not rely on mention-date constants (initialization order)
 }
-/** Reminder picker popover: date text (typed text such as 내일 15:00 is also parsed) · includes time · reminder interval. apply({date, rm}|null) */
+/** Reminder picker popover: date text (typed text such as Tomorrow 15:00 is also parsed) · includes time · reminder interval. apply({date, rm}|null) */
 function openRemindPop(anchor, cur, apply) {
   cur = cleanRemind(cur)
   let dayText = cur ? fmtDate(cur.date.slice(0, 10)) : ''
@@ -51,7 +51,7 @@ function openRemindPop(anchor, cur, apply) {
         cur && popBtn(tt('Clear reminder'), () => { closePop(); apply(null) }, 'danger')))
   }, { cls: 'remindpop', focus: '.remind-date' })
 }
-/** Page reminder item in the ⋯ menu (view-page.js pageToolItems): "추가" if absent, otherwise the date. In view mode only the date is shown. */
+/** Page reminder item in the ⋯ menu (view-page.js pageToolItems): "Add" if absent, otherwise the date. In view mode only the date is shown. */
 function pageRemindItem(p, edit, anchor) {
   const rm = cleanRemind(p.remind)
   if (!rm && !edit) return null

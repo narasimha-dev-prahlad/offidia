@@ -22,19 +22,19 @@ function openBlockCmd() {
   const all = [
     { section: tt('Turn into') },
     ...SLASH_ITEMS.filter((it) => TEXT_TYPES.has(it.t) || it.t === 'code')
-      .map((it) => ({ label: it.label, icon: it.icon, kw: it.kw + ' 전환 turn', action: () => { turnInto(ids, it.t, { focusText: !!caret }); if (!caret) focusSink() } })), // i18n-ignore — search keywords
-    ...TOGGLE_TURNS.map((it) => ({ label: it.label, icon: it.icon, kw: it.kw + ' 전환 turn', action: () => { turnIntoToggleHeading(ids, it.t, { focusText: !!caret }); if (!caret) focusSink() } })), // i18n-ignore — search keywords
-    { label: tt('Note', null, 'turn'), icon: '📄', hint: tt("Nested blocks become the note's content"), kw: 'page 페이지로 전환 하위 turn', action: () => turnIntoPage(ids) },
+      .map((it) => ({ label: it.label, icon: it.icon, kw: it.kw + ' Switch turn', action: () => { turnInto(ids, it.t, { focusText: !!caret }); if (!caret) focusSink() } })), // i18n-ignore — search keywords
+    ...TOGGLE_TURNS.map((it) => ({ label: it.label, icon: it.icon, kw: it.kw + ' Switch turn', action: () => { turnIntoToggleHeading(ids, it.t, { focusText: !!caret }); if (!caret) focusSink() } })), // i18n-ignore — search keywords
+    { label: tt('Note', null, 'turn'), icon: '📄', hint: tt("Nested blocks become the note's content"), kw: 'page Convert to page Subpage turn', action: () => turnIntoPage(ids) },
     { section: tt('Actions') },
-    { label: tt('Delete'), icon: '🗑', hint: 'Delete', kw: 'delete remove 지우기', danger: true, action: () => { reselect(); deleteSelection() } },
-    { label: tt('Duplicate'), icon: '⧉', hint: 'Ctrl+D', kw: 'duplicate copy 복사', action: () => { reselect(); duplicateSelection() } },
+    { label: tt('Delete'), icon: '🗑', hint: 'Delete', kw: 'delete remove Clear', danger: true, action: () => { reselect(); deleteSelection() } },
+    { label: tt('Duplicate'), icon: '⧉', hint: 'Ctrl+D', kw: 'duplicate copy Copy', action: () => { reselect(); duplicateSelection() } },
     { label: tt('Move up'), icon: '↑', hint: 'Ctrl+Shift+↑', kw: 'move up', action: () => { reselect(); moveSelection(-1) } },
     { label: tt('Move down'), icon: '↓', hint: 'Ctrl+Shift+↓', kw: 'move down', action: () => { reselect(); moveSelection(1) } },
-    { label: tt('Comment'), icon: '💬', hint: 'Ctrl+Shift+M', kw: 'comment 댓글 토론 메모', action: () => cmOpenForBlock(ids[0]) },
-    { label: tt('Copy link to block'), icon: '🔗', kw: 'link copy 링크 복사', action: () => copyText(blockLinkUrl(S.pageId, ids[0]), tt('Copied link to block.')) },
-    { label: tt('Move to'), icon: '↪', hint: tt('To another note'), kw: 'move to 옮기기 이동 다른 페이지', action: () => { reselect(); openMoveTo(rect) } },
-    ...(ids.length === 1 ? [...imageMenuItems(blockById(ids[0])), ...codeMenuItems(blockById(ids[0]))].map((it) => ({ ...it, kw: 'image code 이미지 코드' })) : []),
-    ...colorItems((c) => { setBlockColor(ids, c); back() }).map((it) => (it.section ? it : { ...it, kw: 'color 색 ' + (it.label === tt('Default') ? 'default 기본 색' : '') })), // i18n-ignore — search keywords (the Default item is masked by its display name)
+    { label: tt('Comment'), icon: '💬', hint: 'Ctrl+Shift+M', kw: 'comment Comment Discussion Memo', action: () => cmOpenForBlock(ids[0]) },
+    { label: tt('Copy link to block'), icon: '🔗', kw: 'link copy Copy link', action: () => copyText(blockLinkUrl(S.pageId, ids[0]), tt('Copied link to block.')) },
+    { label: tt('Move to'), icon: '↪', hint: tt('To another note'), kw: 'move to Move Move Another page', action: () => { reselect(); openMoveTo(rect) } },
+    ...(ids.length === 1 ? [...imageMenuItems(blockById(ids[0])), ...codeMenuItems(blockById(ids[0]))].map((it) => ({ ...it, kw: 'image code Image Code' })) : []),
+    ...colorItems((c) => { setBlockColor(ids, c); back() }).map((it) => (it.section ? it : { ...it, kw: 'color Color ' + (it.label === tt('Default') ? 'default Default color' : '') })), // i18n-ignore — search keywords (the Default item is masked by its display name)
   ]
   const rect = row.getBoundingClientRect()
   const input = h('input', { class: 'menu-filter', placeholder: tt('Filter block commands…'), spellcheck: 'false', 'aria-label': tt('Block commands') })
@@ -59,7 +59,7 @@ function openBlockCmd() {
   input.focus({ preventScroll: true })
   for (const r of blockRows()) if (covered.has(r.dataset.id)) r.classList.add('bsel')
 }
-/** Turn a block into a sub-note (Ctrl+Shift+9, block command): same action as "페이지로 전환" in the block menu. */
+/** Turn a block into a sub-note (Ctrl+Shift+9, block command): same action as "Convert to page" in the block menu. */
 const turnIntoPage = (ids) => blocksToPage(ids)
 /** Toggle all toggles on the page at once: expand all if any is closed, otherwise collapse all. */
 function toggleAllToggles() {

@@ -5,9 +5,9 @@
 //  - doc.templates = [{ id, name, icon, created, root, pages: [root, ...subpages] }]              My page templates
 //  - doc.history   = [{ id, page, at, kind: auto|manual|restore, title, icon, blocks, props? }]  Page snapshots (oldest first)
 // Pages in the trash and templates are not in doc.pages. So the tree, favorites, recents, search, backlinks, mention candidates, move targets, DB views, and export
-// never show them without special handling, and links, subpage blocks, and linked views pointing at such a page appear as "삭제된 페이지".
+// never show them without special handling, and links, subpage blocks, and linked views pointing at such a page appear as "Deleted page".
 // A trashed page cannot be found via pageById; it opens only via curPage (read-only). Shared helpers for other features: isTrashed(id), livePages().
-// (The DB "새 행 템플릿" (page.tpl, db.defaultTemplate) is a separate feature. Templates here stamp out a whole page: "페이지 템플릿".)
+// (The DB "New row template" (page.tpl, db.defaultTemplate) is a separate feature. Templates here stamp out a whole page: "Page template".)
 // Immutability rule: never mutate the trash/templates arrays or their entries; build new ones and swap them in (undo snapshots hold references).
 const X_KEYS = ['trash', 'trashDays', 'templates', 'history']
 const trashOf = (doc = S.doc) => (doc && doc.trash) || []
@@ -202,7 +202,7 @@ function toastAction(msg, label, fn, ms = 7000) {
 }
 
 // Things called from the connection points -----------------------------------------------------------
-/** ⋯ menu "페이지" group */
+/** ⋯ menu "Page" group */
 function moreMenuPageX() {
   const p = curPage(), edit = S.mode === 'edit', ok = isLivePage(p)
   return [

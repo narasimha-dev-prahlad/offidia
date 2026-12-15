@@ -4,7 +4,7 @@
 //   · avatar: 'asset:key' | https URL | none (first letter of the name). notion: Notion user id (links to the same person on re-import).
 //   · Replace the list with a new array on every change (undo snapshots hold the reference — extraSnap).
 // References
-//   · In-text mention: <span data-person="u…">@이름</span>. Redrawn showing the current name (decoratePeople).
+//   · In-text mention: <span data-person="u…">@Name</span>. Redrawn showing the current name (decoratePeople).
 //   · Page: by (creator), editor { id, at } (last editor). editor is valid only when at equals the page's edited time —
 //     editing in this app changes the edited time, so it drops out on its own (this app does not know who edited it).
 //   · Database: person property (person — value is an array of member ids); creator (created_by) · last editor (last_edited_by) read the page fields above.
@@ -18,7 +18,7 @@ function personById(id) {
   if (PIDX.src !== list) PIDX = { src: list, map: new Map(list.map((p) => [p.id, p])), nameless: new Map(list.filter((p) => !p.name).map((p, i) => [p.id, i + 1])) }
   return (typeof id === 'string' && PIDX.map.get(id)) || null
 }
-/** Display name. For a person whose name is unknown (a Notion guest · someone who left the workspace — the Notion API hides names): "이름 없는 사용자 N":
+/** Display name. For a person whose name is unknown (a Notion guest · someone who left the workspace — the Notion API hides names): "Unnamed user N":
  *  the Nth nameless person in the member list, so they remain distinguishable. Fill in names via Document menu › Members… (openPeopleDialog) */
 function personLabel(p) {
   if (p.name) return p.name
@@ -87,7 +87,7 @@ function personChip(id, cls = '') {
 }
 
 // ---- In-text mentions ----
-/** Sanitize: an untrusted <span data-person> → a clean mention (id-only attribute, text "@이름"). null if not an id */
+/** Sanitize: an untrusted <span data-person> → a clean mention (id-only attribute, text "@Name"). null if not an id */
 function cleanPersonChip(src) {
   const id = str(src.getAttribute('data-person'))
   if (!PERSON_ID.test(id)) return null

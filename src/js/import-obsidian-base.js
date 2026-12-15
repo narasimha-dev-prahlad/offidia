@@ -4,7 +4,7 @@
 //  - Bases picking same notes merge into one database (rows = union of chosen notes). Database created at spot of most-picking base (main base),
 //    its views become database views. Other bases become linked views in place (base filter + view filter).
 //  - Row-deciding conditions are base filter conditions not depending on time (now · today · file.mtime) or this (inserted note). Dependent conditions go to view filters
-//    (e.g. due < today() → "마감일이 오늘 이전", file.mtime → last edited, this → inserted note name · property value).
+//    (e.g. due < today() → "Due date before today", file.mtime → last edited, this → inserted note name · property value).
 //  - Bases with only such conditions or no filter picking whole vault move no notes: if all chosen notes already database rows on import, linked view above it,
 //    else copy row database (copy property values · modified time · original link — 2026-12-12 user decision).
 //  - Filters moved to offidia filters. Conditions true for every database row removed (usually file.inFolder). Folder · link conditions become hidden columns (folder · link),

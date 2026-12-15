@@ -4,8 +4,8 @@
 const H = require('./harness')
 const ok = H.ok
 const info = (m, x) => console.log('INFO ' + m + ' ' + JSON.stringify(x === undefined ? '' : x))
-const ST = [{ id: 'o1', name: '할 일', color: 'default', group: 'todo' }, { id: 'o2', name: '진행', color: 'blue', group: 'doing' }, { id: 'o3', name: '완료', color: 'green', group: 'done' }]
-const TAGS = [{ id: 't1', name: '빨강', color: 'red' }, { id: 't2', name: '파랑', color: 'blue' }, { id: 't3', name: '초록', color: 'green' }]
+const ST = [{ id: 'o1', name: 'To-do', color: 'default', group: 'todo' }, { id: 'o2', name: 'In progress', color: 'blue', group: 'doing' }, { id: 'o3', name: 'Done', color: 'green', group: 'done' }]
+const TAGS = [{ id: 't1', name: 'Red', color: 'red' }, { id: 't2', name: 'Blue', color: 'blue' }, { id: 't3', name: 'Green', color: 'green' }]
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mNk+M9Qz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC'
 const R = (id, title, props, extra = {}) => ({ id, title, icon: '', parent: 'D', blocks: [{ id: 'bb' + id, type: 'p', html: 'body of ' + title }], props, ...extra })
 // Test document: all property types × all views
@@ -14,33 +14,33 @@ const full = () => ({ format: 'offidia/notes', version: 1, docId: 'qa3', title: 
     { id: 'H', title: 'Host', icon: '', parent: null, blocks: [{ id: 'b1', type: 'p', html: 'hello' }, { id: 'b2', type: 'database', db: 'D' }, { id: 'b3', type: 'p', html: 'after' }] },
     { id: 'D', title: 'Tasks', icon: '', parent: 'H', blocks: [], db: {
       subitems: { parent: 'pp', children: 'cp' }, deps: { blockedBy: 'bp', blocking: 'sp', shift: 'overlap', weekends: false },
-      props: [{ id: 'title', name: '이름', type: 'title' }, { id: 'st', name: '상태', type: 'status', options: ST }, { id: 'dt', name: '날짜', type: 'date' }, { id: 'num', name: '점수', type: 'number' },
-        { id: 'tag', name: '태그', type: 'multi_select', options: TAGS }, { id: 'sel', name: '선택', type: 'select', options: TAGS.map((o) => ({ ...o, id: 's' + o.id })) }, { id: 'ck', name: '체크', type: 'checkbox' },
-        { id: 'fx', name: '수식', type: 'formula', expr: 'prop("점수") * 2' }, { id: 'fxd', name: '수식날짜', type: 'formula', expr: 'dateAdd(prop("날짜"), 1, "days")' }, { id: 'fxt', name: '수식글', type: 'formula', expr: 'prop("이름") + "!"' },
-        { id: 'rel', name: '관계', type: 'relation', db: 'P', pair: 'back' }, { id: 'ru', name: '롤업', type: 'rollup', rel: 'rel', target: 'pn', calc: 'sum' }, { id: 'rus', name: '롤업표시', type: 'rollup', rel: 'rel', target: 'title', calc: 'show' },
-        { id: 'fl', name: '파일', type: 'files' }, { id: 'btn', name: '버튼', type: 'button', label: '완료 처리', action: { kind: 'set', sets: [{ prop: 'st', value: 'o3' }], url: '' } }, { id: 'uid', name: 'ID', type: 'unique_id', prefix: 'T', next: 7 },
-        { id: 'url', name: 'URL', type: 'url' }, { id: 'ct', name: '생성', type: 'created_time' },
-        { id: 'pp', name: '상위 항목', type: 'relation', db: 'D', pair: 'cp' }, { id: 'cp', name: '하위 항목', type: 'relation', db: 'D', pair: 'pp' },
-        { id: 'bp', name: '선행 항목', type: 'relation', db: 'D', pair: 'sp' }, { id: 'sp', name: '후행 항목', type: 'relation', db: 'D', pair: 'bp' }],
-      views: [{ id: 'v1', name: '표', type: 'table', subOpen: ['r1'] }, { id: 'v2', name: '보드', type: 'board', group: 'st' }, { id: 'v3', name: '갤러리', type: 'gallery', cover: 'fl' }, { id: 'v4', name: '목록', type: 'list' },
-        { id: 'v5', name: '캘린더', type: 'calendar', date: 'dt' }, { id: 'v6', name: '타임라인', type: 'timeline', date: 'dt', timeline: { unit: 'day', cols: ['st', 'fx', 'btn'] } },
-        { id: 'v7', name: '차트', type: 'chart', chart: { kind: 'bar', x: 'st', y: 'num', agg: 'sum', group: 'sel' } }, { id: 'v8', name: '양식', type: 'form' },
-        { id: 'v9', name: '그룹표', type: 'table', group: 'st', calc: { num: 'sum' } }] } },
-    R('r1', 'A 부모', { st: 'o1', dt: '2026-12-01/2026-12-03', num: 1, tag: ['t1', 't2'], sel: 'st1', ck: true, rel: ['q1', 'q2'], fl: [{ name: 'pic.png', src: 'asset:img1', type: 'image/png', size: 90 }, { name: 'doc.pdf', src: 'https://example.com/doc.pdf' }], uid: 1, url: 'https://example.com', cp: ['r2', 'r3'], sp: ['r4'] }),
-    R('r2', 'B 자식', { st: 'o2', dt: '2026-12-04/2026-12-05', num: 2, tag: ['t3'], uid: 2, pp: ['r1'] }),
-    R('r3', 'C 자식', { st: 'o3', dt: '2026-12-07', num: 3, uid: 3, pp: ['r1'], ck: true }),
+      props: [{ id: 'title', name: 'Name', type: 'title' }, { id: 'st', name: 'Status', type: 'status', options: ST }, { id: 'dt', name: 'Date', type: 'date' }, { id: 'num', name: 'Score', type: 'number' },
+        { id: 'tag', name: 'Tag', type: 'multi_select', options: TAGS }, { id: 'sel', name: 'Select', type: 'select', options: TAGS.map((o) => ({ ...o, id: 's' + o.id })) }, { id: 'ck', name: 'Check', type: 'checkbox' },
+        { id: 'fx', name: 'Formula', type: 'formula', expr: 'prop("Score") * 2' }, { id: 'fxd', name: 'Formula date', type: 'formula', expr: 'dateAdd(prop("Date"), 1, "days")' }, { id: 'fxt', name: 'Formula text', type: 'formula', expr: 'prop("Name") + "!"' },
+        { id: 'rel', name: 'Relation', type: 'relation', db: 'P', pair: 'back' }, { id: 'ru', name: 'Rollup', type: 'rollup', rel: 'rel', target: 'pn', calc: 'sum' }, { id: 'rus', name: 'Rollup display', type: 'rollup', rel: 'rel', target: 'title', calc: 'show' },
+        { id: 'fl', name: 'File', type: 'files' }, { id: 'btn', name: 'Button', type: 'button', label: 'Mark done', action: { kind: 'set', sets: [{ prop: 'st', value: 'o3' }], url: '' } }, { id: 'uid', name: 'ID', type: 'unique_id', prefix: 'T', next: 7 },
+        { id: 'url', name: 'URL', type: 'url' }, { id: 'ct', name: 'Created', type: 'created_time' },
+        { id: 'pp', name: 'Parent item', type: 'relation', db: 'D', pair: 'cp' }, { id: 'cp', name: 'Child item', type: 'relation', db: 'D', pair: 'pp' },
+        { id: 'bp', name: 'Preceding item', type: 'relation', db: 'D', pair: 'sp' }, { id: 'sp', name: 'Following item', type: 'relation', db: 'D', pair: 'bp' }],
+      views: [{ id: 'v1', name: 'Table', type: 'table', subOpen: ['r1'] }, { id: 'v2', name: 'Board', type: 'board', group: 'st' }, { id: 'v3', name: 'Gallery', type: 'gallery', cover: 'fl' }, { id: 'v4', name: 'List', type: 'list' },
+        { id: 'v5', name: 'Calendar', type: 'calendar', date: 'dt' }, { id: 'v6', name: 'Timeline', type: 'timeline', date: 'dt', timeline: { unit: 'day', cols: ['st', 'fx', 'btn'] } },
+        { id: 'v7', name: 'Chart', type: 'chart', chart: { kind: 'bar', x: 'st', y: 'num', agg: 'sum', group: 'sel' } }, { id: 'v8', name: 'Form', type: 'form' },
+        { id: 'v9', name: 'Group table', type: 'table', group: 'st', calc: { num: 'sum' } }] } },
+    R('r1', 'A Parent', { st: 'o1', dt: '2026-12-01/2026-12-03', num: 1, tag: ['t1', 't2'], sel: 'st1', ck: true, rel: ['q1', 'q2'], fl: [{ name: 'pic.png', src: 'asset:img1', type: 'image/png', size: 90 }, { name: 'doc.pdf', src: 'https://example.com/doc.pdf' }], uid: 1, url: 'https://example.com', cp: ['r2', 'r3'], sp: ['r4'] }),
+    R('r2', 'B Child', { st: 'o2', dt: '2026-12-04/2026-12-05', num: 2, tag: ['t3'], uid: 2, pp: ['r1'] }),
+    R('r3', 'C Child', { st: 'o3', dt: '2026-12-07', num: 3, uid: 3, pp: ['r1'], ck: true }),
     R('r4', 'D', { st: 'o1', dt: '2026-12-08/2026-12-09', num: 4, uid: 4, bp: ['r1'], sp: ['r5'], sel: 'st2' }),
     R('r5', 'E', { st: 'o1', dt: '2026-12-10', num: 5, uid: 5, bp: ['r4'], rel: ['q2'] }),
     R('r6', '', { num: 6, uid: 6 }),
-    { id: 'P', title: 'Projects', icon: '', parent: null, blocks: [], db: { props: [{ id: 'title', name: '이름', type: 'title' }, { id: 'pn', name: '예산', type: 'number' }, { id: 'back', name: 'Tasks', type: 'relation', db: 'D', pair: 'rel' }], views: [{ id: 'pv1', name: '표', type: 'table' }] } },
+    { id: 'P', title: 'Projects', icon: '', parent: null, blocks: [], db: { props: [{ id: 'title', name: 'Name', type: 'title' }, { id: 'pn', name: 'Budget', type: 'number' }, { id: 'back', name: 'Tasks', type: 'relation', db: 'D', pair: 'rel' }], views: [{ id: 'pv1', name: 'Table', type: 'table' }] } },
     { id: 'q1', title: 'P1', icon: '', parent: 'P', blocks: [], props: { pn: 10, back: ['r1'] } },
     { id: 'q2', title: 'P2', icon: '', parent: 'P', blocks: [], props: { pn: 20, back: ['r1', 'r5'] } },
     { id: 'L', title: 'Linked', icon: '', parent: null, blocks: [{ id: 'lb', type: 'database', db: 'D', views: [
-      { id: 'lv1', name: '링크 표', type: 'table', subOpen: ['r1'], sorts: [{ prop: 'num', desc: true }], filters: [{ prop: 'num', op: 'gt', value: 0 }, { group: 'or', items: [{ prop: 'num', op: 'lt', value: 100 }, { prop: 'st', op: 'is', value: 'o1' }] }], group: 'sel', subGroup: 'st', calc: { num: 'sum' }, colCalc: { prop: 'num', fn: 'sum' }, order: ['title', 'num', 'st'] },
-      { id: 'lv2', name: '링크 차트', type: 'chart', chart: { kind: 'bar', x: 'st', y: 'num', group: 'sel' } },
-      { id: 'lv3', name: '링크 타임라인', type: 'timeline', date: 'dt', timeline: { unit: 'day', cols: ['num'], end: 'dt2' } },
-      { id: 'lv4', name: '링크 양식', type: 'form', form: { title: 'F', fields: [{ prop: 'title', required: true }, { prop: 'num' }, { prop: 'st' }] } },
-      { id: 'lv5', name: '링크 갤러리', type: 'gallery', cover: 'fl' }] }] },
+      { id: 'lv1', name: 'Link Table', type: 'table', subOpen: ['r1'], sorts: [{ prop: 'num', desc: true }], filters: [{ prop: 'num', op: 'gt', value: 0 }, { group: 'or', items: [{ prop: 'num', op: 'lt', value: 100 }, { prop: 'st', op: 'is', value: 'o1' }] }], group: 'sel', subGroup: 'st', calc: { num: 'sum' }, colCalc: { prop: 'num', fn: 'sum' }, order: ['title', 'num', 'st'] },
+      { id: 'lv2', name: 'Link Chart', type: 'chart', chart: { kind: 'bar', x: 'st', y: 'num', group: 'sel' } },
+      { id: 'lv3', name: 'Link Timeline', type: 'timeline', date: 'dt', timeline: { unit: 'day', cols: ['num'], end: 'dt2' } },
+      { id: 'lv4', name: 'Link Form', type: 'form', form: { title: 'F', fields: [{ prop: 'title', required: true }, { prop: 'num' }, { prop: 'st' }] } },
+      { id: 'lv5', name: 'Link Gallery', type: 'gallery', cover: 'fl' }] }] },
   ] })
 // N rows: a parent every 10 rows (3 children), dependency chains in units of 20
 const big = (N) => {
@@ -48,13 +48,13 @@ const pages = [
   { id: 'H', title: 'Host', icon: '', parent: null, blocks: [{ id: 'b1', type: 'p', html: 'hello world' }, { id: 'b2', type: 'p', html: 'two' }] },
   { id: 'D', title: 'Big', icon: '', parent: 'H', blocks: [], db: {
     subitems: { parent: 'pp', children: 'cp' }, deps: { blockedBy: 'bp', blocking: 'sp', shift: 'overlap', weekends: false },
-    props: [{ id: 'title', name: '이름', type: 'title' }, { id: 'st', name: '상태', type: 'status', options: ST }, { id: 'dt', name: '날짜', type: 'date' }, { id: 'num', name: '점수', type: 'number' },
-      { id: 'fx', name: '수식', type: 'formula', expr: 'prop("점수") * 2 + length(prop("이름"))' },
-      { id: 'pp', name: '상위 항목', type: 'relation', db: 'D', pair: 'cp' }, { id: 'cp', name: '하위 항목', type: 'relation', db: 'D', pair: 'pp' },
-      { id: 'bp', name: '선행 항목', type: 'relation', db: 'D', pair: 'sp' }, { id: 'sp', name: '후행 항목', type: 'relation', db: 'D', pair: 'bp' },
-      { id: 'ru', name: '롤업', type: 'rollup', rel: 'cp', target: 'num', calc: 'sum' }],
-    views: [{ id: 'v1', name: '표', type: 'table' }, { id: 'v2', name: '보드', type: 'board', group: 'st' }, { id: 'v3', name: '타임라인', type: 'timeline', date: 'dt', timeline: { unit: 'month', cols: [] } },
-      { id: 'v4', name: '정렬필터', type: 'table', sorts: [{ prop: 'fx', desc: true }], filters: [{ prop: 'num', op: 'gt', value: 100 }] }, { id: 'v5', name: '그룹표', type: 'table', group: 'st' }, { id: 'v6', name: '목록', type: 'list' }] } },
+    props: [{ id: 'title', name: 'Name', type: 'title' }, { id: 'st', name: 'Status', type: 'status', options: ST }, { id: 'dt', name: 'Date', type: 'date' }, { id: 'num', name: 'Score', type: 'number' },
+      { id: 'fx', name: 'Formula', type: 'formula', expr: 'prop("Score") * 2 + length(prop("Name"))' },
+      { id: 'pp', name: 'Parent item', type: 'relation', db: 'D', pair: 'cp' }, { id: 'cp', name: 'Child item', type: 'relation', db: 'D', pair: 'pp' },
+      { id: 'bp', name: 'Preceding item', type: 'relation', db: 'D', pair: 'sp' }, { id: 'sp', name: 'Following item', type: 'relation', db: 'D', pair: 'bp' },
+      { id: 'ru', name: 'Rollup', type: 'rollup', rel: 'cp', target: 'num', calc: 'sum' }],
+    views: [{ id: 'v1', name: 'Table', type: 'table' }, { id: 'v2', name: 'Board', type: 'board', group: 'st' }, { id: 'v3', name: 'Timeline', type: 'timeline', date: 'dt', timeline: { unit: 'month', cols: [] } },
+      { id: 'v4', name: 'Sort filter', type: 'table', sorts: [{ prop: 'fx', desc: true }], filters: [{ prop: 'num', op: 'gt', value: 100 }] }, { id: 'v5', name: 'Group table', type: 'table', group: 'st' }, { id: 'v6', name: 'List', type: 'list' }] } },
 ]
 const d0 = Date.UTC(2026, 0, 1)
 const ds = (n) => new Date(d0 + n * 864e5).toISOString().slice(0, 10)

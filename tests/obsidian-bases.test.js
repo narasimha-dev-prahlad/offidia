@@ -7,7 +7,7 @@
 const H = require('./lib/harness'), { ok, eq } = H
 const b64 = (s) => Buffer.from(s).toString('base64')
 const task = (status, due, pri, done, tags, body = '') => `---\nstatus: ${status}\ndue: ${due}\npriority: ${pri}\ndone: ${done}\ntags: [${tags.join(', ')}]\n---\n${body}\n`
-const TASKS_BASE = `# To-do 전부
+const TASKS_BASE = `# To-do All
 filters:
   and:
     - file.inFolder("Tasks")

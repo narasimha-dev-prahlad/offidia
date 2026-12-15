@@ -4,16 +4,16 @@
 const H = require('./lib/harness'), { ok } = H
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const DOC = {
-  format: 'offidia/notes', version: 1, title: '팝업 Toggle', home: 'a',
+  format: 'offidia/notes', version: 1, title: 'Popup Toggle', home: 'a',
   pages: [
-    { id: 'a', title: '첫 Page', icon: '📘', parent: null, blocks: [
-      { id: 'p1', type: 'p', html: '문단 하나 <span data-tex="a^2">a^2</span> 끝 <time data-date="2026-12-20">x</time> 뒤' },
-      { id: 'p2', type: 'p', html: '고를 Text가 있는 문단' },
+    { id: 'a', title: 'First Page', icon: '📘', parent: null, blocks: [
+      { id: 'p1', type: 'p', html: 'One paragraph <span data-tex="a^2">a^2</span> end <time data-date="2026-12-20">x</time> after' },
+      { id: 'p2', type: 'p', html: 'Paragraph with selectable Text' },
       { id: 'dbb', type: 'database', db: 'db1' }] },
-    { id: 'db1', title: '표', parent: 'a', blocks: [], db: {
-      props: [{ id: 'title', name: 'Name', type: 'title' }, { id: 'st', name: 'Status', type: 'select', options: [{ id: 'o1', name: '하나', color: 'blue' }] }, { id: 'dt', name: 'Date', type: 'date' }],
-      views: [{ id: 'v1', name: '표', type: 'table' }, { id: 'v2', name: 'Board', type: 'board' }] } },
-    { id: 'r1', title: '행', parent: 'db1', props: {}, blocks: [] },
+    { id: 'db1', title: 'Table', parent: 'a', blocks: [], db: {
+      props: [{ id: 'title', name: 'Name', type: 'title' }, { id: 'st', name: 'Status', type: 'select', options: [{ id: 'o1', name: 'One', color: 'blue' }] }, { id: 'dt', name: 'Date', type: 'date' }],
+      views: [{ id: 'v1', name: 'Table', type: 'table' }, { id: 'v2', name: 'Board', type: 'board' }] } },
+    { id: 'r1', title: 'Row', parent: 'db1', props: {}, blocks: [] },
   ],
 }
 

@@ -1,7 +1,7 @@
-// MongoDB 서버 저장 (server/src/index.ts + sync-mongo.js): 실제 Bun 서버와 실제 mongod로 검증한다.
-// 확인하는 것: 부팅 시 묻지 않고 Mongo에 잇기, 편집 → 바뀐 페이지만 PUT, 두 기기 충돌 시 서버가
-// 잃는 쪽을 conflict 버전으로 남기고 조용히 적용, 버전 저장·복원(서버 왕복), 자산fn dedup,
-// prefs·AI 채팅 서버 동기화, 클라우드 없음, 저장 안내(Ctrl+S) 없음, 서버 초안 자동 적용 없음(배너 없음).
+// MongoDB Server storage (server/src/index.ts + sync-mongo.js): verify with a real Bun server and real mongod.
+// What to check: connect to Mongo at boot without asking, editing → PUT only changed Page, when two devices conflict the server
+// keeps the losing side as a conflict version and applies it silently, version saving/restoring (server round-trip), assetsfn dedup,
+// prefs·AI Chat server Sync, no cloud, no save prompt (Ctrl+S), no automatic server draft application (no banner).
 const H = require('./lib/harness'), { ok, eq } = H
 const fs = require('node:fs'), { spawn, spawnSync } = require('node:child_process')
 const path = require('node:path')
@@ -9,7 +9,7 @@ const path = require('node:path')
 const SERVER_DIR = path.join(H.ROOT, 'server')
 const DB_NAME = 'offidia_test_' + process.pid
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-async function until(fn, ms = 12000) { const t0 = Date.now(); while (Date.now() - t0 < ms) { try { if (await fn()) return true } catch { /* 기다리는 중 */ } await sleep(60) } return false }
+async function until(fn, ms = 12000) { const t0 = Date.now(); while (Date.now() - t0 < ms) { try { if (await fn()) return true } catch { /* Waiting */ } await sleep(60) } return false }
 
 let bot = null, base = null
 async function startServer() {
@@ -18,7 +18,7 @@ async function startServer() {
   fs.writeFileSync(htmlPath, H.targetHtml({ hook: true }))
   bot = spawn(process.env.HOME + '/.bun/bin/bun', ['--smol', 'run', 'src/index.ts'], {
     cwd: SERVER_DIR,
-    env: { ...process.env, PORT: '0', HOST: '127.0.0.1', MONGODB_URI: `mongodb://127.0.0.1:27017/${DB_NAME}`, OFFIDIA_HTML_PATH: htmlPath, OFFIDIA_TOKEN: '' },
+    env: { ...process.env, PORT: '0', HOST: '127.0.0.1', MONGODB_URI: `mongodb://127.0.0.1:27017/${DB_NAME}`, OFFIDIA_HTML_PATH: htmlPath, FIREBASE_PROJECT_ID: '', ALLOWED_EMAILS: '', OFFIDIA_DEMO_MODE: '0' },
     stdio: ['ignore', 'pipe', 'pipe'],
   })
   base = await new Promise((resolve, reject) => {
@@ -55,7 +55,7 @@ const apiStatus = async (p, opt) => { const r = await fetch(base + p, opt); retu
     await until(async () => (await T.status()).mongo && !!(await T.x('!!S.doc')), 12000)
   }
 
-  // ---- 1. 부팅: 묻지 않고 Mongo에 잇고, 임베디드 문서를 서버로 가져온다 ----
+  // ---- 1. Boot: connect to Mongo without asking, and import the embedded Document to the server ----
   const A = await mkPage()
   await openMongo(A)
   ok((await A.status()).mongo, 'boot: mongo connected without asking')
@@ -66,7 +66,7 @@ const apiStatus = async (p, opt) => { const r = await fetch(base + p, opt); retu
   ok(edited, 'edit: enters edit mode directly in server mode')
   const homeId = (await A.doc()).home
 
-  // ---- 2. 편집 → 바뀐 페이지만 서버에 저장, 저장 안내 없음 ----
+  // ---- 2. Edit → Save only changed Page to the server, no save prompt ----
   await A.x(`(() => { const p = curPage(); p.blocks.unshift({ id: 'b-mongo1', type: 'p', html: 'MONGO-MARK-1' }); touched() })()`)
   ok(await until(async () => (await apiText('/api/docs/' + encodeURIComponent(docId))).includes('MONGO-MARK-1')), 'save: edit reaches MongoDB without any save action')
   await A.x('flush()')
@@ -74,7 +74,7 @@ const apiStatus = async (p, opt) => { const r = await fetch(base + p, opt); retu
   ok(!statusText.includes('Ctrl+S'), 'no prompt: status bar never asks for Ctrl+S', statusText)
   ok(await until(async () => !(await A.status()).dirty), 'save: clean after flush')
 
-  // ---- 3. 두 번째 기기: 같은 페이지를 먼저 고치고, 첫 기기가 늦게 쓰면 서버가 conflict 버전을 남긴다 ----
+  // ---- 3. Second device: edit the same Page first, and if the first device writes late the server keeps a conflict version ----
   const B = await mkPage()
   await openMongo(B)
   ok(await until(async () => (await B.doc()).pages.some((p) => JSON.stringify(p).includes('MONGO-MARK-1'))), 'sync: second device loads the saved page')
@@ -90,9 +90,9 @@ const apiStatus = async (p, opt) => { const r = await fetch(base + p, opt); retu
     ok(JSON.stringify(body).includes('MONGO-MARK-B'), 'conflict: losing page content survives in the version', body)
   }
   ok(await until(async () => JSON.stringify(await B.doc()).includes('MONGO-MARK-A')), 'sync: clean device silently reloads the new revision')
-  ok(!(await B.page.evaluate(() => { const b = document.querySelector('.banner'); return b && !b.hidden && b.textContent.includes('save되지 않은') })), 'no prompt: no unsaved-changes banner in server mode')
+  ok(!(await B.page.evaluate(() => { const b = document.querySelector('.banner'); return b && !b.hidden && b.textContent.includes('savethat was not done') })), 'no prompt: no unsaved-changes banner in server mode')
 
-  // ---- 4. 버전: 저장 → 서버 왕복 → 새로고침 → 복원 ----
+  // ---- 4. Version: save → Server round-trip → Refresh → Restore ----
   const snapId = await A.x(`window.offidia.history.save('${homeId}')`)
   ok(!!snapId, 'version: manual snapshot saved')
   ok(await until(async () => { const v = await api(`/api/docs/${encodeURIComponent(docId)}/versions?meta=1`); return v.versions.some((s) => s.id === snapId) }), 'version: snapshot stored in MongoDB')
@@ -100,22 +100,24 @@ const apiStatus = async (p, opt) => { const r = await fetch(base + p, opt); retu
   ok(await until(async () => (await apiText('/api/docs/' + encodeURIComponent(docId))).includes('MONGO-MARK-2')), 'version: later edit saved')
   await A.page.reload()
   await A.page.waitForFunction(() => !!window.offidia && !!window.__x)
+  await A.page.waitForSelector('.ws-name') // Shell built: status.mongo is already true at probe time, before buildShell()
   await until(async () => (await A.status()).mongo && !!(await A.x('!!S.doc')))
   const restored = await A.x(`(async () => { await window.offidia.setMode('edit'); return window.offidia.history.restore('${snapId}') })()`)
   ok(restored === true, 'version: restore after reload hydrates from server')
   await A.x('flush()')
   ok(await until(async () => { const d = await A.doc(); const p = d.pages.find((q) => q.id === homeId); return p && !p.blocks.some((b) => b.html === 'MONGO-MARK-2') }), 'version: restored content is current')
 
-  // ---- 5. 자산: 올리고, 해시로 dedup 확인, 새로고침 뒤 blob URL로 보인다 ----
+  // ---- 5. Assets: upload, verify dedup by hash, visible as a blob URL after refresh ----
   await A.x(`(async () => { const p = pageById('${homeId}'); S.doc.assets['img-test'] = 'data:image/png;base64,aGVsbG8='; p.blocks.unshift({ id: 'b-img-test', type: 'image', src: 'asset:img-test' }); touched(); await flush() })()`)
   const asm = await api('/api/docs/' + encodeURIComponent(docId))
   eq('asset: manifest maps key to sha256 of bytes', asm.assetsManifest && asm.assetsManifest['img-test'], '2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824')
   eq('asset: bytes download from GridFS storage', await apiText('/api/assets/' + asm.assetsManifest['img-test']), 'hello')
   await A.page.reload()
   await A.page.waitForFunction(() => !!window.offidia && !!window.__x)
+  await A.page.waitForSelector('.ws-name') // Shell built: status.mongo is already true at probe time, before buildShell()
   ok(await until(async () => (await A.x(`MONGO.assetUrls['img-test'] || ''`)).startsWith('blob:')), 'asset: preloaded as blob URL after reload')
 
-  // ---- 6. prefs + AI 채팅: 서버에 저장되고 새 컨텍스트에서 되살아난다 ----
+  // ---- 6. prefs + AI Chat: saved on the server and revived in a new context ----
   await A.x(`lsSet('offidia:theme', 'dark')`)
   ok(await until(async () => { const p = await api('/api/prefs/global'); return p.data && p.data['offidia:theme'] === 'dark' }), 'prefs: theme stored in MongoDB')
   await A.x(`aiStoreChats([{ id: 'chat-t1', title: 't', created: '', updated: '', messages: [{ role: 'user', content: 'hi mongo', at: '' }] }])`)
@@ -125,7 +127,7 @@ const apiStatus = async (p, opt) => { const r = await fetch(base + p, opt); retu
   eq('prefs: fresh context reads theme from MongoDB', await C.x(`lsGet('offidia:theme', '')`), 'dark')
   ok(await until(async () => JSON.stringify(await C.x(`aiLoadChats().map((c) => c.id)`)).includes('chat-t1')), 'chats: fresh context loads chat from MongoDB')
 
-  // ---- 7. 노트북 삭제: DELETE cascade ----
+  // ---- 7. Delete notebook: DELETE cascade ----
   const jpost = (p, body, method = 'POST') => apiStatus(p, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
   const doc2Id = 'test-doc2-' + process.pid
   const doc2Home = 'p-del-home'
@@ -151,7 +153,7 @@ const apiStatus = async (p, opt) => { const r = await fetch(base + p, opt); retu
   ok(!!(await api(`/api/docs/${encodeURIComponent(docId)}`)).doc, 'delete-doc: other notebook untouched')
   ok((await apiStatus(`/api/docs/${encodeURIComponent(doc2Id)}`, { method: 'DELETE' })).status === 404, 'delete-doc: second DELETE 404')
 
-  // ---- 8. 노트북 전환 + last-doc 부팅 ----
+  // ---- 8. Notebook switch + last-doc booting ----
   const doc3Id = 'test-doc3-' + process.pid
   const imp3 = await jpost(`/api/docs/${encodeURIComponent(doc3Id)}/import`, { doc: { format: 'offidia/notes', version: 1, docId: doc3Id, title: 'Second Notebook', home: 'p-second-home', modified: new Date().toISOString(), pages: [{ id: 'p-second-home', title: 'Second Home', blocks: [{ id: 'bs1', type: 'p', html: 'SECOND-MARK' }] }] } })
   ok(imp3.status === 200, 'switch: second notebook imported', imp3)
@@ -164,6 +166,7 @@ const apiStatus = async (p, opt) => { const r = await fetch(base + p, opt); retu
   await B.x(`lsSet('offidia:last-doc', '${doc3Id}')`)
   await B.page.reload()
   await B.page.waitForFunction(() => !!window.offidia && !!window.__x)
+  await B.page.waitForSelector('.ws-name') // Shell built: status.mongo is already true at probe time, before buildShell()
   ok(await until(async () => (await B.status()).mongo && (await B.doc()).docId === doc3Id), 'switch: boot opens last-doc notebook')
   ok(!('offidia:last-doc' in ((await api('/api/prefs/global')).data || {})), 'switch: last-doc excluded from prefs sync')
   const clickItem = async (re) => B.page.evaluate((src) => { const el = [...document.querySelectorAll('.menu .item')].find((e) => new RegExp(src).test(e.textContent)); if (el) { el.click(); return true } return false }, re)
@@ -172,7 +175,7 @@ const apiStatus = async (p, opt) => { const r = await fetch(base + p, opt); retu
   await B.page.evaluate(() => document.querySelector('.ws-title').click())
   ok(await until(async () => B.page.evaluate(() => !!document.querySelector('.nb-strip'))), 'switch: top strip appears')
   ok(await until(async () => B.page.evaluate(() => !!document.querySelector('.menu .sec-btn'))), 'switch: notebooks section plus button appears')
-  ok(await until(async () => clickItem('Note북 List|Notebook list')), 'switch: notebook list menu item appears')
+  ok(await until(async () => clickItem('Notebook List|Notebook list')), 'switch: notebook list menu item appears')
   ok(await until(async () => selCard()), 'switch: current notebook card selected')
   ok(await until(async () => B.page.evaluate(() => { const b = document.querySelector('.modal .acts button'); if (b) { b.click(); return true } return false })), 'switch: notebook modal close button works')
   ok(await until(async () => B.page.evaluate(() => !document.querySelector('.modal-back'))), 'switch: notebook modal closed')
@@ -192,12 +195,14 @@ const apiStatus = async (p, opt) => { const r = await fetch(base + p, opt); retu
   await apiStatus(`/api/docs/${encodeURIComponent(doc3Id)}`, { method: 'DELETE' })
   await B.page.reload()
   await B.page.waitForFunction(() => !!window.offidia && !!window.__x)
+  await B.page.waitForSelector('.ws-name') // Shell built: status.mongo is already true at probe time, before buildShell()
   ok(await until(async () => (await B.status()).mongo && (await B.doc()).docId === docId), 'switch: deleted last-doc falls back to embedded notebook')
 
-  // ---- 9. 로컬 초안 마이그레이션 ----
+  // ---- 9. Local draft migration ----
   await A.x(`(() => { const d = JSON.parse(JSON.stringify(S.doc)); d.pages = d.pages.map((p) => p.id === '${homeId}' ? { ...p, blocks: [{ id: 'b-draftmark', type: 'p', html: 'DRAFT-MIGRATE-MARK' }, ...(p.blocks || [])] } : p); lsSet('offidia:draft:' + d.docId, { at: Date.now(), body: JSON.stringify(d) }) })()`)
   await A.page.reload()
   await A.page.waitForFunction(() => !!window.offidia && !!window.__x)
+  await A.page.waitForSelector('.ws-name') // Shell built: status.mongo is already true at probe time, before buildShell()
   ok(await until(async () => (await A.status()).mongo), 'draft-migrate: mongo reconnected after reload')
   ok(await until(async () => (await apiText('/api/docs/' + encodeURIComponent(docId))).includes('DRAFT-MIGRATE-MARK')), 'draft-migrate: local draft flushed to MongoDB')
   eq('draft-migrate: local draft key cleared', await A.x(`lsGet('offidia:draft:' + '${docId}', null)`), null)
@@ -216,6 +221,7 @@ const apiStatus = async (p, opt) => { const r = await fetch(base + p, opt); retu
   ok(await until(async () => ((await api('/api/docs')).docs || []).some((d) => d.docId === nb2Id)), 'new-nb2: listed in GET /api/docs')
   await B.page.reload()
   await B.page.waitForFunction(() => !!window.offidia && !!window.__x)
+  await B.page.waitForSelector('.ws-name') // Shell built: status.mongo is already true at probe time, before buildShell()
   ok(await until(async () => (await B.status()).mongo && (await B.doc()).docId === nb2Id), 'new-nb: reload opens last notebook')
   ok(await B.x("mongoSwitchDoc('" + nb1Id + "')"), 'new-nb: switch back works')
   eq('new-nb: last-doc back to first', await B.x(`lsGet('offidia:last-doc', '')`), nb1Id)
@@ -226,6 +232,7 @@ const apiStatus = async (p, opt) => { const r = await fetch(base + p, opt); retu
   ok(!((await api('/api/docs')).docs || []).some((d) => d.docId !== nb1Id && d.docId !== nb2Id && d.docId !== docId), 'down: no local-only notebook created on server')
   await B.page.reload()
   await B.page.waitForFunction(() => !!window.offidia && !!window.__x)
+  await B.page.waitForSelector('.ws-name') // Shell built: status.mongo is already true at probe time, before buildShell()
   ok(await until(async () => (await B.status()).mongo && (await B.doc()).docId === nb1Id), 'down: reload reconnects to last notebook')
 
   eq('new-nb: not detached', await B.x('S.detached'), false)
@@ -235,13 +242,14 @@ const apiStatus = async (p, opt) => { const r = await fetch(base + p, opt); retu
   eq('auth-down: current notebook unchanged', await B.x('S.doc.docId'), authBefore)
   await B.page.reload()
   await B.page.waitForFunction(() => !!window.offidia && !!window.__x)
+  await B.page.waitForSelector('.ws-name') // Shell built: status.mongo is already true at probe time, before buildShell()
   ok(await until(async () => (await B.status()).mongo && (await B.doc()).docId === nb1Id), 'auth-down: reload reconnects to last notebook')
 
   ok(!A.errs.length && !B.errs.length && !C.errs.length, 'no console errors', [...A.errs, ...B.errs, ...C.errs].slice(0, 3))
   await B.ctx.close(); await C.ctx.close(); await A.ctx.close()
 })().catch(async (e) => { H.bump('exception: ' + (e && e.stack || e)) }).finally(async () => {
-  try { if (bot) bot.kill('SIGTERM') } catch { /* 무시 */ }
-  try { spawnSync(process.env.HOME + '/.bun/bin/bun', ['run', 'src/drop.ts'], { cwd: SERVER_DIR, env: { ...process.env, MONGODB_URI: `mongodb://127.0.0.1:27017/${DB_NAME}`, OFFIDIA_CONFIRM_DROP: DB_NAME }, stdio: 'ignore' }) } catch { /* 무시 */ }
+  try { if (bot) bot.kill('SIGTERM') } catch { /* Ignore */ }
+  try { spawnSync(process.env.HOME + '/.bun/bin/bun', ['run', 'src/drop.ts'], { cwd: SERVER_DIR, env: { ...process.env, MONGODB_URI: `mongodb://127.0.0.1:27017/${DB_NAME}`, OFFIDIA_CONFIRM_DROP: DB_NAME }, stdio: 'ignore' }) } catch { /* Ignore */ }
   await H.closeAll()
   process.exit(H.fails() ? 1 : 0)
 })

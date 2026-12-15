@@ -7,12 +7,12 @@ const crc32 = (buf) => { let c = 0xffffffff; for (let i = 0; i < buf.length; i++
 function readZip(buf) {
   let e = buf.length - 22
   while (e >= 0 && buf.readUInt32LE(e) !== 0x06054b50) e--
-  if (e < 0) throw new Error('zip: 끝 레코드가 없습니다')
+  if (e < 0) throw new Error('zip: No end record')
   const count = buf.readUInt16LE(e + 10)
   let p = buf.readUInt32LE(e + 16)
   const items = []
   for (let i = 0; i < count; i++) {
-    if (buf.readUInt32LE(p) !== 0x02014b50) throw new Error('zip: 중앙 디렉터리가 깨졌습니다')
+    if (buf.readUInt32LE(p) !== 0x02014b50) throw new Error('zip: Central directory is corrupt')
     const flags = buf.readUInt16LE(p + 8), method = buf.readUInt16LE(p + 10), crc = buf.readUInt32LE(p + 16), csize = buf.readUInt32LE(p + 20), usize = buf.readUInt32LE(p + 24)
     const nlen = buf.readUInt16LE(p + 28), xlen = buf.readUInt16LE(p + 30), clen = buf.readUInt16LE(p + 32), off = buf.readUInt32LE(p + 42)
     const name = buf.slice(p + 46, p + 46 + nlen).toString(flags & 0x800 ? 'utf8' : 'latin1')

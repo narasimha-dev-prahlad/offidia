@@ -31,14 +31,14 @@ jobs:
           mkdir -p _site
           node tools/build.mjs --reset-doc --out _site/index.html
           cp docs/privacy.html _site/privacy.html
-          # 검색 엔진이 보는 언어만 영어로. 화면 언어는 방문자의 브라우저 언어를 따른다(src/js/i18n.js)
+          # Only the language search engines see is English. UI language follows the visitor's browser language(src/js/i18n.js)
           sed -i 's/^<html lang="ko">$/<html lang="en">/' _site/index.html
           grep -Fx '<html lang="en">' _site/index.html
       - uses: actions/upload-pages-artifact@v4
         with:
           path: _site
 
-  # 회귀 테스트(tests.yml): 파일 연결 · 가져오기 · 다국어. 통과해야 배포한다
+  # Regression tests (tests.yml): file linking · import · multilingual. Must pass before deploy
   test:
     uses: ./.github/workflows/tests.yml
 

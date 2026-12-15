@@ -19,7 +19,7 @@ async function mergeCsv(dbId, text) {
   if (table.length < 2) { toast(tt('No rows to merge (the first line must contain property names)')); return }
   const [head, ...body] = table
   const targets = dbp0.db.props.filter((p) => p.type === 'title' || editableProp(p))
-  // Auto-match: property with the same name -> (if the title is not chosen yet) the 이름/Name/제목/Title column -> the rest become new properties
+  // Auto-match: property with the same name -> (if the title is not chosen yet) the Name/Name/Title/Title column -> the rest become new properties
   const st = { map: [], mode: 'upsert', key: 'title' }
   const used = new Set()
   head.forEach((name, ci) => {
@@ -28,7 +28,7 @@ async function mergeCsv(dbId, text) {
     st.map[ci] = p ? p.id : ''
     if (p) used.add(p.id)
   })
-  if (!used.has('title')) { const ci = head.findIndex((x, i) => !st.map[i] && /^(name|이름|제목|title)$/i.test(x.trim())); if (ci >= 0) { st.map[ci] = 'title'; used.add('title') } }
+  if (!used.has('title')) { const ci = head.findIndex((x, i) => !st.map[i] && /^(name|Name|Title|title)$/i.test(x.trim())); if (ci >= 0) { st.map[ci] = 'title'; used.add('title') } }
   head.forEach((name, ci) => { if (!st.map[ci]) st.map[ci] = name.trim() ? '+' : '' })
   const keyChoices = () => [...new Set(st.map.filter((m) => m && m !== '+'))].map((id) => propById(dbp0, id)).filter(Boolean)
   const plan = () => {

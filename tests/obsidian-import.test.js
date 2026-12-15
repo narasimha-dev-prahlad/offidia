@@ -11,22 +11,22 @@ aliases: [Starts with, Start]
 tags: [a]
 ---
 # Welcome
-Intro [[Projects/Alpha|알파 프로젝트]], [[Beta]], [[Missing note]], [[#Section]] and [[Start]].
+Intro [[Projects/Alpha|Alpha Project]], [[Beta]], [[Missing note]], [[#Section]] and [[Start]].
 A ==highlight== and %%hidden comment%% visible end ^abc123
 Code \`[[not a link]]\` and \`==not==\`.
 
-> [!warning] 조심
-> 첫 줄 **굵게**
-> - List 하나
+> [!warning] Caution
+> First line **Bold**
+> - List One
 > > [!tip]
-> > 안쪽 팁
+> > Inner tip
 
-> [!faq]- 접힌 질문
-> 답변
+> [!faq]- Folded question
+> Answer
 
 > [!info]
 
-> 그냥 Quote
+> Just Quote
 
 Text with image ![[pic.png|120]] inline.
 ![[pic.png]]
@@ -45,7 +45,7 @@ const a = [[1]] // ==x== %%y%%
 
 | a | b |
 |---|---|
-| [[Beta\\|비]] | ![[pic.png]] |
+| [[Beta\\|Rain]] | ![[pic.png]] |
 
 ## Section
 end`
@@ -110,13 +110,13 @@ const VAULT = {
   ok(l3.includes('<code>[[not a link]]</code>') && l3.includes('<code>==not==</code>'), 'inline code is left alone', l3)
   const call = B.findIndex((b) => b.type === 'callout')
   const c1 = B[call]
-  eq('callout: icon · color · title', [c1.icon, c1.color, c1.html], ['icon:triangle-exclamation-point:orange', 'orange_bg', '<b>조심</b>'])
+  eq('callout: icon · color · title', [c1.icon, c1.color, c1.html], ['icon:triangle-exclamation-point:orange', 'orange_bg', '<b>Caution</b>'])
   eq('callout: body is indented under it (nested callout without a title takes its first line)', B.slice(call + 1, call + 4).map((b) => [b.type, b.indent || 0, b.html, b.icon || '']),
-    [['p', 1, '첫 줄 <b>굵게</b>', ''], ['bullet', 1, 'List 하나', ''], ['callout', 1, '안쪽 팁', 'icon:flame:green']])
+    [['p', 1, 'First line <b>Bold</b>', ''], ['bullet', 1, 'List One', ''], ['callout', 1, 'Inner tip', 'icon:flame:green']])
   const c2 = B[call + 4], c3 = B[call + 6]
   eq('callout: folded marker, alias type, empty body', [c2.type, c2.icon, c2.html, B[call + 5].html, B[call + 5].indent, c3.type, c3.icon, c3.html],
-    ['callout', 'icon:circle-question-mark:yellow', '<b>접힌 질문</b>', '답변', 1, 'callout', 'icon:info:blue', 'Info'])
-  eq('plain quote stays a quote', [B[call + 7].type, B[call + 7].html], ['quote', '그냥 Quote'])
+    ['callout', 'icon:circle-question-mark:yellow', '<b>Folded question</b>', 'Answer', 1, 'callout', 'icon:info:blue', 'Info'])
+  eq('plain quote stays a quote', [B[call + 7].type, B[call + 7].html], ['quote', 'Just Quote'])
   const rest = B.slice(call + 8)
   eq('embeds: inline image is split out, width, pdf, audio, note embeds → mentions', rest.slice(0, 9).map((b) => b.type), ['p', 'image', 'p', 'image', 'pdf', 'audio', 'p', 'p', 'code'])
   const img = rest[1], img2 = rest[3], pdf = rest[4], mp3 = rest[5]
@@ -128,7 +128,7 @@ const VAULT = {
   ok(!B.some((b) => /multi-line comment/.test(b.html || '')), 'multi-line comment is dropped')
   eq('code block is kept verbatim', rest[8].text, 'const a = [[1]] // ==x== %%y%%')
   const table = B.find((b) => b.type === 'table')
-  ok(table && table.rows[1][0].includes(ment(beta.id)) && table.rows[1][1] === 'pic.png', 'table: [[Beta\\|비]] in a cell → mention', table && table.rows)
+  ok(table && table.rows[1][0].includes(ment(beta.id)) && table.rows[1][1] === 'pic.png', 'table: [[Beta\\|Rain]] in a cell → mention', table && table.rows)
   ok(B.some((b) => b.type === 'h2' && b.html === 'Section'), 'later headings stay')
   ok(txt(beta.blocks[0]).includes(ment(home.id)) && beta.blocks[0].html.startsWith('Beta body') && !beta.blocks.some((b) => b.type === 'h1'), 'same-name first heading is dropped; alias link with label', beta.blocks)
   ok(proj.blocks.some((b) => (b.type === 'page' && b.page === alpha.id) || (b.html || '').includes(ment(alpha.id))) && txt(gamma.blocks[0]).includes(ment(alpha.id)), 'folder note body; link found by name from another folder', [proj.blocks, gamma.blocks])
@@ -192,7 +192,7 @@ const VAULT = {
   // ---- 4) Non-vault Markdown: %% and ^ stay as text, wikilinks and callouts are read ----
   eq('plain markdown keeps %% and ^', await ev(`obsidianPre('a 50%% b %% c\\nE = mc ^2', false)`), 'a 50%% b %% c\nE = mc ^2')
   eq('vault markdown drops them', await ev(`obsidianPre('a %%x%% b ^blk1', true)`), 'a b')
-  const r4 = await page.evaluate(async () => window.offidia.importFiles([new File(['# Plain\n\nsee [[Other]]\n\n> [!note] 메모\n> 본문\n'], 'Plain.md'), new File(['hi'], 'Other.md')]))
+  const r4 = await page.evaluate(async () => window.offidia.importFiles([new File(['# Plain\n\nsee [[Other]]\n\n> [!note] Memo\n> Body text\n'], 'Plain.md'), new File(['hi'], 'Other.md')]))
   const d4 = await doc(), plain = d4.pages.find((p) => p.title === 'Plain'), other = d4.pages.find((p) => p.title === 'Other')
   ok(r4 && !r4.obsidian && plain && other && plain.blocks[0].html.includes(`data-page="${other.id}"`) && plain.blocks[1].type === 'callout' && plain.blocks[1].icon === 'icon:pencil:blue',
     'plain markdown: wikilink and callout still work', plain && plain.blocks)

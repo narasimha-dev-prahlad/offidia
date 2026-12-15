@@ -17,7 +17,7 @@ const { open } = require('./lib/core-env')
     { id: 'im', type: 'image', src: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', caption: 'cap' },
     { id: 'z1', type: 'p', html: 'one' }, { id: 'z2', type: 'p', html: 'two' }, { id: 'z3', type: 'p', html: 'three' },
   ]
-  const P2 = [{ id: 'p2', title: '둘', icon: '', parent: null, blocks: [{ id: 's2', type: 'synced', sync: 'g1' }] }]
+  const P2 = [{ id: 'p2', title: 'Two', icon: '', parent: null, blocks: [{ id: 's2', type: 'synced', sync: 'g1' }] }]
   await fresh(DOC, P2)
   const keys = await page.evaluate(() => [...document.querySelectorAll('[data-edit]')].map((e) => e.dataset.edit))
   const base = await pagesJson()
@@ -91,7 +91,7 @@ const { open } = require('./lib/core-env')
     ok(/😄|😃|😊|🙂/.test((await blocks()).find((b) => b.id === id).caption), id + ' caption emoji picked', (await blocks()).find((b) => b.id === id).caption)
     await page.keyboard.type(' @'); await page.waitForTimeout(120)
     ok(await page.locator('.menu .item').count() > 0, id + ' caption @ menu opens')
-    await page.keyboard.type('둘'); await page.waitForTimeout(120); await page.keyboard.press('Enter'); await page.waitForTimeout(100)
+    await page.keyboard.type('Two'); await page.waitForTimeout(120); await page.keyboard.press('Enter'); await page.waitForTimeout(100)
     ok(/data-page="p2"/.test((await blocks()).find((b) => b.id === id).caption), id + ' caption page mention inserted', (await blocks()).find((b) => b.id === id).caption)
     ok((await blocks()).length === DOC.length, id + ' Enter in menu did not add a block', (await blocks()).length)
     n = 0; while (await ev('S.undo.length') > 0 && n++ < 30) await Z()

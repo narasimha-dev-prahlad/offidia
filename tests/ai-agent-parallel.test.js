@@ -16,9 +16,9 @@ const H = require('./lib/harness'), { ok, eq } = H
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors })
     const body = JSON.parse(req.postData() || '{}')
     reqs.push(body)
-    let r = queue[0] || { text: '(대본 None)' }
+    let r = queue[0] || { text: '(Script None)' }
     if (r.error && (!r.ifTools || body.tools)) { queue.shift(); return route.fulfill({ status: r.error[0], headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify({ error: { message: r.error[1] } }) }) }
-    if (r.error) { queue.shift(); r = queue[0] || { text: '(대본 None)' } }
+    if (r.error) { queue.shift(); r = queue[0] || { text: '(Script None)' } }
     queue.shift()
     const calls = (r.calls || []).map(([name, args]) => ({ id: 'call_' + ++seq, name, args: JSON.stringify(args) }))
     let sse = ''
@@ -44,9 +44,9 @@ const H = require('./lib/harness'), { ok, eq } = H
   const n1 = reqs.length
   queue = [
     { calls: [['search_pages', { query: 'Starts with' }], ['read_page', { page_id: 'p-start', offset: 0 }], ['read_page', { page_id: 'p-start', offset: 2 }]] },
-    { text: '찾았습니다.' },
+    { text: 'Found.' },
   ]
-  await send('Starts with Page를 찾아서 읽어 봐')
+  await send('Starts with PageFind it and read it')
   await idle()
   eq('batch: three reads in one turn, one follow-up request', reqs.length, n1 + 2)
   ok(reqs[n1].parallel_tool_calls === true, 'batch: parallel_tool_calls sent', reqs[n1].parallel_tool_calls)
@@ -61,20 +61,20 @@ const H = require('./lib/harness'), { ok, eq } = H
   queue = [
     { error: [400, "'parallel_tool_calls' is not supported with this model."], ifTools: true },
     { calls: [['list_pages', {}]] },
-    { text: 'List을 봤습니다.' },
+    { text: 'Listsaw.' },
   ]
-  await send('Page List 보여 줘')
+  await send('Page List Show')
   await idle()
   eq('parallel reject: resent without flag, loop continues', reqs.length, n2 + 3)
   ok((reqs[n2] || {}).parallel_tool_calls === true && (reqs[n2 + 1] || {}).parallel_tool_calls === undefined && !!(reqs[n2 + 1] || {}).tools, 'parallel reject: retry drops only parallel_tool_calls, keeps tools', [(reqs[n2] || {}).parallel_tool_calls, (reqs[n2 + 1] || {}).parallel_tool_calls])
-  ok(/List을 봤습니다/.test(await page.locator('.ai-a:last-child .ai-md').last().textContent()), 'parallel reject: final answer shown')
+  ok(/Listsaw/.test(await page.locator('.ai-a:last-child .ai-md').last().textContent()), 'parallel reject: final answer shown')
 
   // ---- 3. Two writes in one turn: on rejection the second is skipped (never executed) and nothing more is asked ----
   const firstBlock = await ev("pageById('p-start').blocks[0].id")
   const before3 = await ev("blockPlain(pageById('p-start').blocks[0])")
   const n3 = reqs.length
-  queue = [{ calls: [['update_block', { page_id: 'p-start', block_id: firstBlock, markdown: '## 바뀐 Title' }], ['delete_page', { page_id: 'p-start' }]] }]
-  await send('Title 바꾸고 이 Page 지워 줘')
+  queue = [{ calls: [['update_block', { page_id: 'p-start', block_id: firstBlock, markdown: '## Changed Title' }], ['delete_page', { page_id: 'p-start' }]] }]
+  await send('Title Change it, then delete this Page')
   await page.waitForSelector('.ai-ask')
   await page.click('.ai-ask-b:has-text("Deny")')
   await idle()
@@ -88,9 +88,9 @@ const H = require('./lib/harness'), { ok, eq } = H
   const n4 = reqs.length
   queue = [
     { calls: Array.from({ length: 12 }, (_, i) => ['read_page', { page_id: 'p-start', offset: i }]) },
-    { text: '다 읽었습니다.' },
+    { text: 'I have read it all.' },
   ]
-  await send('Page를 끝까지 읽어 봐')
+  await send('PageRead it to the end')
   await idle()
   eq('chunk: 12 reads, one follow-up request', reqs.length, n4 + 2)
   const asst4 = [...reqs[n4 + 1].messages].reverse().find((m) => m.role === 'assistant' && m.tool_calls)
@@ -102,34 +102,34 @@ const H = require('./lib/harness'), { ok, eq } = H
   const blk5 = await ev("pageById('p-start').blocks[0].id")
   const n5 = reqs.length
   queue = [
-    { calls: [['read_page', { page_id: 'p-start' }], ['update_block', { page_id: 'p-start', block_id: blk5, markdown: '## 바뀐 Title' }]] },
-    { text: '바꿨습니다.' },
+    { calls: [['read_page', { page_id: 'p-start' }], ['update_block', { page_id: 'p-start', block_id: blk5, markdown: '## Changed Title' }]] },
+    { text: 'Changed.' },
   ]
-  await send('읽고 나서 Title을 바꿔 줘')
+  await send('After reading it, change the Title')
   await page.waitForSelector('.ai-ask')
   await page.keyboard.press('Enter')
   await idle()
   eq('order: read+write in one turn, one follow-up', reqs.length, n5 + 2)
   const tm5 = toolMsgs(reqs[n5 + 1]).slice(-2)
   ok(tm5.length === 2 && tm5[0].r.title === 'Getting started' && tm5[1].r.ok === true, 'order: read result before write result, both applied', tm5.map((t) => t.r.title || t.r.ok))
-  eq('order: block changed', await ev("blockPlain(pageById('p-start').blocks[0])"), '바뀐 Title')
+  eq('order: block changed', await ev("blockPlain(pageById('p-start').blocks[0])"), 'Changed Title')
 
   // ---- 6. Leaving a message with a denial: that turn is skipped but the loop continues (go=true) ----
   const n6 = reqs.length
   queue = [
-    { calls: [['update_block', { page_id: 'p-start', block_id: blk5, markdown: '## 또 바꾸기' }]] },
-    { text: '알겠습니다. 그대로 두겠습니다.' },
+    { calls: [['update_block', { page_id: 'p-start', block_id: blk5, markdown: '## Change it again' }]] },
+    { text: 'Understood. I will leave it as is.' },
   ]
-  await send('Title을 또 바꿔 줘')
+  await send('TitleChange it again')
   await page.waitForSelector('.ai-ask')
   await page.click('.ai-input')
-  await page.keyboard.type('Title은 그대로 둬')
+  await page.keyboard.type('TitleLeave it as is')
   await page.keyboard.press('Enter')
   await idle()
   eq('deny-feedback: loop continues to the model', reqs.length, n6 + 2)
   const den6 = toolMsgs(reqs[n6 + 1]).pop()
-  ok(den6.r.ok === false && den6.r.denied === true && /Title은 그대로 둬/.test(den6.r.message), 'deny-feedback: feedback sent as tool result', den6.r)
-  eq('deny-feedback: block unchanged', await ev("blockPlain(pageById('p-start').blocks[0])"), '바뀐 Title')
+  ok(den6.r.ok === false && den6.r.denied === true && /TitleLeave it as is/.test(den6.r.message), 'deny-feedback: feedback sent as tool result', den6.r)
+  eq('deny-feedback: block unchanged', await ev("blockPlain(pageById('p-start').blocks[0])"), 'Changed Title')
 
   ok(!errs.length, 'no console errors', errs.slice(0, 5))
   await H.closeAll(); process.exit(H.fails() ? 1 : 0)

@@ -8,7 +8,6 @@ const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v == n
 const lsSet = (k, v) => {
   try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)) } catch { /* quota exceeded, etc. */ }
   try { prefsEnqueue(k, v) } catch { /* before prefs-sync.js loads */ }
-  window.offidiaMobile?.rememberSetting(k, v)
 }
 
 function buildShell() {
@@ -29,6 +28,8 @@ function buildShell() {
     h('button', { class: 'side-btn', onclick: openSearch }, sideIcon('🔍'), tt('Search'), h('span', { style: 'margin-left:auto;font-size:12px;color:var(--faint)' }, shortcutLabel('Ctrl+P'))),
     h('button', { class: 'side-btn side-lib', onclick: () => openLibrary() }, h('span', { class: 'si' }, svgIcon('library')), tt('Library')),
     ui.sideScroll,
+    (ui.sideUpdBtn = h('button', { class: 'side-btn side-upd', type: 'button', hidden: true, onclick: () => void applyMobileOta() },
+      h('span', { class: 'si' }, svgIcon('arrow-up')), tt('Update available'), h('span', { class: 'side-upd-ver' }))), // Mobile OTA update (app-update.js)
     h('div', { class: 'ws' }, ui.wsIcon,
       h('div', { class: 'ws-title', onclick: () => { if (!ui.wsName.isContentEditable) openDocumentMenu(ui.wsName) } }, ui.wsName, svgIcon('chevron-down', 'ws-caret')),
       h('div', { class: 'ws-actions' },
@@ -48,7 +49,7 @@ function buildShell() {
     h('div', { class: 'topbar' },
       h('button', { class: 'tb-btn side-toggle', title: shortcutLabel(tt('Sidebar (Ctrl+\\)')), onclick: toggleSidebar }, svgIcon('panel-left')),
       ui.crumbs,
-      (ui.updBadge = h('button', { class: 'upd-badge', type: 'button', hidden: true, onclick: () => openUpdateDialog() })), // New-version notice (app-update.js)
+      (ui.updBadge = h('button', { class: 'upd-badge', type: 'button', hidden: true, onclick: () => updBadgeClick() })), // New-version notice (app-update.js)
       ui.status,
       ui.favBtn,
       ui.remindBtn,
@@ -224,9 +225,62 @@ function sideNarrowInit() {
     e.preventDefault(); e.stopPropagation(); shut()
   }, true)
   ui.sidebar.addEventListener('click', (e) => { if (e.target.closest('.tnode') && !e.target.closest('.tw, .ta')) shut() })
+  sideSwipeInit()
+}
+/** Left-edge swipe (mobile width only): swipe right from the screen edge opens the sidebar drawer, following the finger. */
+const SIDE_EDGE = 28
+function sideSwipeInit() {
+  let st = null, finishing = false
+  document.addEventListener('pointerdown', (e) => {
+    if (st || finishing || e.pointerType === 'mouse' || !sideNarrow() || !document.body.classList.contains('side-hidden') || e.clientX > SIDE_EDGE) return
+    const t = e.target instanceof Element ? e.target : null
+    if (!t || t.closest('.side-toggle,.side-rz,.g-handle,.gutter,input,textarea,select,button,a,[contenteditable]') || menu || pop || document.body.classList.contains('block-dragging')) return
+    st = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: 0, intent: false, samples: [{ t: performance.now(), x: e.clientX }] }
+  }, { capture: true, passive: true })
+  addEventListener('pointermove', (e) => {
+    if (!st || e.pointerId !== st.id) return
+    const dx = e.clientX - st.x0, dy = e.clientY - st.y0
+    st.dx = dx
+    st.samples.push({ t: performance.now(), x: e.clientX })
+    if (st.samples.length > 32) st.samples.shift()
+    if (!st.intent) {
+      if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy) * 1.5) return
+      st.intent = true
+      MO.sidePeek?.cancel(); MO.sidePeek = null
+      document.body.classList.add('side-peek', 'side-dragging')
+    }
+    e.preventDefault()
+    const w = ui.sidebar.getBoundingClientRect().width
+    ui.sidebar.style.translate = `${Math.round(Math.min(0, dx - w))}px 0`
+    document.body.style.setProperty('--side-ov', String(Math.max(0, Math.min(1, dx / w))))
+  }, { passive: false })
+  const end = (e) => {
+    if (!st || e.pointerId !== st.id) return
+    const s = st; st = null
+    if (!s.intent) return
+    const sb = ui.sidebar, w = sb.getBoundingClientRect().width
+    document.body.classList.remove('side-dragging')
+    document.body.style.removeProperty('--side-ov')
+    s.samples.push({ t: performance.now(), x: e.clientX || s.samples[s.samples.length - 1].x })
+    const near = s.samples.filter((p) => p.t >= performance.now() - 100)
+    const last = s.samples[s.samples.length - 1], first = near[0] || last
+    const vel = last.t > first.t ? (last.x - first.x) / (last.t - first.t) : 0
+    const clearT = () => { sb.style.translate = '' }
+    if (e.type === 'pointercancel' || (s.dx <= w * 0.4 && vel <= 0.5)) { // Short swipe or cancelled touch: snap back from finger position
+      sidePeekHide(true)
+      const a2 = MO.sidePeek
+      if (a2) a2.finished.then(clearT).catch(clearT); else clearT()
+      return
+    }
+    finishing = true
+    const swap = () => { finishing = false; sb.style.translate = ''; document.body.classList.remove('side-peek', 'side-hidden') }
+    const a = moAnim(sb, [{ translate: `${Math.round(s.dx - w)}px 0` }, { translate: '0 0' }], { duration: 180, easing: MO_DRAWER })
+    if (a) { a.onfinish = swap; a.oncancel = () => { finishing = false; clearT(); sidePeekHide(false) } } else swap() // Open: finish from finger position, then dock drawer in same frame
+  }
+  addEventListener('pointerup', end); addEventListener('pointercancel', end)
 }
 /** Document icon (before the workspace name). Same format and picker as page icons. Default is 📒 (normalizeDoc).
- *  When removed (""), leave the slot empty in view mode; in edit mode show an "추가" placeholder on row hover. */
+ *  When removed (""), leave the slot empty in view mode; in edit mode show an "Add" placeholder on row hover. */
 function renderWsIcon() {
   const icon = str(S.doc.icon), edit = S.mode === 'edit', el = ui.wsIcon
   el.hidden = !icon && !edit

@@ -4,12 +4,12 @@ const path = require('path'), fs = require('fs')
 const work = H.tmp('work.html')
 fs.copyFileSync(H.TARGET, work)
 const D = [
- 'flowchart LR\n  A[Client] -->|HTTP| B(API Gateway)\n  B --> C{Auth?}\n  C -- yes --> D[(Database)]\n  C -- no --> E>Reject]\n  D --> F([Done])\n  B --> G[/Input/]\n  G --> H[\\Output\\]\n  H --> I{{Hex}}\n  subgraph Backend [백엔드 서비스]\n    D\n    subgraph inner\n      I\n    end\n  end\n  F --o J\n  J --x K\n  K <--> A\n  A & B --> L["여러 줄<br/>라벨 (괄호)"]',
- 'graph BT; a-->b; b-->c; c-->a; a---d; d==>|굵게|e; e-. 점선 .->f; f-->f',
+ 'flowchart LR\n  A[Client] -->|HTTP| B(API Gateway)\n  B --> C{Auth?}\n  C -- yes --> D[(Database)]\n  C -- no --> E>Reject]\n  D --> F([Done])\n  B --> G[/Input/]\n  G --> H[\\Output\\]\n  H --> I{{Hex}}\n  subgraph Backend [Backend service]\n    D\n    subgraph inner\n      I\n    end\n  end\n  F --o J\n  J --x K\n  K <--> A\n  A & B --> L["Multiple lines<br/>Label (parenthesis)"]',
+ 'graph BT; a-->b; b-->c; c-->a; a---d; d==>|Bold|e; e-. Dotted line .->f; f-->f',
  'graph RL\n A --> B --> C\n A --> C\n C --> D & E\n classDef x fill:#f00\n class A x\n style B fill:#0f0',
- 'sequenceDiagram\n  autonumber\n  participant W as 웹\n  participant S as 서버\n  participant DB as Databases\n  W->>+S: 로그인 요청 (id, pw)\n  S->>+DB: 사용자 조회\n  DB-->>-S: 결과\n  alt 성공\n    S-->>W: 200 OK\n  else 실패\n    S-->>-W: 401\n  end\n  Note over W,S: 토큰은 15분 뒤 만료<br/>재발급 필요\n  opt 재시도\n    W-)S: ping\n  end\n  par 병렬\n    S->>DB: a\n  and\n    S->>W: b\n  end\n  Note left of W: 끝',
+ 'sequenceDiagram\n  autonumber\n  participant W as Web\n  participant S as Server\n  participant DB as Databases\n  W->>+S: Login request (id, pw)\n  S->>+DB: User lookup\n  DB-->>-S: Result\n  alt Success\n    S-->>W: 200 OK\n  else Failure\n    S-->>-W: 401\n  end\n  Note over W,S: Token expires in 15 minutes<br/>Reissue required\n  opt Retry\n    W-)S: ping\n  end\n  par Parallel\n    S->>DB: a\n  and\n    S->>W: b\n  end\n  Note left of W: End',
  'graph TD\n A', 'graph', 'sequenceDiagram', 'gantt\n title x', 'classDiagram\n A <|-- B', '',
- 'flowchart TD\n  Start([Starts with]) --> In[/입력/]\n  In --> Check{값 > 10?}\n  Check -->|예| Big[크다]\n  Check -->|아니오| Small[작다]\n  Big --> End([끝])\n  Small --> End\n  End --> Log[(로그)]\n  Check --> Other\n  Other --> X1 --> X2 --> End',
+ 'flowchart TD\n  Start([Starts with]) --> In[/Input/]\n  In --> Check{Value > 10?}\n  Check -->|Yes| Big[Big]\n  Check -->|No| Small[Small]\n  Big --> End([End])\n  Small --> End\n  End --> Log[(Log)]\n  Check --> Other\n  Other --> X1 --> X2 --> End',
 ]
 ;(async () => {
   const br = await chromium.launch()
@@ -37,9 +37,9 @@ const D = [
   ok(await page.locator('.blk[data-id=m4]').getAttribute('data-mview') === 'split' && (await O(() => window.offidia.doc())).pages[0].blocks[4].mview === 'split', 'Mode change saved')
   // Live update
   await page.locator('.blk[data-id=m4] [data-edit]').click()
-  await page.keyboard.press('Control+End'); await page.keyboard.type(' --> B[둘]')
+  await page.keyboard.press('Control+End'); await page.keyboard.type(' --> B[Two]')
   await page.waitForTimeout(500)
-  ok((await page.locator('.blk[data-id=m4] .mmd-view svg').innerHTML()).includes('둘'), 'Preview updates after input')
+  ok((await page.locator('.blk[data-id=m4] .mmd-view svg').innerHTML()).includes('Two'), 'Preview updates after input')
   await page.locator('.blk[data-id=m4] .mmd-modes button', { hasText: 'Code' }).click()
   ok(await page.locator('.blk[data-id=m4] .mmd-view').isHidden(), 'Code only in view')
   await page.keyboard.press('Control+z')
@@ -48,30 +48,30 @@ const D = [
   await page.waitForTimeout(400)
   await page.keyboard.type('/')
   console.log('menu after /:', await page.locator('.menu').count())
-  await page.keyboard.type('동기화')
+  await page.keyboard.type('Sync')
   console.log('menu after text:', await page.locator('.menu').count(), await page.locator('.menu .item').allInnerTexts())
   await page.waitForTimeout(100)
   console.log('menu after wait:', await page.locator('.menu').count())
   await page.keyboard.press('Enter')
-  await page.keyboard.type('안쪽 글')
+  await page.keyboard.type('Inner text')
   let d = await O(() => window.offidia.doc())
   let bl = d.pages[0].blocks
   console.log(JSON.stringify(bl.slice(-4)))
-  ok(bl[bl.length - 2].type === 'synced' && bl[bl.length - 2].orig && bl[bl.length - 1].html === '안쪽 글' && bl[bl.length - 1].indent === 1, 'Slash synced block + input')
+  ok(bl[bl.length - 2].type === 'synced' && bl[bl.length - 2].orig && bl[bl.length - 1].html === 'Inner text' && bl[bl.length - 1].indent === 1, 'Slash synced block + input')
   // Leaving an empty block with Backspace → the automatic empty-paragraph refill must not tangle
   await page.keyboard.press('Enter'); await page.keyboard.press('Backspace')
-  await page.keyboard.type('바깥 글')
+  await page.keyboard.type('Outer text')
   d = await O(() => window.offidia.doc()); bl = d.pages[0].blocks
   console.log(JSON.stringify(bl.slice(-4)))
-  ok(bl[bl.length - 1].html === '바깥 글' && !bl[bl.length - 1].indent && bl[bl.length - 2].html === '안쪽 글', 'Backspace out of the group')
+  ok(bl[bl.length - 1].html === 'Outer text' && !bl[bl.length - 1].indent && bl[bl.length - 2].html === 'Inner text', 'Backspace out of the group')
   // Slash: button
   await page.keyboard.press('Enter'); await page.keyboard.type('/Button'); await page.waitForTimeout(100); await page.keyboard.press('Enter')
   await page.waitForSelector('.bcfg')
-  await page.keyboard.type('내 Button')
+  await page.keyboard.type('My Button')
   await page.locator('.bcfg .mini.add', { hasText: 'Insert blocks' }).click()
   await page.locator('.bcfg .acts .primary').click()
   d = await O(() => window.offidia.doc()); bl = d.pages[0].blocks
-  ok(bl[bl.length - 1].type === 'button' && bl[bl.length - 1].label === '내 Button' && bl[bl.length - 1].actions.length === 1, 'Slash button + update settings')
+  ok(bl[bl.length - 1].type === 'button' && bl[bl.length - 1].label === 'My Button' && bl[bl.length - 1].actions.length === 1, 'Slash button + update settings')
   await page.locator('.ubtn').click()
   ok((await page.locator('.toast').innerText()).includes('Skipped'), 'Empty templates guidance')
   // Block menu: group into a synced block (select the outside text instead of m9, m10)
@@ -102,7 +102,7 @@ const D = [
   await page.locator('.menu .item', { hasText: 'Unsync all copies' }).click()
   d = await O(() => window.offidia.doc()); bl = d.pages[0].blocks
   console.log(JSON.stringify(bl.slice(-8)))
-  ok(!bl.some((b) => b.sync === same[0].sync) && bl.filter((b) => b.html === '바깥 글').length === 2, 'Unsync all copies')
+  ok(!bl.some((b) => b.sync === same[0].sync) && bl.filter((b) => b.html === 'Outer text').length === 2, 'Unsync all copies')
   // Page duplicate · regression
   ok(await O(() => { const t = window.offidia.docText(); return window.offidia.loadDoc(t) && JSON.stringify(JSON.parse(window.offidia.docText()).pages.map((p) => p.blocks)) === JSON.stringify(JSON.parse(t).pages.map((p) => p.blocks)) }), 'Serialization round-trip')
   console.log('ERRORS', errs)

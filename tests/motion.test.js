@@ -6,16 +6,16 @@ const H = require('./lib/harness'), { chromium, ok, eq } = H
 H.prep({ 'motion.html': 'full' })
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const DOC = {
-  format: 'offidia/notes', version: 1, title: '움직임', home: 'a',
+  format: 'offidia/notes', version: 1, title: 'Movement', home: 'a',
   pages: [
-    { id: 'a', title: '첫 Page', parent: null, fav: 1, blocks: [
-      { id: 'tg', type: 'toggle', html: 'Toggle' }, { id: 'tg1', type: 'p', html: '안 1', indent: 1 }, { id: 'tg2', type: 'p', html: '안 2', indent: 1 },
+    { id: 'a', title: 'First Page', parent: null, fav: 1, blocks: [
+      { id: 'tg', type: 'toggle', html: 'Toggle' }, { id: 'tg1', type: 'p', html: 'Inside 1', indent: 1 }, { id: 'tg2', type: 'p', html: 'Inside 2', indent: 1 },
       { id: 'td', type: 'todo', html: 'To-do' },
       { id: 'dbb', type: 'database', db: 'db1' }] },
     { id: 'b', title: 'Second Page', parent: null, blocks: [{ id: 'bp', type: 'p', html: 'Second' }] },
     { id: 'a1', title: 'Subpage', parent: 'a', blocks: [] },
-    { id: 'a2', title: '손자 Page', parent: 'a1', blocks: [] },
-    { id: 'db1', title: 'Table', parent: 'a', blocks: [], db: { props: [{ id: 'title', name: 'Name', type: 'title' }, { id: 'ck', name: '끝', type: 'checkbox' }],
+    { id: 'a2', title: 'Grandchild Page', parent: 'a1', blocks: [] },
+    { id: 'db1', title: 'Table', parent: 'a', blocks: [], db: { props: [{ id: 'title', name: 'Name', type: 'title' }, { id: 'ck', name: 'End', type: 'checkbox' }],
       views: [{ id: 'v1', name: 'Table', type: 'table' }, { id: 'v2', name: 'List', type: 'list' }, { id: 'v3', name: 'Chart', type: 'chart' }] } },
     { id: 'r1', title: 'Row', parent: 'db1', props: {}, blocks: [] },
   ],
@@ -237,9 +237,9 @@ const DOC = {
   await sleep(450)
 
   // --- Page head: the button row rises in sequence only when placed near the title, and moves as cover · icon · comment box · backlinks appear and disappear
-  const HD = { format: 'offidia/notes', version: 1, title: '머리', home: 'h', pages: [
-    { id: 'h', title: '머리', parent: null, blocks: [{ id: 'h1', type: 'p', html: '본문' }] },
-    { id: 'k', title: 'Link', parent: null, blocks: [{ id: 'k1', type: 'p', html: '<a href="#p/h" data-page="h">머리</a>' }] }] }
+  const HD = { format: 'offidia/notes', version: 1, title: 'Head', home: 'h', pages: [
+    { id: 'h', title: 'Head', parent: null, blocks: [{ id: 'h1', type: 'p', html: 'Body text' }] },
+    { id: 'k', title: 'Link', parent: null, blocks: [{ id: 'k1', type: 'p', html: '<a href="#p/h" data-page="h">Head</a>' }] }] }
   await ev((d) => { window.offidia.loadDoc(d); location.hash = '#p/h' }, HD)
   await sleep(500)
   await page.mouse.move(1250, 850); await sleep(250)

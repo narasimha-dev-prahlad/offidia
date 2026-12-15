@@ -189,7 +189,7 @@ async function session(D, { cookie = false, secure = false } = {}) {
     await T.ctx.close()
   }
 
-  // ==== 2. When the server side is newer: saved elsewhere after receiving the page → load without asking, and do not treat it as "이어 온 문서" ====
+  // ==== 2. When the server side is newer: saved elsewhere after receiving the page → load without asking, and do not treat it as "Carried-over Document" ====
   {
     const D = fakeDav(retitle(SHELL, 'SERVER-NEWER'))
     D.navContent = SHELL

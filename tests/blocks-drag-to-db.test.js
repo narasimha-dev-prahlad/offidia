@@ -1,6 +1,6 @@
 // Dragging a block by its handle onto a database: an inline DB's table/board/filtered views, a DB in the sidebar, a subpage, several blocks, undo, blocking cycles
 const { ok, boot } = require('./lib/db-env')
-const ST = [{ id: 'o1', name: 'To-do', color: 'default', group: 'todo' }, { id: 'o2', name: '진행', color: 'blue', group: 'doing' }, { id: 'o3', name: 'Done', color: 'green', group: 'done' }]
+const ST = [{ id: 'o1', name: 'To-do', color: 'default', group: 'todo' }, { id: 'o2', name: 'In progress', color: 'blue', group: 'doing' }, { id: 'o3', name: 'Done', color: 'green', group: 'done' }]
 const mkDoc = () => ({ format: 'offidia/notes', version: 1, docId: 'drag-db', title: 'T', home: 'pH', pages: [
   { id: 'pH', title: 'Host', icon: '', parent: null, blocks: [
     { id: 'a', type: 'h2', html: 'Alpha <b>bold</b>' }, { id: 'a1', type: 'p', html: 'kid', indent: 1 }, { id: 'a2', type: 'p', html: 'grandkid', indent: 2 },
@@ -10,7 +10,7 @@ const mkDoc = () => ({ format: 'offidia/notes', version: 1, docId: 'drag-db', ti
   { id: 'pS', title: 'Sub', icon: '', parent: 'pH', blocks: [{ id: 's1', type: 'p', html: 'sub body' }] },
   { id: 'pD', title: 'Tasks', icon: '', parent: 'pH', blocks: [], db: {
     props: [{ id: 'title', name: 'Name', type: 'title' }, { id: 'st', name: 'Status', type: 'status', options: ST }],
-    views: [{ id: 'v1', name: 'Table', type: 'table' }, { id: 'v3', name: 'Board', type: 'board', group: 'st' }, { id: 'v5', name: '진행만', type: 'table', filters: [{ prop: 'st', op: 'is', value: 'o2' }] }] } },
+    views: [{ id: 'v1', name: 'Table', type: 'table' }, { id: 'v3', name: 'Board', type: 'board', group: 'st' }, { id: 'v5', name: 'In progress only', type: 'table', filters: [{ prop: 'st', op: 'is', value: 'o2' }] }] } },
   { id: 'r1', title: 'A', icon: '', parent: 'pD', blocks: [], props: { st: 'o1' } },
   { id: 'r2', title: 'B', icon: '', parent: 'pD', blocks: [], props: { st: 'o2' } },
   { id: 'r3', title: 'C', icon: '', parent: 'pD', blocks: [], props: { st: 'o3' } },
@@ -106,7 +106,7 @@ const mkDoc = () => ({ format: 'offidia/notes', version: 1, docId: 'drag-db', ti
     await drag(await handleOf('b2'), { x: node2.x + node2.width / 2, y: node2.y + node2.height / 2 })
     const d = await doc()
     ok(d.pages.find((p) => p.id === 'pH').blocks.some((b) => b.id === 'b2') && d.pages.find((p) => p.id === 'pD').parent === 'pH', 'DB cannot move into itself')
-    ok(await page.locator('.toast').filter({ hasText: /자기 안|into itself/ }).count() > 0, 'cycle refused with toast')
+    ok(await page.locator('.toast').filter({ hasText: /Inside itself|into itself/ }).count() > 0, 'cycle refused with toast')
 
     // 11) No marker remains when the drag ends
     ok(await page.locator('.db.block-drop, .db .drop-on').count() === 0, 'drop highlight cleared')

@@ -1,18 +1,18 @@
 ---
-title: 프런트 제목
+title: Front Title
 tags: [a, b]
 ---
 
-본문은 [beta](beta.md)를 가리킨다.
+Body text points to [beta](beta.md).
 
-Setext 제목
+Setext Title
 ===========
 
-한 줄  
-강제 줄바꿈
+One line  
+Forced line break
 
-__밑줄굵게__ _밑줄기울임_ ***둘다*** <u>밑줄</u> \*별표\*
+__underlined bold__ _underlined italic_ ***Both*** <u>underline</u> \*Asterisk\*
 
-#### 넷째 수준 제목
+#### Fourth-level heading
 
 * * *

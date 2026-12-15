@@ -11,7 +11,7 @@ const V = (id, type, extra = {}) => ({ id, name: id, type, sorts: [], filters: [
 const doc = {
   format: 'offidia/notes', version: 1, docId: 'x1', title: 'X', home: 'home',
   pages: [
-    { id: 'home', title: '홈', parent: null, blocks: [{ id: 'b1', type: 'p', html: 'hi' }, { id: 'bo', type: 'database', db: 'db1' },
+    { id: 'home', title: 'Home', parent: null, blocks: [{ id: 'b1', type: 'p', html: 'hi' }, { id: 'bo', type: 'database', db: 'db1' },
       { id: 'bl', type: 'database', db: 'db1', views: [
         V('lv1', 'table'),
         V('lv2', 'chart', { chart: { kind: 'bar', x: 'c-st', y: 'count' } }),
@@ -21,23 +21,23 @@ const doc = {
         V('lv6', 'board', { group: 'c-st', subGroup: 'c-ck' }),
         V('lv7', 'gallery', { group: 'c-st', open: 'center' }),
       ] }] },
-    { id: 'db1', title: '프로젝트', parent: 'home', blocks: [], db: {
+    { id: 'db1', title: 'Project', parent: 'home', blocks: [], db: {
       defaultTemplate: 't1',
       props: [{ id: 'title', name: 'Name', type: 'title' },
         { id: 'c-st', name: 'Status', type: 'status', options: [opt('s1', 'Not started'), opt('s2', 'In progress', 'blue'), opt('s3', 'Done', 'green')] },
         { id: 'c-tag', name: 'Tags', type: 'multi_select', options: [opt('t1', 'Red', 'red'), opt('t2', 'Blue', 'blue')] },
-        { id: 'c-n', name: '금액', type: 'number', format: 'comma' },
+        { id: 'c-n', name: 'Amount', type: 'number', format: 'comma' },
         { id: 'c-d', name: 'Date', type: 'date' },
         { id: 'c-ck', name: 'OK', type: 'checkbox' },
-        { id: 'c-t', name: '메모', type: 'text' }],
+        { id: 'c-t', name: 'Memo', type: 'text' }],
       views: [V('v1', 'table', { group: 'c-st', calc: { 'c-n': 'sum' } })] } },
     ...[
-      ['r1', '가', { 'c-st': 's1', 'c-tag': ['t1'], 'c-n': 100, 'c-d': D0(0), 'c-ck': true, 'c-t': 'apple' }],
-      ['r2', '나', { 'c-st': 's2', 'c-tag': ['t1', 't2'], 'c-n': 250, 'c-d': D0(2), 'c-t': 'banana' }],
-      ['r3', '다', { 'c-st': 's2', 'c-n': 1200, 'c-d': D0(-4), 'c-ck': true, 'c-t': 'apple' }],
-      ['r4', '라', { 'c-st': 's3', 'c-tag': ['t2'], 'c-n': 50, 'c-d': D0(5) }],
-      ['r5', '마', { 'c-n': 5, 'c-t': 'cherry' }],
-      ['r6', '바', { 'c-st': 's1', 'c-n': -30, 'c-d': D0(-3) }],
+      ['r1', 'A', { 'c-st': 's1', 'c-tag': ['t1'], 'c-n': 100, 'c-d': D0(0), 'c-ck': true, 'c-t': 'apple' }],
+      ['r2', 'B', { 'c-st': 's2', 'c-tag': ['t1', 't2'], 'c-n': 250, 'c-d': D0(2), 'c-t': 'banana' }],
+      ['r3', 'C', { 'c-st': 's2', 'c-n': 1200, 'c-d': D0(-4), 'c-ck': true, 'c-t': 'apple' }],
+      ['r4', 'D', { 'c-st': 's3', 'c-tag': ['t2'], 'c-n': 50, 'c-d': D0(5) }],
+      ['r5', 'E', { 'c-n': 5, 'c-t': 'cherry' }],
+      ['r6', 'F', { 'c-st': 's1', 'c-n': -30, 'c-d': D0(-3) }],
     ].map(([id, title, props]) => ({ id, title, parent: 'db1', blocks: [], props, created: '2026-12-01T00:00:00.000Z' })),
     { id: 't1', title: 'Built-in templates', parent: 'db1', tpl: true, props: { 'c-n': 999, 'c-t': 'tplmemo', 'c-d': D0(1) }, blocks: [{ id: 'tb1', type: 'p', html: 'TPLBODY' }], created: '2026-12-01T00:00:00.000Z' },
   ], assets: {},
@@ -76,9 +76,9 @@ const errs = []
   const guts = await page.$$eval(`${O} .db-table .db-tr`, (els) => els.map((e) => e.querySelectorAll(':scope > .db-gut').length))
   ok(guts.every((n) => n === 2), 'header · rows · calc line: 2 left cells everywhere: ' + guts.join(''))
   const xTd = await X(`${O} .db-tr[data-row="r1"] .db-td[data-prop="c-n"]`), xGrp = await X(`${O} .db-calc.grp .db-tf[data-prop="c-n"]`), xTot = await X(`${O} .db-calc:not(.grp) .db-tf[data-prop="c-n"]`), xTh = await X(`${O} .db-th[data-prop="c-n"]`)
-  ok(Math.abs(xTd - xGrp) < 1 && Math.abs(xTd - xTot) < 1 && Math.abs(xTd - xTh) < 1, `Calculate 줄 Sort td=${xTd} grp=${xGrp} tot=${xTot} th=${xTh}`)
+  ok(Math.abs(xTd - xGrp) < 1 && Math.abs(xTd - xTot) < 1 && Math.abs(xTd - xTh) < 1, `Calculate Row Sort td=${xTd} grp=${xGrp} tot=${xTot} th=${xTh}`)
   const xGh = await X(`${O} .db-grp > .db-gh .tg`), xTitle = await X(`${O} .db-th[data-prop="title"]`)
-  ok(Math.abs(xGh - xTitle) <= 4, `Group 머리글 여백 gh=${xGh} title=${xTitle}`)
+  ok(Math.abs(xGh - xTitle) <= 4, `Group Header margin gh=${xGh} title=${xTitle}`)
   // Selection + Shift range (across groups)
   await page.click(`${O} .db-tr[data-row="r1"] .db-ck input`, { force: true }); await w()
   await page.click(`${O} .db-tr[data-row="r3"] .db-ck input`, { force: true, modifiers: ['Shift'] }); await w()
@@ -115,12 +115,12 @@ const errs = []
   ok(all.length === n0 + 1 && nr && nr.props['c-st'] === 's2' && nr.props['c-n'] === 999 && nr.props['c-t'] === 'tplmemo' && nr.blocks.length === 1 && nr.blocks[0].html === 'TPLBODY' && nr.blocks[0].id !== 'tb1',
     'group +: group value (s2) + built-in template value · body: ' + JSON.stringify(nr && { p: nr.props, b: nr.blocks }))
   ok(await page.$(`${O} .db-cell-input`), 'new row title cell starts editing')
-  await page.keyboard.type('새행'); await page.keyboard.press('Enter'); await w(); await esc()
+  await page.keyboard.type('New row'); await page.keyboard.press('Enter'); await w(); await esc()
   const newId = nr.id
   // Side peek
   await page.hover(`${O} .db-tr[data-row="r1"] .db-td.title`)
   await page.click(`${O} .db-tr[data-row="r1"] .db-open`); await w(120)
-  ok(await page.$('.peek.side') && (await page.textContent('.peek .page-title')) === '가', 'open side peek from the grouped table')
+  ok(await page.$('.peek.side') && (await page.textContent('.peek .page-title')) === 'A', 'open side peek from the grouped table')
   ok(/^1 \/ 7$/.test(await page.textContent('.peek-bar .pos')), 'window position (7 rows, templates excluded): ' + await page.textContent('.peek-bar .pos'))
   await closePeek()
 
@@ -149,7 +149,7 @@ const errs = []
   ok(await page.locator(`${L} .db-li.sel`).count() === 1 && await page.$('.db-selbar'), 'ctrl+click select in the grouped list')
   await page.click('.db-selbar button.x'); await w()
   await page.click(`${L} .db-li[data-row="r4"] .lt`); await w(120)
-  ok(await page.$('.peek.side') && (await page.textContent('.peek .page-title')) === '라', 'grouped list → side peek')
+  ok(await page.$('.peek.side') && (await page.textContent('.peek .page-title')) === 'D', 'grouped list → side peek')
   ok(/^\d \/ 2$/.test(await page.textContent('.peek-bar .pos')), 'peek prev/next follows the linked view filter: ' + await page.textContent('.peek-bar .pos'))
   await closePeek()
   // Board (lanes)
@@ -214,7 +214,7 @@ const errs = []
   ok(await page.locator(`${L} .tl-row.sel[data-row="r1"]`).count() === 1 && await page.$('.db-selbar'), 'timeline bar ctrl+click → select')
   await page.click('.db-selbar button.x'); await w()
   await page.mouse.click(bb.x + bb.width / 2, bb.y + bb.height / 2); await w(150)
-  ok(await page.$('.peek.side') && (await page.textContent('.peek .page-title')) === '가', 'timeline bar click → side peek'); await closePeek()
+  ok(await page.$('.peek.side') && (await page.textContent('.peek .page-title')) === 'A', 'timeline bar click → side peek'); await closePeek()
   await page.screenshot({ path: path.join(H.dir, 'x1-b.png'), clip: { x: 250, y: 200, width: 1250, height: 1700 } })
   // Timeline view settings
   await page.click(`${L} .db-more`); await w()
@@ -227,13 +227,13 @@ const errs = []
   await ltab('lv4')
   if (await page.$(`${L} .fm-mode[data-mode="fill"]`)) { await page.click(`${L} .fm-mode[data-mode="fill"]`); await w(120) }
   n0 = (await rows()).length
-  await page.locator(`${L} .fm-field[data-prop="title"] input`).fill('Form행'); await w()
+  await page.locator(`${L} .fm-field[data-prop="title"] input`).fill('FormRow'); await w()
   await page.click(`${L} .fm-submit`); await w(200)
-  all = await rows(); const fr = all.find((r) => r.title === 'Form행')
+  all = await rows(); const fr = all.find((r) => r.title === 'FormRow')
   ok(all.length === n0 + 1 && fr && fr.props['c-n'] === 999 && fr.blocks[0] && fr.blocks[0].html === 'TPLBODY', 'form submit → row + built-in template: ' + JSON.stringify(fr && fr.props))
   ok(await page.$(`${L} .fm-done button[data-row="${fr && fr.id}"]`), 'data-row on "Open the new row"')
   await page.click(`${L} .fm-done button[data-row]`); await w(150)
-  ok(await page.$('.peek.side') && (await page.textContent('.peek .page-title')) === 'Form행', 'Open the new row → Side peek'); await closePeek()
+  ok(await page.$('.peek.side') && (await page.textContent('.peek .page-title')) === 'FormRow', 'Open the new row → Side peek'); await closePeek()
 
   console.log('# 4. Properties · deleting an option tidies linked views too')
   await ltab('lv5')

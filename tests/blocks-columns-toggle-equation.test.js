@@ -114,7 +114,7 @@ const { open, check, fails } = require('./lib/blocks-env')
     await page.click('.blk[data-toggle] .marker')
     // --- Table of contents + breadcrumb
     await load([{ id: 't', type: 'toc' }, { id: 'bc', type: 'breadcrumb' }, { id: 'h1', type: 'h1', html: 'One' }, { id: 'p', type: 'p', html: 'x' }, { id: 'h2', type: 'h2', html: 'Two', toggle: true }, { id: 'h3', type: 'h3', html: 'Deep', indent: 1 }],
-      [{ id: 'p2', title: '자식', icon: '', parent: 'p1', blocks: [{ id: 'q1', type: 'breadcrumb' }] }])
+      [{ id: 'p2', title: 'Child', icon: '', parent: 'p1', blocks: [{ id: 'q1', type: 'breadcrumb' }] }])
     let toc = await page.$$eval('.toc-i', (e) => e.map((x) => x.textContent))
     check('toc entries', toc.join(',') === 'One,Two,Deep', toc)
     await page.click('[data-edit="h1"]'); await page.keyboard.press('End'); await page.keyboard.type('!!')
@@ -124,7 +124,7 @@ const { open, check, fails } = require('./lib/blocks-env')
     bl = await blocks(); check('toc click opens closed toggle', bl[4].open === true && !!(await page.$('.blk[data-id="h3"]')), bl[4])
     await page.screenshot({ path: 'toc.png' })
     await page.evaluate(() => { location.hash = '#p/p2' }); await page.waitForTimeout(100)
-    const bc = await page.$$eval('.bcrumb a', (e) => e.map((x) => x.textContent)); check('breadcrumb trail', bc.length === 2 && /테스트/.test(bc[0]) && /자식/.test(bc[1]), bc)
+    const bc = await page.$$eval('.bcrumb a', (e) => e.map((x) => x.textContent)); check('breadcrumb trail', bc.length === 2 && /Test/.test(bc[0]) && /Child/.test(bc[1]), bc)
     await page.click('.bcrumb a:first-of-type'); await page.waitForTimeout(100)
     check('breadcrumb nav', await page.evaluate(() => location.hash) === '#p/p1')
     // --- Equations

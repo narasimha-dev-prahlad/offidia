@@ -8,15 +8,15 @@ const opt = (id, name, color = 'default') => ({ id, name, color })
 const doc = {
   format: 'offidia/notes', version: 1, docId: 't1', title: 'T', home: 'home',
   pages: [
-    { id: 'home', title: '홈', parent: null, blocks: [{ id: 'b1', type: 'p', html: 'hi' }] },
+    { id: 'home', title: 'Home', parent: null, blocks: [{ id: 'b1', type: 'p', html: 'hi' }] },
     { id: 'db1', title: 'DB', parent: 'home', blocks: [], db: {
       props: [{ id: 'title', name: 'Name', type: 'title' },
         { id: 'c-st', name: 'Status', type: 'status', options: [opt('s1', 'Not started'), opt('s2', 'In progress', 'blue'), opt('s3', 'Done', 'green')] },
         { id: 'c-tag', name: 'Tags', type: 'multi_select', options: [opt('t1', 'Red', 'red'), opt('t2', 'Blue', 'blue')] },
-        { id: 'c-n', name: '금액', type: 'number', format: 'comma' },
+        { id: 'c-n', name: 'Amount', type: 'number', format: 'comma' },
         { id: 'c-d', name: 'Date', type: 'date' },
         { id: 'c-ck', name: 'OK', type: 'checkbox' },
-        { id: 'c-t', name: '메모', type: 'text' }],
+        { id: 'c-t', name: 'Memo', type: 'text' }],
       views: [
         { id: 'v1', name: 'Table', type: 'table', sorts: [], filters: [{ prop: 'c-n', op: 'gt', value: 0 }], hidden: [], widths: {} },
         { id: 'v2', name: 'Board', type: 'board', group: 'c-st', sorts: [], filters: [], hidden: [], widths: {} },
@@ -24,12 +24,12 @@ const doc = {
         { id: 'v4', name: 'Gallery', type: 'gallery', sorts: [], filters: [], hidden: [], widths: {} },
       ] } },
     ...[
-      ['r1', '가', { 'c-st': 's1', 'c-tag': ['t1'], 'c-n': 100, 'c-d': '2026-12-11', 'c-ck': true, 'c-t': 'apple' }],
-      ['r2', '나', { 'c-st': 's2', 'c-tag': ['t1', 't2'], 'c-n': 250, 'c-d': '2026-12-12', 'c-t': 'banana' }],
-      ['r3', '다', { 'c-st': 's2', 'c-n': 1200, 'c-d': '2026-11-03', 'c-ck': true, 'c-t': 'apple' }],
-      ['r4', '라', { 'c-st': 's3', 'c-tag': ['t2'], 'c-n': 50, 'c-d': '2025-05-05' }],
-      ['r5', '마', { 'c-n': 5, 'c-t': 'cherry' }],
-      ['r6', '바', { 'c-st': 's1', 'c-n': 0 }],
+      ['r1', 'A', { 'c-st': 's1', 'c-tag': ['t1'], 'c-n': 100, 'c-d': '2026-12-11', 'c-ck': true, 'c-t': 'apple' }],
+      ['r2', 'B', { 'c-st': 's2', 'c-tag': ['t1', 't2'], 'c-n': 250, 'c-d': '2026-12-12', 'c-t': 'banana' }],
+      ['r3', 'C', { 'c-st': 's2', 'c-n': 1200, 'c-d': '2026-11-03', 'c-ck': true, 'c-t': 'apple' }],
+      ['r4', 'D', { 'c-st': 's3', 'c-tag': ['t2'], 'c-n': 50, 'c-d': '2025-05-05' }],
+      ['r5', 'E', { 'c-n': 5, 'c-t': 'cherry' }],
+      ['r6', 'F', { 'c-st': 's1', 'c-n': 0 }],
     ].map(([id, title, props]) => ({ id, title, parent: 'db1', blocks: [], props, created: '2026-12-01T00:00:00.000Z' })),
   ], assets: {},
 }
@@ -141,8 +141,8 @@ const doc = {
   // New row in a group
   await page.locator('.db-grp[data-g="s3"] > .db-gh').hover()
   await page.locator('.db-grp[data-g="s3"] > .db-gh .ga').click(); await page.waitForTimeout(100)
-  await page.keyboard.type('새행'); await page.keyboard.press('Enter'); await page.waitForTimeout(100)
-  d = await D(); nr = d.pages.find((p) => p.title === '새행')
+  await page.keyboard.type('New row'); await page.keyboard.press('Enter'); await page.waitForTimeout(100)
+  d = await D(); nr = d.pages.find((p) => p.title === 'New row')
   ok(nr && nr.props['c-st'] === 's3', 'new row in group preset')
   // Drag r1 (s1) → the s3 group
   const dragTo = async (fromSel, toSel, dy = 0) => {

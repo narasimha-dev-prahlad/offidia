@@ -9,7 +9,7 @@
 //   if both sides changed, ask which to keep. If the document block is broken (someone is editing it), wait.
 // · All disk reads/writes are queued in one line via diskTask: so our own writes are not mistaken for external edits.
 // · Cloud (cloud-core.js) · server (sync-dav.js): if F.handle is that file, the stamp is the server version (rev), and writes go through handle.save,
-//   only "마지막으로 본 버전일 때만" (last-seen version only) (on mismatch, ConflictError → external-change handling below). Intervals follow handle.pace.
+//   only "Only when it is the last seen version" (last-seen version only) (on mismatch, ConflictError → external-change handling below). Intervals follow handle.pace.
 const hasFsa = typeof window.showOpenFilePicker === 'function'
 const F = {
   // shell: the shell with the document removed from the file (document block emptied, no asset block) · lastBody · lastAssets: the text of the document block and asset blocks last in the file · size: that document's size
@@ -39,13 +39,8 @@ const byKind = (hd, cloud, dav, disk) => (hd.mongo ? dav : hd.cloud ? cloud : hd
 function renderStatus() {
   if (!ui.status) return
   let cls = '', text
-  if (!F.handle && window.offidiaMobile) {
-    const linked = window.offidiaMobile.storageStatus()
-    cls = dirty() || linked === 'pending' ? 'busy' : 'ok'
-    text = dirty() ? tt('Saving…') : linked === 'pending'
-      ? tt('Saved on device · sync pending') : tt('Saved')
-  } else if (!F.handle && MONGO.auth) {
-    cls = 'bad'; text = tt('Mongo server unreachable · temporary browser storage only')
+  if (!F.handle && MONGO.auth) {
+    cls = 'bad'; text = mongoFailText()
     if (dirty()) text += ' · ' + tt('Unsaved changes (Ctrl+S)')
   } else if (!F.handle) {
     text = DAV.state === 'yes' ? tt('Not connected to the server') : hasFsa ? tt('Not connected to a file') : tt('Not connected')
@@ -73,8 +68,7 @@ function onStatusClick() {
   if (F.handle && docTooBigErr(F.error)) { void splitFlow(); return } // Could not save because of size: split (doc-split.js)
   if (F.handle?.mongo) { openDocumentMenu(ui.status); return }
   if (F.handle) { openConnMenu(); return }
-  if (window.offidiaMobile) { openDocumentMenu(ui.status); return }
-  if (MONGO.auth && /^https?:$/.test(location.protocol)) { void mongoRetryBoot().then((ok) => { if (!ok && !dirty()) toast(tt('Mongo server unreachable · temporary browser storage only'), 5000) }); return }
+  if (MONGO.auth && /^https?:$/.test(location.protocol)) { void mongoRetryBoot().then((ok) => { if (!ok && !dirty()) toast(mongoFailText(), 5000) }); return }
   if (hasFsa || davMaybe()) connectFlow()
   else cloudConnectFlow(cloudLink())
 }
@@ -120,7 +114,7 @@ async function writeNow() {
     if (handle.mongo) {
       after = await handle.save(null, F.stamp)
     } else if (handle.save) {
-      // Cloud · server: write without pre-checking, only "마지막으로 본 버전일 때만" (last-seen version only). If it changed in between, ConflictError (catch below)
+      // Cloud · server: write without pre-checking, only "Only when it is the last seen version" (last-seen version only). If it changed in between, ConflictError (catch below)
       after = await handle.save(data, F.stamp)
     } else {
       const file = await handle.getFile()

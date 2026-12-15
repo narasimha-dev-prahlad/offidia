@@ -35,8 +35,8 @@ const OR_KEY = 'sk-or-v1-test-openrouter-wxyz'
       if (script.length) return script.shift()(route, b, api)
       if (probeReply) { const [st, m] = probeReply; probeReply = null; return json(route, st, { error: { message: m } }) }
       if (b.tools && noTools.has(b.model)) return json(route, 404, { error: { message: 'No endpoints found that support tool use.' } })
-      if (api === 'responses') return json(route, 200, { id: 'resp_1', status: 'completed', output: [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: '네, 답합니다.' }] }] })
-      return json(route, 200, { choices: [{ index: 0, message: { role: 'assistant', content: '네, 답합니다.' } }] })
+      if (api === 'responses') return json(route, 200, { id: 'resp_1', status: 'completed', output: [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'Yes, I answer.' }] }] })
+      return json(route, 200, { choices: [{ index: 0, message: { role: 'assistant', content: 'Yes, I answer.' } }] })
     }
     return json(route, 404, { error: { message: 'not found' } })
   })
@@ -57,10 +57,10 @@ const OR_KEY = 'sk-or-v1-test-openrouter-wxyz'
   eq('list openrouter: from supported_parameters', await opts('openrouter'), [['acme/legacy', 'No tools'], ['acme/no-tools', 'No tools'], ['google/gemini-x', 'Uses tools']])
   const cap = async (id) => page.evaluate((s) => { const c = document.querySelector(s + ' .ai-cap'); return { tools: c.dataset.tools, text: c.textContent } }, sec(id))
   let c = await cap('openai')
-  ok(c.tools === 'yes' && /Tool를 씁니다/.test(c.text) && /Guessed from the model name/.test(c.text), 'cap: empty model = default gpt-5-mini, uses tools (guessed from the name)', c)
-  ok(/비워 두면 gpt-5-mini/.test(await page.getAttribute(`${sec('openai')} .ai-model`, 'placeholder')), 'placeholder names the default model')
+  ok(c.tools === 'yes' && /Uses tools/.test(c.text) && /Guessed from the model name/.test(c.text), 'cap: empty model = default gpt-5-mini, uses tools (guessed from the name)', c)
+  ok(/If left empty gpt-5-mini/.test(await page.getAttribute(`${sec('openai')} .ai-model`, 'placeholder')), 'placeholder names the default model')
   c = await cap('openrouter')
-  ok(c.tools === 'no' && /못 씁니다/.test(c.text) && /From the provider's model info/.test(c.text), 'cap: saved OpenRouter model without tools', c)
+  ok(c.tools === 'no' && /Cannot write/.test(c.text) && /From the provider's model info/.test(c.text), 'cap: saved OpenRouter model without tools', c)
   await page.fill(`${sec('openrouter')} .ai-model`, 'google/gemini-x:free')
   ok((await cap('openrouter')).tools === 'yes', 'cap: ":free" variant falls back to the base model')
   await page.fill(`${sec('openai')} .ai-model`, 'o1-mini')
@@ -70,7 +70,7 @@ const OR_KEY = 'sk-or-v1-test-openrouter-wxyz'
   // ---- 3. Check directly: one request with tools attached ----
   await page.fill(`${sec('openai')} .ai-model`, 'gpt-5-search-api')
   c = await cap('openai')
-  ok(c.tools === 'unknown' && !/null/.test(c.text) && /아직 모릅니다/.test(c.text), 'cap: unknown for an uncertain family', c)
+  ok(c.tools === 'unknown' && !/null/.test(c.text) && /I don't know yet/.test(c.text), 'cap: unknown for an uncertain family', c)
   let n0 = chats.length
   await page.click(`${sec('openai')} .ai-probe`)
   await page.waitForFunction((s) => document.querySelector(s + ' .ai-cap').dataset.tools !== 'unknown', sec('openai'))
@@ -78,7 +78,7 @@ const OR_KEY = 'sk-or-v1-test-openrouter-wxyz'
   ok(c.tools === 'yes' && /Checked by trying/.test(c.text) && /Check again/.test(c.text), 'probe: accepted → uses tools (tried)', c)
   ok(chats.length === n0 + 1 && chats[n0].api === 'responses' && chats[n0].tools && chats[n0].stream && chats[n0].model === 'gpt-5-search-api' && chats[n0].host === 'api.openai.com' && chats[n0].auth === 'Bearer ' + OPENAI_KEY,
     'probe: one streamed Responses request with a tool, to that provider only', chats.slice(n0))
-  ok(/Tool를 씁니다/.test(await page.locator(`${sec('openai')} .ai-msg`).textContent()), 'probe: message')
+  ok(/Uses tools/.test(await page.locator(`${sec('openai')} .ai-msg`).textContent()), 'probe: message')
   // If the model does not accept the Responses API, check with Chat Completions instead
   const noResp = (m) => (route) => json(route, 400, { error: { message: `The model ${m} is not supported with the Responses API.` } })
   await page.fill(`${sec('openai')} .ai-model`, 'gpt-4o-audio-preview')
@@ -97,18 +97,18 @@ const OR_KEY = 'sk-or-v1-test-openrouter-wxyz'
   await page.fill(`${sec('openai')} .ai-model`, 'gpt-4o-search-preview')
   probeReply = [401, 'Incorrect API key provided']
   await page.click(`${sec('openai')} .ai-probe`)
-  await page.waitForFunction((s) => /키가 맞지/.test(document.querySelector(s + ' .ai-msg').textContent), sec('openai'))
+  await page.waitForFunction((s) => /Key does not match/.test(document.querySelector(s + ' .ai-msg').textContent), sec('openai'))
   ok((await cap('openai')).tools === 'unknown' && (await page.locator(`${sec('openai')} .ai-msg.err`).count()) === 1, 'probe: auth error keeps it unknown and shows the error')
   // A model that rejects tools
   await page.fill(`${sec('openrouter')} .ai-model`, 'acme/legacy')
   await page.click(`${sec('openrouter')} .ai-probe`)
-  await page.waitForFunction((s) => /못 씁니다/.test(document.querySelector(s + ' .ai-msg').textContent), sec('openrouter'))
+  await page.waitForFunction((s) => /Cannot write/.test(document.querySelector(s + ' .ai-msg').textContent), sec('openrouter'))
   c = await cap('openrouter')
   ok(c.tools === 'no' && /Checked by trying/.test(c.text), 'probe: rejected → no tools (tried)', c)
   // Connection check: how many models use tools
   await page.click(`${sec('openai')} .ai-verify`)
   await page.waitForFunction((s) => /Connected/.test(document.querySelector(s + ' .ai-msg').textContent), sec('openai'))
-  ok(/모델 5개 \(Tool를 쓰는 모델 2개\)/.test(await page.locator(`${sec('openai')} .ai-msg`).textContent()), 'verify: counts models that use tools', await page.locator(`${sec('openai')} .ai-msg`).textContent())
+  ok(/5 models \(Tool2 models using it\)/.test(await page.locator(`${sec('openai')} .ai-msg`).textContent()), 'verify: counts models that use tools', await page.locator(`${sec('openai')} .ai-msg`).textContent())
   eq('list: tried results show in the list too', (await opts('openai')).find((o) => o[0] === 'gpt-5-search-api'), ['gpt-5-search-api', 'Uses tools'])
   await page.screenshot({ path: H.tmp('shot-models-probe.png') })
   await page.keyboard.press('Escape')
@@ -118,15 +118,15 @@ const OR_KEY = 'sk-or-v1-test-openrouter-wxyz'
   await page.evaluate(([a, b]) => localStorage.setItem('offidia:ai-providers', JSON.stringify({ active: 'openrouter', openai: { key: a }, openrouter: { key: b, model: 'acme/no-tools' } })), [OPENAI_KEY, OR_KEY])
   await page.keyboard.press('Control+j')
   await page.waitForSelector('.ai-panel')
-  ok(await page.locator('.ai-model-btn.no-tools').count() === 1 && /Tool를 못 씁니다/.test(await page.getAttribute('.ai-model-btn', 'title')), 'panel: model button marked')
-  ok(/acme\/no-tools.*Tool를 못 써서/.test(await page.locator('.ai-notools').textContent()), 'panel: empty chat warns before asking', await page.locator('.ai-hello').textContent())
+  ok(await page.locator('.ai-model-btn.no-tools').count() === 1 && /ToolCannot use it/.test(await page.getAttribute('.ai-model-btn', 'title')), 'panel: model button marked')
+  ok(/acme\/no-tools.*ToolBecause I cannot use it/.test(await page.locator('.ai-notools').textContent()), 'panel: empty chat warns before asking', await page.locator('.ai-hello').textContent())
   const idle = () => page.waitForFunction(() => !document.querySelector('.ai-a.busy'))
   const send = async (t) => { await page.fill('.ai-input', t); await page.press('.ai-input', 'Enter'); await idle() }
   n0 = chats.length
-  await send('Page 만들어 줘')
+  await send('Page Make it')
   ok(chats.length === n0 + 1 && !chats[n0].tools, 'panel: known no-tools model gets no tools (no failed request first)', chats.slice(n0))
-  ok(/Tool 호출을 지원하지 않아/.test(await page.locator('.ai-a:last-child .ai-note').textContent()), 'panel: note on the answer')
-  await send('다시')
+  ok(/Tool does not support calls/.test(await page.locator('.ai-a:last-child .ai-note').textContent()), 'panel: note on the answer')
+  await send('Again')
   ok(await page.locator('.ai-a:last-child .ai-note').count() === 0, 'panel: note shown once per chat')
   await page.click('.ai-model-btn'); await page.waitForSelector('.menu.ai-menu')
   const hints = await page.evaluate(() => [...document.querySelectorAll('.menu.ai-menu .item')].map((e) => e.textContent))
@@ -136,7 +136,7 @@ const OR_KEY = 'sk-or-v1-test-openrouter-wxyz'
   await page.click('.menu.ai-menu .item:has-text("OpenAI · gpt-5-mini")')
   ok(await page.locator('.ai-model-btn.no-tools').count() === 0, 'switch: warning gone')
   n0 = chats.length
-  await send('요약해 줘')
+  await send('Summarize it')
   ok(chats[n0].tools && chats[n0].model === 'gpt-5-mini' && chats[n0].api === 'responses', 'switch: tools sent (OpenAI via the Responses API)')
   eq('learned: accepted tools remembered', await ev('aiToolSupport("openai", "gpt-5-mini")'), { tools: 'yes', from: 'tried' })
   // If a model missing from the list rejects tools in chat, remember it and do not send tools from the start next time
@@ -145,7 +145,7 @@ const OR_KEY = 'sk-or-v1-test-openrouter-wxyz'
   await page.click('.ai-ib[title="New chat"]')
   ok(await page.locator('.ai-notools').count() === 0, 'unknown model: no warning yet')
   n0 = chats.length
-  await send('안녕')
+  await send('Hello')
   ok(chats.length === n0 + 2 && chats[n0].tools && !chats[n0 + 1].tools, 'unknown model: tried with tools, resent without')
   eq('learned: rejection remembered', await ev('aiToolSupport("openrouter", "acme/new")'), { tools: 'no', from: 'tried' })
   ok(await page.locator('.ai-model-btn.no-tools').count() === 1, 'learned: model button marked right away')
@@ -168,11 +168,11 @@ const OR_KEY = 'sk-or-v1-test-openrouter-wxyz'
   const sse = (route, chunks) => route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'text/event-stream' }, body: chunks.map((c) => 'data: ' + JSON.stringify(c) + '\n\n').join('') + 'data: [DONE]\n\n' })
   const delta = (d) => ({ choices: [{ index: 0, delta: d }] })
   const SIG = 'Function call is missing a thought_signature in functionCall parts. This is required for tools to work correctly, and missing thought_signature may lead to degraded model performance.'
-  const want = [{ type: 'reasoning.text', index: 0, text: 'Page를 먼저 봐야겠다' }, { type: 'reasoning.encrypted', index: 1, data: 'U0lHLTEyMw==', id: 'call_r1' }]
+  const want = [{ type: 'reasoning.text', index: 0, text: 'PageI need to look at it first' }, { type: 'reasoning.encrypted', index: 1, data: 'U0lHLTEyMw==', id: 'call_r1' }]
   let sent = null
   const firstStep = (route) => sse(route, [
-    delta({ reasoning_details: [{ type: 'reasoning.text', index: 0, text: 'Page를 ' }] }),
-    delta({ reasoning_details: [{ type: 'reasoning.text', index: 0, text: '먼저 봐야겠다' }] }),
+    delta({ reasoning_details: [{ type: 'reasoning.text', index: 0, text: 'Page ' }] }),
+    delta({ reasoning_details: [{ type: 'reasoning.text', index: 0, text: 'I need to look first' }] }),
     delta({ reasoning_details: [{ type: 'reasoning.encrypted', index: 1, data: 'U0lHLTEyMw==', id: 'call_r1' }], tool_calls: [{ index: 0, id: 'call_r1', type: 'function', function: { name: 'list_pages', arguments: '' } }] }),
     delta({ tool_calls: [{ index: 0, function: { arguments: '{}' } }] }),
   ])
@@ -180,26 +180,26 @@ const OR_KEY = 'sk-or-v1-test-openrouter-wxyz'
     const a = b.messages.find((m) => m.role === 'assistant' && m.tool_calls)
     sent = a && a.reasoning_details
     if (JSON.stringify(sent) !== JSON.stringify(want)) return json(route, 400, { error: { message: SIG } })
-    return sse(route, [delta({ content: 'Page List을 봤습니다.' })])
+    return sse(route, [delta({ content: 'Page Listsaw.' })])
   })
   n0 = chats.length
-  await send('Page List 보여 줘')
+  await send('Page List Show')
   eq('reasoning: sent back with the tool call (fragments joined)', sent, want)
   ok(chats.length === n0 + 2 && chats.every((c, i) => i < n0 || c.tools), 'reasoning: both steps with tools, no retry without them', chats.slice(n0))
-  ok(/Page List을 봤습니다/.test(await page.locator('.ai-a:last-child').textContent()) && await page.locator('.ai-a:last-child .ai-note').count() === 0, 'reasoning: answer, no no-tools note')
+  ok(/Page Listsaw/.test(await page.locator('.ai-a:last-child').textContent()) && await page.locator('.ai-a:last-child .ai-note').count() === 0, 'reasoning: answer, no no-tools note')
   ok(!(await ev('JSON.stringify(aiLoadChats())')).includes('reasoning_details'), 'reasoning: dropped from the saved chat once the turn ends')
   // Still rejected: show the error as-is (do not resend without tools) and do not remember it as tool-incapable
   script.push(firstStep, (route) => json(route, 400, { error: { message: SIG } }))
   n0 = chats.length
-  await send('다시 보여 줘')
+  await send('Show it again')
   ok(chats.length === n0 + 2 && chats[n0 + 1].tools, 'other tools error: not resent without tools', chats.slice(n0))
   ok(/thought_signature/.test(await page.locator('.ai-a:last-child .ai-err').textContent()) && await page.locator('.ai-a:last-child .ai-note').count() === 0, 'other tools error: shown as the error itself', await page.locator('.ai-a:last-child').textContent())
-  ok(!/모델 Name을 OK/.test(await page.locator('.ai-a:last-child .ai-err').textContent()), 'other tools error: no "check the model name" hint')
+  ok(!/model Name OK/.test(await page.locator('.ai-a:last-child .ai-err').textContent()), 'other tools error: no "check the model name" hint')
   eq('other tools error: not learned as no tools', (await ev('aiToolSupport("openrouter", "google/gemini-x")')).tools, 'yes')
   // When OpenRouter puts the original provider's words in metadata.raw, that is shown too
   script.push((route) => json(route, 400, { error: { message: 'Provider returned error', code: 400, metadata: { provider_name: 'Google AI Studio',
     raw: JSON.stringify({ error: { code: 400, message: 'tools[0].function_declarations[1].parameters.properties[values]: should be non-empty for OBJECT type' } }) } } }))
-  await send('또')
+  await send('Again')
   const errText = await page.locator('.ai-a:last-child .ai-err').textContent()
   ok(/Provider returned error — Google AI Studio: tools\[0\]\.function_declarations.*non-empty/.test(errText), 'upstream error: provider and its message shown', errText)
   await page.evaluate(() => document.querySelectorAll('.toast').forEach((t) => t.remove()))
@@ -219,11 +219,11 @@ const OR_KEY = 'sk-or-v1-test-openrouter-wxyz'
     { type: 'response.completed', response: { id: 'resp_a', status: 'completed', output: [RS, FC] } },
   ]) }, (route, b) => { second = b; return evs(route, [
     { type: 'response.output_text.delta', item_id: 'msg_1', output_index: 0, content_index: 0, delta: 'Page ' },
-    { type: 'response.output_text.delta', item_id: 'msg_1', output_index: 0, content_index: 0, delta: '두 개입니다.' },
-    { type: 'response.completed', response: { id: 'resp_b', status: 'completed', output: [{ type: 'message', id: 'msg_1', role: 'assistant', content: [{ type: 'output_text', text: 'Page 두 개입니다.' }] }] } },
+    { type: 'response.output_text.delta', item_id: 'msg_1', output_index: 0, content_index: 0, delta: 'There are two.' },
+    { type: 'response.completed', response: { id: 'resp_b', status: 'completed', output: [{ type: 'message', id: 'msg_1', role: 'assistant', content: [{ type: 'output_text', text: 'Page There are two.' }] }] } },
   ]) })
   n0 = chats.length
-  await send('Page 몇 개야?')
+  await send('Page How many are there??')
   ok(chats.slice(n0).every((x) => x.api === 'responses' && x.tools && x.model === 'gpt-6.2-sol') && chats.length === n0 + 2, 'responses: both steps to /v1/responses with tools', chats.slice(n0))
   const inp = second ? second.input : []
   const at = (pred) => inp.findIndex(pred)
@@ -231,21 +231,21 @@ const OR_KEY = 'sk-or-v1-test-openrouter-wxyz'
   ok(second && second.store === false && (second.include || []).includes('reasoning.encrypted_content') && inp[0].role === 'developer' && /careful agent/.test(inp[0].content), 'responses: store false, asks for encrypted reasoning, instructions as a developer message', second && { store: second.store, include: second.include })
   ok(iR >= 0 && inp[iR].encrypted_content === 'ENC-ABC' && iR < iF && inp[iF].call_id === 'call_o1' && iF < iO && inp[iO].call_id === 'call_o1' && JSON.parse(inp[iO].output).pages,
     'responses: reasoning item sent back before its function call, then the tool result', inp.map((x) => x.type || x.role))
-  ok(/Page 두 개입니다/.test(await page.locator('.ai-a:last-child').textContent()) && await page.locator('.ai-a:last-child .ai-note').count() === 0, 'responses: streamed answer shown')
+  ok(/Page There are two/.test(await page.locator('.ai-a:last-child').textContent()) && await page.locator('.ai-a:last-child .ai-note').count() === 0, 'responses: streamed answer shown')
   ok(!(await ev('JSON.stringify(aiLoadChats())')).includes('ENC-ABC'), 'responses: reasoning items dropped from the saved chat once the turn ends')
   // The previous question's tool calls are sent without the thinking item (calls · results only)
-  script.push((route, b) => { second = b; return json(route, 200, { id: 'resp_c', status: 'completed', output: [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: '네.' }] }] }) })
-  await send('고마워')
+  script.push((route, b) => { second = b; return json(route, 200, { id: 'resp_c', status: 'completed', output: [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'Yes.' }] }] }) })
+  await send('Thank you')
   ok(!second.input.some((x) => x.type === 'reasoning') && second.input.some((x) => x.type === 'function_call' && x.call_id === 'call_o1' && !x.id), 'responses: earlier turns resend calls without reasoning or item ids', second.input.map((x) => x.type || x.role))
   // A model that does not accept the Responses API: resend with Chat Completions and use that from the start afterwards
   await page.evaluate(([a, b]) => localStorage.setItem('offidia:ai-providers', JSON.stringify({ active: 'openai', openai: { key: a, model: 'gpt-4o-audio-preview' }, openrouter: { key: b } })), [OPENAI_KEY, OR_KEY])
   await page.click('.ai-ib[title="New chat"]')
   script.push(noResp('gpt-4o-audio-preview'))
   n0 = chats.length
-  await send('안녕')
-  await send('또 안녕')
+  await send('Hello')
+  await send('Hello again')
   eq('fallback: Responses refused → Chat Completions, then straight there', chats.slice(n0).map((x) => x.api), ['responses', 'chat', 'chat'])
-  ok(/네, 답합니다/.test(await page.locator('.ai-a:last-child').textContent()), 'fallback: answer shown')
+  ok(/Yes, I answer/.test(await page.locator('.ai-a:last-child').textContent()), 'fallback: answer shown')
 
   ok(!errs.length, 'no console errors', errs.slice(0, 5))
   await H.closeAll(); process.exit(H.fails() ? 1 : 0)

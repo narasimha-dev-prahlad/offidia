@@ -109,7 +109,7 @@ function openMovePop(id, anchor) {
     const fill = () => {
       const q = input.value.trim().toLowerCase()
       list = []
-      const topWords = '최상위 top root top level' // i18n-ignore — words the input understands
+      const topWords = 'Top-level top root top level' // i18n-ignore — words the input understands
       if (p.parent && (!q || topWords.includes(q))) list.push({ id: null, icon: '⤒', title: tt('Move to top level'), path: '' })
       // Databases and their rows are not in the sidebar tree, so exclude them as destinations
       for (const t of S.doc.pages) {

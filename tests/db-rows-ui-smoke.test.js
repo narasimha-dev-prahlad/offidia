@@ -18,9 +18,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
   await sleep(100)
   await page.evaluate(() => {
     const B = (id, type, html, extra) => Object.assign({ id, type }, html != null ? { html } : {}, extra || {})
-    window.offidia.loadDoc({ format: window.offidia.doc().format, version: 1, title: '테스트', home: 'p-start', pages: [
-      { id: 'p-start', title: 'Getting started', icon: '👋', parent: null, blocks: [B('s1', 'p', '첫 줄'), B('s2', 'p', 'Second 줄')] },
-      { id: 'p-demo', title: 'Block tour', icon: '🧩', parent: 'p-start', blocks: [B('d1', 'p', '<b>굵게</b>'), B('d2', 'quote', 'Simple things last.'), { id: 'd3', type: 'database', db: 'p-books' }] },
+    window.offidia.loadDoc({ format: window.offidia.doc().format, version: 1, title: 'Test', home: 'p-start', pages: [
+      { id: 'p-start', title: 'Getting started', icon: '👋', parent: null, blocks: [B('s1', 'p', 'First line'), B('s2', 'p', 'Second line')] },
+      { id: 'p-demo', title: 'Block tour', icon: '🧩', parent: 'p-start', blocks: [B('d1', 'p', '<b>Bold</b>'), B('d2', 'quote', 'Simple things last.'), { id: 'd3', type: 'database', db: 'p-books' }] },
       { id: 'p-books', title: 'Books to read', icon: '', parent: 'p-demo', blocks: [], db: {
         props: [
           { id: 'title', name: 'Name', type: 'title' },
@@ -31,7 +31,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
         ],
         views: [{ id: 'v-table', name: 'Table', type: 'table' }, { id: 'v-board', name: 'Board', type: 'board', group: 'c-state' }, { id: 'v-cal', name: 'Calendar', type: 'calendar', date: 'c-date' }],
       } },
-      { id: 'p-book1', title: 'The Science of Cooking', icon: '🍳', parent: 'p-books', props: { 'c-state': 'o-doing', 'c-tags': ['o-sci'], 'c-score': 4, 'c-date': '2026-12-11' }, blocks: [B('r1', 'p', '행은 Page입니다.')] },
+      { id: 'p-book1', title: 'The Science of Cooking', icon: '🍳', parent: 'p-books', props: { 'c-state': 'o-doing', 'c-tags': ['o-sci'], 'c-score': 4, 'c-date': '2026-12-11' }, blocks: [B('r1', 'p', 'The row is Page.')] },
       { id: 'p-book2', title: 'Walking Slowly', icon: '', parent: 'p-books', props: { 'c-state': 'o-done', 'c-tags': ['o-essay'], 'c-score': 5 }, blocks: [] },
       { id: 'p-book3', title: 'Designing Small Programs', icon: '', parent: 'p-books', props: { 'c-state': 'o-todo', 'c-tags': ['o-dev', 'o-sci'] }, blocks: [] },
     ] })
@@ -72,7 +72,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
   await page.click('.db-more'); await sleep(50)
   await shot('s5-viewsettings')
   ok((await page.locator('.dbpop .pb:has-text("Merge CSV")').count()) === 1, 'view settings menu has CSV merge')
-  fs.writeFileSync(path.join(H.dir, 'merge.csv'), '\uFEFFName,Rating,Status,메모,쪽수\nThe Science of Cooking,5,Finished,재밌음,320\n새로운 책,2,보류,,100\n')
+  fs.writeFileSync(path.join(H.dir, 'merge.csv'), '\uFEFFName,Rating,Status,Memo,page number\nThe Science of Cooking,5,Finished,Fun,320\nNew book,2,pending,,100\n')
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('.dbpop .pb:has-text("Merge CSV")')])
   await chooser.setFiles(path.join(H.dir, 'merge.csv'))
   await page.waitForSelector('.modal .csvm')

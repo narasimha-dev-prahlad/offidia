@@ -27,7 +27,7 @@ async function boot(mobile) {
   const broken = !mobile?.doc && !!BOOT_BLOCK && !(doc = bootDoc())
   const embedded = mobile?.doc || doc || starterDoc(broken ? uuid() : 'new-' + cyrb53(location.origin + location.pathname).toString(36))
   S.doc = embedded
-  if (!mobile && !broken) { const sd = await mongoBootDoc(embedded); if (sd) S.doc = sd }
+  if (!broken) { const sd = await mongoBootDoc(embedded); if (sd) S.doc = sd }
   cloudHome = S.doc.docId // Key by which this HTML file finds cloud file to connect to
   S.expanded = new Set(lsGet(expandKey(), [S.doc.home]))
   applyTheme()
@@ -37,7 +37,7 @@ async function boot(mobile) {
   popInit() // Pressing open button of expanded popup again only closes
   selInit() // Expand picker field as app menu
   dtInit() // Expand date·time fields as app calendar·time list
-  S.pageId = (mobile ? pageById(mobile.page)?.id : pageFromHash()) || S.doc.home
+  S.pageId = (mobile ? (pageById(mobile.page)?.id || pageById(recentIds()[0])?.id) : pageFromHash()) || S.doc.home // App cold start: no hash, restore last viewed page
   expandAncestors(S.pageId)
   setHash(S.pageId, true)
   renderAll()
@@ -45,7 +45,13 @@ async function boot(mobile) {
   changeHooks.push(onDocChanged)
   if (MONGO.draftPending) { MONGO.draftPending = false; S.savedRev = S.rev - 1; void flush() }
   initInputExtras()
-  if (mobile) return
+  if (mobile) {
+    const wantEdit = lsGet(modeKey(), null) === 'edit'
+    if (MONGO.on) void resumeConnection(wantEdit, false)
+    else { if (wantEdit) setMode('edit'); checkDraft() } // Server down at cold start: edit offline, draft merges on next successful boot
+    updInit()
+    return
+  }
   if (broken) {
     showBanner('broken', [h('span', null, svgIcon('triangle-alert')), h('span', { class: 'grow' },
       tt('Can’t read this file’s document block (#{id}), so a starter document is shown. Check the JSON in a text editor. While in this state, connecting to the file won’t overwrite it.', { id: DOC_BLOCK_ID }))])

@@ -184,11 +184,7 @@ function aiHelloEl() {
   const sug = (icon, label, run) => h('button', { type: 'button', class: 'ai-sug', onclick: run }, icon, h('span', null, label))
   const ask = (q) => () => aiSend(q)
   const fill = (q) => () => { AC.p.input.value = q; aiAutosize(); aiPaintSend(); AC.p.input.focus(); AC.p.input.setSelectionRange(q.length, q.length) }
-  // Korean · English UI: if page mostly Korean, propose translating to English; otherwise to Korean (language names and request in UI language).
-  // Chinese · Japanese UI: if page already in that script, to English; otherwise to UI language
-  const text = cur ? (cur.title || '') + ' ' + (cur.blocks || []).map(blockPlain).join(' ') : ''
-  const own = { zh: [/[\u4e00-\u9fff]/g, tt('Chinese')], ja: [/[\u3040-\u30ff\u4e00-\u9fff]/g, tt('Japanese')] }[UI_LANG]
-  const lang = own ? (aiMostlyIn(text, own[0]) ? tt('English') : own[1]) : cur && aiMostlyKorean(text) ? tt('English') : tt('Korean')
+  const lang = tt('English')
   const list = hasText ? [
     sug(svgIcon('text'), tt('Summarize this note'), ask(tt('Summarize this note.'))),
     sug(svgIcon('message-circle-question-mark'), tt('Ask about this note'), () => AC.p.input.focus()),
@@ -214,9 +210,6 @@ function aiHelloEl() {
       h('button', { type: 'button', class: 'ai-pill', onclick: aiOpenSettings }, svgIcon('settings'), tt('Change model'))) : null,
     h('div', { class: 'ai-sugs' }, list))
 }
-const aiMostlyKorean = (t) => { const ko = (t.match(/[가-힯]/g) || []).length, en = (t.match(/[a-z]/gi) || []).length; return ko * 2 >= en }
-/** Is text mostly in re characters (Chinese · Japanese): present, and more than Hangul · Latin (one char ≈ one word, so count ×2) */
-const aiMostlyIn = (t, re) => { const n = (t.match(re) || []).length, other = (t.match(/[a-z가-힯]/gi) || []).length; return n > 0 && n * 2 >= other }
 function aiUserEl(m) {
   const ctx = Array.isArray(m.ctx) && m.ctx.length ? h('div', { class: 'ai-uctx' }, m.ctx.map((c) => h('span', null, svgIcon('file-text'), c.title || tt('Untitled')))) : null
   return h('div', { class: 'ai-u' }, h('div', { class: 'ai-bubble' }, m.content), ctx)
@@ -238,7 +231,7 @@ function aiTurnEl(items, results, last) {
     if (m.note) el.append(h('div', { class: 'ai-note' }, m.note))
     if (m.error) el.append(h('div', { class: 'ai-err', role: 'alert' }, svgIcon('triangle-alert'), h('span', null, m.error),
       // Error text stays in history (localStorage), so recognize both old Korean and English texts
-      /키가 맞지|권한|모델|API key|permission|model name/i.test(m.error) ? h('button', { type: 'button', class: 'ai-link-btn', onclick: aiOpenSettings }, tt('Open settings')) : null))
+      /Key mismatch|Permission|Model|API key|permission|model name/i.test(m.error) ? h('button', { type: 'button', class: 'ai-link-btn', onclick: aiOpenSettings }, tt('Open settings')) : null))
     if (m.stopped) el.append(h('div', { class: 'ai-note' }, tt('Response stopped')))
   }
   if (!busy) el.append(aiBotActs(items, last))

@@ -16,9 +16,9 @@
 let IMPORT_RUN = null
 
 /** Progress window. With onCancel, cancel button appears (called once on click, text after unchanged).
- *  o.label · o.stopping: button name and text after click (default "취소" · "취소하는 중…"). set(text, ratio, sub-line): sub-line below bar (remaining time etc.).
+ *  o.label · o.stopping: button name and text after click (default "Cancel" · "Cancelling…"). set(text, ratio, sub-line): sub-line below bar (remaining time etc.).
  *  o.collapse: "Collapse" button — window shrinks to small bar in screen corner so document editable during import (click bar to expand).
- *  o.preview(): function Preview button calls. finish(text, button name, click action): collapsed → bar becomes "끝남" look and true (expanded false) */
+ *  o.preview(): function Preview button calls. finish(text, button name, click action): collapsed → bar becomes "Ends" look and true (expanded false) */
 function importProgress(title, onCancel = null, o = {}) {
   const msg = h('p', { class: 'x-msg' }, tt('Preparing…')), fill = h('i'), sub = h('p', { class: 'x-note x-eta', hidden: true })
   let stopped = false, folded = false, lastFrac = 0, lastNote = ''

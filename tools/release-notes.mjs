@@ -38,7 +38,7 @@ function git(args, { root = ROOT, allowFail = false } = {}) {
   const r = spawnSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 << 20, windowsHide: true })
   if (r.error || r.status !== 0) {
     if (allowFail) return null
-    throw new Error(`git ${args.join(' ')} 실패: ${(r.error && r.error.message) || (r.stderr || '').trim()}`)
+    throw new Error(`git ${args.join(' ')} Failure: ${(r.error && r.error.message) || (r.stderr || '').trim()}`)
   }
   return r.stdout.replace(/\n$/, '')
 }
@@ -117,7 +117,7 @@ export function cleanNotes(text) {
   const fence = /^```[\w-]*\n([\s\S]*?)\n```$/.exec(t)
   if (fence) t = fence[1].trim()
   t = t.split('\n').filter((l) => !/^#{1,2}\s/.test(l)).join('\n').replace(/\n{3,}/g, '\n\n').trim() // Drop # heading · ## version lines (release title already exists)
-  if (t.length < 10 || !/^(###\s|-\s)/m.test(t)) throw new Error('OpenAI 가 노트 모양이 아닌 글을 돌려주었습니다:\n' + cap(t, 500))
+  if (t.length < 10 || !/^(###\s|-\s)/m.test(t)) throw new Error('OpenAI returned text not in Note shape:\n' + cap(t, 500))
   return t.slice(0, 19000) + '\n'
 }
 /** Write notes via Chat Completions. Retry 429 · 5xx · network errors twice more */
@@ -130,16 +130,16 @@ export async function aiNotes(input, { key, model = DEFAULT_MODEL, base = 'https
     let res
     try {
       res = await fetch(url, { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body, signal: AbortSignal.timeout(180000) })
-    } catch (e) { last = new Error(`OpenAI 에 연결하지 못했습니다: ${e.message}`); continue }
+    } catch (e) { last = new Error(`OpenAI failed to connect to: ${e.message}`); continue }
     const text = await res.text()
     if (res.ok) {
       let j = null
-      try { j = JSON.parse(text) } catch { throw new Error('OpenAI 응답이 JSON 이 아닙니다: ' + cap(text, 300)) }
+      try { j = JSON.parse(text) } catch { throw new Error('OpenAI Response is not JSON: ' + cap(text, 300)) }
       return cleanNotes(j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content)
     }
     let msg = text
     try { msg = JSON.parse(text).error.message } catch { /* keep text as-is */ }
-    last = new Error(`OpenAI 오류 ${res.status} (${model}): ${cap(String(msg), 500)}`)
+    last = new Error(`OpenAI Error ${res.status} (${model}): ${cap(String(msg), 500)}`)
     if (res.status !== 429 && res.status < 500) break // Key · model-name errors etc. stay same on retry
   }
   throw last
@@ -157,9 +157,9 @@ async function main() {
     else if (a === '--repo' && args[i + 1]) opt.repo = args[++i]
     else if (a === '--out' && args[i + 1]) opt.out = path.resolve(args[++i])
     else if (!a.startsWith('--') && !opt.tag) opt.tag = a
-    else die(`모르는 옵션: ${a}`, 2)
+    else die(`Unknown option: ${a}`, 2)
   }
-  if (!SEMVER.test(opt.tag)) die('릴리즈 태그를 주세요(예: v1.4.41).', 2)
+  if (!SEMVER.test(opt.tag)) die('Please give a release tag (e.g.: v1.4.41).', 2)
   const tag = opt.tag.startsWith('v') ? opt.tag : 'v' + opt.tag, version = tag.slice(1)
   const inActions = process.env.GITHUB_ACTIONS === 'true'
   const repo = opt.repo || process.env.GITHUB_REPOSITORY || (/\nconst UPDATE_REPO = '([^']+)'/.exec(fs.readFileSync(path.join(ROOT, 'src/js/app-update.js'), 'utf8')) || [])[1]
@@ -178,7 +178,7 @@ async function main() {
     const key = (process.env.OPENAI_API_KEY || '').trim()
     if (!key) {
       if (inActions) { console.log('::warning title=Release notes::OPENAI_API_KEY is empty (secret OPEN_AI_API_KEY). Keeping notes as-is.'); return }
-      die('OPENAI_API_KEY 환경변수가 없습니다.')
+      die('OPENAI_API_KEY Environment variable is missing.')
     }
     const model = (process.env.OPENAI_MODEL || '').trim() || DEFAULT_MODEL
     console.log(`OpenAI (${model}) writing English notes…`)
@@ -193,7 +193,7 @@ async function main() {
     const gh = process.env.OFFIDIA_GH || 'gh'
     const [cmd, pre] = /\.m?js$/i.test(gh) ? [process.execPath, [gh]] : [gh, []]
     const r = spawnSync(cmd, [...pre, 'release', 'edit', tag, '--repo', repo, '--notes-file', file], { encoding: 'utf8', windowsHide: true })
-    if (r.error || r.status !== 0) die(`릴리즈 본문을 바꾸지 못했습니다: ${(r.error && r.error.message) || (r.stderr || '').trim()}`)
+    if (r.error || r.status !== 0) die(`Could not update release body: ${(r.error && r.error.message) || (r.stderr || '').trim()}`)
     console.log(`Updated notes for release ${tag}. ${(r.stdout || '').trim()}`)
   }
 }

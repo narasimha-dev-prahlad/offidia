@@ -1,7 +1,7 @@
 // English-only: UI is English regardless of browser/saved language; starter doc is English; tt() mechanics.
 const H = require('./lib/harness'), { chromium, ok, eq } = H
 H.prep({ 'i18n.html': 'empty+hook' })
-const HANGUL = /[가-힣]/
+const HANGUL = /[\uAC00-\uD7A3]/
 const hangulLines = (text) => String(text).split('\n').map((l) => l.trim()).filter((l) => HANGUL.test(l))
 ;(async () => {
   const br = await chromium.launch()
@@ -30,8 +30,8 @@ const hangulLines = (text) => String(text).split('\n').map((l) => l.trim()).filt
         I18N.en['menu::__ctx'] = 'Menu'
         I18N.en['__ctx'] = 'Plain'
         ;[tt('__file', { n: 1 }), tt('__file', { n: 3 }), tt('__hi', { name: 'Kim' }), tt('__ctx', null, 'menu'), tt('__ctx'), tt('__ctx', null, 'other'),
-          tt('번역 없는 원문 {x}', { x: 1 }), tt('{a} 그대로', {})]
-      `)), ['1 file', '3 files', 'Hi Kim, Kim!', 'Menu', 'Plain', 'Plain', '번역 없는 원문 1', '{a} 그대로'])
+          tt('Untranslated original {x}', { x: 1 }), tt('{a} as-is', {})]
+      `)), ['1 file', '3 files', 'Hi Kim, Kim!', 'Menu', 'Plain', 'Plain', 'Untranslated original 1', '{a} as-is'])
       await ev(() => window.offidia.setMode('edit')); await w(300)
       let text = await ev(() => document.body.innerText)
       ok(!hangulLines(text).length, 'en: starter doc + shell has no Hangul', hangulLines(text).slice(0, 12))

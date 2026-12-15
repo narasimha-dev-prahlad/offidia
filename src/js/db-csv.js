@@ -20,7 +20,7 @@ function inferType(vals) {
   const xs = vals.map((v) => str(v).trim()).filter(Boolean)
   if (!xs.length) return 'text'
   if (xs.every((v) => /^-?[\d,]*\.?\d+%?$/.test(v.replace(/[₩$\s]/g, '')))) return 'number'
-  if (xs.every((v) => /^(yes|no|true|false|y|n|✓|✔|예|아니요|checked|unchecked)$/i.test(v))) return 'checkbox'
+  if (xs.every((v) => /^(yes|no|true|false|y|n|✓|✔|Yes|No|checked|unchecked)$/i.test(v))) return 'checkbox'
   if (xs.every((v) => parseDateLoose(v))) return 'date'
   if (xs.every((v) => /^https?:\/\/\S+$/i.test(v))) return 'url'
   if (xs.every((v) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v))) return 'email'
@@ -30,7 +30,7 @@ function inferType(vals) {
   if (xs.length >= 3 && distinct.size <= Math.max(2, Math.min(20, Math.ceil(xs.length / 2))) && xs.every((v) => v.length <= 40)) return 'select'
   return 'text'
 }
-/** The first CSV line holds property names. The "이름/Name/제목/Title" column (first column if none) becomes the title. An existing property of the same name receives it.
+/** The first CSV line holds property names. The "Name/Name/Title/Title" column (first column if none) becomes the title. An existing property of the same name receives it.
  *  fresh: a table newly made from CSV -- the title property name also follows the CSV. */
 function importCsv(dbId, text, { fresh = false } = {}) {
   const table = parseCsv(text)
@@ -39,7 +39,7 @@ function importCsv(dbId, text, { fresh = false } = {}) {
   let n = 0
   dbCommit(() => {
     const dbp = dbPageOf(dbId), db = dbp.db
-    let tc = head.findIndex((x) => /^(name|이름|제목|title)$/i.test(x.trim()))
+    let tc = head.findIndex((x) => /^(name|Name|Title|title)$/i.test(x.trim()))
     if (tc < 0) tc = 0
     const map = head.map((name, ci) => {
       if (ci === tc) { const t = propById(dbp, 'title'); if (fresh && name.trim()) t.name = name.trim(); return t }

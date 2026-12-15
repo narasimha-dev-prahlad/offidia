@@ -23,7 +23,7 @@ const UPDATE_RETRY = 30 * 60e3 // Delay before retry after network check failure
 const UPDATE_API = 'https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest'
 const UPDATE_PAGE = 'https://github.com/' + UPDATE_REPO + '/releases'
 const updateRawUrl = (tag) => 'https://raw.githubusercontent.com/' + UPDATE_REPO + '/' + encodeURIComponent(tag) + '/offidia.html'
-const UPD = { info: null, checking: null, timer: 0, tried: 0, busy: false }
+const UPD = { info: null, checking: null, timer: 0, tried: 0, busy: false, ota: null } // ota: mobile OTA update ready {version, build} (mobile/viewer.js)
 
 // ---- Version ----
 /** '1.2.3' · 'v1.2.3-beta.1' → { n: [1, 2, 3], pre: 'beta.1' }. null for unknown shapes */
@@ -47,6 +47,7 @@ function updError(name, message) { const e = new Error(message); e.name = name; 
 
 // ---- Check ----
 function updInit() {
+  if (window.offidiaMobile) { window.offidiaMobile.onUpdate?.((meta) => { UPD.ota = meta; renderUpdateBadge() }); renderUpdateBadge(); return } // App updates arrive by OTA, not by replacing this file
   const saved = lsGet(UPDATE_KEY, null)
   UPD.info = isObj(saved) ? saved : null
   renderUpdateBadge()
@@ -114,6 +115,19 @@ async function updManualCheck() {
 function renderUpdateBadge() {
   const el = ui.updBadge
   if (!el) return
+  if (window.offidiaMobile && UPD.ota) {
+    el.hidden = false
+    el.title = tt('Update {version} is ready — tap to update', { version: UPD.ota.version })
+    el.setAttribute('aria-label', el.title)
+    el.replaceChildren(svgIcon('arrow-up'), h('span', null, tt('Update {version}', { version: UPD.ota.version })))
+    if (ui.sideUpdBtn) {
+      ui.sideUpdBtn.hidden = false
+      const v = ui.sideUpdBtn.querySelector('.side-upd-ver')
+      if (v) v.textContent = UPD.ota.version
+    }
+    return
+  }
+  if (ui.sideUpdBtn) ui.sideUpdBtn.hidden = true
   const i = updAvailable()
   el.hidden = !i
   if (!i) { el.textContent = ''; return }
@@ -121,8 +135,20 @@ function renderUpdateBadge() {
   el.setAttribute('aria-label', el.title)
   el.replaceChildren(svgIcon('arrow-up'), h('span', null, tt('New version {version}', { version: i.version })))
 }
+/** Tap on the top badge: OTA update in the app, file update dialog everywhere else */
+function updBadgeClick() {
+  if (window.offidiaMobile && UPD.ota) void applyMobileOta()
+  else openUpdateDialog()
+}
+/** Apply a downloaded OTA update now (pending edits flush first; the offline draft queue covers a failed flush) */
+async function applyMobileOta() {
+  if (!window.offidiaMobile?.applyUpdate) return
+  if (dirty()) { try { await flush() } catch { /* Continue: the transient draft queue keeps the edits */ } }
+  window.offidiaMobile.applyUpdate()
+}
 /** Settings row in ⋯ menu */
 function updMenuItem() {
+  if (window.offidiaMobile && UPD.ota) return { label: tt('Update now'), icon: 'arrow-up', hint: UPD.ota.version, action: () => void applyMobileOta() }
   const i = updAvailable()
   return i ? { label: tt('Update to the new version…'), icon: 'arrow-up', hint: APP_VERSION + ' → ' + i.version, action: () => openUpdateDialog() }
     : { label: tt('Check for updates'), icon: 'refresh-cw', hint: 'v' + APP_VERSION, action: updManualCheck }

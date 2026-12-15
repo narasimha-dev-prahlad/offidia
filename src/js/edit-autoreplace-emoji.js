@@ -51,7 +51,7 @@ function undoAutoText(el) {
 const EMOJI_SHORT = 'smile:😄 smiley:😃 grinning:😀 grin:😁 laughing:😆 sweat_smile:😅 rofl:🤣 joy:😂 upside_down:🙃 wink:😉 blush:😊 innocent:😇 heart_eyes:😍 star_struck:🤩 ' +
   'kissing_heart:😘 yum:😋 stuck_out_tongue:😛 thinking:🤔 neutral_face:😐 smirk:😏 unamused:😒 roll_eyes:🙄 relieved:😌 sleeping:😴 sunglasses:😎 nerd:🤓 confused:😕 worried:😟 ' +
   'cry:😢 sob:😭 scream:😱 angry:😠 rage:😡 skull:💀 poop:💩 clown:🤡 ghost:👻 alien:👽 robot:🤖 wave:👋 ok_hand:👌 v:✌️ +1:👍 thumbsup:👍 -1:👎 thumbsdown:👎 clap:👏 pray:🙏 muscle:💪 ' +
-  'eyes:👀 heart:❤️ 하트:❤️ broken_heart:💔 fire:🔥 sparkles:✨ star:⭐ zap:⚡ boom:💥 tada:🎉 100:💯 rocket:🚀 bulb:💡 memo:📝 book:📖 pushpin:📌 paperclip:📎 link:🔗 lock:🔒 key:🔑 bell:🔔 ' + // i18n-ignore — short names the input understands
+  'eyes:👀 heart:❤️ Heart:❤️ broken_heart:💔 fire:🔥 sparkles:✨ star:⭐ zap:⚡ boom:💥 tada:🎉 100:💯 rocket:🚀 bulb:💡 memo:📝 book:📖 pushpin:📌 paperclip:📎 link:🔗 lock:🔒 key:🔑 bell:🔔 ' + // i18n-ignore — short names the input understands
   'calendar:📅 hourglass:⌛ mag:🔍 bug:🐛 warning:⚠️ x:❌ white_check_mark:✅ check:✅ question:❓ exclamation:❗ sunny:☀️ moon:🌙 cloud:☁️ rainbow:🌈 umbrella:☔ snowflake:❄️ ' +
   'coffee:☕ beer:🍺 pizza:🍕 cake:🎂 apple:🍎 dog:🐶 cat:🐱 gift:🎁 trophy:🏆 moneybag:💰 point_right:👉 point_left:👈 point_up:👆 point_down:👇 kr:🇰🇷 us:🇺🇸 jp:🇯🇵'
 let emojiShort = null // Map(short name -> EMOJI_DATA entry). Made once on first use (at boot).

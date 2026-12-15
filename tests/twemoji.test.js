@@ -11,7 +11,7 @@ const H = require('./lib/harness'), { ok } = H
   ok(st.wait === 0 && !st.loading && st.sb > 0, 'No placeholders remain and sidebar icons become images', st)
   ok(await E(`EMOJI_DATA.every((e) => !!emojiHit(e[0]))`), 'Every picker-dictionary emoji is in the bundle')
   ok(await E(`emojiHit('❤') === emojiHit('❤️') && !!emojiHit('❤')`), 'Same image with or without FE0F')
-  ok(await E(`emojiNode('가') === '가' && emojiNode('H1') === 'H1'`), 'Non-emoji text stays as is')
+  ok(await E(`emojiNode('A') === 'A' && emojiNode('H1') === 'H1'`), 'Non-emoji text stays as is')
   const svg = await E(`decodeURIComponent(emojiSrc('😀').slice('data:image/svg+xml,'.length))`)
   ok(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 36 36">.+<\/svg>$/.test(svg) && !/<script|<text/i.test(svg), 'data: URL is a 36×36 SVG', svg.slice(0, 120))
 
@@ -37,7 +37,7 @@ const H = require('./lib/harness'), { ok } = H
   // Callouts · mentions · breadcrumb blocks, and saved text
   await E(`(() => { const p = curPage(), kid = S.doc.pages.find((q) => q.id !== p.id && !q.db); commit(() => { kid.icon = '🔥'
     p.blocks.push(normalizeBlock({ type: 'callout', icon: '🌈', html: 'Callout' }), normalizeBlock({ type: 'breadcrumb' }),
-      normalizeBlock({ type: 'p', html: '멘션 <a href="#p/' + kid.id + '" data-page="' + kid.id + '">x</a> 끝' })) }) })()`)
+      normalizeBlock({ type: 'p', html: 'Mention <a href="#p/' + kid.id + '" data-page="' + kid.id + '">x</a> end' })) }) })()`)
   await page.waitForTimeout(150)
   const blk = await page.evaluate(() => { const a = document.querySelector('.txt a.mention'); return { callout: !!document.querySelector('.blk[data-type=callout] .c-icon img.emo[alt="🌈"]'),
     bc: [...document.querySelectorAll('.bcrumb a')].map((x) => (x.querySelector('img.emo') ? x.querySelector('img.emo').alt : '') + '|' + x.textContent.trim()),

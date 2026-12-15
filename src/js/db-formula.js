@@ -219,8 +219,8 @@ function fxBin(op, x, y, cx) {
   fxFail(tt('Unknown operator “{op}”', { op }))
 }
 // Unit names: input words used in expressions (English and Korean both accepted), so they are not translated.
-const FX_UNITS = { year: ['years', 'year', 'y', '년'], quarter: ['quarters', 'quarter', 'q', '분기'], month: ['months', 'month', '월', '개월', '달'], week: ['weeks', 'week', 'w', '주'], // i18n-ignore
-  day: ['days', 'day', 'd', '일'], hour: ['hours', 'hour', 'h', '시간'], minute: ['minutes', 'minute', 'min', 'm', '분'], second: ['seconds', 'second', 'sec', 's', '초'], millisecond: ['milliseconds', 'millisecond', 'ms'] } // i18n-ignore
+const FX_UNITS = { year: ['years', 'year', 'y', 'year'], quarter: ['quarters', 'quarter', 'q', 'quarter'], month: ['months', 'month', 'month', 'month', 'month'], week: ['weeks', 'week', 'w', 'week'], // i18n-ignore
+  day: ['days', 'day', 'd', 'day'], hour: ['hours', 'hour', 'h', 'hour'], minute: ['minutes', 'minute', 'min', 'm', 'minute'], second: ['seconds', 'second', 'sec', 's', 'second'], millisecond: ['milliseconds', 'millisecond', 'ms'] } // i18n-ignore
 function fxUnit(u, fallback) {
   const s = fxStr(u).trim().toLowerCase()
   if (!s && fallback) return fallback

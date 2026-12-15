@@ -130,7 +130,7 @@ defineBlock('equation', {
   html: (b) => (b.tex ? `<p>${texToMathML(b.tex, true)}</p>` : ''),
   menu: (b) => [{ label: tt('Edit equation'), icon: '∑', action: () => editEquation(b.id) }],
   slash: [
-    { t: 'equation', label: tt('Block equation'), hint: tt('A line of math written in TeX'), icon: '∑', kw: 'equation math tex latex katex formula 수식 수학 공식 블록', make: () => newBlock('equation'), after: (made) => editEquation(made[0].id) },
-    { t: 'imath', label: tt('Inline equation'), hint: tt('An equation inside text · you can also type $$math$$'), icon: '√x', kw: 'inline equation math tex latex 수식 수학 인라인', run: (b, el) => { el.focus({ preventScroll: true }); inlineMathCommand() } },
+    { t: 'equation', label: tt('Block equation'), hint: tt('A line of math written in TeX'), icon: '∑', kw: 'equation math tex latex katex formula Formula math formula block', make: () => newBlock('equation'), after: (made) => editEquation(made[0].id) },
+    { t: 'imath', label: tt('Inline equation'), hint: tt('An equation inside text · you can also type $$math$$'), icon: '√x', kw: 'inline equation math tex latex Formula math inline', run: (b, el) => { el.focus({ preventScroll: true }); inlineMathCommand() } },
   ],
 })

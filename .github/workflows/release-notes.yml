@@ -1,11 +1,11 @@
-# 릴리즈 노트: Publish(tools/release.mjs)가 릴리즈를 올리면, OpenAI 로 영어 릴리즈 노트를 써서 그 릴리즈의 본문을 바꾼다.
-# 노트를 쓰는 일은 tools/release-notes.mjs 가 한다(지난 릴리즈 뒤의 커밋 · 바뀐 파일 · 새 영어 화면 글을 보낸다).
+# Release notes: When Publish(tools/release.mjs) uploads a release, it writes English release notes with OpenAI and replaces that release's body.
+# tools/release-notes.mjs writes the notes (sends commits since the last release · changed files · new English UI strings).
 #
-# - 키: 저장소 Settings › Secrets and variables › Actions 의 시크릿 OPEN_AI_API_KEY
-# - 모델: 같은 곳의 변수(Variables) OPENAI_MODEL. 없으면 tools/release-notes.mjs 의 DEFAULT_MODEL
-# - 다시 쓰기: Actions › Release notes › Run workflow 에 태그(예: v1.4.41)를 넣는다.
-#   (Run workflow 단추는 이 파일이 기본 브랜치에 있어야 보인다. 릴리즈 이벤트는 태그의 커밋에 든 이 파일로 돈다.)
-# - Publish 는 사용자의 gh 로그인으로 릴리즈를 만들므로 이 워크플로가 돈다(GITHUB_TOKEN 으로 만든 릴리즈는 워크플로를 깨우지 않는다).
+# - Key: repository Settings › Secrets and variables › Actions 's secret OPEN_AI_API_KEY
+# - Model: the OPENAI_MODEL variable (Variables) in the same place. If missing, tools/release-notes.mjs's DEFAULT_MODEL
+# - Rewrite: Actions › Release notes › Run workflow adds a tag (e.g. v1.4.41) to.
+#   (Run workflow The button is only visible when this file is on the default branch. Release events run this file from the tag's commit.)
+# - Publish creates releases with the user's gh login so this workflow runs (releases made with GITHUB_TOKEN don't trigger the workflow).
 name: Release notes
 
 on:
@@ -34,7 +34,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: ${{ github.event.release.tag_name || inputs.tag }}
-          fetch-depth: 0 # 지난 릴리즈 태그와 그 사이 커밋이 필요하다
+          fetch-depth: 0 # Previous release tag and commits since then are needed
 
       - uses: actions/setup-node@v7
         with:

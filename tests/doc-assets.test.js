@@ -106,7 +106,7 @@ window.__putImages = (imgs, svg) => {
     const plain = await readDocFile(new Blob(['<html><body>' + 'x'.repeat(500) + '</body></html>']))
     DOC_READ.whole = 64e6; DOC_READ.chunk = 16 << 20
     return { out, keys: Object.keys(want.assets).sort(), noAssets: [noAssets.body === want.body, Object.keys(noAssets.assets).length], plain: plain.body }
-  })`)(html), big.replace('"title": "', '"title": "한글 Title '))
+  })`)(html), big.replace('"title": "', '"title": "Korean Title '))
   eq('scan: chunked reading matches reading as one string (LF and CRLF, several chunk sizes)', scan.out, [true, true, true, true])
   eq('scan: finds every asset', scan.keys, keys.slice().sort())
   eq('scan: assets:false skips the asset blocks', scan.noAssets, [true, 0])

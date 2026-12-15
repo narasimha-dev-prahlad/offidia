@@ -81,7 +81,7 @@ const BTN_ACTIONS = {
   addrow: { label: tt('Add row to database'), make: () => ({ type: 'addrow', db: '', title: '', open: false }) },
 }
 /** Date placeholder in title pattern (btnFill understands Korean and English). Guide shows UI-language one. */
-const BTN_DATE_TAG = UI_LANG === 'ko' ? '{{날짜}}' : '{{date}}' // i18n-ignore — input keyword
+const BTN_DATE_TAG = UI_LANG === 'ko' ? '{{Date}}' : '{{date}}' // i18n-ignore — input keyword
 function normalizeButton(out) {
   delete out.html
   out.label = str(out.label)
@@ -103,10 +103,10 @@ function normalizeButton(out) {
 const buttonText = (b) => (b.icon ? b.icon + ' ' : '') + (b.label || tt('New button'))
 /** In view mode hide expanded template (button children). */
 const tplHidden = (b, edit) => !edit && b.type === 'button' && b.editing != null
-/** Title placeholders to current values: {{날짜}} · {{시간}} (also date/time) */
-const btnFill = (s) => str(s).replace(/\{\{\s*(날짜|date|시간|time)\s*\}\}/gi, (m0, k) => {
+/** Title placeholders to current values: {{Date}} · {{Time}} (also date/time) */
+const btnFill = (s) => str(s).replace(/\{\{\s*(Date|date|Time|time)\s*\}\}/gi, (m0, k) => {
   const d = new Date(), z = (n) => String(n).padStart(2, '0')
-  return /날짜|date/i.test(k) ? `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}` : `${z(d.getHours())}:${z(d.getMinutes())}`
+  return /Date|date/i.test(k) ? `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}` : `${z(d.getHours())}:${z(d.getMinutes())}`
 })
 function buttonRender(el, b, edit) {
   const body = h('div', { class: 'body' },

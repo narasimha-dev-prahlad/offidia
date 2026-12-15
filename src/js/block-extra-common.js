@@ -155,7 +155,7 @@ function flattenBoxes(list) {
 // ---- Toggle headings -------------------------------------------------------------------
 // Heading blocks (h1–h3) with toggle:true. Fold/unfold and child handling share toggle-list code (isToggle).
 for (const n of [1, 2, 3]) {
-  MORE_SLASH.push({ t: 'th' + n, label: tt('Toggle heading {n}', { n }), hint: tt('Heading that can be collapsed'), icon: '▸H' + n, kw: `toggle heading h${n} 토글 제목 접기 헤딩`,
+  MORE_SLASH.push({ t: 'th' + n, label: tt('Toggle heading {n}', { n }), hint: tt('Heading that can be collapsed'), icon: '▸H' + n, kw: `toggle heading h${n} Toggle title heading collapse`,
     convert: (b) => { convertBlock(b, 'h' + n); b.toggle = true; b.open = true } })
 }
 

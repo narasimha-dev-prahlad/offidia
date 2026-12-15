@@ -104,14 +104,14 @@ function addDays(s, n) { const m = str(s).match(DATE_RE); return m ? ymd(new Dat
 /** Shift a whole period by n days (times and length kept) */
 function shiftDateVal(v, n) { const r = dateRange(v); return r ? addDays(r.start, n) + (r.end ? '/' + addDays(r.end, n) : '') : v }
 const dayDiff = (a, b) => Math.round((Date.UTC(+a.slice(0, 4), +a.slice(5, 7) - 1, +a.slice(8, 10)) - Date.UTC(+b.slice(0, 4), +b.slice(5, 7) - 1, +b.slice(8, 10))) / 864e5)
-/** "2026년 12월 1일 → 12월 5일" (same year drops the end's year; same day drops the end's date) */
+/** "2026December 1 → 12Day 5 of the month" (same year drops the end's year; same day drops the end's date) */
 function fmtDateRange(v) {
   const r = dateRange(v)
   if (!r) return fmtDate(v)
   if (!r.end) return fmtDate(r.start)
   let b = fmtDate(r.end)
   if (r.start.slice(0, 10) === r.end.slice(0, 10) && r.end.length > 10) b = r.end.slice(11)
-  else if (r.start.slice(0, 4) === r.end.slice(0, 4)) b = b.replace(/^\d+년 /, '')
+  else if (r.start.slice(0, 4) === r.end.slice(0, 4)) b = b.replace(/^\d+\uB144 /, '')
   return `${fmtDate(r.start)} → ${b}`
 }
 /** Text -> date value. "A -> B", "A ~ B", "A/B" are periods. */
@@ -121,8 +121,8 @@ function parseDateRangeLoose(s) {
   if (m) {
     const a = parseDateTimeLoose(m[1])
     let b = parseDateTimeLoose(m[2])
-    if (a && !b) { // Shortened end: "12월 5일" (same year), "10:30" (same day)
-      const md = m[2].match(/^(\d{1,2})월\s*(\d{1,2})일(?:\s+(\d{1,2}):(\d{2}))?/), hm = m[2].match(/^(\d{1,2}):(\d{2})$/)
+    if (a && !b) { // Shortened end: "12Day 5 of the month" (same year), "10:30" (same day)
+      const md = m[2].match(/^(\d{1,2})\uC6D4\s*(\d{1,2})\uC77C(?:\s+(\d{1,2}):(\d{2}))?/), hm = m[2].match(/^(\d{1,2}):(\d{2})$/)
       if (md) b = `${a.slice(0, 4)}-${pad2(md[1])}-${pad2(md[2])}` + (md[3] ? `T${pad2(md[3])}:${md[4]}` : '')
       else if (hm) b = `${a.slice(0, 10)}T${pad2(hm[1])}:${hm[2]}`
     }
@@ -130,9 +130,9 @@ function parseDateRangeLoose(s) {
   }
   return parseDateTimeLoose(s)
 }
-/** parseDateLoose + the time of "2026년 12월 1일 09:00" */
+/** parseDateLoose + the time of "2026December 1 09:00" */
 function parseDateTimeLoose(s) {
-  const m = str(s).trim().match(/^(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일\s+(\d{1,2}):(\d{2})/)
+  const m = str(s).trim().match(/^(\d{4})\uB144\s*(\d{1,2})\uC6D4\s*(\d{1,2})\uC77C\s+(\d{1,2}):(\d{2})/)
   return m ? `${m[1]}-${pad2(m[2])}-${pad2(m[3])}T${pad2(m[4])}:${m[5]}` : parseDateLoose(s)
 }
 

@@ -23,7 +23,7 @@ const PI_HEX = { '': ['#55534e', '#c8c6c1'], gray: ['#787774', '#9b9b9b'], brown
 const PI_RECENT_KEY = 'offidia:icon-recent'
 const PI_COLOR_KEY = 'offidia:icon-color'
 const piArt = { body: null, words: null, state: 'idle', ready: null } // state: idle → loading → ready | off
-/** Top of the picker, "추천": commonly used page icons (names absent from the bundle are dropped) */
+/** Top of the picker, "Recommended": commonly used page icons (names absent from the bundle are dropped) */
 const PI_FEATURED = `file-text notebook-pen book-open library bookmark calendar clock alarm-clock house building briefcase folder archive inbox
 mail message-circle messages-square users user contact star heart flag lightbulb sparkles rocket target trophy medal graduation-cap
 list-todo square-check circle-check clipboard-list kanban layout-grid table chart-line chart-pie chart-column database code terminal
@@ -150,35 +150,35 @@ const pageIconsReady = () => (docUsesPageIcons() ? loadPageIcons() : Promise.res
 // ---- Search ----
 // Korean words → English search terms. Adds everyday · document · screen words missing from the emoji dictionary (EMOJI_DATA). One line per 'Korean: English words…'
 const PI_KO = new Map(/* i18n-ignore — search keywords */ `
-집: house home 사람: user person 사람들: users 별: star 하트: heart 체크: check square-check circle-check
-목록: list 할일: list-todo check square-check 표: table 차트: chart 그래프: chart 코드: code 데이터: database 데이터베이스: database
-링크: link 이미지: image 사진: image camera 동영상: video 영상: video 파일: file 폴더: folder 홈: house home 화살표: arrow
-위쪽: up 아래쪽: down 왼쪽: left 오른쪽: right 닫기: x close 삭제: trash delete 편집: pencil edit 수정: pencil edit 검색: search
-알림: bell notification 메일: mail 메시지: message 채팅: message chat 사용자: user 팀: users team 회의: users presentation
-일정: calendar 시간: clock time 목표: target goal 아이디어: lightbulb idea 공부: book graduation school 결제: credit-card wallet
-쇼핑: shopping 위치: map-pin location 보안: shield lock 즐겨찾기: star bookmark 공유: share 복사: copy 동기화: refresh sync
-새로고침: refresh 날씨: cloud sun weather 컴퓨터: monitor laptop computer 게임: gamepad 건물: building 회사: building briefcase
-진행: loader progress 시작: play 정지: square stop 일시정지: pause 필터: filter 정렬: sort 레이어: layers 그리드: grid
-칸반: kanban 타임라인: timeline gantt 서버: server 전원: power 로봇: bot 의료: stethoscope hospital 건강: heart-pulse activity
-그림: image palette brush 디자인: palette pen-tool 메모: notebook sticky-note 노트: notebook 글: text type 언어: languages
-번역: languages 인터넷: globe 웹: globe 도구: wrench hammer tool 설정: settings 정보: info 질문: help question 도움말: help
-경고: triangle-alert warning 완료: check circle-check 확인: check 추가: plus 더하기: plus 빼기: minus 보기: eye 숨기기: eye-off
-다운로드: download 업로드: upload 보내기: send 받기: inbox 저장: save 인쇄: printer 계산: calculator 수학: sigma calculator
-통계: chart 매출: chart dollar 돈: dollar wallet banknote 은행: landmark 계약: file-signature handshake 문서: file document
-프로젝트: folder kanban briefcase 업무: briefcase 개발: code terminal 버그: bug 배포: rocket 출시: rocket 테스트: flask test
-연구: microscope flask 학교: school graduation 강의: presentation 발표: presentation 책: book 독서: book 여행: plane map luggage
-음식: utensils 요리: chef-hat cooking 운동: dumbbell 음악: eighth-notes music 사람: user 가족: users 연락처: contact phone 주소: map-pin
+house: house home person: user person people: users star: star heart: heart check: check square-check circle-check
+list: list to-do: list-todo check square-check table: table chart: chart chart: chart code: code data: database database: database: database
+link: link image: image photo: image camera video: video video: video file: file folder: folder home: house home arrow: arrow
+up: up down: down left: left right: right close: x close delete: trash delete edit: pencil edit edit: pencil edit search: search
+notification: bell notification mail: mail message: message chat: message chat user: user team: users team meeting: users presentation
+schedule: calendar time: clock time goal: target goal idea: lightbulb idea study: book graduation school payment: credit-card wallet
+shopping: shopping location: map-pin location security: shield lock favorites: star bookmark share: share copy: copy sync: refresh sync
+refresh: refresh weather: cloud sun weather computer: monitor laptop computer game: gamepad building: building company: building briefcase
+in progress: loader progress start: play stop: square stop pause: pause filter: filter sort: sort layer: layers grid: grid
+kanban: kanban timeline: timeline gantt server: server power: power robot: bot medical: stethoscope hospital health: heart-pulse activity
+picture: image palette brush design: palette pen-tool memo: notebook sticky-note note: notebook writing: text type language: languages
+translation: languages internet: globe web: globe tool: wrench hammer tool settings: settings information: info question: help question help: help
+warning: triangle-alert warning done: check circle-check confirmation: check add: plus plus: plus minus: minus view: eye hide: eye-off
+download: download upload: upload send: send receive: inbox save: save print: printer calculation: calculator mathematics: sigma calculator
+statistics: chart sales: chart dollar money: dollar wallet banknote bank: landmark contract: file-signature handshake document: file document
+project: folder kanban briefcase work: briefcase development: code terminal bug: bug deployment: rocket release: rocket test: flask test
+research: microscope flask school: school graduation lecture: presentation presentation: presentation book: book reading: book travel: plane map luggage
+food: utensils cooking: chef-hat cooking exercise: dumbbell music: eighth-notes music person: user family: users contact: contact phone address: map-pin
 `.split('\n').flatMap((ln) => [...ln.matchAll(/(\S+):\s*([a-z0-9 -]+?)(?=\s+\S+:|$)/g)].map((m) => [m[1], m[2].trim().split(/\s+/)])))
-const HANGUL_RE = /[가-힣ㄱ-ㆎ]/
+const HANGUL_RE = /[\uAC00-\uD7A3\u3130-\u31CE]/
 /** One search term → [[English word, weight]…]. Korean is translated via PI_KO and the emoji dictionary */
 function piTermAlts(t) {
   if (!HANGUL_RE.test(t)) return [[t, 1]]
   const out = new Map()
   const add = (w, k) => { w = w.toLowerCase(); if (w.length >= 2 && !HANGUL_RE.test(w) && (out.get(w) || 0) < k) out.set(w, k) }
   for (const [ko, en] of PI_KO) if (ko.startsWith(t)) en.forEach((w) => add(w, ko === t ? 1 : 0.8))
-  // Emoji dictionary: English words of the emojis a word fits. A word appearing across many emojis is closer to that meaning ('하트' → heart, not cat)
+  // Emoji dictionary: English words of the emojis a word fits. A word appearing across many emojis is closer to that meaning ('Heart' → heart, not cat)
   const cnt = new Map()
-  const colors = /^(red|orange|yellow|green|blue|purple|pink|brown|black|white|gray|grey)$/ // A color name in an emoji word is not the meaning ('파란 책' → blue)
+  const colors = /^(red|orange|yellow|green|blue|purple|pink|brown|black|white|gray|grey)$/ // A color name in an emoji word is not the meaning ('Blue book' → blue)
   for (const e of EMOJI_DATA) {
     const words = e[1].split(' ')
     const exact = words.includes(t)

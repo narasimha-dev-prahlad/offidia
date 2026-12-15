@@ -69,7 +69,7 @@ function turnInto(ids, t, { focusText = false } = {}) {
     { focus: focusText && ids.length === 1 && (isRich(t) || t === 'code') ? [ids[0], 'end'] : null })
 }
 /** Types added to the turn list (block menu · Ctrl+/ · turn menu): toggle headings 1-3 */
-const TOGGLE_TURNS = [1, 2, 3].map((n) => ({ t: 'h' + n, label: tt('Toggle heading {n}', { n }), icon: '▸H' + n, kw: `toggle heading h${n} 토글 제목 접기 헤딩` }))
+const TOGGLE_TURNS = [1, 2, 3].map((n) => ({ t: 'h' + n, label: tt('Toggle heading {n}', { n }), icon: '▸H' + n, kw: `toggle heading h${n} Toggle title heading collapse` }))
 function turnIntoToggleHeading(ids, t, { focusText = false } = {}) {
   const list = ids.map((id) => blockById(id)).filter((b) => b && (isRich(b.type) || b.type === 'code') && !(b.type === t && b.toggle))
   if (!list.length) return
@@ -78,23 +78,23 @@ function turnIntoToggleHeading(ids, t, { focusText = false } = {}) {
 }
 
 // ---- Slash color commands ------------------------------------------------------------
-// /빨강 · /파랑 배경 · /red · /red background · /기본 · /红色 · /蓝色背景 · /默认 · /赤 · /青の背景 · /デフォルト — change the current block's text/background color.
+// /Red · /Blue background · /red · /red background · /Default · /红色 · /蓝色背景 · /默认 · /赤 · /青の背景 · /デフォルト — change the current block's text/background color.
 // Items come from the same colorItems() as the block menu and block command (Ctrl+/); here only lookup by name is added.
 // Words the input understands (not translated). English color names are accepted as keys (red…)
-const COLOR_ALIAS = { gray: '회색 그레이 grey 灰色 グレー 灰', brown: '갈색 브라운 棕色 褐色 ブラウン 茶色 茶', orange: '주황 주황색 오렌지 橙色 オレンジ 橙', // i18n-ignore
-  yellow: '노랑 노란색 노란 옐로 黄色 イエロー 黄', green: '초록 초록색 녹색 그린 绿色 緑 緑色 グリーン', blue: '파랑 파란색 파란 블루 蓝色 青 青色 ブルー', // i18n-ignore
-  purple: '보라 보라색 퍼플 紫色 紫 パープル', pink: '분홍 분홍색 핑크 粉色 粉红色 ピンク 桃色', red: '빨강 빨간색 빨간 레드 红色 赤 赤色 レッド' } // i18n-ignore
-/** Attach color commands to slash menu items. If a color name was typed exactly (/빨강, /red), put the color first. */
+const COLOR_ALIAS = { gray: 'Gray Grey grey 灰色 グレー 灰', brown: 'Brown Brown 棕色 褐色 ブラウン 茶色 茶', orange: 'Orange Orange Orange 橙色 オレンジ 橙', // i18n-ignore
+  yellow: 'Yellow Yellow Yellow Yellow 黄色 イエロー 黄', green: 'Green Green Green Green 绿色 緑 緑色 グリーン', blue: 'Blue Blue Blue Blue 蓝色 青 青色 ブルー', // i18n-ignore
+  purple: 'Purple Purple Purple 紫色 紫 パープル', pink: 'Pink Pink Pink 粉色 粉红色 ピンク 桃色', red: 'Red Red Red Red 红色 赤 赤色 レッド' } // i18n-ignore
+/** Attach color commands to slash menu items. If a color name was typed exactly (/Red, /red), put the color first. */
 function withColorSlash(q, ctx, base) {
   q = q.trim().toLowerCase().replace(/\s+/g, ' ')
   const all = []
   colorItems((c) => applyColorSlash(c, ctx)).filter((it) => !it.section).forEach((it, i) => {
     // colorItems order: Default, 9 text colors, 9 background colors
     const name = i ? COLOR_NAMES[(i - 1) % COLOR_NAMES.length] : '', bg = i > COLOR_NAMES.length
-    const own = name ? [name, ...COLOR_ALIAS[name].split(' ')] : ['기본', '기본 색', 'default', 'none', '색 지우기', '색 없음', '默认', '默认颜色', '清除颜色', '无颜色', 'デフォルト', '既定', '色なし', '色をクリア'] // i18n-ignore — input words
-    const names = bg ? [...own.flatMap((n) => [n + ' 배경', n + '배경', n + ' background', n + ' bg', n + '背景', n + ' 背景', n + 'の背景', n + '背景色']), name + '_bg'] : own // i18n-ignore — input words
+    const own = name ? [name, ...COLOR_ALIAS[name].split(' ')] : ['Default', 'Default color', 'default', 'none', 'Clear color', 'No color', '默认', '默认颜色', '清除颜色', '无颜色', 'デフォルト', '既定', '色なし', '色をクリア'] // i18n-ignore — input words
+    const names = bg ? [...own.flatMap((n) => [n + ' Background', n + 'Background', n + ' background', n + ' bg', n + '背景', n + ' 背景', n + 'の背景', n + '背景色']), name + '_bg'] : own // i18n-ignore — input words
     const hint = name ? (bg ? tt('Background color') : tt('Text color')) : tt('Clear text and background color')
-    const generic = bg ? ['색', 'color', '배경', 'background', 'bg', '颜色', '背景', '背景色', '色'] : ['색', 'color', '글자 색', '颜色', '文字颜色', '色', '文字色'] // i18n-ignore — input words
+    const generic = bg ? ['Color', 'color', 'Background', 'background', 'bg', '颜色', '背景', '背景色', '色'] : ['Color', 'color', 'Text color', '颜色', '文字颜色', '色', '文字色'] // i18n-ignore — input words
     all.push({ item: { ...it, hint }, names, generic })
   })
   const hit = q ? all.filter((x) => x.names.some((n) => n.includes(q)) || x.generic.some((g) => g.startsWith(q))) : all

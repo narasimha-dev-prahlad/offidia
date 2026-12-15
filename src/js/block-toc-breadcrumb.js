@@ -14,7 +14,7 @@ defineBlock('toc', {
   },
   md(b, pad, list) { const es = tocEntries(list), top = Math.min(3, ...es.map((e) => e.level)); return es.length ? es.map((e) => '  '.repeat(e.level - top) + '- ' + e.text).join('\n') : null },
   html(b, list) { return tocEntries(list).map((e) => `<p>${'&nbsp;'.repeat((e.level - 1) * 4)}${escapeHtml(e.text)}</p>`).join('') },
-  slash: [{ t: 'toc', label: tt('Table of contents'), hint: tt('Links to the headings on this note'), icon: '☰', kw: 'toc table of contents outline 목차 차례 개요', make: () => [newBlock('toc'), newBlock('p')] }],
+  slash: [{ t: 'toc', label: tt('Table of contents'), hint: tt('Links to the headings on this note'), icon: '☰', kw: 'toc table of contents outline Table of contents contents outline', make: () => [newBlock('toc'), newBlock('p')] }],
 })
 const crumbTrail = (p = curPage()) => [...ancestors(p), p]
 const crumbText = (q) => `${iconText(q.icon, q.db ? '🗂️' : '📄')} ${q.title || tt('Untitled')}` // Text only(sig/html) 
@@ -30,6 +30,6 @@ defineBlock('breadcrumb', {
   },
   md: () => crumbTrail().map((q) => `[${q.title || tt('Untitled')}](#p/${q.id})`).join(' / '),
   html: () => `<p>${crumbTrail().map((q) => escapeHtml(crumbText(q))).join(' / ')}</p>`,
-  slash: [{ t: 'breadcrumb', label: tt('Breadcrumb'), hint: tt("Path of this note's parent notes"), icon: '⋯/', kw: 'breadcrumb path 이동 경로 상위 브레드크럼 위치', make: () => [newBlock('breadcrumb'), newBlock('p')] }],
+  slash: [{ t: 'breadcrumb', label: tt('Breadcrumb'), hint: tt("Path of this note's parent notes"), icon: '⋯/', kw: 'breadcrumb path Breadcrumb path parent breadcrumb location', make: () => [newBlock('breadcrumb'), newBlock('p')] }],
 })
 

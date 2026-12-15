@@ -23,17 +23,17 @@ const work = H.tmp('work.html')
   const base = await O(() => window.offidia.doc())
   await O((d) => window.offidia.loadDoc(d), { ...base, home: 'p-a', pages: [
     { id: 'p-a', title: 'A', parent: null, blocks: [
-      { id: 'a1', type: 'p', html: '첫 줄' },
+      { id: 'a1', type: 'p', html: 'First line' },
       { id: 'sh', type: 'synced', sync: 's1', orig: true },
-      { id: 'c1', type: 'p', html: '내용', indent: 1 },
-      { id: 'a2', type: 'p', html: '끝 줄' },
+      { id: 'c1', type: 'p', html: 'Content', indent: 1 },
+      { id: 'a2', type: 'p', html: 'Last line' },
       { id: 'm1', type: 'code', lang: 'mermaid', text: 'pie title Pets\n "Dogs" : 386\n "Cats" : 85' },
     ] },
-    { id: 'p-b', title: 'B', parent: null, blocks: [{ id: 'sh2', type: 'synced', sync: 's1' }, { id: 'stale', type: 'p', html: '낡은 Copy 내용', indent: 1 }] },
+    { id: 'p-b', title: 'B', parent: null, blocks: [{ id: 'sh2', type: 'synced', sync: 's1' }, { id: 'stale', type: 'p', html: 'Old Copy Content', indent: 1 }] },
   ] })
   await O(() => { location.hash = '#p/p-a' }); await page.waitForTimeout(100)
   let d = await O(() => window.offidia.doc())
-  ok(d.pages[1].blocks.length === 2 && d.pages[1].blocks[1].html === '내용', 'Stale copy in the file is overwritten by the original')
+  ok(d.pages[1].blocks.length === 2 && d.pages[1].blocks[1].html === 'Content', 'Stale copy in the file is overwritten by the original')
   // Cut → paste into another page (moving the original)
   await page.locator('[data-edit=c1]').click(); await page.keyboard.press('Escape'); await page.keyboard.press('ArrowUp')
   await page.keyboard.press('Control+c')
@@ -42,21 +42,21 @@ const work = H.tmp('work.html')
   await page.keyboard.press('Control+v'); await page.waitForTimeout(150)
   d = await O(() => window.offidia.doc())
   const hs = d.pages[0].blocks.filter((b) => b.type === 'synced')
-  ok(hs.length === 2 && hs.filter((b) => b.orig).length === 1 && d.pages[0].blocks.filter((b) => b.html === '내용').length === 2, 'Block copy/paste = synchronized copy: ' + JSON.stringify(d.pages[0].blocks.map((b) => b.id)))
+  ok(hs.length === 2 && hs.filter((b) => b.orig).length === 1 && d.pages[0].blocks.filter((b) => b.html === 'Content').length === 2, 'Block copy/paste = synchronized copy: ' + JSON.stringify(d.pages[0].blocks.map((b) => b.id)))
   // Typing in the pasted copy
   const nh = hs.find((b) => b.id !== 'sh'), kid = d.pages[0].blocks[d.pages[0].blocks.findIndex((b) => b.id === nh.id) + 1]
   await page.locator(`[data-edit="${kid.id}"]`).click(); await page.keyboard.press('End'); await page.keyboard.type('+Copy')
   d = await O(() => window.offidia.doc())
-  ok(d.pages[0].blocks.find((b) => b.id === 'c1').html === '내용+Copy' && d.pages[1].blocks[1].html === '내용+Copy', 'Edit propagates to the new copy')
-  ok(await page.locator('[data-edit=c1]').innerText() === '내용+Copy', 'Original screen updates on the same page')
+  ok(d.pages[0].blocks.find((b) => b.id === 'c1').html === 'Content+Copy' && d.pages[1].blocks[1].html === 'Content+Copy', 'Edit propagates to the new copy')
+  ok(await page.locator('[data-edit=c1]').innerText() === 'Content+Copy', 'Original screen updates on the same page')
   // Page duplicate
   await O(() => { document.querySelector('.tnode[data-id=p-b] .ta button:last-child').click() })
   await page.locator('.menu .item', { hasText: 'Duplicate' }).click(); await page.waitForTimeout(100)
   d = await O(() => window.offidia.doc())
   const all = d.pages.flatMap((p) => p.blocks).filter((b) => b.type === 'synced')
-  ok(all.length === 4 && all.filter((b) => b.orig).length === 1 && d.pages.flatMap((p) => p.blocks).filter((b) => b.html === '내용+Copy').length === 4, 'Still one group after duplicating the page')
+  ok(all.length === 4 && all.filter((b) => b.orig).length === 1 && d.pages.flatMap((p) => p.blocks).filter((b) => b.html === 'Content+Copy').length === 4, 'Still one group after duplicating the page')
   const saved = JSON.parse(await O(() => window.offidia.docText()))
-  ok(saved.pages.flatMap((p) => p.blocks).filter((b) => b.html === '내용+Copy').length === 1, 'Saved in one place')
+  ok(saved.pages.flatMap((p) => p.blocks).filter((b) => b.html === 'Content+Copy').length === 1, 'Saved in one place')
   // Delete a page with an original → promotion
   await O(() => { location.hash = '#p/p-b' }); await page.waitForTimeout(100)
   await O(() => { document.querySelector('.tnode[data-id=p-a] .ta button:last-child').click() })
@@ -64,7 +64,7 @@ const work = H.tmp('work.html')
   await page.waitForTimeout(300)
   d = await O(() => window.offidia.doc())
   const rest = d.pages.flatMap((p) => p.blocks).filter((b) => b.type === 'synced')
-  ok(rest.length === 2 && rest.filter((b) => b.orig).length === 1 && d.pages.flatMap((p) => p.blocks).filter((b) => b.html === '내용+Copy').length === 2, 'Delete original page → copy promoted')
+  ok(rest.length === 2 && rest.filter((b) => b.orig).length === 1 && d.pages.flatMap((p) => p.blocks).filter((b) => b.html === 'Content+Copy').length === 2, 'Delete original page → copy promoted')
   await page.keyboard.press('Control+z'); await page.waitForTimeout(100)
   d = await O(() => window.offidia.doc())
   ok(d.pages.find((p) => p.id === 'p-a').blocks.find((b) => b.id === 'sh').orig === true, 'Undo delete → original restored')

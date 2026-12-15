@@ -1,7 +1,7 @@
 // ---- Emoji images (Twemoji) ----------------------------------------------------------
 // Emoji icons (pages, callouts, pickers, mentions, menus, tab icons) are drawn with Twemoji images instead of OS fonts, so they look the same on every OS
 // The images are compressed in twemoji-data.js (tools/twemoji.mjs) and decompressed once on first use (DecompressionStream).
-//  - emojiNode(s)  If s is an emoji in the pack, <img class="emo" alt="이모지">, otherwise s unchanged.
+//  - emojiNode(s)  If s is an emoji in the pack, <img class="emo" alt="Emoji">, otherwise s unchanged.
 //                  While decompressing, place a placeholder (.emo-wait, invisible), then swap in the image once done (upgradeEmoji).
 //  - emojiSrc(s)   The data: URL of the emoji image. '' if not in the pack or not yet decompressed
 //  - lazyEmoji(root)  emojiNode for places with many cells (pickers): only cells scrolled into view become images

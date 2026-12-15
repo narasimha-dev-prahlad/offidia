@@ -34,7 +34,7 @@
 .epick .cv-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .epick .cv-grid button{border:0;height:52px;border-radius:5px;cursor:pointer;padding:0;box-shadow:inset 0 0 0 1px rgba(128,128,128,.25)}
 .epick .cv-grid button:hover{box-shadow:0 0 0 2px var(--accent)}
-.modal-back{position:fixed;inset:0;z-index:80;background:rgba(15,15,15,.45);display:grid;place-items:center;padding:20px}
+.modal-back{position:fixed;inset:0;z-index:80;background:rgba(15,15,15,.45);display:grid;place-items:center;padding:calc(20px + var(--sat)) calc(20px + var(--sar)) calc(20px + var(--sab)) calc(20px + var(--sal))}
 .modal{background:var(--bg);border-radius:12px;box-shadow:var(--shadow);width:min(520px,100%);max-width:calc(100% - 48px);min-width:0;padding:22px 24px 18px}
 .modal h2{margin:0 0 10px;font-size:18px}
 .modal p{margin:0 0 10px;color:var(--muted);font-size:14px;line-height:1.6}
@@ -43,6 +43,17 @@
 .modal .acts button:hover{background:var(--hover)}
 .modal .acts button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
 .modal .acts button.danger{color:var(--danger)}
+.modal.auth-gate{width:min(400px,100%);text-align:center;padding:30px 28px 24px}
+.auth-gate .g-mark{width:52px;height:52px;margin:2px auto 14px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;background:var(--bg)}
+.auth-gate .g-mark svg{width:26px;height:26px}
+.auth-gate h2{font-size:20px;margin:0 0 6px}
+.auth-gate .g-sub{margin:0 0 18px}
+.auth-google-btn{width:100%;display:flex;align-items:center;justify-content:center;gap:10px;padding:11px 16px;border:1px solid #dadce0;border-radius:8px;background:#fff;color:#1f1f1f;font:inherit;font-size:15px;font-weight:600;cursor:pointer;box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.auth-google-btn:hover{background:#f8f9fa}
+.auth-google-btn:disabled{opacity:.6;cursor:wait}
+.auth-google-btn svg{display:block}
+.auth-err{margin:0 0 14px;padding:10px 12px;border:1px solid var(--danger);border-radius:8px;color:var(--danger);background:var(--hover);font-size:13.5px;line-height:1.5;text-align:left;overflow-wrap:anywhere}
+.auth-gate .auth-note{margin:14px 0 0;font-size:12.5px;color:var(--faint)}
 .search input{width:100%;font:inherit;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);outline:none}
 .search .results{margin-top:8px;max-height:50vh;overflow:auto}
 .search .res{padding:8px 10px;border-radius:6px;cursor:pointer;display:flex;gap:8px}

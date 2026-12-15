@@ -1,11 +1,11 @@
 // ---- Page templates ----------------------------------------------------------------
-// A mold that stamps out a whole page (with subpages·DB·rows). A different feature from the DB's "새 행 템플릿".
+// A mold that stamps out a whole page (with subpages·DB·rows). A different feature from the DB's "New row template".
 // My templates are stored as copies in doc.templates; to edit one, take an edit page (page.tplEdit = template id) out into the document
-// edit it like a normal page, then put it back with "템플릿에 저장" (the edit page disappears then).
+// edit it like a normal page, then put it back with "Save to template" (the edit page disappears then).
 /**
  * Deep-clone a page bundle: issue fresh ids for pages·blocks·sync bundles, and re-link to the new ids the parent·child-page blocks pointing inside the bundle,
  * database blocks·in-text links (mentions·block links)·button actions·default row templates·property values.
- * Links pointing outside the bundle and asset references ('asset:키') are left as-is. Comments·favorites are not carried over.
+ * Links pointing outside the bundle and asset references ('asset:key') are left as-is. Comments·favorites are not carried over.
  * If rootAs is given, the root means the (already existing) page with that id — when only the root's blocks are to be reused.
  * Returns: { root, pages: [root, ...rest] }
  */
@@ -219,7 +219,7 @@ function removeTemplate(tplId) {
   return true
 }
 /** Ids of template edit pages (and their subpages·rows). They are working copies temporarily taken out into the document,
- *  so they are not exposed to search·notifications·export (all)·sidebar·favorites·recent·backlinks·mention candidates (reopened via "고치기" in the template window). */
+ *  so they are not exposed to search·notifications·export (all)·sidebar·favorites·recent·backlinks·mention candidates (reopened via "Fix" in the template window). */
 const NO_IDS = new Set()
 /** Edit pages currently taken out. Exclude ones whose template being edited was deleted (no way back, so they show in the tree like normal pages). */
 const tplEditRoots = () => S.doc.pages.filter((p) => p.tplEdit && tplById(p.tplEdit))
@@ -275,7 +275,7 @@ function tplEditBanner(p) {
     } }, tt('Discard changes')),
     edit && h('button', { title: tt('Unlink from the template and keep this as a regular note'), onclick: () => commit(() => { delete p.tplEdit }) }, tt('Keep as regular note')))
 }
-/** Pick · manage templates. mode: new (new page) · apply (start an empty page from a template) · insert (/템플릿: insert at the block) */
+/** Pick · manage templates. mode: new (new page) · apply (start an empty page from a template) · insert (/Template: insert at the block) */
 function openTemplates({ mode = 'new', pageId = null, blockId = null } = {}) {
   if (!needEdit()) return
   const P = openPanel(mode === 'new' ? tt('🧩 Note templates') : mode === 'apply' ? tt('🧩 Start from a template') : tt('🧩 Insert a template'))

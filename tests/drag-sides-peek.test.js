@@ -25,7 +25,7 @@ const { open, check, fails } = require('./lib/blocks-env')
       { type: 'toggle', html: 'fold', open: true }, { type: 'code', text: 'let x = 1' }, { type: 'divider' }, { type: 'equation', tex: 'x^2' },
       { type: 'table', hrow: true, rows: [['a', 'b'], ['c', 'd']] }, { type: 'page', page: 'p2' },
     ]
-    const extra = [{ id: 'p2', title: '하위', icon: '', parent: 'p1', blocks: [] }]
+    const extra = [{ id: 'p2', title: 'Sub', icon: '', parent: 'p1', blocks: [] }]
     for (const k of kinds) {
       for (const side of ['left', 'right']) {
         await load([{ id: 'top', type: 'p', html: 'top' }, { id: 'x', ...k }, { id: 'm', type: 'p', html: 'MOVE' }], extra)

@@ -44,7 +44,7 @@ fs.copyFileSync(SRC, COPY)
   // Cleanup on property deletion · type change
   const doc = { format: 'offidia/notes', version: 1, docId: 't2', title: 'T', home: 'db1', pages: [
     { id: 'db1', title: 'DB', parent: null, blocks: [], db: { props: [{ id: 'title', name: 'Name', type: 'title' }, { id: 'a', name: 'A', type: 'number', format: 'number' }, { id: 'b', name: 'B', type: 'select', options: [{ id: 'o1', name: 'x', color: 'default' }] }],
-      views: [{ id: 'v1', name: '표', type: 'table', sorts: [], hidden: [], widths: {}, group: 'b', subGroup: 'a', subGroupCfg: { step: 10 }, calc: { a: 'sum', b: 'unique' }, colCalc: { prop: 'a', fn: 'sum' },
+      views: [{ id: 'v1', name: 'Table', type: 'table', sorts: [], hidden: [], widths: {}, group: 'b', subGroup: 'a', subGroupCfg: { step: 10 }, calc: { a: 'sum', b: 'unique' }, colCalc: { prop: 'a', fn: 'sum' },
         filters: [{ group: 'or', items: [{ prop: 'a', op: 'gt', value: 1 }, { prop: 'b', op: 'is', value: 'o1' }, { group: 'and', items: [{ prop: 'a', op: 'lt', value: 9 }, { group: 'or', items: [{ prop: 'a', op: 'eq', value: 1 }] }] }] }] }] } },
     { id: 'r1', title: 'x', parent: 'db1', blocks: [], props: { a: 5, b: 'o1' } }], assets: {} }
   ok(await page.evaluate((d) => window.offidia.loadDoc(d), doc), 'load 2')

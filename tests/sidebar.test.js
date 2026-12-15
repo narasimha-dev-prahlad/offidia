@@ -115,7 +115,7 @@ const errs = []
   // rename escape cancels
   await page.click(`.tree .tnode[data-id="${copy.id}"]`, { button: 'right' })
   await page.click('.menu .item:has-text("Rename")')
-  await page.keyboard.type('버림'); await page.keyboard.press('Escape')
+  await page.keyboard.type('Discard'); await page.keyboard.press('Escape')
   ok((await doc()).pages.find((p) => p.id === copy.id).title === 'New name' && !(await ev(() => !!document.querySelector('.dbpop'))), 'rename Esc cancels')
   // --- move
   await page.click(`.tree .tnode[data-id="${copy.id}"]`, { button: 'right' })

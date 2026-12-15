@@ -504,7 +504,7 @@ async function notionFetchAsset1(C, url, key0, kind, label, quiet) {
     }, { due: notionDue(url) })
   } catch { return failed() }
   if (msg) { if (!quiet) C.skipped.push(msg); keep({ msg }); return '' }
-  // 2) Encode (NOTION_PACE.bake at a time): images re-encoded WebP at chosen level. Not-shrunk things (small images · animated PNG · '줄이지 않기') stay original
+  // 2) Encode (NOTION_PACE.bake at a time): images re-encoded WebP at chosen level. Not-shrunk things (small images · animated PNG · 'Do not shrink') stay original
   const type = IMG_EXT[extOf(nameOfUrl(url))]
   if (kind === 'image' && !/^image\//.test(blob.type) && type) blob = new Blob([blob], { type }) // Image with unspecified format
   const size = blob.size
@@ -514,7 +514,7 @@ async function notionFetchAsset1(C, url, key0, kind, label, quiet) {
     got = await notionTurn(C, C.bk, NOTION_PACE.bake, async () => {
       const sm = kind === 'image' ? await notionShrink(C, blob, label) : ''
       const data = sm || await readAsDataURL(blob)
-      if (!validAssetData(data) || (kind === 'image' && !/^data:image\//i.test(data))) throw new Error('형식') // i18n-ignore — the catch right below swallows it, so it never reaches the screen
+      if (!validAssetData(data) || (kind === 'image' && !/^data:image\//i.test(data))) throw new Error('Format') // i18n-ignore — the catch right below swallows it, so it never reaches the screen
       const key = (kind === 'image' ? 'img-' : 'file-') + cyrb53(data).toString(36)
       const stored = await keep({ key, data, ...(kind === 'image' && lv ? { lv } : null) })
       return [key, data, stored ? fk : '']
@@ -691,7 +691,7 @@ async function notionScan(C) {
 
 // ---- Reading: pages · blocks · databases ----
 /** Progress. step: items read (page · data source · row counts 1). 0 changes text only. kind: 'page' (incl. data source) | 'row' */
-async function notionTick(C, what, step = 1, kind = 'page', head = '') { // head: text instead of front part ('… 읽는 중…')
+async function notionTick(C, what, step = 1, kind = 'page', head = '') { // head: text instead of front part ('… Reading…')
   if (step) {
     C.n += step
     C.nK[kind] += step
@@ -712,7 +712,7 @@ async function notionTick(C, what, step = 1, kind = 'page', head = '') { // head
   await C.prog.set((head || tt('Reading {what}…', { what: what || tt('Untitled') })) + ' · ' + tt('Notes {pages} · Databases {dbs} · Rows {rows}', { pages: s.pages, dbs: s.dbs, rows: s.rows }) + (files ? ' · ' + files : ''),
     Math.min(0.95, 0.03 + 0.92 * Math.min(1, C.n / C.est)), notionEta(C))
 }
-/** Progress window sub-line: '120 / 900개 · 남은 시간 약 6분 · 오후 3:42쯤 끝남'.
+/** Progress window sub-line: '120 / 900 items · about 6 minutes remaining · ends around 3:42 PM'.
  *  Remaining = remaining pages × per-page average + remaining rows × per-row average (cumulative from start). End time follows slowly with 30s constant, text changes every 3s only */
 function notionEta(C, now = Date.now()) {
   const num = (n) => n.toLocaleString(UI_LOCALE)
@@ -1172,7 +1172,7 @@ function notionStatusOpts(cfg) {
   const opts = notionOpts(cfg.options), groups = (Array.isArray(cfg.groups) ? cfg.groups : []).filter(isObj)
   groups.forEach((g, gi) => {
     const nm = str(g.name).toLowerCase()
-    const grp = /complete|done|완료/.test(nm) ? 'done' : /progress|doing|진행/.test(nm) ? 'doing' : /to.?do|not started|시작|할 ?일/.test(nm) ? 'todo'
+    const grp = /complete|done|Done/.test(nm) ? 'done' : /progress|doing|in progress/.test(nm) ? 'doing' : /to.?do|not started|start|to-do/.test(nm) ? 'todo'
       : gi === 0 ? 'todo' : gi === groups.length - 1 ? 'done' : 'doing'
     for (const oid of Array.isArray(g.option_ids) ? g.option_ids : []) { const o = opts.find((x) => x.nid === oid); if (o) o.group = grp }
   })
@@ -1308,7 +1308,7 @@ const NOTION_DATE_SPAN = { past_week: ['one_week_ago', 'today'], next_week: ['to
 /** Status group name → offidia status group */
 function notionStatusGroup(name) {
   const nm = str(name).toLowerCase()
-  return /complete|done|완료/.test(nm) ? 'done' : /progress|doing|진행/.test(nm) ? 'doing' : /to.?do|not started|시작|할 ?일/.test(nm) ? 'todo' : ''
+  return /complete|done|Done/.test(nm) ? 'done' : /progress|doing|in progress/.test(nm) ? 'doing' : /to.?do|not started|start|to-do/.test(nm) ? 'todo' : ''
 }
 /** One condition: property p, Notion filter type key (key) and below { op: value } → offidia condition (or group). Null if unmovable */
 function notionCond(C, p, key, c) {

@@ -19,7 +19,7 @@
 //     leave the version "unknown" (?…). The next watch · write re-compares against the server's content.
 //     On a server giving neither ETag nor Last-Modified, changes elsewhere go unnoticed (the last writer wins).
 // · Changes that could not be uploaded also remain in this browser's draft, as with cloud (draftWanted in app-mode-save.js).
-// · Disconnecting from the status menu stops auto-reconnecting to this address on later opens too (localStorage offidia:dav-off:<경로>).
+// · Disconnecting from the status menu stops auto-reconnecting to this address on later opens too (localStorage offidia:dav-off:<Path>).
 //   Reconnecting via the connect guide clears it.
 const DAV_PAGE = /^https?:$/.test(location.protocol)
 // Save · watch intervals (ms): each save uploads the whole file and a watch is one HEAD, so slightly slower than local, a bit faster than cloud

@@ -3,7 +3,7 @@
 // creator and last editor (page by · editor — editing in this app drops the last editor), filters · groups · formulas · text values, type change (multi-select → people),
 // person mentions in text (sanitization · rendered with the current name · inserted via the "@" menu), comment authors, page-info creator, members and avatar assets kept in saved text,
 // merging with another document (same Notion id = same member, a different person with a colliding id gets a new id — references follow),
-// nameless members ("이름 없는 사용자 N") · fixing members (document menu › People… — recognizes the created page and fills the name, undo, kept after re-import).
+// nameless members ("Unnamed user N") · fixing members (document menu › People… — recognizes the created page and fills the name, undo, kept after re-import).
 const H = require('./lib/harness'), { ok, eq } = H
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
 const T0 = '2026-01-02T03:04:05.000Z', T1 = '2026-05-05T00:00:00.000Z'
@@ -132,7 +132,7 @@ const DOC = {
     eq('merge: no duplicate of the same person', d.people.filter((x) => x.notion === 'n1').length, 1)
   }
   // ---- Nameless members · fixing members (document menu › People…) ----
-  // People whose names Notion hides arrive with an empty name: told apart as "이름 없는 사용자 N", and the name is filled from the page created in People…
+  // People whose names Notion hides arrive with an empty name: told apart as "Unnamed user N", and the name is filled from the page created in People…
   const DOC2 = { format: 'offidia/notes', version: 1, docId: 'people-test-2', title: 'People 2', home: 'h2',
     people: [{ id: 'u-a', name: '', notion: 'na' }, { id: 'u-b', name: '', notion: 'nb' }, { id: 'u-c', name: 'Cho' }],
     pages: [
@@ -143,7 +143,7 @@ const DOC = {
   ok(await page.evaluate((x) => window.offidia.loadDoc(x), DOC2), 'nameless: loadDoc')
   await page.evaluate(() => { location.hash = '#p/h2' })
   await page.waitForSelector('.blk[data-id="m1"] span[data-person]')
-  eq('nameless: told apart as "Name 없는 사용자 N" (mention · names)', [await page.$eval('.blk[data-id="m1"] span[data-person]', (e) => e.textContent), await ev(`[personName('u-a'), personName('u-b'), personName('u-c')]`)],
+  eq('nameless: told apart as "Name Nonexistent user N" (mention · names)', [await page.$eval('.blk[data-id="m1"] span[data-person]', (e) => e.textContent), await ev(`[personName('u-a'), personName('u-b'), personName('u-c')]`)],
     ['@Unnamed user 2', ['Unnamed user 1', 'Unnamed user 2', 'Cho']])
   await ev(`setMode('edit')`)
   await ev(`openDocumentMenu(ui.wsName)`)

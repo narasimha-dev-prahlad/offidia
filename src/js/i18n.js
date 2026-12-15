@@ -72,7 +72,7 @@ const fmtMonth = (m) => uiFmt({ month: 'short' }, 2000, m)
 const fmtYear = (y) => String(y)
 /** 3:00 PM */
 const fmtHM = (hh, mm) => `${hh % 12 || 12}:${uiPad2(mm)} ${hh < 12 ? 'AM' : 'PM'}`
-/** Weekday name. i: 0(Sun)~6(Sat). form: 'short'(일 · Sun · 周日 · 日) | 'long'(일요일 · Sunday · 星期日 · 日曜日) */
+/** Weekday name. i: 0(Sun)~6(Sat). form: 'short' | 'long' */
 const UI_DOW = {
   en: { short: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], long: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] },
 }
@@ -92,8 +92,7 @@ async function setUiLang(lang) {
   if (S.detached && !F.handle && dirty() && !(await modal({ title: tt('Unsaved new document'),
     body: tt('Changing the language reopens this window with this HTML file’s document. The unsaved new document will be lost. Press Ctrl+S to save it first.'),
     actions: [{ label: tt('Cancel'), value: false }, { label: tt('Change without saving'), value: true, danger: true }] }))) return
-  try { if (next) localStorage.setItem(UI_LANG_KEY, JSON.stringify(next)); else localStorage.removeItem(UI_LANG_KEY) } catch { /* Environment where storage cannot be written */ }
-  await window.offidiaMobile?.rememberSetting(UI_LANG_KEY, next)
+  lsSet(UI_LANG_KEY, next)
   try {
     endRun()
     if (F.handle && dirty()) await flush()

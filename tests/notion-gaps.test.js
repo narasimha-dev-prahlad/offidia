@@ -26,20 +26,20 @@ const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main
 const P = (style, runs, num) => `<w:p><w:pPr>${style ? `<w:pStyle w:val="${style}"/>` : ''}${num ? `<w:numPr><w:ilvl w:val="${num[1]}"/><w:numId w:val="${num[0]}"/></w:numPr>` : ''}</w:pPr>${runs}</w:p>`
 const R = (t, pr = '') => `<w:r>${pr ? `<w:rPr>${pr}</w:rPr>` : ''}<w:t xml:space="preserve">${t}</w:t></w:r>`
 const docXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ${W}><w:body>
-${P('Title', R('워드 Title'))}
-${P('Heading1', R('첫 장'))}
-${P('', R('Medium ') + R('굵게', '<w:b/>') + R(' ') + R('기울임', '<w:i/>') + R(' ') + R('밑줄', '<w:u w:val="single"/>') + R(' ') + R('Cancel', '<w:strike/>') + R(' ') + R('형광', '<w:highlight w:val="yellow"/>') + R(' ') + `<w:hyperlink r:id="rId5">${R('Link')}</w:hyperlink>`)}
+${P('Title', R('Word Title'))}
+${P('Heading1', R('First sheet'))}
+${P('', R('Medium ') + R('Bold', '<w:b/>') + R(' ') + R('Italic', '<w:i/>') + R(' ') + R('Underline', '<w:u w:val="single"/>') + R(' ') + R('Cancel', '<w:strike/>') + R(' ') + R('Highlight', '<w:highlight w:val="yellow"/>') + R(' ') + `<w:hyperlink r:id="rId5">${R('Link')}</w:hyperlink>`)}
 ${P('', '')}
-${P('', R('글머리 1'), [1, 0])}
-${P('', R('글머리 1-1'), [1, 1])}
-${P('', R('글머리 2'), [1, 0])}
-${P('', R('번호 1'), [2, 0])}
-${P('', R('번호 2'), [2, 0])}
-<w:tbl><w:tr><w:trPr><w:tblHeader/></w:trPr><w:tc>${P('', R('Name'))}</w:tc><w:tc>${P('', R('Value'))}</w:tc></w:tr><w:tr><w:tc>${P('', R('가'))}</w:tc><w:tc>${P('', R('1'))}</w:tc></w:tr></w:tbl>
+${P('', R('Heading 1'), [1, 0])}
+${P('', R('Heading 1-1'), [1, 1])}
+${P('', R('Heading 2'), [1, 0])}
+${P('', R('Number 1'), [2, 0])}
+${P('', R('Number 2'), [2, 0])}
+<w:tbl><w:tr><w:trPr><w:tblHeader/></w:trPr><w:tc>${P('', R('Name'))}</w:tc><w:tc>${P('', R('Value'))}</w:tc></w:tr><w:tr><w:tc>${P('', R('A'))}</w:tc><w:tc>${P('', R('1'))}</w:tc></w:tr></w:tbl>
 ${P('', `<w:r><w:drawing><wp:inline><a:graphic><a:graphicData><pic:pic><pic:blipFill><a:blip r:embed="rId6"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`)}
 ${P('HTMLPreformatted', R('let a = 1'))}
 ${P('HTMLPreformatted', R('let b = 2'))}
-${P('Quote', R('Quote한 글'))}
+${P('Quote', R('QuoteOne character'))}
 <w:sectPr/></w:body></w:document>`
 const DOCX = zipStore({
   '[Content_Types].xml': '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>',
@@ -48,18 +48,18 @@ const DOCX = zipStore({
   'word/styles.xml': `<?xml version="1.0"?><w:styles ${W}><w:style w:styleId="Title"><w:name w:val="Title"/></w:style><w:style w:styleId="Heading1"><w:name w:val="heading 1"/></w:style><w:style w:styleId="Quote"><w:name w:val="Quote"/></w:style><w:style w:styleId="HTMLPreformatted"><w:name w:val="HTML Preformatted"/></w:style></w:styles>`,
   'word/numbering.xml': `<?xml version="1.0"?><w:numbering ${W}><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:numFmt w:val="bullet"/></w:lvl><w:lvl w:ilvl="1"><w:numFmt w:val="bullet"/></w:lvl></w:abstractNum><w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:numFmt w:val="decimal"/></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num><w:num w:numId="2"><w:abstractNumId w:val="1"/></w:num></w:numbering>`,
   'word/media/image1.png': PNG,
-  'docProps/core.xml': '<?xml version="1.0"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>워드 Document</dc:title></cp:coreProperties>',
+  'docProps/core.xml': '<?xml version="1.0"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Word Document</dc:title></cp:coreProperties>',
 })
 const md5 = crypto.createHash('md5').update(PNG).digest('hex')
 const ENEX = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE en-export SYSTEM "http://xml.evernote.com/pub/evernote-export4.dtd">
-<en-export><note><title>장Views</title><content><![CDATA[<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE en-note SYSTEM "http://xml.evernote.com/pub/enml2.dtd"><en-note><div>Today 살 것</div><div><en-todo checked="true"/>우유</div><div><en-todo checked="false"/>빵</div><div><en-media hash="${md5}" type="image/png"/></div><div style="-en-codeblock:true"><div>x = 1</div><div>y = 2</div></div></en-note>]]></content>
+<en-export><note><title>SheetViews</title><content><![CDATA[<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE en-note SYSTEM "http://xml.evernote.com/pub/enml2.dtd"><en-note><div>Today things to buy</div><div><en-todo checked="true"/>Milk</div><div><en-todo checked="false"/>Bread</div><div><en-media hash="${md5}" type="image/png"/></div><div style="-en-codeblock:true"><div>x = 1</div><div>y = 2</div></div></en-note>]]></content>
 <resource><data encoding="base64">${PNG.toString('base64')}</data><mime>image/png</mime><resource-attributes><file-name>pic.png</file-name></resource-attributes></resource></note>
-<note><title>두 번째 Note</title><content><![CDATA[<en-note><div><b>굵은</b> 글</div></en-note>]]></content></note></en-export>`
+<note><title>Second Note</title><content><![CDATA[<en-note><div><b>Bold</b> text</div></en-note>]]></content></note></en-export>`
 
 ;(async () => {
-  fs.writeFileSync(H.tmp('보고서.docx'), DOCX)
-  fs.writeFileSync(H.tmp('Note북.enex'), ENEX)
+  fs.writeFileSync(H.tmp('Report.docx'), DOCX)
+  fs.writeFileSync(H.tmp('Notebook.enex'), ENEX)
   const { browser, page, errs } = await H.open({ edit: true })
   const ev = (f, a) => page.evaluate(f, a)
   const doc = () => ev(() => window.offidia.doc())
@@ -69,16 +69,16 @@ const ENEX = `<?xml version="1.0" encoding="UTF-8"?>
 
   // ---------- Database setup: status · checkbox · date · text ----------
   const DB = {
-    format: 'offidia/notes', version: 1, title: '빈틈', home: 'home',
+    format: 'offidia/notes', version: 1, title: 'Gap', home: 'home',
     pages: [
-      { id: 'home', title: '홈', parent: null, blocks: [{ id: 'hb1', type: 'p', html: '여기에 DB' }, { id: 'hb2', type: 'database', db: 'db1' }] },
-      { id: 'db1', title: '일', parent: 'home', blocks: [], db: {
+      { id: 'home', title: 'Home', parent: null, blocks: [{ id: 'hb1', type: 'p', html: 'Here DB' }, { id: 'hb2', type: 'database', db: 'db1' }] },
+      { id: 'db1', title: 'Day', parent: 'home', blocks: [], db: {
         props: [{ id: 'title', name: 'Name', type: 'title' },
           { id: 'st', name: 'Status', type: 'status', options: [{ id: 'o1', name: 'Not started', color: 'default', group: 'todo' }, { id: 'o2', name: 'In progress', color: 'blue', group: 'doing' }, { id: 'o3', name: 'Done', color: 'green', group: 'done' }] },
-          { id: 'ck', name: '끝', type: 'checkbox' }, { id: 'dt', name: '끝낸 날', type: 'date' }, { id: 'tx', name: '메모', type: 'text' }],
+          { id: 'ck', name: 'End', type: 'checkbox' }, { id: 'dt', name: 'Finished date', type: 'date' }, { id: 'tx', name: 'Memo', type: 'text' }],
         views: [{ id: 'v1', name: 'Table', type: 'table' }, { id: 'v2', name: 'Feed', type: 'feed' }, { id: 'v3', name: 'Gallery', type: 'gallery' }] } },
-      { id: 'r1', title: '첫 일', parent: 'db1', props: { st: 'o1' }, blocks: [{ id: 'r1b1', type: 'h2', html: '본문 Title' }, { id: 'r1b2', type: 'bullet', html: 'An item' }, { id: 'r1b3', type: 'p', html: 'Link <a href="#p/home" data-page="home">홈</a>' }] },
-      { id: 'r2', title: 'Second 일', parent: 'db1', props: { st: 'o2', tx: '메모 글' }, blocks: [] },
+      { id: 'r1', title: 'First task', parent: 'db1', props: { st: 'o1' }, blocks: [{ id: 'r1b1', type: 'h2', html: 'Body text Title' }, { id: 'r1b2', type: 'bullet', html: 'An item' }, { id: 'r1b3', type: 'p', html: 'Link <a href="#p/home" data-page="home">Home</a>' }] },
+      { id: 'r2', title: 'Second Task', parent: 'db1', props: { st: 'o2', tx: 'Memo text' }, blocks: [] },
     ],
   }
   await load(DB)
@@ -88,10 +88,10 @@ const ENEX = `<?xml version="1.0" encoding="UTF-8"?>
   await page.click(`${dbRoot} .db-tab:has-text("Feed")`)
   await page.waitForSelector(`${dbRoot} .db-feed .db-fcard`)
   eq('Feed: 2 cards', await page.locator(`${dbRoot} .db-fcard`).count(), 2)
-  ok((await page.textContent(`${dbRoot} .db-fcard[data-row="r1"] .fd-body`)).includes('본문 Title'), 'Feed: renders the body')
+  ok((await page.textContent(`${dbRoot} .db-fcard[data-row="r1"] .fd-body`)).includes('Body text Title'), 'Feed: renders the body')
   ok(await ev(() => { const b = document.querySelector('.db-fcard[data-row="r1"] .fd-body'); return b.inert && !b.querySelector('[data-id]') && !b.querySelector('[contenteditable]') }), 'Feed: body is read-only (no data-id/contenteditable, inert)')
   ok(await ev(() => !document.querySelector('.db-fcard[data-row="r2"] .fd-body')), 'Feed: empty body is not rendered')
-  ok((await page.textContent(`${dbRoot} .db-fcard[data-row="r2"] .fd-props`)).includes('메모 글'), 'Feed: properties with values are visible')
+  ok((await page.textContent(`${dbRoot} .db-fcard[data-row="r2"] .fd-props`)).includes('Memo text'), 'Feed: properties with values are visible')
   ok(await ev(() => { const rows = [...document.querySelectorAll('.blocks .blk[data-id]')].map((r) => r.dataset.id); return rows.includes('hb1') && !rows.includes('r1b1') }), 'Rows inside the feed do not count as current-page blocks')
   // Block selection (Ctrl+A twice) does not grab feed rows
   await page.click('.blk[data-id="hb1"] .txt')
@@ -108,7 +108,7 @@ const ENEX = `<?xml version="1.0" encoding="UTF-8"?>
   await page.keyboard.press('Escape')
   // Clicking a card opens the row
   await page.click(`${dbRoot} .db-fcard[data-row="r2"] .fd-head`)
-  await page.waitForFunction(() => [...document.querySelectorAll('.page-title')].some((t) => t.textContent === 'Second 일'))
+  await page.waitForFunction(() => [...document.querySelectorAll('.page-title')].some((t) => t.textContent === 'Second Day'))
   ok(true, 'Feed: clicking a card opens the row')
   await page.keyboard.press('Escape')
   await page.waitForTimeout(100)
@@ -134,9 +134,9 @@ const ENEX = `<?xml version="1.0" encoding="UTF-8"?>
   ok(await page.isVisible(`${dbRoot} .db-auto`), 'Automations: ⚡ button in the DB bar')
   await page.click(`${dbRoot} .db-auto`)
   await page.waitForSelector('.dbpop .auto-pop')
-  await page.click('.dbpop .pb:has-text("새 Automations")')
+  await page.click('.dbpop .pb:has-text("New automation")')
   await page.waitForSelector('.dbpop .auto-edit')
-  await page.fill('.dbpop .auto-name', 'Done 처리')
+  await page.fill('.dbpop .auto-name', 'Done Processing')
   await page.keyboard.press('Enter')
   await page.selectOption('.dbpop .auto-edit label:has(.lb:text-is("Trigger")) select', 'edit')
   await page.selectOption('.dbpop .auto-edit label:has(.lb:text-is("Property")) select', 'ck')
@@ -147,7 +147,7 @@ const ENEX = `<?xml version="1.0" encoding="UTF-8"?>
   await page.selectOption('.dbpop .auto-act >> nth=1 >> select >> nth=0', 'dt')
   await page.waitForTimeout(60)
   let au = (await pageOf('db1')).db.automations
-  eq('Automations: model', au && au.map((a) => ({ name: a.name, trigger: a.trigger, actions: a.actions })), [{ name: 'Done 처리', trigger: { type: 'edit', prop: 'ck', to: true }, actions: [{ prop: 'st', value: 'o3' }, { prop: 'dt', now: true }] }])
+  eq('Automations: model', au && au.map((a) => ({ name: a.name, trigger: a.trigger, actions: a.actions })), [{ name: 'Done Processing', trigger: { type: 'edit', prop: 'ck', to: true }, actions: [{ prop: 'st', value: 'o3' }, { prop: 'dt', now: true }] }])
   await page.keyboard.press('Escape')
   // Checking sets status = done, date = today
   const today = await ev(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` })
@@ -167,17 +167,17 @@ const ENEX = `<?xml version="1.0" encoding="UTF-8"?>
   const r2 = await pageOf('r2')
   ok(!r2.props.ck && r2.props.st === 'o2', 'Automations: does not run when the Where value does not match', r2.props)
   // Page-added trigger + disabling
-  await ev(() => { const d = window.offidia.doc(); d.pages.find((p) => p.id === 'db1').db.automations.push({ id: 'a2', name: '새 일', trigger: { type: 'add' }, actions: [{ prop: 'tx', value: 'Auto 메모' }] }); window.offidia.loadDoc(d); location.hash = '#p/home' })
+  await ev(() => { const d = window.offidia.doc(); d.pages.find((p) => p.id === 'db1').db.automations.push({ id: 'a2', name: 'New task', trigger: { type: 'add' }, actions: [{ prop: 'tx', value: 'Auto Memo' }] }); window.offidia.loadDoc(d); location.hash = '#p/home' })
   await page.waitForTimeout(80)
   await page.click(`${dbRoot} .db-new`)
   await page.keyboard.press('Escape')
   await page.waitForTimeout(80)
   let rows = (await doc()).pages.filter((p) => p.parent === 'db1')
-  ok(rows.length === 3 && rows.some((r) => r.props && r.props.tx === 'Auto 메모' && r.id !== 'r1' && r.id !== 'r2'), 'Automations: new row → memo filled', rows.map((r) => r.props))
+  ok(rows.length === 3 && rows.some((r) => r.props && r.props.tx === 'Auto Memo' && r.id !== 'r1' && r.id !== 'r2'), 'Automations: new row → memo filled', rows.map((r) => r.props))
   await page.click(`${dbRoot} .db-auto`)
   await page.waitForSelector('.dbpop .auto-item')
   eq('Automations: 2 in the list', await page.locator('.dbpop .auto-item').count(), 2)
-  await page.click('.dbpop .auto-item:has-text("새 일") input[type=checkbox]')
+  await page.click('.dbpop .auto-item:has-text("New task") input[type=checkbox]')
   await page.waitForTimeout(60)
   ok((await pageOf('db1')).db.automations.find((a) => a.id === 'a2').off === true, 'Automations: turn off save')
   await page.keyboard.press('Escape')
@@ -185,25 +185,25 @@ const ENEX = `<?xml version="1.0" encoding="UTF-8"?>
   await page.keyboard.press('Escape')
   await page.waitForTimeout(80)
   rows = (await doc()).pages.filter((p) => p.parent === 'db1')
-  ok(rows.length === 4 && rows.filter((r) => r.props && r.props.tx === 'Auto 메모').length === 1, 'Automations: disabled automation does not run')
+  ok(rows.length === 4 && rows.filter((r) => r.props && r.props.tx === 'Auto Memo').length === 1, 'Automations: disabled automation does not run')
   // Normalization: actions pointing at missing properties are dropped; re-normalizing gives the same result
   const norm = await ev(() => { const d = window.offidia.doc(); const db = d.pages.find((p) => p.id === 'db1').db; db.automations.push({ id: 'bad', trigger: { type: 'edit', prop: 'nope' }, actions: [{ prop: 'st', value: 'o1' }] }, { id: 'bad2', trigger: { type: 'add' }, actions: [{ prop: 'nope', value: 1 }] }); window.offidia.loadDoc(d); const a = window.offidia.doc(); window.offidia.loadDoc(a); return [a.pages.find((p) => p.id === 'db1').db.automations.map((x) => x.id), JSON.stringify(window.offidia.doc().pages.find((p) => p.id === 'db1').db) === JSON.stringify(a.pages.find((p) => p.id === 'db1').db)] })
   eq('Automations: invalid automations dropped in normalization · idempotent', norm, [[(await pageOf('db1')).db.automations[0].id, 'a2'], true])
 
   // ---------- Page customization: backlinks · page comments ----------
   await load({ format: 'offidia/notes', version: 1, title: 't', home: 'a', pages: [
-    { id: 'a', title: 'A', parent: null, blocks: [{ id: 'ab', type: 'p', html: '본문' }] },
+    { id: 'a', title: 'A', parent: null, blocks: [{ id: 'ab', type: 'p', html: 'Body text' }] },
     { id: 'b', title: 'B', parent: null, blocks: [{ id: 'bb', type: 'p', html: '<a href="#p/a" data-page="a">A</a> Link' }] }] })
   // No button row above the title: Add icon · Add cover · Add comment · page reminder · backlinks are in the ⋯ menu
   ok((await page.locator('.page-tools').count()) === 0, 'Button row: none above the Title')
   await page.click('button[title="More"]')
-  for (const t of ['Add icon', 'Add cover', 'Add comment', 'Add page reminder', 'Backlinks 1개']) ok((await page.locator('.menu .item', { hasText: t }).count()) >= 1, '⋯ menu item: ' + t)
+  for (const t of ['Add icon', 'Add cover', 'Add comment', 'Add page reminder', 'Backlinks']) ok((await page.locator('.menu .item', { hasText: t }).count()) >= 1, '⋯ menu item: ' + t)
   await page.keyboard.press('Escape')
   ok(!(await page.isVisible('.backlinks')), 'Backlinks: collapsed by default, only in the ⋯ menu')
   ok(!(await page.isVisible('.cm-page')), 'Page comment box: closed by default')
   // Expanding via the backlinks menu item shows the list under the title (collapse again with the head button)
   await page.click('button[title="More"]')
-  await page.click('.menu .item:has-text("Backlinks 1개")')
+  await page.click('.menu .item:has-text("Backlinks")')
   ok(await page.isVisible('.backlinks .bl-list'), 'Backlinks: expanded from menu → list, button moves to the list head')
   await page.click('.backlinks .bl-toggle')
   ok(!(await page.isVisible('.backlinks')), 'Backlinks: collapsed again from the list head')
@@ -230,43 +230,43 @@ const ENEX = `<?xml version="1.0" encoding="UTF-8"?>
   eq('Customize page: unknown values dropped in normalization', rt, [null, null].map(() => undefined))
 
   // ---------- Word · Evernote import ----------
-  await load({ format: 'offidia/notes', version: 1, title: '빈', home: 'z', pages: [{ id: 'z', title: '빈 Page', parent: null, blocks: [{ id: 'zb', type: 'p', html: '' }] }] })
+  await load({ format: 'offidia/notes', version: 1, title: 'Empty', home: 'z', pages: [{ id: 'z', title: 'Empty Page', parent: null, blocks: [{ id: 'zb', type: 'p', html: '' }] }] })
   await page.click('.ws-name')
   await page.click('.menu .item:has-text("Import")')
   await page.waitForSelector('.modal .x-form')
   ok((await page.textContent('.modal .x-form')).includes('Word (.docx)'), 'Import guidance mentions Word · Evernote')
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('.modal .acts button.primary')])
-  await chooser.setFiles([H.tmp('보고서.docx'), H.tmp('Note북.enex')])
+  await chooser.setFiles([H.tmp('Report.docx'), H.tmp('Notebook.enex')])
   await page.waitForSelector('.modal:has-text("Import complete")')
   const doneText = await page.textContent('.modal')
   await ev(() => { const b = [...document.querySelectorAll('.modal .acts button')].find((x) => x.textContent === 'OK'); if (b) b.click() })
-  const wd = await byTitle('워드 Document')
+  const wd = await byTitle('Word Document')
   ok(!!wd, 'Word: document title (properties) becomes a page', doneText)
   if (wd) {
     const t = (b) => (b.html || b.text || '').replace(/<[^>]+>/g, '')
     const types = wd.blocks.map((b) => b.type + (b.indent ? '@' + b.indent : '')).join(',')
     eq('Word: block structure', types, 'h1,h1,p,bullet,bullet@1,bullet,number,number,table,image,code,quote')
     const para = wd.blocks[2].html
-    ok(/<b>굵게<\/b>/.test(para) && /<i>기울임<\/i>/.test(para) && /<u>밑줄<\/u>/.test(para) && /<s>Cancel<\/s>/.test(para) && /<mark>형광<\/mark>/.test(para) && /<a href="https:\/\/example\.com\/a">Link<\/a>/.test(para), 'Word: inline formatting and links', para)
+    ok(/<b>Bold<\/b>/.test(para) && /<i>Italic<\/i>/.test(para) && /<u>Underline<\/u>/.test(para) && /<s>Cancel<\/s>/.test(para) && /<mark>Highlighter<\/mark>/.test(para) && /<a href="https:\/\/example\.com\/a">Link<\/a>/.test(para), 'Word: inline formatting and links', para)
     const tb = wd.blocks.find((b) => b.type === 'table')
-    ok(tb && tb.hrow && JSON.stringify(tb.rows) === JSON.stringify([['Name', 'Value'], ['가', '1']]), 'Word: table (header row)', tb)
+    ok(tb && tb.hrow && JSON.stringify(tb.rows) === JSON.stringify([['Name', 'Value'], ['A', '1']]), 'Word: table (header row)', tb)
     const im = wd.blocks.find((b) => b.type === 'image')
     ok(im && /^asset:/.test(im.src), 'Word: images become assets', im)
     const code = wd.blocks.find((b) => b.type === 'code')
     eq('Word: consecutive code paragraphs become one code block', code && code.text, 'let a = 1\nlet b = 2')
-    eq('Word: Title-style text', t(wd.blocks[0]), '워드 Title')
+    eq('Word: Title-style text', t(wd.blocks[0]), 'Word Title')
   }
-  const nb = await byTitle('Note북'), n1 = await byTitle('장Views'), n2 = await byTitle('두 번째 Note')
+  const nb = await byTitle('Notebook'), n1 = await byTitle('SheetViews'), n2 = await byTitle('Second Note')
   ok(nb && n1 && n2 && n1.parent === nb.id && n2.parent === nb.id, 'Evernote: notes under the notebook page', [nb && nb.id, n1 && n1.parent, n2 && n2.parent])
   if (n1) {
     const todos = n1.blocks.filter((b) => b.type === 'todo')
-    ok(todos.length === 2 && todos[0].checked === true && !todos[1].checked && /우유/.test(todos[0].html) && /빵/.test(todos[1].html), 'Evernote: to-do boxes', todos)
+    ok(todos.length === 2 && todos[0].checked === true && !todos[1].checked && /Milk/.test(todos[0].html) && /Bread/.test(todos[1].html), 'Evernote: to-do boxes', todos)
     const im = n1.blocks.find((b) => b.type === 'image')
     ok(im && /^asset:/.test(im.src), 'Evernote: attachment images (found by MD5 hash)', n1.blocks.map((b) => b.type))
     const code = n1.blocks.find((b) => b.type === 'code')
     eq('Evernote: Code Blocks', code && code.text, 'x = 1\ny = 2')
   }
-  if (n2) ok(/<b>굵은<\/b>/.test(n2.blocks[0].html), 'Evernote: formatting', n2.blocks)
+  if (n2) ok(/<b>Bold<\/b>/.test(n2.blocks[0].html), 'Evernote: formatting', n2.blocks)
   await page.keyboard.press('Control+z')
   await page.waitForTimeout(100)
   ok((await doc()).pages.length === 1, 'Import: restored with one undo')
@@ -281,16 +281,16 @@ const ENEX = `<?xml version="1.0" encoding="UTF-8"?>
   await fc.setFiles(H.tmp('logo.png'))
   await page.waitForSelector('.dbpop .pq')
   eq('Custom emoji: name suggested from file name', await page.inputValue('.dbpop .pq'), 'logo')
-  await page.fill('.dbpop .pq', '회사로고')
+  await page.fill('.dbpop .pq', 'Company logo')
   await page.keyboard.press('Enter')
   await page.waitForTimeout(80)
   let d = await doc()
-  ok(Array.isArray(d.emojis) && d.emojis.length === 1 && d.emojis[0].name === '회사로고' && /^asset:/.test(d.emojis[0].src) && d.assets[d.emojis[0].src.slice(6)], 'Custom emoji: saved in the document', d.emojis)
+  ok(Array.isArray(d.emojis) && d.emojis.length === 1 && d.emojis[0].name === 'Company logo' && /^asset:/.test(d.emojis[0].src) && d.assets[d.emojis[0].src.slice(6)], 'Custom emoji: saved in the document', d.emojis)
   await page.click('button[title="More"]')
   await page.click('.menu .item:has-text("Add icon")')
   await page.waitForSelector('.menu.epick input')
-  await page.keyboard.type('회사')
-  await page.waitForSelector('.menu.epick .ep-custom button[data-emoji="회사로고"]')
+  await page.keyboard.type('Company')
+  await page.waitForSelector('.menu.epick .ep-custom button[data-emoji="Company logo"]')
   await page.keyboard.press('Enter')
   await page.waitForTimeout(80)
   d = await doc()

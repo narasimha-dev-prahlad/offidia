@@ -41,7 +41,7 @@ function aiCleanCalls(list) {
   return (Array.isArray(list) ? list : []).filter((c) => isObj(c) && isObj(c.function) && str(c.function.name))
     .map((c) => ({ id: str(c.id) || uid('call'), type: 'function', function: { name: str(c.function.name), arguments: str(c.function.arguments) } }))
 }
-/** History → API messages. Failed responses are dropped; each tool call is paired with its result right after it ('중단됨' fills a missing result).
+/** History → API messages. Failed responses are dropped; each tool call is paired with its result right after it ('Stopped' fills a missing result).
  *  Long tool results from earlier questions are shortened. On overflow, drop from the oldest, starting at a user message, keeping all steps of the current question. */
 function aiApiMessages(list, { reasoning = '' } = {}) {
   let out = []
@@ -126,7 +126,7 @@ async function aiReadError(r) {
   const msg = aiErrorMsg(data)
   let text = aiErrorText({ status: r.status, data })
   // Only if model name seems wrong, point to settings        
-  if ((r.status === 404 && !/endpoint|tool|polic/i.test(msg)) || /(model|모델)\b[^.]{0,40}\b(not found|does not exist|not exist|invalid|unknown|not available)|\b(invalid|unknown) model|no such model|not a valid model/i.test(msg))
+  if ((r.status === 404 && !/endpoint|tool|polic/i.test(msg)) || /(model|Model)\b[^.]{0,40}\b(not found|does not exist|not exist|invalid|unknown|not available)|\b(invalid|unknown) model|no such model|not a valid model/i.test(msg))
     text += ' — ' + tt('Check the model name in AI provider settings')
   return { status: r.status, msg, text }
 }

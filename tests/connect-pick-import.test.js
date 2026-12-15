@@ -4,7 +4,7 @@
 // - Cancelling changes nothing (view mode stays) · for a file that cannot be imported, only says to pick this HTML file
 // - Picking and importing from Ctrl+S also downloads no copy · picking this HTML file connects as before
 // - Dropping .md · a folder · plain HTML in view mode continues to import instead of only showing a notice (connect guide → edit without connecting)
-// - To avoid confusion: the last line of the connect guide "다른 파일을 열려면 [가져오기…]" → edit without connecting + import dialog, with no file picker (no download from Ctrl+S either)
+// - To avoid confusion: the last line of the connect guide "To open another file, [Import…]" → edit without connecting + import dialog, with no file picker (no download from Ctrl+S either)
 // - The same with a real FileSystemFileHandle (a handle received by dropping): .md asks no permission, and this HTML file asks for write permission as before
 const H = require('./lib/harness'), { ok, eq } = H
 const fs = require('fs'), path = require('path')
@@ -70,7 +70,7 @@ const PICK = () => {
   ok(await page.evaluate(() => typeof window.showOpenFilePicker === 'function'), 'setup: file access is available')
   eq('setup: view mode', await ev('S.mode'), 'view')
 
-  // ---- 0. Last line of the connect guide: "다른 파일을 열려면 [가져오기…]" → edit without connecting + import dialog → Choose file... → .md ----
+  // ---- 0. Last line of the connect guide: "To open another file, [Import…]" → edit without connecting + import dialog → Choose file... → .md ----
   await page.click('.mode-btn')
   await title('Save to this file in real time')
   ok(/To open other files such as Markdown or Word, use Import…/.test(await page.textContent('.modal .sc-import')), 'guide: says how to open other files (import)', await page.textContent('.modal'))
@@ -140,11 +140,11 @@ const PICK = () => {
   // ---- 5. Ctrl+S → Choose file... → .md: imports and downloads no copy ----
   await page.keyboard.press('Control+s')
   await title('Save to this file in real time')
-  await pick({ name: 'save.md', text: '# save 대신\n\n내용\n' })
+  await pick({ name: 'save.md', text: '# save Instead\n\nContent\n' })
   await press('Choose file…'); await title('Not an offidia document')
   await press('Import as notes'); await done()
   await page.waitForTimeout(300)
-  eq('ctrl+s: imported, edit mode, no download', [(await titles()).includes('save 대신'), (await state()).mode, downloads], [true, 'edit', 0])
+  eq('ctrl+s: imported, edit mode, no download', [(await titles()).includes('save Instead'), (await state()).mode, downloads], [true, 'edit', 0])
 
   // ---- 6. Picking this HTML file connects as before ----
   await reset()
@@ -155,7 +155,7 @@ const PICK = () => {
   eq('own html: connects (write permission asked as before)', await state(), { mode: 'edit', connected: true, perm: ['readwrite'], modal: false })
 
   // ---- 6b. A real FileSystemFileHandle: receive a real handle by dropping (the app's own drop handling is blocked) and have the picker return it ----
-  // Headless always rejects write-permission requests — the old code asked for permission first even for .md and ended here with "쓰기 권한이 없어…"
+  // Headless always rejects write-permission requests — the old code asked for permission first even for .md and ended here with "No write permission…"
   const realPick = async (p) => {
     await page.evaluate(() => {
       window.__cap = (e) => { e.preventDefault(); e.stopImmediatePropagation(); if (e.type === 'drop') window.__hp = e.dataTransfer.items[0].getAsFileSystemHandle() }

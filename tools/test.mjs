@@ -85,10 +85,10 @@ function runOne(file) {
       const lines = out.split(/\r?\n/)
       const pass = lines.filter((l) => OK.test(l)).length, failLines = lines.filter((l) => FAIL.test(l))
       let why = ''
-      if (timedOut) why = `제한 시간 ${opt.timeout}초 초과`
-      else if (code === 3) why = '준비 안 됨'
-      else if (!failLines.length && code !== 0) why = `종료 코드 ${code}`
-      else if (!failLines.length && !pass) why = '단언이 하나도 없음'
+      if (timedOut) why = `Timeout ${opt.timeout}s exceeded`
+      else if (code === 3) why = 'Not ready'
+      else if (!failLines.length && code !== 0) why = `Exit code ${code}`
+      else if (!failLines.length && !pass) why = 'No assertions'
       resolve({ name, pass, fail: failLines.length, failLines, why, ok: !failLines.length && !why, sec: (Date.now() - t0) / 1000, tail: lines.filter((l) => l.trim()).slice(-12) })
     })
   })

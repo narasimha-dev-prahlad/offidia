@@ -51,7 +51,7 @@ const { ok, info, boot, full } = require('./lib/db-full-env')
   await setView('v8')
   ok(await J(`!document.querySelector('.fm-mode') && !!document.querySelector('.fm-card.fill')`), 'locked: form is fill-only')
   let n0 = await J(`dbRows(dbPageOf('D')).length`)
-  await page.locator('.fm-field[data-prop="title"] input').fill('Lock 중 Submit'); await page.locator('.fm-submit').click(); await w8(250)
+  await page.locator('.fm-field[data-prop="title"] input').fill('Lock Submit'); await page.locator('.fm-submit').click(); await w8(250)
   ok(await J(`dbRows(dbPageOf('D')).length`) === n0 + 1, 'locked: form submit still adds a row (values allowed)'); ok((await struct()).replace('"next\\":8', '"next\\":7') === s0 || (await struct()).replace('"next":8', '"next":7') === s0, 'locked: form structure unchanged (except ID counter)'); s0 = await struct()
   // Chart settings
   await setView('v7'); await page.locator('.db-more').click(); await w8(120); ok(!(await J(`!!document.querySelector('.dbpop [data-kind]')`)), 'locked: chart settings hidden'); await closeAll()
@@ -70,7 +70,7 @@ const { ok, info, boot, full } = require('./lib/db-full-env')
   // Values stay editable: cell edits, buttons, board drag, timeline bars
   await page.locator('.db-tr[data-row="r2"] [data-prop="num"]').click(); await w8(100); await page.keyboard.press('Control+a'); await page.keyboard.type('99'); await page.keyboard.press('Enter'); await w8(200)
   ok(await J(`pageById('r2').props.num`) === 99, 'locked DB: cell edit allowed')
-  await E(`commit(() => { /* Button 열을 보이게 */ })`)
+  await E(`commit(() => { /* Button Show the column */ })`)
   await page.locator('.db-tr[data-row="r2"] .db-btn').scrollIntoViewIfNeeded(); await page.locator('.db-tr[data-row="r2"] .db-btn').click(); await w8(200)
   ok(await J(`pageById('r2').props.st`) === 'o3', 'locked DB: button property runs (values)')
   await same('locked: structure unchanged after value edits')
@@ -123,16 +123,16 @@ const { ok, info, boot, full } = require('./lib/db-full-env')
   const g0 = await sig()
   const still = async (m) => { const g = await sig(); ok(g === g0, 'view mode: ' + m, g === g0 ? null : diff(g0, g)) }
   ok(await J(`!document.querySelector('.db-filter') && !document.querySelector('.db-new') && !document.querySelector('.db-rh') && !document.querySelector('.db-th .rz')`), 'view mode: no edit controls')
-  for (const v of ['표', '보드', '갤러리', '목록', '캘린더', '타임라인', '차트', '양식', '그룹표']) {
+  for (const v of ['Table', 'Board', 'Gallery', 'List', 'Calendar', 'Timeline', 'Chart', 'Form', 'Group table']) {
     await page.locator('.db-tab').filter({ hasText: new RegExp('^\\S*\\s*' + v + '$') }).first().click(); await w8(250)
     ok(await J(`document.querySelector('.db-tab.on').textContent`).then((x) => x.includes(v)), 'view mode: switch to ' + v)
   }
   await still('view switching')
   // Group table: collapse, search
   await page.locator('.db-grp .db-gh .tg').first().click(); await w8(120); ok(await J(`!!document.querySelector('.db-grp.folded')`), 'view mode: group fold on screen'); await still('group fold')
-  await page.locator('.db-sbox').click(); await page.locator('.db-search').fill('자식'); await w8(200); ok(await J(`document.querySelectorAll('.db-tr[data-row]').length`) <= 3, 'view mode: search filters', await J(`document.querySelectorAll('.db-tr[data-row]').length`)); await still('search')
+  await page.locator('.db-sbox').click(); await page.locator('.db-search').fill('Child'); await w8(200); ok(await J(`document.querySelectorAll('.db-tr[data-row]').length`) <= 3, 'view mode: search filters', await J(`document.querySelectorAll('.db-tr[data-row]').length`)); await still('search')
   await page.locator('.db-search').fill(''); await w8(150)
-  await page.locator('.db-tab').filter({ hasText: /표$/ }).first().click(); await w8(200)
+  await page.locator('.db-tab').filter({ hasText: /Table$/ }).first().click(); await w8(200)
   await page.locator('.db-tr[data-row="r1"] .db-sub-tg').click(); await w8(120); ok(await J(`document.querySelectorAll('.db-tr[data-row="r2"]').length`) === 0, 'view mode: sub toggle on screen'); await still('sub toggle')
   await page.locator('.db-tr[data-row="r1"] [data-prop="ck"]').click(); await w8(100); await page.locator('.db-tr[data-row="r1"] [data-prop="num"]').click(); await w8(100)
   ok(!(await J(`!!document.querySelector('.db-cell-input')`)), 'view mode: no cell editor'); await still('cell clicks')
@@ -140,7 +140,7 @@ const { ok, info, boot, full } = require('./lib/db-full-env')
   await page.keyboard.press('Delete'); await still('Delete key')
   await page.locator('.db-more').click(); await w8(120); ok(await J(`!!document.querySelector('.dbpop') && !document.querySelector('.dbpop .vname')`), 'view mode: settings has no edit'); await closeAll()
   // Timeline: unit, bar-drag attempt
-  await page.locator('.db-tab').filter({ hasText: '타임라인' }).first().click(); await w8(400)
+  await page.locator('.db-tab').filter({ hasText: 'Timeline' }).first().click(); await w8(400)
   await page.locator('.tl-unit[data-unit="month"]').click(); await w8(300); ok(await J(`document.querySelector('.tl-unit.on').dataset.unit`) === 'month', 'view mode: timeline unit on screen'); await still('timeline unit')
   await page.locator('.tl-unit[data-unit="day"]').click(); await w8(300)
   await E(`document.querySelector('.tl-barx[data-row="r4"]').scrollIntoView({ inline: 'center', block: 'nearest' })`); await w8(200)
@@ -148,18 +148,18 @@ const { ok, info, boot, full } = require('./lib/db-full-env')
   ok(await J(`!document.querySelector('.tl-dot')`), 'view mode: no dependency dots')
   if (await J('!!PEEK')) { await E('closePeek()'); await w8(150) }
   // Board-card drag attempt, calendar navigation
-  await page.locator('.db-tab').filter({ hasText: '보드' }).first().click(); await w8(250)
+  await page.locator('.db-tab').filter({ hasText: 'Board' }).first().click(); await w8(250)
   c = await t.center('.db-card[data-row="r2"]'); const cc = await t.center('.db-col[data-col="o1"]'); await t.drag({ x: c.x, y: c.b.y + 10 }, cc); await still('board drag attempt')
   if (await J('!!PEEK')) { await E('closePeek()'); await w8(150) }
-  await page.locator('.db-tab').filter({ hasText: '캘린더' }).first().click(); await w8(250)
+  await page.locator('.db-tab').filter({ hasText: 'Calendar' }).first().click(); await w8(250)
   await page.locator('.db-cal-h button[title="Next month"]').click(); await w8(150); await still('calendar nav')
   // Form: input works, submit blocked
-  await page.locator('.db-tab').filter({ hasText: '양식' }).first().click(); await w8(250)
+  await page.locator('.db-tab').filter({ hasText: 'Form' }).first().click(); await w8(250)
   if (await page.locator('.fm-again').count()) { await page.locator('.fm-again').click(); await w8(150) }
-  await page.locator('.fm-field[data-prop="title"] input').fill('읽기 모드'); await w8(50)
+  await page.locator('.fm-field[data-prop="title"] input').fill('Read mode'); await w8(50)
   ok(await J(`document.querySelector('.fm-submit').disabled`), 'view mode: submit disabled'); await page.locator('.fm-field[data-prop="title"] input').press('Enter'); await w8(100); await still('form typing + Enter')
   // Open row (side pane) → close
-  await page.locator('.db-tab').filter({ hasText: /표$/ }).first().click(); await w8(200)
+  await page.locator('.db-tab').filter({ hasText: /Table$/ }).first().click(); await w8(200)
   await page.locator('.db-tr[data-row="r4"] .db-td.title').click(); await w8(300); ok(await J('!!PEEK'), 'view mode: row opens in peek')
   await page.locator('.peek .db-props [data-prop="ck"]').click(); await w8(100)
   await page.keyboard.press('Escape'); await w8(200); await still('peek open/close')

@@ -9,7 +9,7 @@
   const cell = (db, row, prop) => $(`.db[data-db="${db}"] [data-row="${row}"][data-prop="${prop}"]`)
   try {
     E('go("h")'); await sleep(50)
-    const relId = propByName('T', '프로젝트').id, idId = propByName('T', '번호').id, fId = propByName('T', '첨부').id, btnId = propByName('T', '완료 처리').id
+    const relId = propByName('T', 'Project').id, idId = propByName('T', 'Number').id, fId = propByName('T', 'Attachment').id, btnId = propByName('T', 'Mark as done').id
     const pairId = pg('P').db.props.find((p) => p.type === 'relation').id
     // ---- Save round-trip: docText → parse → normalize → same document
     const canon = 'const canon = (v) => Array.isArray(v) ? v.map(canon) : v && typeof v === \'object\' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])])) : v;'
@@ -22,26 +22,26 @@
     ok('assets survive roundtrip', E(`Object.keys(parseDocText(${JSON.stringify(text)}).assets).length`), Object.keys(D().assets).filter((k) => text.includes('asset:' + k)).length)
     // ---- CSV · Markdown
     const csv = E(`csvOf('T', 'v1')`).split('\r\n')
-    ok('csv head', csv[0], '이름,상태,가격,수량,기간,끝,태그,합,글,마감,큰가,순환,프로젝트,예산 합,롤업식,번호,첨부')
-    ok('csv row1', csv[1], '하나,시작 전,10,5,2026-12-01 → 2026-12-05,No,"A, B",50,하나 / 50,2026-12-12,No,,"알파, 감마",150,77,TASK-1,"dot.png, 메모.txt, https://example.com/a/pic.jpg, docs/spec.pdf"')
+    ok('csv head', csv[0], 'Name,Status,Price,Quantity,Period,End,Tag,Total,Text,Due date,Big,Cycle,Project,Budget total,Rollup formula,Number,Attachment')
+    ok('csv row1', csv[1], 'One,Not started,10,5,2026-12-01 → 2026-12-05,No,"A, B",50,One / 50,2026-12-12,No,,"Alpha, Gamma",150,77,TASK-1,"dot.png, Memo.txt, https://example.com/a/pic.jpg, docs/spec.pdf"')
     const md = E(`dbToMarkdown(dbPageOf('T'))`).split('\n')
-    ok('md head (button excluded)', md[0].includes('완료 처리'), false)
-    ok('md row1', md[2], '| 하나 | 시작 전 | 10 | 5 | Dec 1, 2026 → Dec 5, 2026 |  | A, B | 50 | 하나 / 50 | Dec 12, 2026 |  |  | 알파, 감마 | 150 | 77 | TASK-1 | dot.png, 메모.txt, pic.jpg, spec.pdf |')
+    ok('md head (button excluded)', md[0].includes('Mark as done'), false)
+    ok('md row1', md[2], '| One | Not started | 10 | 5 | Dec 1, 2026 → Dec 5, 2026 |  | A, B | 50 | One / 50 | Dec 12, 2026 |  |  | Alpha, Gamma | 150 | 77 | TASK-1 | dot.png, Memo.txt, pic.jpg, spec.pdf |')
     const rmd = E(`rowPropsMarkdown(pageById('r1'))`)
-    ok('row md', [rmd.includes('- **프로젝트**: 알파, 감마'), rmd.includes('[pic.jpg](https://example.com/a/pic.jpg)'), rmd.includes('완료 처리')], [true, true, false])
-    ok('search text', E(`rowSearchText(pageById('r1'))`).includes('번호: TASK-1'), true)
+    ok('row md', [rmd.includes('- **Project**: Alpha, Gamma'), rmd.includes('[pic.jpg](https://example.com/a/pic.jpg)'), rmd.includes('Mark done')], [true, true, false])
+    ok('search text', E(`rowSearchText(pageById('r1'))`).includes('Number: TASK-1'), true)
     // ---- Duplicate a page (two inline DBs and relations)
     const n0 = D().pages.length
     E(`duplicatePage('h')`); await sleep(60)
     const d2 = D(), hc = d2.pages.find((p) => p.title === 'home (copy)')
     const dbc = hc.blocks.filter((b) => b.type === 'database').map((b) => d2.pages.find((p) => p.id === b.db))
-    const Tc = dbc.find((p) => p.title === '작업'), Pc = dbc.find((p) => p.title === '프로젝트')
+    const Tc = dbc.find((p) => p.title === 'Task'), Pc = dbc.find((p) => p.title === 'Project')
     const relc = Tc.db.props.find((p) => p.id === relId), pairc = Pc.db.props.find((p) => p.id === pairId)
     ok('dup: relation retargeted', [relc.db === Pc.id, relc.pair, pairc.db === Tc.id, pairc.pair], [true, pairId, true, relId])
-    const r1c = d2.pages.find((p) => p.parent === Tc.id && p.title === '하나' && p.props[idId] === 1)
+    const r1c = d2.pages.find((p) => p.parent === Tc.id && p.title === 'One' && p.props[idId] === 1)
     const pcRows = d2.pages.filter((p) => p.parent === Pc.id)
     ok('dup: row links point to copies', [!!r1c, r1c.props[relId].every((id) => pcRows.some((r) => r.id === id)), r1c.props[relId].length], [true, true, 2])
-    ok('dup: pair links point to copies', pcRows.find((r) => r.title === '알파').props[pairId].every((id) => d2.pages.find((p) => p.id === id).parent === Tc.id), true)
+    ok('dup: pair links point to copies', pcRows.find((r) => r.title === 'Alpha').props[pairId].every((id) => d2.pages.find((p) => p.id === id).parent === Tc.id), true)
     ok('dup: originals untouched', [pg('r1').props[relId].length, pg('p1').props[pairId].every((id) => pg(id).parent === 'T')], [2, true])
     ok('dup: ids kept in copy', d2.pages.filter((p) => p.parent === Tc.id).map((r) => r.props[idId]).sort((a, b) => a - b), [1, 2, 3, 4, 5, 6, 7])
     E('undo()'); await sleep(40)
@@ -49,14 +49,14 @@
     E('go("h")'); await sleep(40)
     // Duplicate only one DB (the related DB unchanged) → the copy's relation is one-way
     E(`duplicatePage('T')`); await sleep(60)
-    const Tc2 = D().pages.find((p) => p.title === '작업 (copy)')
+    const Tc2 = D().pages.find((p) => p.title === 'Task (copy)')
     ok('dup single db: one-way', [Tc2.db.props.find((p) => p.id === relId).db, Tc2.db.props.find((p) => p.id === relId).pair], ['P', undefined])
     ok('dup single db: originals pair intact', pg('p1').props[pairId].every((id) => pg(id).parent === 'T'), true)
     E('undo()'); await sleep(40); E('go("h")'); await sleep(40)
     // ---- Change types
     const conv = (pid, type) => E(`commit(() => { const d = dbPageOf('T'); convertProp(d, propById(d, '${pid}'), '${type}') })`)
     conv(relId, 'text'); await sleep(20)
-    ok('relation → text', [pg('r1').props[relId], pg('P').db.props.find((p) => p.id === pairId).pair, pg('T').db.props.find((p) => p.id === relId).db], ['알파, 감마', undefined, undefined])
+    ok('relation → text', [pg('r1').props[relId], pg('P').db.props.find((p) => p.id === pairId).pair, pg('T').db.props.find((p) => p.id === relId).db], ['Alpha, Gamma', undefined, undefined])
     conv(relId, 'relation'); await sleep(20)
     ok('text → relation (own DB, no matching title)', [pg('T').db.props.find((p) => p.id === relId).db, pg('r1').props[relId]], ['T', undefined])
     E('undo(); undo()'); await sleep(20)
@@ -79,14 +79,14 @@
     E('undo()'); await sleep(20)
     // Duplicate · delete a property
     E(`commit(() => duplicateProp('T', '${fId}'))`); await sleep(20)
-    const fcopy = propByName('T', '첨부 (copy)')
+    const fcopy = propByName('T', 'Attachment (copy)')
     ok('duplicate files prop', pg('r1').props[fcopy.id].length, 4)
     E(`commit(() => deleteProp('T', '${relId}'))`); await sleep(20)
     ok('delete relation prop → pair one-way', [pg('P').db.props.find((p) => p.id === pairId).pair, 'x' + pg('r1').props[relId]], [undefined, 'xundefined'])
-    ok('rollup w/o relation is empty, no crash', cell('T', 'r1', propByName('T', '예산 합').id).textContent, '')
+    ok('rollup w/o relation is empty, no crash', cell('T', 'r1', propByName('T', 'Budget total').id).textContent, '')
     E('undo(); undo()'); await sleep(30)
     // ---- 1.3.0 document backward compatibility: unchanged, with no unknown types/fields
-    const old = { format: 'offidia/notes', version: 1, title: 'old', home: 'a', pages: [{ id: 'a', title: 'DB', blocks: [], db: { props: [{ id: 'title', name: '이름', type: 'title' }, { id: 's', name: '상태', type: 'status', options: [{ id: 'x', name: '시작 전', color: 'default' }, { id: 'y', name: '완료', color: 'green' }] }, { id: 'dd', name: '날짜', type: 'date' }], views: [{ id: 'v', type: 'table' }] } }, { id: 'ar', title: 'row', parent: 'a', blocks: [], props: { s: 'y', dd: '2026-01-02T10:00' } }] }
+    const old = { format: 'offidia/notes', version: 1, title: 'old', home: 'a', pages: [{ id: 'a', title: 'DB', blocks: [], db: { props: [{ id: 'title', name: 'Name', type: 'title' }, { id: 's', name: 'Status', type: 'status', options: [{ id: 'x', name: 'Not started', color: 'default' }, { id: 'y', name: 'Done', color: 'green' }] }, { id: 'dd', name: 'Date', type: 'date' }], views: [{ id: 'v', type: 'table' }] } }, { id: 'ar', title: 'row', parent: 'a', blocks: [], props: { s: 'y', dd: '2026-01-02T10:00' } }] }
     const norm = E(`parseDocText(${JSON.stringify(JSON.stringify(old))})`)
     ok('1.3.0 doc', [norm.pages[0].db.props[1].options.map((o) => o.group), norm.pages[1].props], [['todo', 'done'], { s: 'y', dd: '2026-01-02T10:00' }])
     // Sanitize broken values
@@ -110,8 +110,8 @@
     E(`go('r1')`); await sleep(50)
     ok('row page: props + blocks', [!!$('.db-props'), !!$('.blocks')], [true, true])
     const cnt = pg('r1').blocks.length
-    E(`commit(() => { curPage().blocks.push(newBlock('p', { html: '안녕' })) })`); await sleep(30)
-    ok('block added', [pg('r1').blocks.length, $$('.blk .txt').pop().textContent], [cnt + 1, '안녕'])
+    E(`commit(() => { curPage().blocks.push(newBlock('p', { html: 'Hello' })) })`); await sleep(30)
+    ok('block added', [pg('r1').blocks.length, $$('.blk .txt').pop().textContent], [cnt + 1, 'Hello'])
     E('undo()'); await sleep(30)
     ok('block undo', pg('r1').blocks.length, cnt)
     E('go("h")'); await sleep(40)

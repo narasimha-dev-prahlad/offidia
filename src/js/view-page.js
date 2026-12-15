@@ -64,7 +64,7 @@ function renderPageBody() {
   renderTplHint(p, edit)
 }
 /** ⋯ menu items: add icon, add cover, add comment, page reminder, backlinks (instead of a button row above the title).
- *  If an icon exists, remove it via the picker's '제거'. anchor is the ⋯ button that opened the menu (a row element disappears when the menu closes). */
+ *  If an icon exists, remove it via the picker's 'Remove'. anchor is the ⋯ button that opened the menu (a row element disappears when the menu closes). */
 function pageToolItems(p, edit, anchor) {
   if (!p) return []
   return [

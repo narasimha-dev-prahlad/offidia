@@ -168,7 +168,7 @@ function aiValue(p, v, ctx, dry) {
     case 'number': { const n = typeof v === 'number' ? v : typeof v === 'string' ? parseNum(v) : null; if (n == null || !Number.isFinite(n)) throw bad('a number'); return n }
     case 'checkbox':
       if (typeof v === 'boolean') return v
-      if (typeof v === 'string' || typeof v === 'number') return /^(yes|true|y|✓|✔|o|예|1|checked|on)$/i.test(String(v).trim())
+      if (typeof v === 'string' || typeof v === 'number') return /^(yes|true|y|✓|✔|o|1|checked|on)$/i.test(String(v).trim())
       throw bad('true or false')
     case 'date': {
       const r = typeof v === 'string' ? parseDateRangeLoose(v) : isObj(v) || Array.isArray(v) ? normDateVal(v) : ''
@@ -214,7 +214,7 @@ function aiValue(p, v, ctx, dry) {
   }
   throw aiErr(`"${p.name}" (${p.type}) cannot be set.`)
 }
-/** In commit: put vals in rows. fresh like "새로 만들기" (no edit autos); else setPropVal   */
+/** In commit: put vals in rows. fresh like "Create new" (no edit autos); else setPropVal   */
 function aiSetValues(dbp, row, values, ctx, fresh) {
   for (const [k, v] of Object.entries(values)) {
     const p = aiProp(dbp, k)
@@ -1034,7 +1034,7 @@ aiAddTools([
   },
   {
     name: 'import_csv', label: tt('Import CSV'), icon: 'upload', write: true,
-    description: 'Add rows to a database from CSV text (first line = property names; the Name/이름/제목/Title column becomes the title). Missing properties are created with guessed types. To make a new database from CSV, create_database first (no rows) and import into it.', // i18n-ignore — description given to the model (column names recognizable by the title column)
+    description: 'Add rows to a database from CSV text (first line = property names; the Name/Name/Title/Title column becomes the title). Missing properties are created with guessed types. To make a new database from CSV, create_database first (no rows) and import into it.', // i18n-ignore — description given to the model (column names recognizable by the title column)
     parameters: { type: 'object', required: ['database_id', 'csv'], properties: { database_id: { type: 'string' }, csv: { type: 'string' } } },
     prep(a) {
       const dbp = aiDb(a.database_id, { structure: true }), table = parseCsv(str(a.csv))

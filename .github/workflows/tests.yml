@@ -1,12 +1,12 @@
-# 회귀 테스트: 배포본에서 다시 생기면 안 되는 것만 골라 돈다 — 파일 연결 안내 · 문서가 아닌 파일 고르기(GitHub 이슈 #2) ·
-# 끌어다 놓기 가져오기 · 클라우드 / WebDAV 연결 안내 · 다국어(영어 · 중국어 · 일본어 화면과 시작 문서).
-# 전체 테스트(node tools/test.mjs)에는 원래 실패하는 것이 있어 여기서는 돌리지 않는다.
+# Regression tests: runs only things that must not reappear in the deployed build — File linking guide · Picking files that are not documents (GitHub issue #2) ·
+# Drag-and-drop import · Cloud / WebDAV connection guide · Multilingual (English · Chinese · Japanese UI and starter document).
+# Full tests (node tools/test.mjs) have pre-existing failures, so they are not run here.
 #
-# - main 에 올리면 Pages 배포(pages.yml)가 이 워크플로를 불러, 통과해야 배포한다(그래서 main push 로는 따로 돌지 않는다).
-# - 다른 브랜치 push · PR 에서도 돈다. Actions › Tests › Run workflow 로 손으로도 돌릴 수 있다.
-# - playwright-core 는 저장소 밖(러너 임시 폴더)에 설치하고, 브라우저는 그 버전의 chromium-headless-shell 을 받는다.
-#   러너에 깔린 Google Chrome 은 쓰지 않는다: CDP 끌어다 놓기(Input.dispatchDragEvent의 파일)가 headless shell 과 달라
-#   끌어다 놓기 테스트(import-drop-real · connect-pick-import)가 실패한다. 버전은 로컬(~/offidia-pw)과 맞춘다.
+# - main When pushed to, Pages deploy (pages.yml) calls this workflow; it must pass to deploy (so it does not run separately on a main push).
+# - Also runs on other branch pushes · PRs. Actions › Tests › Run workflow can also be run manually with.
+# - playwright-core is installed outside the repository (runner temp folder), and the browser downloads that version's chromium-headless-shell.
+#   Does not use the runner's Google Chrome: CDP drag-and-drop (Input.dispatchDragEvent file) differs from headless shell
+#   Drag-and-drop tests (import-drop-real · connect-pick-import) fail. Version matches local (~/offidia-pw).
 name: Tests
 
 on:

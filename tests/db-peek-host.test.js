@@ -41,7 +41,7 @@ const { ok, info, boot, full } = require('./lib/db-full-env')
   // Form: fill out · submit from the back screen
   await setView('v8'); await w8(300)
   await page.locator('.peek-host .fm-mode[data-mode="fill"]').click(); await w8(200)
-  await page.locator('.peek-host .fm-field[data-prop="title"] input').fill('폼행'); await w8(50)
+  await page.locator('.peek-host .fm-field[data-prop="title"] input').fill('Form row'); await w8(50)
   const n0 = await J(`dbRows(dbPageOf('D')).length`)
   await page.locator('.peek-host .fm-submit').click(); await w8(300)
   ok(await J(`dbRows(dbPageOf('D')).length`) === n0 + 1, 'form submit in host adds row')

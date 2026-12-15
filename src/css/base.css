@@ -4,6 +4,7 @@
   --scroll-thumb:#c8c7c4;--scroll-thumb-hover:#aaa9a6;
   --code-bg:#f7f6f3;--callout:#f1f1ef;--mark:#fbecaa;--danger:#e03e3e;--ok:#448361;--warn:#cb6c1d;
   --shadow:0 0 0 1px rgba(15,15,15,.05),0 3px 6px rgba(15,15,15,.1),0 9px 24px rgba(15,15,15,.2);
+  --sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);--sal:env(safe-area-inset-left,0px);--sar:env(safe-area-inset-right,0px);
   --font:ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI","Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif;
   --mono:ui-monospace,SFMono-Regular,Consolas,"D2Coding","Liberation Mono",monospace;
   color-scheme:light;

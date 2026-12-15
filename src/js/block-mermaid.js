@@ -6,7 +6,7 @@
 const isMermaid = (b) => b.type === 'code' && str(b.lang).toLowerCase().trim() === 'mermaid'
 const MMD_MODES = [['code', tt('Code')], ['split', tt('Split')], ['preview', tt('Preview')]]
 /** Example code in empty-block guide: syntax as-is, node text in UI language */
-const MMD_EXAMPLE = { ko: 'graph TD; A[시작] --> B{확인}', zh: 'graph TD; A[开始] --> B{检查}', ja: 'graph TD; A[開始] --> B{確認}' }[UI_LANG] || 'graph TD; A[Start] --> B{Check}' // i18n-ignore — example code
+const MMD_EXAMPLE = { ko: 'graph TD; A[Start] --> B{Confirm}', zh: 'graph TD; A[开始] --> B{检查}', ja: 'graph TD; A[開始] --> B{確認}' }[UI_LANG] || 'graph TD; A[Start] --> B{Check}' // i18n-ignore — example code
 const MMD_CDN_KEY = 'offidia:mermaid-cdn'
 const MMD_CDN_URL = 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js'
 const mmdCdnOn = () => lsGet(MMD_CDN_KEY, false) === true

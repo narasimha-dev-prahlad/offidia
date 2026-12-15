@@ -7,7 +7,7 @@ const C = '2026-01-01T00:00:00.000Z'
 const opt = (id, name, color = 'default') => ({ id, name, color })
 const V = (id, type, extra = {}) => ({ id, name: id, type, sorts: [], filters: [], hidden: [], widths: {}, ...extra })
 const DOC = { format: 'offidia/notes', version: 1, docId: 'm5', title: 'X', home: 'home', assets: { ic1: PNG }, pages: [
-  { id: 'home', title: '홈', parent: null, cover: 'preset:blue', blocks: [
+  { id: 'home', title: 'Home', parent: null, cover: 'preset:blue', blocks: [
     { id: 'b1', type: 'p', html: 'host text' },
     { id: 'bo', type: 'database', db: 'db1' },
     { id: 'bl', type: 'database', db: 'db1', views: [V('lv1', 'table', { hidden: ['c-n'], order: ['c-t', 'title', 'c-st', 'c-n'] }), V('lv2', 'list')] },
@@ -15,14 +15,14 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm5', title: 'X', home
     { id: 's1k', type: 'database', db: 'db1', views: [V('sv1', 'list')], indent: 1 },
   ] },
   { id: 'other', title: 'What’s different', parent: null, locked: true, blocks: [{ id: 'o1', type: 'p', html: 'other text' }, { id: 's2', type: 'synced', sync: 'g1' }, { id: 'ol', type: 'database', db: 'db1', views: [V('ov1', 'table')] }] },
-  { id: 'db1', title: '프로젝트', parent: 'home', blocks: [], db: { defaultTemplate: 't1',
-    props: [{ id: 'title', name: 'Name', type: 'title' }, { id: 'c-st', name: 'Status', type: 'status', options: [opt('s1', 'Not started'), opt('s2', 'In progress', 'blue')] }, { id: 'c-n', name: '금액', type: 'number' }, { id: 'c-t', name: '메모', type: 'text' }],
+  { id: 'db1', title: 'Project', parent: 'home', blocks: [], db: { defaultTemplate: 't1',
+    props: [{ id: 'title', name: 'Name', type: 'title' }, { id: 'c-st', name: 'Status', type: 'status', options: [opt('s1', 'Not started'), opt('s2', 'In progress', 'blue')] }, { id: 'c-n', name: 'Amount', type: 'number' }, { id: 'c-t', name: 'Memo', type: 'text' }],
     views: [V('v1', 'table')] } },
-  { id: 'r1', title: '가행', icon: 'asset:ic1', cover: 'preset:red', parent: 'db1', props: { 'c-st': 's1', 'c-n': 100, 'c-t': 'apple' },
+  { id: 'r1', title: 'A row', icon: 'asset:ic1', cover: 'preset:red', parent: 'db1', props: { 'c-st': 's1', 'c-n': 100, 'c-t': 'apple' },
     comments: [{ id: 'cmB', block: 'rb2', items: [{ id: 'ci1', text: 'kiwicomment', created: C }] }, { id: 'cmP', items: [{ id: 'ci2', text: 'row discussion', created: C }] }],
     blocks: [{ id: 'rb1', type: 'p', html: 'row one body' }, { id: 'rb2', type: 'p', html: 'second para' }, { id: 'rb3', type: 'code', lang: 'mermaid', text: 'graph TD; A-->B', mview: 'preview' }, { id: 'rb4', type: 'bookmark', url: 'https://example.com/x', title: 'BM' }] },
-  { id: 'r2', title: '나행', parent: 'db1', props: { 'c-st': 's2', 'c-n': 250, 'c-t': 'banana' }, blocks: [{ id: 'rc1', type: 'p', html: 'row two body' }] },
-  { id: 't1', title: 'Default틀zzz', parent: 'db1', tpl: true, props: { 'c-t': 'from tpl' }, blocks: [{ id: 'tb1', type: 'p', html: 'template body zzz' }] },
+  { id: 'r2', title: 'B row', parent: 'db1', props: { 'c-st': 's2', 'c-n': 250, 'c-t': 'banana' }, blocks: [{ id: 'rc1', type: 'p', html: 'row two body' }] },
+  { id: 't1', title: 'Default templatezzz', parent: 'db1', tpl: true, props: { 'c-t': 'from tpl' }, blocks: [{ id: 'tb1', type: 'p', html: 'template body zzz' }] },
 ] }
 ;(async () => {
   const br = await chromium.launch()
@@ -50,7 +50,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm5', title: 'X', home
   ok(h1.blocks.find((b) => b.id === 's1k').views[0].id === sv0 && cp && cp.views[0].id === sv0, 'synced linked view keeps view id on both sides', [sv0, h1.blocks.find((b) => b.id === 's1k').views, cp && cp.views])
   // ---- Open the side peek
   await openFirst()
-  ok(await page.$('.peek') && (await page.textContent('.peek .page-title')) === '가행', 'peek opens row', await ev(() => document.querySelector('.peek') ? document.querySelector('.peek .page-title').textContent : 'no peek'))
+  ok(await page.$('.peek') && (await page.textContent('.peek .page-title')) === 'A row', 'peek opens row', await ev(() => document.querySelector('.peek') ? document.querySelector('.peek .page-title').textContent : 'no peek'))
   ok((await hash()) === '#p/home', 'address stays on host', await hash())
   ok(await ev(() => { const hc = document.querySelector('.peek-host .page-cover'), pc = document.querySelector('.peek .page-cover'); return !!hc && !hc.hidden && !!pc && !pc.hidden && getComputedStyle(hc).backgroundColor !== getComputedStyle(pc).backgroundColor }), 'covers: host keeps its own, peek shows row cover')
   ok(await ev(() => !!document.querySelector('.peek .cm-page') && document.querySelector('.peek .cm-page').textContent.includes('row discussion') && !!document.querySelector('.peek .cm-badge')), 'peek: page discussion + block comment badge')
@@ -72,7 +72,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm5', title: 'X', home
   // Search → a block of the same row
   await page.keyboard.press('Control+p'); await page.keyboard.type('kiwicomment'); await w(200)
   let r = await ev(() => [...document.querySelectorAll('.search .res')].map((e) => e.textContent))
-  ok(r.length === 1 && r[0].includes('가행'), 'search finds row comment', r)
+  ok(r.length === 1 && r[0].includes('A row'), 'search finds row comment', r)
   await page.keyboard.press('Enter'); await w(300)
   ok(await ev(() => (document.querySelector('.peek .blk.blk-flash') || {}).dataset?.id) === 'rb2' && !!(await page.$('.peek')), 'peek: search jump flashes block inside window')
   // Templates do not appear in search
@@ -83,9 +83,9 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm5', title: 'X', home
   ok(!!(await page.$('.peek')), 'window survives search close')
   // Next row / previous row
   await page.keyboard.press('Control+Shift+J'); await w(300)
-  ok((await page.textContent('.peek .page-title')) === '나행' && !(await page.$('.modal.search')), 'Ctrl+Shift+J next row (no search)')
+  ok((await page.textContent('.peek .page-title')) === 'B row' && !(await page.$('.modal.search')), 'Ctrl+Shift+J next row (no search)')
   await page.keyboard.press('Control+Shift+K'); await w(300)
-  ok((await page.textContent('.peek .page-title')) === '가행' && !(await page.$('.modal.search')), 'Ctrl+Shift+K prev row (does not open search)')
+  ok((await page.textContent('.peek .page-title')) === 'A row' && !(await page.$('.modal.search')), 'Ctrl+Shift+K prev row (does not open search)')
   // Undo
   await page.click('.peek [data-edit="rb2"]'); await page.keyboard.press('Control+d'); await w(300)
   const n1 = (await pg('r1')).blocks.length
@@ -94,7 +94,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm5', title: 'X', home
   // Block link (another page) → the window closes and jumps
   await ev(() => { location.hash = '#p/r2/b/rc1' }); await w(400)
   // A block link to another row of the same DB: switches to that row inside the window and highlights the block (the URL's page stays behind)
-  ok(!!(await page.$('.peek')) && (await page.textContent('.peek .page-title')) === '나행' && (await hash()) === '#p/home' && await ev(() => (document.querySelector('.peek .blk.blk-flash') || {}).dataset?.id) === 'rc1', 'block link to sibling row: switches inside window, address stays on host', [await hash(), !!(await page.$('.peek'))])
+  ok(!!(await page.$('.peek')) && (await page.textContent('.peek .page-title')) === 'B row' && (await hash()) === '#p/home' && await ev(() => (document.querySelector('.peek .blk.blk-flash') || {}).dataset?.id) === 'rc1', 'block link to sibling row: switches inside window, address stays on host', [await hash(), !!(await page.$('.peek'))])
   await page.keyboard.press('Control+['); await w(300)
   ok(!(await page.$('.peek')) || (await hash()) === '#p/home', 'Ctrl+[ leaves a consistent state', await hash())
   // A block link to another page: the window closes and goes to that page
@@ -141,22 +141,22 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm5', title: 'X', home
   let fl = await files({ format: 'html', scope: 'page', images: true, csv: false })
   const html = fl.find((f) => f.name.endsWith('.html')).text
   const tables = html.split('<table class="collection-content">').slice(1).map((t) => (t.match(/<th>(.*?)<\/th>/g) || []).map((x) => x.replace(/<\/?th>/g, '')))
-  ok(tables.length >= 2 && tables[0].join() === 'Name,Status,금액,메모' && tables[1].join() === '메모,Name,Status', 'html export: linked view uses its own columns/order', tables)
-  ok(!html.includes('Default틀zzz') && !html.includes('[object'), 'html export: no template row')
+  ok(tables.length >= 2 && tables[0].join() === 'Name,Status,Amount,Memo' && tables[1].join() === 'Memo,Name,Status', 'html export: linked view uses its own columns/order', tables)
+  ok(!html.includes('Default templatezzz') && !html.includes('[object'), 'html export: no template row')
   fl = await files({ format: 'md', scope: 'all', images: false, csv: true })
-  ok(!fl.some((f) => f.name.includes('Default틀')) && fl.some((f) => f.name.includes('가행')), 'export all: template page excluded', fl.map((f) => f.name))
+  ok(!fl.some((f) => f.name.includes('Default templatezzz')) && fl.some((f) => f.name.includes('A row.md')), 'export all: template page excluded', fl.map((f) => f.name))
   const csv = fl.find((f) => f.name.endsWith('.csv'))
-  ok(csv && !csv.text.includes('Default틀zzz') && csv.text.includes('가행'), 'csv export excludes template')
+  ok(csv && !csv.text.includes('Default templatezzz') && csv.text.includes('A row'), 'csv export excludes template')
   // ---- Import: the same document again → default templates·tpl·linked views
   await ev(async (dd) => { const f = new File([JSON.stringify(dd)], 'other.json', { type: 'application/json' }); const p = offidia.importFiles([f]); const t = setInterval(() => { const b = [...document.querySelectorAll('.modal .acts button')].find((x) => x.textContent === 'OK'); if (b) b.click() }, 50); try { return await p } finally { clearInterval(t) } }, DOC)
   await w(400)
   d = await doc()
   const db2 = d.pages.find((p) => p.db && p.id !== 'db1'), t2 = d.pages.find((p) => p.tpl && p.id !== 't1')
   ok(db2 && t2 && t2.parent === db2.id && db2.db.defaultTemplate === t2.id && d.pages.find((p) => p.id === 'db1').db.defaultTemplate === 't1', 'import: template + defaultTemplate remapped', [db2 && db2.db.defaultTemplate, t2 && t2.id])
-  const home2 = d.pages.find((p) => p.title === '홈' && p.id !== 'home')
+  const home2 = d.pages.find((p) => p.title === 'Home' && p.id !== 'home')
   const lb2 = home2 && home2.blocks.find((b) => b.type === 'database' && Array.isArray(b.views) && b.views.length === 2)
   ok(lb2 && db2 && lb2.db === db2.id && lb2.views[0].order.join() === 'c-t,title,c-st,c-n', 'import: linked view block follows new DB id, keeps view config', lb2)
-  const r1b = d.pages.find((p) => p.title === '가행' && p.id !== 'r1')
+  const r1b = d.pages.find((p) => p.title === 'A row' && p.id !== 'r1')
   ok(r1b && r1b.parent === db2.id && r1b.comments.length === 2 && r1b.comments.filter((t) => t.block).every((t) => r1b.blocks.some((b) => b.id === t.block)), 'import: row comments follow', r1b && r1b.comments)
   // After importing, the screen is drawn and saved round-trip
   await ev((id) => { location.hash = '#p/' + id }, home2.id); await w(400)

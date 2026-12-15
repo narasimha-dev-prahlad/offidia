@@ -110,7 +110,7 @@ function updateFavicon(p) {
 }
 
 let selSnap = null
-let relockId = null // Page unlocked via the lock indicator: keep "다시 잠금" until moving to another page
+let relockId = null // Page unlocked via the lock indicator: keep "Lock again" until moving to another page
 function initPageLook() {
   if (ui.lockBadge) return
   ui.lockBadge = h('button', { class: 'lock-badge', hidden: true, onclick: () => {
@@ -132,7 +132,7 @@ function initPageLook() {
   // Pressing the ⋯ menu clears the selection (block selection), so capture the selection for word count in advance
   document.addEventListener('mousedown', (e) => { if (e.target.closest && e.target.closest('.topbar')) selSnap = { at: Date.now(), sel: grabSelection() } }, true)
 }
-/** Called by renderPage: font/width classes, cover, lock indicator ("커버 추가" is in the ⋯ menu — view-page.js pageToolItems) */
+/** Called by renderPage: font/width classes, cover, lock indicator ("Add cover" is in the ⋯ menu — view-page.js pageToolItems) */
 function applyPageLook(p, edit) {
   initPageLook()
   const cl = ui.page.classList
@@ -233,7 +233,7 @@ function renderCover(p, edit) {
     img && h('button', { onclick: startMove }, tt('Reposition')),
     h('button', { onclick: () => setCover(p.id, '') }, tt('Remove')),
   ].filter(Boolean))
-  // Position adjustment: drag vertically to fit, then "위치 저장"
+  // Position adjustment: drag vertically to fit, then "Save location"
   const startMove = () => {
     if (!img) return
     closeMenu()

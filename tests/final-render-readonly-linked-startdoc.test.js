@@ -5,13 +5,13 @@ const H = require('./lib/harness'), { ok } = H
 const V = (id, name) => ({ id, name, type: 'table', sorts: [], filters: [], hidden: [], widths: {} })
 const DOC = { format: 'offidia/notes', version: 1, docId: 'qa7r', title: 'T', home: 'H', pages: [
   { id: 'H', title: 'Home', icon: '', parent: null, blocks: [{ id: 'h1', type: 'p', html: 'home' }, { id: 'hd', type: 'database', db: 'D' }] },
-  { id: 'D', title: 'Tasks', icon: '', parent: 'H', blocks: [], db: { props: [{ id: 'title', name: 'Name', type: 'title' }, { id: 'n', name: '수', type: 'number' }], views: [V('v1', 'Table'), V('v2', 'Second')] } },
+  { id: 'D', title: 'Tasks', icon: '', parent: 'H', blocks: [], db: { props: [{ id: 'title', name: 'Name', type: 'title' }, { id: 'n', name: 'Number', type: 'number' }], views: [V('v1', 'Table'), V('v2', 'Second')] } },
   { id: 'r1', title: 'one', icon: '', parent: 'D', blocks: [], props: { n: 1 } },
-  { id: 'L', title: 'Linked', icon: '', parent: null, blocks: [{ id: 'lb', type: 'database', db: 'D', views: [V('lv1', 'Link 표'), V('lv2', 'Link 둘')] }, { id: 'l2', type: 'p', html: 'x' }] },
+  { id: 'L', title: 'Linked', icon: '', parent: null, blocks: [{ id: 'lb', type: 'database', db: 'D', views: [V('lv1', 'Link Table'), V('lv2', 'Link Two')] }, { id: 'l2', type: 'p', html: 'x' }] },
   // A duplicated linked block (its view id clashes with lb), ids clashing with the original DB, an empty view bundle
   { id: 'M', title: 'More', icon: '', parent: null, blocks: [
-    { id: 'dup', type: 'database', db: 'D', views: [V('lv1', 'Link 표'), V('lv2', 'Link 둘')] },
-    { id: 'same', type: 'database', db: 'D', views: [V('v1', 'Original과 같은 id')] },
+    { id: 'dup', type: 'database', db: 'D', views: [V('lv1', 'Link Table'), V('lv2', 'Link Two')] },
+    { id: 'same', type: 'database', db: 'D', views: [V('v1', 'Originalsuch as id')] },
     { id: 'none', type: 'database', db: 'D', views: [] }] },
 ] }
 ;(async () => {
@@ -63,7 +63,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'qa7r', title: 'T', ho
   ok(await J(`(() => { const b = pageById('L').blocks.filter((x) => x.type === 'database')[1]; return viewOf('D', b.views[1].id) === b.views[1] && viewKey('D', b.views[0].id) === b.id })()`), 'the copy\'s views resolve to the copy')
   // Changing a copy's view leaves the original linked block as-is
   await E(`(() => { const b = pageById('L').blocks.filter((x) => x.type === 'database')[1]; dbCommit(() => { viewOf('D', b.views[0].id).name = 'Copy Views' }) })()`); await w8(200)
-  ok(await J(`blockById('lb', pageById('L')).views[0].name`) === 'Link 표', 'editing the copy leaves the original linked block alone')
+  ok(await J(`blockById('lb', pageById('L')).views[0].name`) === 'Link Table', 'editing the copy leaves the original linked block alone')
   const t2 = await page.evaluate(() => window.offidia.docText())
   await E(`renderAll()`); await tour(['M', 'L'])
   ok(JSON.stringify(JSON.parse(await page.evaluate(() => window.offidia.docText())).pages) === JSON.stringify(JSON.parse(t2).pages), 'edit mode: re-rendering and visiting pages changes nothing')

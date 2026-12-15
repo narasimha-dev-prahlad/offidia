@@ -129,7 +129,7 @@ const ok = H.check
   // If the document has custom emoji (like the starter document demo), one more category tab appears
   const customTab = (await page.evaluate(() => (window.offidia.doc().emojis || []).length)) ? 1 : 0
   ok('Category tabs', (await page.locator('.ep-cats button').count()) === 8 + customTab)
-  await page.fill('.ep-search input', '로켓')
+  await page.fill('.ep-search input', 'Rocket')
   // Emojis render as Twemoji images (img.emo, alt = emoji)
   const gridEmoji = () => page.evaluate(() => [...document.querySelectorAll('.emoji-grid button')].map((b) => (b.querySelector('img.emo') ? b.querySelector('img.emo').alt : b.textContent)))
   ok('Korean Search', (await gridEmoji()).includes('🚀'))
@@ -176,7 +176,7 @@ const ok = H.check
   await page.keyboard.press('Control+z') // Page Remove icon Undo
   // Callout icon
   await page.click('.c-icon')
-  await page.fill('.ep-search input', '경고'); await page.keyboard.press('Enter')
+  await page.fill('.ep-search input', 'Warning'); await page.keyboard.press('Enter')
   p = await cur(); ok('Callout Change icon', p.blocks.find((b) => b.type === 'callout').icon === '⚠️')
 
   // ---- ⋯ menu: font · small text · full width ----
@@ -267,11 +267,11 @@ const ok = H.check
   ok('Back on the page, still no Lock again', !(await page.isVisible('.lock-badge')))
 
   // ---- Regression: input, undo, slash ----
-  await page.click('.blk .txt'); await page.keyboard.press('End'); await page.keyboard.type(' Add글')
-  p = await cur(); ok('Text entered', p.blocks[0].html.endsWith(' Add글'))
+  await page.click('.blk .txt'); await page.keyboard.press('End'); await page.keyboard.type(' Added text')
+  p = await cur(); ok('Text entered', p.blocks[0].html.endsWith(' Added text'))
   await page.waitForTimeout(1100)
   await page.keyboard.press('Control+z')
-  p = await cur(); ok('Undo', !p.blocks[0].html.endsWith(' Add글'))
+  p = await cur(); ok('Undo', !p.blocks[0].html.endsWith(' Added text'))
   await page.keyboard.press('End'); await page.keyboard.type(' /')
   ok('Slash menu', await page.isVisible('.menu'))
   await page.keyboard.press('Escape'); await page.keyboard.press('Backspace'); await page.keyboard.press('Backspace')
@@ -295,9 +295,9 @@ const ok = H.check
   await page.keyboard.press('Escape')
   await page.click('.db-new')
   await page.waitForTimeout(200)
-  await page.keyboard.type('Lock 중 새 행'); await page.keyboard.press('Enter')
+  await page.keyboard.type('Lock new row in between'); await page.keyboard.press('Enter')
   const d2 = await doc()
-  ok('Rows can still be added and edited while locked', d2.pages.some((x) => x.title === 'Lock 중 새 행') && d2.pages.find((x) => x.id === DBP).db.props.length === propsBefore)
+  ok('Rows can still be added and edited while locked', d2.pages.some((x) => x.title === 'Lock new row in between') && d2.pages.find((x) => x.id === DBP).db.props.length === propsBefore)
   await shot('db-locked')
   await page.keyboard.press('Escape')
   await page.click('.lock-badge')

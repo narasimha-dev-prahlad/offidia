@@ -9,7 +9,7 @@ const CORS = { 'access-control-allow-origin': '*' }
 const START = H.targetHtml()
 const CUR = (/\nconst APP_VERSION = '([^']+)'/.exec(START) || [])[1]
 const withVersion = (v) => START.replace(`\nconst APP_VERSION = '${CUR}'`, `\nconst APP_VERSION = '${v}'`)
-const release = (tag, body = '- 새 기능\n- 버그 수정') => ({ tag_name: tag, name: 'offidia ' + tag, body, html_url: 'https://github.com/cr545l/offidia/releases/tag/' + tag, published_at: '2026-12-12T03:00:00Z' })
+const release = (tag, body = '- New feature\n- Bug fix') => ({ tag_name: tag, name: 'offidia ' + tag, body, html_url: 'https://github.com/cr545l/offidia/releases/tag/' + tag, published_at: '2026-12-12T03:00:00Z' })
 const docBlock = (html) => { const a = html.indexOf('id="offidia-doc">'); return html.slice(html.indexOf('>', a) + 1, html.indexOf('</script>', a)).trim() }
 
 /** One browser + a fake GitHub. Change responses with srv.release(…) · srv.raw[tag], and count requests with srv.hits */
@@ -71,7 +71,7 @@ const openMore = async (page) => { await page.click('.ws-name'); await page.wait
     ok(b.text.includes('9.9.9') && b.title.includes('9.9.9'), 'with a new release, a badge at the top', b)
     eq('one check request', srv.hits.api, 1)
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('offidia:update')))
-    ok(saved.version === '9.9.9' && saved.tag === 'v9.9.9' && saved.notes.includes('버그 수정') && saved.at > 0, 'the check result is saved', saved)
+    ok(saved.version === '9.9.9' && saved.tag === 'v9.9.9' && saved.notes.includes('Bug fix') && saved.at > 0, 'the check result is saved', saved)
 
     // On reopening: within 12 hours, so do not ask again and show the stored result as a badge at once
     await page.reload(); await page.waitForFunction(() => !!window.offidia)
@@ -85,19 +85,19 @@ const openMore = async (page) => { await page.click('.ws-name'); await page.wait
     await page.keyboard.press('Escape')
 
     // Clicking the badge shows notes · guidance · download
-    await page.evaluate(() => window.offidia.loadDoc({ ...window.offidia.doc(), title: 'Update 시험 Note' }))
+    await page.evaluate(() => window.offidia.loadDoc({ ...window.offidia.doc(), title: 'Update Test Note' }))
     await page.click('.topbar .upd-badge')
     await page.waitForSelector('.modal')
     let m = await modalText(page)
-    ok(m.includes('New version 9.9.9') && m.includes(`Current version ${CUR} → new version 9.9.9`) && m.includes('새 기능') && m.includes('버그 수정') && !m.includes('- 새 기능') && m.includes('Downloads the new version'), 'dialog: version · release notes · download guidance', m)
-    eq('release notes: list lines as dots', await page.locator('.modal .upd-notes .upd-li').allInnerTexts(), ['새 기능', '버그 수정'])
+    ok(m.includes('New version 9.9.9') && m.includes(`Current version ${CUR} → new version 9.9.9`) && m.includes('New feature') && m.includes('Bug fix') && !m.includes('- New feature') && m.includes('Downloads the new version'), 'dialog: version · release notes · download guidance', m)
+    eq('release notes: list lines as dots', await page.locator('.modal .upd-notes .upd-li').allInnerTexts(), ['New feature', 'Bug fix'])
     ok(await page.locator('.modal .upd-auto input').isChecked(), 'Auto check On is shown')
     const [dl] = await Promise.all([page.waitForEvent('download'), page.click('.modal .acts button.primary:has-text("Download the new version")')])
     const out = fs.readFileSync(await dl.path(), 'utf8')
     eq('downloaded file name = this file name', dl.suggestedFilename(), 'offidia.html')
     ok(out.includes("\nconst APP_VERSION = '9.9.9'"), 'the downloaded file is the new app')
     eq('the downloaded file document = current document', docBlock(out), await page.evaluate(() => window.offidia.docText()))
-    ok(out.includes('<title>Update 시험 Note</title>'), '<title> too is the current document title')
+    ok(out.includes('<title>Update Test Note</title>'), '<title> too is the current document title')
     await page.waitForSelector('.modal h2:text-is("New version downloaded")')
     await page.click('.modal .acts button.primary')
     eq('one raw request', srv.hits.raw, 1)
@@ -189,14 +189,14 @@ const openMore = async (page) => { await page.click('.ws-name'); await page.wait
     ok(attached, 'connected to a fake file handle')
     await page.evaluate(() => window.offidia.setMode('edit')); await page.waitForSelector('body.editing')
     // Updating with unsaved changes keeps those changes too
-    await page.evaluate(() => { const d = window.offidia.doc(); d.pages.push({ id: 'p-upd', title: 'Update 뒤에도 남을 Page', icon: '', parent: null, blocks: [{ id: 'b-upd', type: 'p', html: '내용' }] }); window.offidia.loadDoc(d) })
+    await page.evaluate(() => { const d = window.offidia.doc(); d.pages.push({ id: 'p-upd', title: 'Update Page that will also remain later', icon: '', parent: null, blocks: [{ id: 'b-upd', type: 'p', html: 'Content' }] }); window.offidia.loadDoc(d) })
     await openMore(page); await page.click('.menu .item:has-text("Check for updates")')
     await page.waitForSelector('.modal h2:text-is("New version 9.9.9")')
     ok((await modalText(page)).includes('Replaces the app part'), 'for a connected file it says it replaces that file')
     await Promise.all([page.waitForEvent('load'), page.click('.modal .acts button.primary:has-text("Update")')])
     await page.waitForFunction(() => !!window.offidia)
     eq('version of the reopened app', await page.evaluate(() => window.offidia.version), '9.9.9')
-    ok(await page.evaluate(() => window.offidia.doc().pages.some((p) => p.id === 'p-upd' && p.title === 'Update 뒤에도 남을 Page')), 'document (with changes made before saving) is kept')
+    ok(await page.evaluate(() => window.offidia.doc().pages.some((p) => p.id === 'p-upd' && p.title === 'Update will also remain later Page')), 'document (with changes made before saving) is kept')
     ok((await badge(page)).hidden, 'no badge on the new version')
     const disk = fs.readFileSync(file, 'utf8')
     ok(disk.includes("\nconst APP_VERSION = '9.9.9'") && docBlock(disk) === await page.evaluate(() => window.offidia.docText()), 'file on disk = new app + current document')

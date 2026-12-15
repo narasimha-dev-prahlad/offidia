@@ -94,7 +94,7 @@ window.__dirtyScreen = (title) => { checkpoint(); S.doc.pages.find((p) => p.id =
   await page.keyboard.press('Escape')
   eq('other doc: cancelled', await result(), false)
 
-  // ---- 7. Reconnecting to the remembered file (own): if only the screen changed, save without asking (previously wrongly asked "파일이 바뀌어 있습니다") ----
+  // ---- 7. Reconnecting to the remembered file (own): if only the screen changed, save without asking (previously wrongly asked "File has changed") ----
   await reset()
   await ev(`__dirtyScreen('MARK-OWN')`)
   eq('own: reconnects without asking', await ev(`adopt(__mk('offidia.html', BOOT_BLOCK), true, false, true)`), true)

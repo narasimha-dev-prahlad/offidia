@@ -5,12 +5,12 @@ const fs = require('fs'), path = require('path'), os = require('os')
 const C = '2026-01-01T00:00:00.000Z'
 const V = (id, type, extra = {}) => ({ id, name: id, type, sorts: [], filters: [], hidden: [], widths: {}, ...extra })
 const DOC = { format: 'offidia/notes', version: 1, docId: 'm6', title: 'X', home: 'home', pages: [
-  { id: 'home', title: '홈', parent: null,
+  { id: 'home', title: 'Home', parent: null,
     comments: [{ id: 'cmT', block: 'tb', inline: true, quote: 'zebra', items: [{ id: 'ci1', text: 'cell comment', created: C }] }, { id: 'cmK', block: 'ck1', items: [{ id: 'ci2', text: 'in column', created: C }] }],
     blocks: [
       { id: 'bc', type: 'breadcrumb' },
       { id: 'toc', type: 'toc' },
-      { id: 'h1', type: 'h1', html: '첫 Title', toggle: true },
+      { id: 'h1', type: 'h1', html: 'First Title', toggle: true },
       { id: 'h1k', type: 'p', html: 'hidden kid kiwi', indent: 1 },
       { id: 'tb', type: 'table', hrow: true, rows: [['Name', 'Value'], ['<span data-comment="cmT">zebra</span> cell', '<a href="#p/other" data-page="other">What’s different</a> <span data-tex="x^2">x^2</span>'], ['<a href="#p/other/b/o1" data-page="other" data-block="o1">o</a>', 'plain']] },
       { id: 'cs', type: 'columns' },
@@ -18,7 +18,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm6', title: 'X', home
       { id: 'ck1', type: 'p', html: 'left col', indent: 2 },
       { id: 'ck2', type: 'bookmark', url: 'https://example.com/x', title: 'BM', indent: 2 },
       { id: 'c2', type: 'column', indent: 1 },
-      { id: 'ck3', type: 'h2', html: '오른쪽 Title', indent: 2 },
+      { id: 'ck3', type: 'h2', html: 'Right Title', indent: 2 },
       { id: 'ck4', type: 'todo', html: 'right todo', indent: 2 },
       { id: 'eq', type: 'equation', tex: '\\frac{a}{b}' },
       { id: 's1', type: 'synced', sync: 'g1', orig: true },
@@ -29,14 +29,14 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm6', title: 'X', home
       { id: 'sk2', type: 'table', rows: [['s-a', 's-b']], indent: 3 },
       { id: 'st', type: 'p', html: 'sync tail', indent: 1 },
       { id: 's2', type: 'synced', sync: 'g1' },
-      { id: 'btn', type: 'button', label: '넣기', icon: '', actions: [{ type: 'insert', where: 'below', blocks: [{ id: 'tpl1', type: 'table', rows: [['t1', 't2']] }, { id: 'tpl2', type: 'equation', tex: 'e=mc^2' }] }] },
+      { id: 'btn', type: 'button', label: 'Insert', icon: '', actions: [{ type: 'insert', where: 'below', blocks: [{ id: 'tpl1', type: 'table', rows: [['t1', 't2']] }, { id: 'tpl2', type: 'equation', tex: 'e=mc^2' }] }] },
       { id: 'pz', type: 'p', html: 'last para' },
       { id: 'dbb', type: 'database', db: 'db1' },
     ] },
   { id: 'other', title: 'What’s different', parent: null, blocks: [{ id: 'o1', type: 'p', html: 'other text' }, { id: 's3', type: 'synced', sync: 'g1' }] },
-  { id: 'lockp', title: 'Lock', parent: null, locked: true, blocks: [{ id: 'lt', type: 'table', rows: [['L1', 'L2']] }, { id: 'lp', type: 'p', html: 'math <span data-tex="y">y</span>' }, { id: 'lh', type: 'h2', html: '잠긴 Toggle', toggle: true }, { id: 'lhk', type: 'p', html: 'locked kid', indent: 1 }, { id: 'ltoc', type: 'toc' }] },
+  { id: 'lockp', title: 'Lock', parent: null, locked: true, blocks: [{ id: 'lt', type: 'table', rows: [['L1', 'L2']] }, { id: 'lp', type: 'p', html: 'math <span data-tex="y">y</span>' }, { id: 'lh', type: 'h2', html: 'Locked Toggle', toggle: true }, { id: 'lhk', type: 'p', html: 'locked kid', indent: 1 }, { id: 'ltoc', type: 'toc' }] },
   { id: 'db1', title: 'DB', parent: 'home', blocks: [], db: { props: [{ id: 'title', name: 'Name', type: 'title' }], views: [V('v1', 'table')] } },
-  { id: 'r1', title: '행1', parent: 'db1', props: {}, blocks: [{ id: 'rt', type: 'table', rows: [['peekcell', 'b']] }, { id: 'rcs', type: 'columns' }, { id: 'rc1', type: 'column', indent: 1 }, { id: 'rk1', type: 'p', html: 'peek left', indent: 2 }, { id: 'rc2', type: 'column', indent: 1 }, { id: 'rk2', type: 'equation', tex: 'z', indent: 2 }] },
+  { id: 'r1', title: 'Row1', parent: 'db1', props: {}, blocks: [{ id: 'rt', type: 'table', rows: [['peekcell', 'b']] }, { id: 'rcs', type: 'columns' }, { id: 'rc1', type: 'column', indent: 1 }, { id: 'rk1', type: 'p', html: 'peek left', indent: 2 }, { id: 'rc2', type: 'column', indent: 1 }, { id: 'rk2', type: 'equation', tex: 'z', indent: 2 }] },
 ] }
 ;(async () => {
   const br = await chromium.launch()
@@ -156,7 +156,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm6', title: 'X', home
     await E(`blocksToPage(['h1'])`); await w(300)
     home = await pg('home')
     const hb = home.blocks.find((b) => b.id === 'h1'), np = (await doc()).pages.find((p) => p.id === hb.page)
-    ok(hb.type === 'page' && !('toggle' in hb) && np && np.title === '첫 Title' && np.blocks.some((b) => b.id === 'h1k'), 'toggle heading → page (kids become body)', [hb, np && np.blocks])
+    ok(hb.type === 'page' && !('toggle' in hb) && np && np.title === 'First Title' && np.blocks.some((b) => b.id === 'h1k'), 'toggle heading → page (kids become body)', [hb, np && np.blocks])
     await page.keyboard.press('Control+z'); await w(300)
     // ---- 8. Search · word count
     ok((await E(`blockPlain(blockById('tb'))`)).includes('zebra') && (await E(`blockPlain(blockById('eq'))`)).includes('frac'), 'blockPlain: table cells + equation tex', await E(`blockPlain(blockById('tb'))`))
@@ -185,10 +185,10 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm6', title: 'X', home
     const css = await E(`exportCss()`)
     ok(css.includes('.column-list') && css.includes('simple-table') && css.includes('.equation'), 'export CSS covers new blocks')
     const exFiles = await E(`JSON.stringify(exportBuild({ format: 'md', scope: 'page', images: true, csv: false }).map((f) => [f.name, typeof f.data === 'string' ? f.data.slice(0, 2000) : 'bin']))`)
-    ok(exFiles.includes('| Name | Value |') && exFiles.includes('홈') , 'export build (md) includes table', exFiles.slice(0, 500))
+    ok(exFiles.includes('| Name | Value |') && exFiles.includes('Home') , 'export build (md) includes table', exFiles.slice(0, 500))
     // ---- 10. Import: remapping mention · block-link ids inside table cells, keeping column structure
     const imp = JSON.parse(await E(`JSON.stringify(importMergeDoc(normalizeDoc({ format: 'offidia/notes', version: 1, pages: [
-      { id: 'home', title: '겹침', parent: null, blocks: [{ id: 'tb', type: 'table', rows: [['<a href="#p/home" data-page="home">me</a>', '<a href="#p/home/b/ck1" data-page="home" data-block="ck1">blk</a>']] }, { id: 'cs', type: 'columns' }, { id: 'c1', type: 'column', indent: 1 }, { id: 'ck1', type: 'p', html: 'L', indent: 2 }, { id: 'c2', type: 'column', indent: 1 }, { id: 'zz9', type: 'p', html: 'R', indent: 2 }] }] }), null))`))
+      { id: 'home', title: 'Overlap', parent: null, blocks: [{ id: 'tb', type: 'table', rows: [['<a href="#p/home" data-page="home">me</a>', '<a href="#p/home/b/ck1" data-page="home" data-block="ck1">blk</a>']] }, { id: 'cs', type: 'columns' }, { id: 'c1', type: 'column', indent: 1 }, { id: 'ck1', type: 'p', html: 'L', indent: 2 }, { id: 'c2', type: 'column', indent: 1 }, { id: 'zz9', type: 'p', html: 'R', indent: 2 }] }] }), null))`))
     const ip = imp[0], it = ip.blocks[0]
     const nck = ip.blocks.find((b) => b.html === 'L')
     ok(ip.id !== 'home' && it.id !== 'tb' && it.rows[0][0].includes(`data-page="${ip.id}"`) && it.rows[0][1].includes(`#p/${ip.id}/b/${nck.id}`) && nck.id !== 'ck1' && ip.blocks.map((b) => b.type).join() === 'table,columns,column,p,column,p' && ip.blocks.map((b) => b.indent || 0).join() === '0,0,1,2,1,2', 'importMergeDoc: ids remapped inside table cells, columns structure kept', ip.blocks)

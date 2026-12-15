@@ -6,7 +6,7 @@
 const H = require('./lib/harness'), { ok, eq } = H
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
 const PNG2 = PNG.replace('AAAAB', 'AAAAC'), PNG3 = PNG.replace('AAAAB', 'AAAAD')
-// Colliding with ids of the starting document (what the empty copy opens): 'p-start'(시작하기) · 'p-demo'(블록 둘러보기) · 'p-books'(읽을 책 DB)
+// Colliding with ids of the starting document (what the empty copy opens): 'p-start'(Getting started) · 'p-demo'(Browse blocks) · 'p-books'(Books to read DB)
 const OTHER = { format: 'offidia/notes', version: 1, docId: 'other-doc', title: 'Other Notes', home: 'p-start',
   assets: { 'img-b': PNG, 'img-e': PNG2, 'img-unused': PNG3 },
   emojis: [{ name: 'party', src: 'asset:img-e' }],

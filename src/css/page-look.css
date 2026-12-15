@@ -46,7 +46,7 @@
 .scroller .page.has-cover{padding-top:18px}
 .scroller .page.has-cover.has-icon{padding-top:0}
 .page.has-cover .page-icon{margin-top:-38px;position:relative;z-index:1}
-.page.f-serif{font-family:Lyon-Text,Georgia,"Noto Serif KR","Nanum Myeongjo",AppleMyungjo,Batang,"바탕",serif}
+.page.f-serif{font-family:Lyon-Text,Georgia,"Noto Serif KR","Nanum Myeongjo",AppleMyungjo,Batang,"Background",serif}
 html:lang(ja) .page.f-serif{font-family:Lyon-Text,Georgia,"Noto Serif JP","Source Han Serif JP","Hiragino Mincho ProN","Yu Mincho",YuMincho,"MS PMincho","Noto Serif KR","Nanum Myeongjo",AppleMyungjo,Batang,serif}
 html:lang(zh) .page.f-serif{font-family:Lyon-Text,Georgia,"Noto Serif SC","Source Han Serif SC","Songti SC",SimSun,"Noto Serif KR","Nanum Myeongjo",AppleMyungjo,Batang,serif}
 .page.f-mono{font-family:var(--mono)}

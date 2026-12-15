@@ -7,7 +7,7 @@ const now = new Date(), YEST = ymd(new Date(now.getFullYear(), now.getMonth(), n
 const SVG = 'data:image/svg+xml;base64,' + Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="300"><rect width="600" height="300" fill="#4a90d9"/></svg>').toString('base64')
 const V = (id, type, extra = {}) => ({ id, name: id, type, sorts: [], filters: [], hidden: [], widths: {}, ...extra })
 const DOC = { format: 'offidia/notes', version: 1, docId: 'm8', title: 'X', home: 'home', pages: [
-  { id: 'home', title: '홈', parent: null, comments: [{ id: 'cmD', block: 'p1', inline: true, quote: 'x', items: [{ id: 'ci', text: 'c', created: '2026-01-01T00:00:00.000Z' }] }], blocks: [
+  { id: 'home', title: 'Home', parent: null, comments: [{ id: 'cmD', block: 'p1', inline: true, quote: 'x', items: [{ id: 'ci', text: 'c', created: '2026-01-01T00:00:00.000Z' }] }], blocks: [
     { id: 'p1', type: 'p', html: `<span data-comment="cmD">note <time data-date="${NEXT}" data-remind="1d" onclick="x()">junk</time></span> <span data-tex="a^2">a^2</span> <time data-date="bad">bad</time>` },
     { id: 'tb', type: 'table', hrow: true, rows: [['a', 'b'], [`cell due <time data-date="${YEST}" data-remind="0">x</time>`, '']] },
     { id: 'cs', type: 'columns' },
@@ -28,8 +28,8 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm8', title: 'X', home
   { id: 'other', title: 'What’s different', parent: null, blocks: [{ id: 'o1', type: 'p', html: 'o' }] },
   { id: 'lockp', title: 'Lock', parent: null, locked: true, blocks: [{ id: 'lp', type: 'p', html: `locked <time data-date="${NEXT}">x</time>` }, { id: 'limg', type: 'image', src: SVG, width: 80 }, { id: 'lcd', type: 'code', lang: '', text: 'l', caption: 'lc' }] },
   { id: 'db1', title: 'DB', parent: 'home', blocks: [], db: { props: [{ id: 'title', name: 'Name', type: 'title' }, { id: 'tx', name: 'Article', type: 'text' }], views: [V('v1', 'table')] } },
-  { id: 'r1', title: '행1', parent: 'db1', props: { tx: 'a' }, blocks: [{ id: 'rb', type: 'p', html: `row due <time data-date="${YEST}" data-remind="0">x</time>` }] },
-  { id: 'tpr', title: '틀', parent: 'db1', tpl: true, props: {}, blocks: [{ id: 'tb1', type: 'p', html: `tpl <time data-date="${YEST}" data-remind="0">x</time>` }] },
+  { id: 'r1', title: 'Row1', parent: 'db1', props: { tx: 'a' }, blocks: [{ id: 'rb', type: 'p', html: `row due <time data-date="${YEST}" data-remind="0">x</time>` }] },
+  { id: 'tpr', title: 'Template', parent: 'db1', tpl: true, props: {}, blocks: [{ id: 'tb1', type: 'p', html: `tpl <time data-date="${YEST}" data-remind="0">x</time>` }] },
 ] }
 ;(async () => {
   const br = await chromium.launch()
@@ -124,7 +124,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm8', title: 'X', home
     ok(await E(`(() => { const a = { id: 'q', type: 'code', text: 't', wrap: true, caption: 'c' }; convertBlock(a, 'p'); const i = { id: 'q2', type: 'image', src: 'x', width: 100, align: 'center' }; convertBlock(i, 'p'); const hh = { id: 'q3', type: 'h1', html: 'a', toggle: true, open: true }; convertBlock(hh, 'h2'); return !('wrap' in a) && !('caption' in a) && !('width' in i) && !('align' in i) && hh.toggle === true })()`), 'convertBlock drops wrap/width/align, keeps toggle between headings')
     // ---- Mentions in captions: backlinks · import id remapping
     ok((await E(`backlinksOf('other').map((p) => p.id).join()`)).includes('home'), 'backlinks see mentions in image/code captions')
-    const imp = await J(`importMergeDoc(normalizeDoc({ format: 'offidia/notes', version: 1, pages: [{ id: 'home', title: '겹침', parent: null, blocks: [{ id: 'cd', type: 'code', text: 'x', wrap: true, caption: '<a href="#p/home" data-page="home">me</a> <time data-date="2026-12-25" data-remind="1d">x</time>' }, { id: 'img', type: 'image', src: '${SVG}', width: 77, align: 'right', caption: '<a href="#p/home/b/cd" data-page="home" data-block="cd">b</a>' }, { id: 'tb', type: 'table', rows: [['<time data-date="2026-12-25">x</time>']] }] }] }), null)`)
+    const imp = await J(`importMergeDoc(normalizeDoc({ format: 'offidia/notes', version: 1, pages: [{ id: 'home', title: 'Overlap', parent: null, blocks: [{ id: 'cd', type: 'code', text: 'x', wrap: true, caption: '<a href="#p/home" data-page="home">me</a> <time data-date="2026-12-25" data-remind="1d">x</time>' }, { id: 'img', type: 'image', src: '${SVG}', width: 77, align: 'right', caption: '<a href="#p/home/b/cd" data-page="home" data-block="cd">b</a>' }, { id: 'tb', type: 'table', rows: [['<time data-date="2026-12-25">x</time>']] }] }] }), null)`)
     const ib = imp[0].blocks
     ok(ib[0].wrap === true && ib[0].caption.includes(`data-page="${imp[0].id}"`) && ib[0].caption.includes('data-remind="1d"') && ib[1].width === 77 && ib[1].align === 'right' && ib[1].caption.includes(`/b/${ib[0].id}"`) && ib[2].rows[0][0].includes('data-date="2026-12-25"'), 'importMergeDoc: captions remapped; wrap/width/align/date chips kept', ib)
     // ---- Export
@@ -157,7 +157,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm8', title: 'X', home
     await page.keyboard.press('Enter'); await w(300)
     ok(!dbMenu && (await pg('r1')).props.tx.endsWith('-> :smile: @Today --'), 'DB text cell editor: no auto text / emoji / date menu', [(await pg('r1')).props, dbMenu])
     await goTo('r1'); await page.click('[data-edit="title"]'); await page.keyboard.press('End'); await page.keyboard.type(' -> :smile:'); await w(300)
-    ok((await pg('r1')).title === '행1 -> :smile:', 'row page title: no auto text / emoji', (await pg('r1')).title)
+    ok((await pg('r1')).title === 'Row1 -> :smile:', 'row page title: no auto text / emoji', (await pg('r1')).title)
     // Works in the side peek's body
     await goTo('home')
     await page.hover('.db[data-db="db1"] .db-tr[data-row="r1"] .db-td.title'); await page.click('.db[data-db="db1"] .db-tr[data-row="r1"] .db-open'); await w(400)

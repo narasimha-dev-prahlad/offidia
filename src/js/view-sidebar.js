@@ -37,7 +37,7 @@ function renderTree(animate = true) {
   ui.tree.textContent = ''
   const kids = treeKids()
   const cur = curPage(), curDb = cur && cur.parent && dbPageOf(cur.parent) ? cur.parent : null
-  // The pages section's sort order (manual, recently edited) and visible count live only on the top row (like Notion). Overflow goes to the library via "더 보기"
+  // The pages section's sort order (manual, recently edited) and visible count live only on the top row (like Notion). Overflow goes to the library via "See more"
   const secs = sideSecs(), limit = sideShow('pages', secs)
   let top = kids.get('') || []
   if (sideSort(secs) === 'edited') top = [...top].sort((a, b) => pageStamp(b) - pageStamp(a))

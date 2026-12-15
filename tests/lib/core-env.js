@@ -6,7 +6,7 @@ async function open({ kind = 'empty+hook', edit = true } = {}) {
   await ctx.grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {})
   // Load the document. blocks: blocks of the first page (p1), extra: additional pages, more: fields added to the document (assets etc.)
   const load = async (blocks, extra = [], more = {}) => {
-    const r = await page.evaluate(([bl, ex, more]) => window.offidia.loadDoc({ format: 'offidia/notes', version: 1, title: 'T', home: 'p1', pages: [{ id: 'p1', title: '테스트', icon: '', parent: null, blocks: bl }, ...ex], ...more }), [blocks, extra, more])
+    const r = await page.evaluate(([bl, ex, more]) => window.offidia.loadDoc({ format: 'offidia/notes', version: 1, title: 'T', home: 'p1', pages: [{ id: 'p1', title: 'Test', icon: '', parent: null, blocks: bl }, ...ex], ...more }), [blocks, extra, more])
     if (!r) throw new Error('loadDoc failed')
     await page.evaluate(() => { location.hash = '#p/p1' }); await page.waitForTimeout(80)
   }

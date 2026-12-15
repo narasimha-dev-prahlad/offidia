@@ -71,12 +71,12 @@ function fmtNumber(v, f) {
   }
 }
 function parseNum(s) { const n = parseFloat(String(s).replace(/[,₩$%\s]/g, '')); return Number.isFinite(n) ? n : null }
-/** Date text in several shapes -> 'YYYY-MM-DD'. '' when unreadable. (2026-12-11, 2026.12.11, 2026년 12월 11일, December 11, 2026) */
+/** Date text in several shapes -> 'YYYY-MM-DD'. '' when unreadable. (2026-12-11, 2026.12.11, 2026Year December 11, December 11, 2026) */
 function parseDateLoose(s) {
   s = str(s).trim()
   let m = s.match(/^(\d{4})[-./](\d{1,2})[-./](\d{1,2})(?:[T ](\d{1,2}):(\d{2}))?/)
   if (m) return `${m[1]}-${pad2(m[2])}-${pad2(m[3])}` + (m[4] ? `T${pad2(m[4])}:${m[5]}` : '')
-  m = s.match(/^(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일/)
+  m = s.match(/^(\d{4})\uB144\s*(\d{1,2})\uC6D4\s*(\d{1,2})\uC77C/)
   if (m) return `${m[1]}-${pad2(m[2])}-${pad2(m[3])}`
   if (/[a-z]/i.test(s) && /\d{4}/.test(s)) { const d = new Date(s); if (!Number.isNaN(+d)) return ymd(d) }
   return ''
@@ -179,7 +179,7 @@ function fromText(p, raw) {
   if (!raw) return null
   switch (p.type) {
     case 'number': return parseNum(raw)
-    case 'checkbox': return /^(yes|true|y|✓|✔|o|예|1|checked)$/i.test(raw)
+    case 'checkbox': return /^(yes|true|y|✓|✔|o|1|checked)$/i.test(raw)
     case 'date': return parseDateRangeLoose(raw) || null
     case 'select': case 'status': return optionByName(p, raw, true).id
     case 'multi_select': return raw.split(/\s*,\s*/).filter(Boolean).map((n) => optionByName(p, n, true).id)
@@ -187,7 +187,7 @@ function fromText(p, raw) {
     case 'created_time': case 'last_edited_time': case 'created_by': case 'last_edited_by': case 'formula': case 'rollup': case 'button': case 'unique_id': return null
     case 'relation': { // Find rows with the same title in the target DB and link them (unknown titles discarded)
       const t = dbPageOf(p.db), rows = t ? dbRows(t) : []
-      const untitled = (n) => n === tt('Untitled') || n === '제목 없음' // rows with no title are also found by a "제목 없음" written in any language // i18n-ignore
+      const untitled = (n) => n === tt('Untitled') || n === 'Untitled' // rows with no title are also found by a "Untitled" written in any language // i18n-ignore
       return raw.split(/\s*,\s*/).map((n) => (rows.find((r) => (r.title ? r.title === n : untitled(n))) || {}).id).filter(Boolean)
     }
     case 'files': return normFiles(raw.split(/\s*,\s*|\s+/).filter((s) => /^(https?:|file:)|[\\/.]/i.test(s)).map((src) => ({ src })))

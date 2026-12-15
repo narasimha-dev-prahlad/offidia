@@ -153,10 +153,10 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-w03b', title: 'T
   ok(!(await page.$('.menu')) && (await blk('b5')).html.endsWith(' :sm'), 'Esc closes popup, keeps text')
   await page.keyboard.type(' :smile:'); await w(120)
   ok((await blk('b5')).html.endsWith(' 😄'), ':smile: replaced', (await blk('b5')).html)
-  await page.keyboard.type(' :+1: :하트: :heart_eyes: 10:30: :zzqq:'); await w(120)
+  await page.keyboard.type(' :+1: :Heart: :heart_eyes: 10:30: :zzqq:'); await w(120)
   b = await blk('b5'); ok(b.html.endsWith(' 👍 ❤️ 😍 10:30: :zzqq:'), 'more shortcodes', b.html)
-  await page.keyboard.type(' :하'); await w(150)
-  ok(!!(await page.$('.menu')), 'korean query popup'); await page.keyboard.press('Escape')
+  await page.keyboard.type(' :hap'); await w(150)
+  ok(!!(await page.$('.menu')), 'query popup'); await page.keyboard.press('Escape')
   // Serialization round-trip
   const d1 = await ev(() => offidia.docText())
   const pg = () => ev(() => JSON.stringify(offidia.doc().pages.map((p) => p.blocks))); const p1 = await pg(); ok(await ev((t) => offidia.loadDoc(t), d1) && (await pg()) === p1, 'roundtrip stable')

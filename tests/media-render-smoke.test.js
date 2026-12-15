@@ -46,8 +46,8 @@ const fs = require('fs'), path = require('path')
   const BLOCKS = [
     { id: 'b1', type: 'bookmark', url: 'https://www.youtube.com/watch?v=jNQXAC9IVRw' },
     { id: 'b2', type: 'bookmark', url: 'https://en.wikipedia.org/wiki/Notion_(productivity_software)' },
-    { id: 'b4', type: 'bookmark', url: 'https://example.com/a/long/path?x=1', title: '직접 넣은 Title', desc: '직접 넣은 Description이 여기에 두 줄까지 보입니다.', thumb: 'https://example.com/thumb.png' },
-    { id: 'e1', type: 'embed', url: 'https://www.youtube.com/watch?v=jNQXAC9IVRw', caption: '유튜브' },
+    { id: 'b4', type: 'bookmark', url: 'https://example.com/a/long/path?x=1', title: 'Manually entered Title', desc: 'Manually entered Description is shown here up to two lines.', thumb: 'https://example.com/thumb.png' },
+    { id: 'e1', type: 'embed', url: 'https://www.youtube.com/watch?v=jNQXAC9IVRw', caption: 'YouTube' },
     { id: 'e2', type: 'embed', url: 'https://www.google.com/maps/place/Seoul+Station/@37.5547,126.9707,17z', height: 260 },
     { id: 'e3', type: 'embed', url: 'https://maps.app.goo.gl/abc' },
     { id: 'a1', type: 'audio', src: 'small.wav', name: 'small.wav' },
@@ -61,7 +61,7 @@ const fs = require('fs'), path = require('path')
     const r = await page.evaluate((ids) => ids.map((id) => { const el = document.querySelector(`.blk[data-id="${id}"]`); return { id, h: el ? Math.round(el.getBoundingClientRect().height) : -1, type: el && el.dataset.type } }), BLOCKS.map((b) => b.id))
     ok(r.every((x) => x.h > 10), `${scheme}: every media block is drawn`, r.filter((x) => !(x.h > 10)))
     const st = await page.evaluate(() => ({
-      title: /직접 넣은 Title/.test(document.querySelector('.blk[data-id="b4"]').textContent), cap: /유튜브/.test(document.querySelector('.blk[data-id="e1"]').textContent),
+      title: /Manually entered Title/.test(document.querySelector('.blk[data-id="b4"]').textContent), cap: /YouTube/.test(document.querySelector('.blk[data-id="e1"]').textContent),
       poster: (document.querySelector('.blk[data-id="e1"] .md-poster') || {}).href || null, frame: (document.querySelector('.blk[data-id="e2"] iframe') || { getAttribute: () => null }).getAttribute('src'),
       audio: !!document.querySelector('.blk[data-id="a1"] audio'), file: /memo\.zip/.test(document.querySelector('.blk[data-id="f1"]').textContent),
       types: [...new Set(window.offidia.doc().pages[0].blocks.map((b) => b.type))].join(),

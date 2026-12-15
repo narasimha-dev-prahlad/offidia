@@ -18,9 +18,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
   await sleep(100)
   await page.evaluate(() => {
     const B = (id, type, html, extra) => Object.assign({ id, type }, html != null ? { html } : {}, extra || {})
-    window.offidia.loadDoc({ format: window.offidia.doc().format, version: 1, title: '테스트', home: 'p-start', pages: [
-      { id: 'p-start', title: 'Getting started', icon: '👋', parent: null, blocks: [B('s1', 'p', '첫 줄'), B('s2', 'p', 'Second 줄')] },
-      { id: 'p-demo', title: 'Block tour', icon: '🧩', parent: 'p-start', blocks: [B('d1', 'p', '<b>굵게</b>'), B('d2', 'quote', 'Simple things last.'), { id: 'd3', type: 'database', db: 'p-books' }] },
+    window.offidia.loadDoc({ format: window.offidia.doc().format, version: 1, title: 'Test', home: 'p-start', pages: [
+      { id: 'p-start', title: 'Getting started', icon: '👋', parent: null, blocks: [B('s1', 'p', 'First line'), B('s2', 'p', 'Second line')] },
+      { id: 'p-demo', title: 'Block tour', icon: '🧩', parent: 'p-start', blocks: [B('d1', 'p', '<b>Bold</b>'), B('d2', 'quote', 'Simple things last.'), { id: 'd3', type: 'database', db: 'p-books' }] },
       { id: 'p-books', title: 'Books to read', icon: '', parent: 'p-demo', blocks: [], db: {
         props: [
           { id: 'title', name: 'Name', type: 'title' },
@@ -32,12 +32,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
         ],
         views: [{ id: 'v-table', name: 'Table', type: 'table', statusChecks: ['c-state'] }, { id: 'v-board', name: 'Board', type: 'board', group: 'c-state' }, { id: 'v-cal', name: 'Calendar', type: 'calendar', date: 'c-date' }],
       } },
-      { id: 'p-book1', title: 'The Science of Cooking', icon: '🍳', parent: 'p-books', props: { 'c-state': 'o-doing', 'c-tags': ['o-sci'], 'c-score': 4, 'c-date': '2026-12-11' }, blocks: [B('r1', 'p', '행은 Page입니다.')] },
+      { id: 'p-book1', title: 'The Science of Cooking', icon: '🍳', parent: 'p-books', props: { 'c-state': 'o-doing', 'c-tags': ['o-sci'], 'c-score': 4, 'c-date': '2026-12-11' }, blocks: [B('r1', 'p', 'The row is Page.')] },
       { id: 'p-book2', title: 'Walking Slowly', icon: '', parent: 'p-books', props: { 'c-state': 'o-done', 'c-tags': ['o-essay'], 'c-score': 5 }, blocks: [] },
       { id: 'p-book3', title: 'Designing Small Programs', icon: '', parent: 'p-books', props: { 'c-tags': ['o-dev', 'o-sci'] }, blocks: [] },
       { id: 'p-versions', title: 'Versions', parent: 'p-demo', blocks: [], db: { props: [
         { id: 'title', name: 'Name', type: 'title' },
-        { id: 'c-release-state', name: 'Status', type: 'status', defaultOption: 'o-release', options: [{ id: 'o-release', name: '예정', group: 'todo' }] },
+        { id: 'c-release-state', name: 'Status', type: 'status', defaultOption: 'o-release', options: [{ id: 'o-release', name: 'Scheduled', group: 'todo' }] },
       ], views: [] } },
       { id: 'p-version1', title: 'Hecaton 1', parent: 'p-versions', blocks: [] },
     ] })
@@ -253,16 +253,16 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
   ok(await page.$('.menu'), 'slash menu')
   await page.keyboard.type('Heading 1'); await sleep(50)
   await page.keyboard.press('Enter'); await sleep(50)
-  await page.keyboard.type('머리')
+  await page.keyboard.type('Head')
   await sleep(50)
   let b1 = (await doc()).pages.find((p) => p.id === 'p-book1').blocks
-  ok(b1.length === 2 && b1[1].type === 'h1' && b1[1].html === '머리', 'title block via slash ' + JSON.stringify(b1[1]))
+  ok(b1.length === 2 && b1[1].type === 'h1' && b1[1].html === 'Head', 'title block via slash ' + JSON.stringify(b1[1]))
   ok(await page.$('.peek.side'), 'window kept while editing')
   await sleep(1100)
   await undo(); await undo(); await undo(); await sleep(50)
   b1 = (await doc()).pages.find((p) => p.id === 'p-book1').blocks
   ok(await page.$('.peek.side'), 'window kept after undo')
-  ok(b1.length <= 2, 'undo action (blocks ' + b1.length + '개)')
+  ok(b1.length <= 2, 'undo action (blocks ' + b1.length + ')')
   // Edit a property inside the window
   await page.click('.peek .db-props .v.t-number')
   await page.keyboard.type('9'); await page.keyboard.press('Enter'); await sleep(50)
@@ -411,8 +411,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
   // Add a row in a linked view → reflected in the original
   await page.click('.db.linked .db-tab >> nth=0'); await sleep(40)
   await page.click('.db.linked .db-add-row'); await sleep(60)
-  await page.keyboard.type('새 책'); await page.keyboard.press('Enter'); await sleep(60)
-  ok((await rows()).length === 4 && (await rows()).some((r) => r.title === '새 책'), 'a row made in a linked view is in the original')
+  await page.keyboard.type('New book'); await page.keyboard.press('Enter'); await sleep(60)
+  ok((await rows()).length === 4 && (await rows()).some((r) => r.title === 'New book'), 'a row made in a linked view is in the original')
   // Round-trip
   const round = await page.evaluate(() => { const strip = (t) => JSON.stringify(JSON.parse(t), (k, v) => (k === 'updated' || k === 'modified' ? undefined : v)); const t = window.offidia.docText(); const okk = window.offidia.loadDoc(t); return okk && strip(window.offidia.docText()) === strip(t) })
   ok(round, 'docText → loadDoc round-trip identical')
@@ -442,18 +442,18 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
   let tpl = (await doc()).pages.find((p) => p.tpl)
   ok(tpl && tpl.parent === 'p-books', 'tpl Page')
   ok((await page.$$('.peek-host .db-tr[data-row]')).length === 4, 'templates not shown in the table')
-  await page.keyboard.press('Control+a'); await page.keyboard.type('독서 Note'); await sleep(50)
-  await page.click('.peek .blocks .txt'); await page.keyboard.type('한 줄 요약:'); await sleep(50)
+  await page.keyboard.press('Control+a'); await page.keyboard.type('Reading Note'); await sleep(50)
+  await page.click('.peek .blocks .txt'); await page.keyboard.type('One-line summary:'); await sleep(50)
   await page.click('.peek .db-props .v.t-status'); await page.click('.dbpop .oi:has-text("Reading")'); await sleep(60)
   tpl = (await doc()).pages.find((p) => p.tpl)
-  ok(tpl.title === '독서 Note' && tpl.props['c-state'] === 'o-doing' && tpl.blocks[0].html === '한 줄 요약:', 'Templates Edit ' + JSON.stringify({ t: tpl.title, p: tpl.props }))
+  ok(tpl.title === 'Reading Note' && tpl.props['c-state'] === 'o-doing' && tpl.blocks[0].html === 'One-line summary:', 'Templates Edit ' + JSON.stringify({ t: tpl.title, p: tpl.props }))
   await page.click('.peek-bar button[title^="Close"]'); await sleep(60)
   // Create from a template
   await page.click('.db-new-more')
   await page.click('.dbpop .tpop .pb.grow'); await sleep(80)
   let rs = await rows()
   let nr = rs[rs.length - 1]
-  ok(rs.length === 5 && nr.props['c-state'] === 'o-doing' && nr.blocks[0].html === '한 줄 요약:' && nr.blocks[0].id !== tpl.blocks[0].id && !nr.title, 'row created from a template (values · body duplicated)')
+  ok(rs.length === 5 && nr.props['c-state'] === 'o-doing' && nr.blocks[0].html === 'One-line summary:' && nr.blocks[0].id !== tpl.blocks[0].id && !nr.title, 'row created from a template (values · body duplicated)')
   ok(await page.$('.peek'), 'new row opens in a window')
   await page.click('.peek-bar button[title^="Close"]'); await sleep(60)
   // Default template
@@ -463,9 +463,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
   ok(await page.$('.dbpop .tpop .pill'), 'Default Show')
   await page.keyboard.press('Escape')
   await page.click('.db-table .db-add-row'); await sleep(60)
-  await page.keyboard.type('Default으로'); await page.keyboard.press('Enter'); await sleep(60)
+  await page.keyboard.type('Defaultwith'); await page.keyboard.press('Enter'); await sleep(60)
   rs = await rows(); nr = rs[rs.length - 1]
-  ok(nr.title === 'Default으로' && nr.props['c-state'] === 'o-doing' && nr.blocks.length === 1 && nr.blocks[0].html === '한 줄 요약:', 'built-in template applied to + New')
+  ok(nr.title === 'Defaultwith' && nr.props['c-state'] === 'o-doing' && nr.blocks.length === 1 && nr.blocks[0].html === 'One-line summary:', 'built-in template applied to + New')
   // Duplicate · unsync · delete
   await page.click('.db-new-more')
   await page.click('.dbpop .tpop .pb.x'); await page.click('.menu .item:has-text("Duplicate")'); await sleep(60)
@@ -479,7 +479,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
   ok(await page.$('.peek .db-tpl-hint'), 'template guidance on an empty row page')
   await page.click('.peek .db-tpl-hint button'); await sleep(60)
   rs = await rows(); nr = rs[rs.length - 1]
-  ok(nr.blocks[0].html === '한 줄 요약:' && nr.props['c-state'] === 'o-doing', 'apply template from the guidance')
+  ok(nr.blocks[0].html === 'One-line summary:' && nr.props['c-state'] === 'o-doing', 'apply template from the guidance')
   ok(!(await page.$('.peek .db-tpl-hint')), 'guidance gone after applying')
   await page.click('.peek-bar button[title^="Close"]'); await sleep(60)
   // Round-trip: tpl kept
@@ -487,7 +487,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
   ok((await doc()).pages.filter((p) => p.tpl).length === 1, 'tpl kept')
 
   console.log('# 6. CSV merge')
-  const csv = '﻿Name,Rating,Status,메모,쪽수\nThe Science of Cooking,5,Finished,재밌음,320\n새로운 책,2,보류,,100\nWalking Slowly,,,좋음,\n'
+  const csv = '﻿Name,Rating,Status,Memo,page number\nThe Science of Cooking,5,Finished,Fun,320\nA new book,2,On hold,,100\nWalking Slowly,,,Good,\n'
   fs.writeFileSync(path.join(H.dir, 'merge.csv'), csv)
   const before = await rows()
   await page.click('.db-more')
@@ -505,16 +505,16 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
   await page.click('.modal .acts button.primary'); await sleep(100)
   rs = await rows()
   const d2 = await db()
-  const memo = d2.db.props.find((p) => p.name === '메모')
+  const memo = d2.db.props.find((p) => p.name === 'Memo')
   const st = d2.db.props.find((p) => p.id === 'c-state')
-  const bk1 = rs.find((r) => r.id === 'p-book1'), bk2 = rs.find((r) => r.id === 'p-book2'), nb = rs.find((r) => r.title === '새로운 책')
+  const bk1 = rs.find((r) => r.id === 'p-book1'), bk2 = rs.find((r) => r.id === 'p-book2'), nb = rs.find((r) => r.title === 'A new book')
   ok(rs.length === before.length + 1, '1 row added')
-  ok(bk1.props['c-score'] === 5 && bk1.props['c-state'] === 'o-done' && bk1.props[memo.id] === '재밌음', 'existing rows updated')
-  ok(bk2.props['c-score'] === 5 && bk2.props['c-state'] === 'o-done' && bk2.props[memo.id] === '좋음', 'empty cells keep existing values')
-  ok(nb && nb.props['c-score'] === 2 && st.options.some((o) => o.name === '보류') && nb.props['c-state'] === st.options.find((o) => o.name === '보류').id, 'new rows + missing options auto-added')
-  ok(!d2.db.props.some((p) => p.name === '쪽수'), 'ignored columns create no properties')
+  ok(bk1.props['c-score'] === 5 && bk1.props['c-state'] === 'o-done' && bk1.props[memo.id] === 'Fun', 'existing rows updated')
+  ok(bk2.props['c-score'] === 5 && bk2.props['c-state'] === 'o-done' && bk2.props[memo.id] === 'Good', 'empty cells keep existing values')
+  ok(nb && nb.props['c-score'] === 2 && st.options.some((o) => o.name === 'On hold') && nb.props['c-state'] === st.options.find((o) => o.name === 'On hold').id, 'new rows + missing options auto-added')
+  ok(!d2.db.props.some((p) => p.name === 'Page count'), 'ignored columns create no properties')
   await undo(); await sleep(60)
-  ok((await rows()).length === before.length && !(await db()).db.props.some((p) => p.name === '메모'), 'CSV merge undone once')
+  ok((await rows()).length === before.length && !(await db()).db.props.some((p) => p.name === 'Memo'), 'CSV merge undone once')
 
   console.log('# Add OK')
   await page.evaluate(() => { location.hash = '#p/p-books' }); await sleep(80)
@@ -526,8 +526,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
       ok(ev.text.includes('The Science of Cooking') && !ev.text.includes('[object') && ev.icon, 'calendar: icons and title on the timeline (' + ev.text + ')')
     }
     await page.click(sel + ' >> nth=0'); await sleep(80)
-    ok(await page.$('.peek.side .page-title'), label + ' Views에서 클릭 → Side peek')
-    ok(await page.$('.peek-host.scroller .page.db-page .db'), label + ': 뒤에 Full page DB')
+    ok(await page.$('.peek.side .page-title'), label + ' ViewsClick in → Side peek')
+    ok(await page.$('.peek-host.scroller .page.db-page .db'), label + ': After Full page DB')
     await page.click(sel + ' >> nth=0', { modifiers: ['Control'], force: true }).catch(() => {}); await sleep(50)
     await page.click('.peek-bar button[title^="Close"]').catch(() => {}); await sleep(60)
     if (await page.$('.db-selbar')) { await page.click('.db-selbar button.x'); await sleep(30) }

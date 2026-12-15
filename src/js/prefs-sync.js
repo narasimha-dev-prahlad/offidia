@@ -7,7 +7,8 @@ const PREFS_EXCLUDE = [
   (k) => k.startsWith('offidia:draft:'),
   (k) => k.startsWith('offidia:ai-chats:'), // Chats are stored only in the chats collection (sync-mongo.js)
   (k) => k === 'offidia:notion',
-  (k) => k === 'offidia:server-token',
+  (k) => k === 'offidia:demo-login',
+  (k) => k === 'offidia:fcm-token', // Per-device push registration, mirrors to prefs by default
   (k) => k === 'offidia:last-doc', // The notebook last opened in this browser: differs per device
 ]
 const prefsSyncable = (k) => !PREFS_EXCLUDE.some((f) => f(k))

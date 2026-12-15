@@ -1,5 +1,5 @@
 // ---- Page mentions ------------------------------------------------------------------
-// A page link in text is <a href="#p/ID" data-page="ID">제목</a>. When drawn, show it with the current title·icon,
+// A page link in text is <a href="#p/ID" data-page="ID">Title</a>. When drawn, show it with the current title·icon,
 // and in edit mode handle it as one chunk (contenteditable=false). These attributes are removed by sanitization on save.
 function decorateMentions(root, edit = S.mode === 'edit') {
   for (const a of root.querySelectorAll('a[data-page]')) {
@@ -29,7 +29,7 @@ function openLinkMenu(el, id, start, trig, block = false) {
   openMenu(caretRect() || el.getBoundingClientRect(), linkItems('', ctx), { keyboard: true, onClose: () => { if (linkCtx === ctx) linkCtx = null } })
   linkCtx = ctx
 }
-/** composingNow: while Korean composing (ㅂ→브→블), do not count even if not found */
+/** composingNow: while IME composing, do not count even if not found */
 function updateLinkMenu(composingNow = false) {
   const ctx = linkCtx
   if (!ctx || !document.contains(ctx.el)) return closeMenu()

@@ -249,7 +249,7 @@ function syncGoTo(x) {
 function syncCopy(b) {
   copyText('offidia-sync:' + b.sync, tt('Synced block copied. Press Ctrl+V where you want to paste it.'))
 }
-/** Paste "복사해서 동기화" marker, bundle in doc → copy head block (syncEnforce fills)     */
+/** Paste "Copy and sync" marker, bundle in doc → copy head block (syncEnforce fills)     */
 function syncFromClip(dt) {
   const m = /^offidia-sync:(\S+)$/.exec(str(dt.getData('text/plain')).trim())
   if (!m || !syncFind(S.doc, m[1]).length) return null

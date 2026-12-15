@@ -4,6 +4,13 @@
 // Token kept in this browser and read via window.offidia.pushToken() (server sender sends with this token).
 const FCM_SDK = 'https://www.gstatic.com/firebasejs/12.0.0'
 let fcmPromise = null
+let fbAppPromise = null
+/** The one shared Firebase app for FCM + Auth; a second initializeApp() would throw duplicate-app. */
+async function fbApp(getApp) {
+  if (!fbAppPromise) fbAppPromise = (async () => { try { return getApp() } catch { const { initializeApp } = await import(FCM_SDK + '/firebase-app.js'); return initializeApp(FCM_CONFIG) } })()
+    .catch((e) => { fbAppPromise = null; throw e })
+  return fbAppPromise
+}
 /** Registered FCM token (null if none). */
 function fcmToken() { return lsGet('offidia:fcm-token', null) }
 /** Check/request permission and register token. Null (no error) in unsupported environment. Initialize only once. */
@@ -13,11 +20,11 @@ async function fcmInit() {
     try {
       if (!('serviceWorker' in navigator) || !('Notification' in window) || !FCM_CONFIG) return null
       if (await Notification.requestPermission() !== 'granted') return null
-      const [{ initializeApp }, { getMessaging, getToken, onMessage }] = await Promise.all([
+      const [{ getApp }, { getMessaging, getToken, onMessage }] = await Promise.all([
         import(FCM_SDK + '/firebase-app.js'),
         import(FCM_SDK + '/firebase-messaging.js'),
       ])
-      const messaging = getMessaging(initializeApp(FCM_CONFIG))
+      const messaging = getMessaging(await fbApp(getApp))
       const registration = await navigator.serviceWorker.register('/firebase-messaging-sw.js')
       onMessage(messaging, (payload) => { // Push received while app is open
         const n = payload.notification || {}

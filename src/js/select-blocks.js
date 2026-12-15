@@ -332,7 +332,7 @@ function startRubber(e) {
     box.remove()
     document.body.classList.remove('sel-dragging')
     if (BS.ids.length) focusSink()
-    // Swallow the click that follows the end of a drag once, so it is not handled as "빈 곳 클릭 → 새 블록"
+    // Swallow the click that follows the end of a drag once, so it is not handled as "Click empty space → New block"
     const swallow = (ev) => { ev.stopPropagation(); ev.preventDefault() }
     window.addEventListener('click', swallow, true)
     setTimeout(() => window.removeEventListener('click', swallow, true), 0)

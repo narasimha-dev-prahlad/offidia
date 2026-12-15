@@ -17,7 +17,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm10', title: 'T', hom
   R('r4', 'D', { dt: '2026-12-07/2026-12-08', sp: ['r5'] }),
   R('r5', 'E', { dt: '2026-12-09/2026-12-10', bp: ['r4'], sp: ['r6'] }),
   R('r6', 'F', { dt: '2026-12-11', bp: ['r5'] }),
-  { id: 'L', title: 'Linked', icon: '', parent: null, blocks: [{ id: 'lb', type: 'database', db: 'D', views: [{ id: 'lv1', name: 'Link 표', type: 'table', subOpen: ['r1'] }] }] },
+  { id: 'L', title: 'Linked', icon: '', parent: null, blocks: [{ id: 'lb', type: 'database', db: 'D', views: [{ id: 'lv1', name: 'Link Table', type: 'table', subOpen: ['r1'] }] }] },
 ] }
 ;(async () => {
   const br = await chromium.launch()

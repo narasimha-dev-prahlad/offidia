@@ -89,15 +89,15 @@ function generate(src) {
   if (missing.length) { console.error('Names not in Lucide: ' + missing.join(', ')); process.exit(1) }
   const rows = names.map((n) => {
     const icon = resolve(n)
-    if ((icon.width || set.width || 24) !== 24 || (icon.height || set.height || 24) !== 24) throw new Error('24×24 가 아닌 아이콘: ' + n)
+    if ((icon.width || set.width || 24) !== 24 || (icon.height || set.height || 24) !== 24) throw new Error('24×24 Icon that is not: ' + n)
     const body = compact(icon.body)
-    if (body.includes("'") || body.includes('\\')) throw new Error('따옴표가 든 아이콘: ' + n)
+    if (body.includes("'") || body.includes('\\')) throw new Error('Icon with quotes: ' + n)
     return `  '${n}': '${body}',`
   })
   const version = (() => { try { return JSON.parse(fs.readFileSync(path.join(path.dirname(src), 'package.json'), 'utf8')).version } catch { return '' } })()
-  const text = `// ---- 아이콘 데이터 (자동 생성: node tools/icons.mjs — 손으로 고치지 않는다) ----------------------
-// 쓰는 것만 담은 ${names.length}개. 각 값은 24×24 <svg> 의 안쪽(선 속성은 svgIcon 이 <svg> 에 단다).
-// 출처: Iconify @iconify-json/lucide${version ? ' ' + version : ''}
+  const text = `// ---- Icon data (auto-generated: node tools/icons.mjs — Do not edit by hand) ----------------------
+// Containing only the used ${names.length}. Each value is 24×24 <svg> 's inside (svgIcon adds stroke attributes to <svg>).
+// Source: Iconify @iconify-json/lucide${version ? ' ' + version : ''}
 ${LICENSE}
 const ICONS = {
 ${rows.join('\n')}
@@ -131,7 +131,7 @@ function generatePack(src, tagsFile) {
   let tagged = 0
   const lines = names.map((n) => {
     const body = compact(set.icons[n].body)
-    if (/[\t\n`\\]/.test(body) || body.includes('${')) throw new Error('묶을 수 없는 글자가 든 아이콘: ' + n)
+    if (/[\t\n`\\]/.test(body) || body.includes('${')) throw new Error('Icon containing unbundlable characters: ' + n)
     const t = [...new Set((Array.isArray(tags[n]) ? tags[n] : []).map(word).filter(Boolean))]
     if (t.length) tagged++
     return body + '\t' + t.join(',')
@@ -139,13 +139,13 @@ function generatePack(src, tagsFile) {
   const plain = lines.join('\n')
   const packed = zlib.deflateRawSync(Buffer.from(plain), { level: 9 }).toString('base64')
   const ver = (f) => { try { return JSON.parse(fs.readFileSync(path.join(path.dirname(f), 'package.json'), 'utf8')).version } catch { return '' } }
-  const text = `// ---- 페이지 아이콘 데이터 (자동 생성: node tools/icons.mjs <icons.json> <tags.json> — 손으로 고치지 않는다) ------
-// 페이지 · 콜아웃 · 문서 아이콘으로 고를 수 있는 Lucide 아이콘 전체 ${names.length}개(검색어가 있는 것 ${tagged}개). 그리는 쪽은 page-icons.js.
-//  - PAGE_ICON_NAMES    아이콘 이름(빈칸 · 줄바꿈으로 나눈다). 아래 묶음의 순서
-//  - PAGE_ICON_ALIASES  바뀌기 전 이름=지금 이름(빈칸으로 나눈다). 예전 이름으로 저장된 값도 그린다
-//  - PAGE_ICON_PACK     이름 순서대로 "24×24 <svg> 안쪽\\t검색어,검색어…" 를 줄바꿈으로 이어 deflate-raw로 압축한 base64
-//                       (평문 ${Buffer.byteLength(plain)}바이트 → 압축 ${Math.ceil(packed.length * 3 / 4)}바이트. 줄바꿈은 atob이 무시한다)
-// 출처: Iconify @iconify-json/lucide${ver(src) ? ' ' + ver(src) : ''} · 검색어 lucide-static${ver(tagsFile) ? ' ' + ver(tagsFile) : ''} tags.json
+  const text = `// ---- Page icon data (auto-generated: node tools/icons.mjs <icons.json> <tags.json> — Do not edit by hand) ------
+// All ${names.length} Lucide icons selectable as Page, callout, or Document icons (${tagged} with search terms). The drawing side is page-icons.js.
+//  - PAGE_ICON_NAMES    Icon names (separated by blanks and newlines). Order of the bundle below
+//  - PAGE_ICON_ALIASES  Old name=Current name (separated by blanks). Values saved under old names are also drawn
+//  - PAGE_ICON_PACK     In Name order "24×24 <svg> Inside\\tSearch term,search term…" compressed with deflate-raw by joining with newlines base64
+//                       (Plaintext ${Buffer.byteLength(plain)} bytes → Compressed ${Math.ceil(packed.length * 3 / 4)} bytes. atob ignores line breaks)
+// Source: Iconify @iconify-json/lucide${ver(src) ? ' ' + ver(src) : ''} · Search terms lucide-static${ver(tagsFile) ? ' ' + ver(tagsFile) : ''} tags.json
 ${LICENSE}
 const PAGE_ICON_NAMES = \`
 ${wrapWords(names, 118)}

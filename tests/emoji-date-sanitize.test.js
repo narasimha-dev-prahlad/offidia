@@ -19,7 +19,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-w03b-2', title: 
   ] },
   { id: 'pL', title: 'Locked', parent: null, locked: true, blocks: [{ id: 'l1', type: 'p', html: `locked <time data-date="2026-12-25">x</time>` }, { id: 'lc', type: 'code', text: 'zz', lang: '' }, { id: 'li', type: 'image', src: SVG, caption: '' }] },
   { id: 'db1', title: 'DB', parent: 'pA', blocks: [], db: { props: [{ id: 'title', name: 'Name', type: 'title' }], views: [V('v1', 'table')] } },
-  { id: 'r1', title: '가행', parent: 'db1', props: {}, blocks: [{ id: 'rb1', type: 'p', html: '' }, { id: 'rb2', type: 'image', src: SVG, caption: '' }, { id: 'rb3', type: 'code', text: 'peekcode', lang: '' }] },
+  { id: 'r1', title: 'A row', parent: 'db1', props: {}, blocks: [{ id: 'rb1', type: 'p', html: '' }, { id: 'rb2', type: 'image', src: SVG, caption: '' }, { id: 'rb3', type: 'code', text: 'peekcode', lang: '' }] },
 ] }
 ;(async () => {   const br = await chromium.launch()
   const ctx = await br.newContext({ viewport: { width: 1400, height: 900 } })
@@ -68,7 +68,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-w03b-2', title: 
   await page.keyboard.type('@2026-12-25'); await w(150)
   r = await ev(() => document.querySelector('.menu') ? document.querySelector('.menu .item.active').textContent : null); ok(r && r.includes('Dec 25, 2026'), '@2026-12-25 item', r)
   await page.keyboard.press('Enter'); await w(120)
-  await page.keyboard.type('@12월 31일 15:30'); await w(150); await page.keyboard.press('Enter'); await w(120)
+  await page.keyboard.type('@12\uC6D4 31\uC77C 15:30'); await w(150); await page.keyboard.press('Enter'); await w(120)
   b = await blk('b1')
   ok(b.html.includes(`data-date="${tomorrow}"`) && b.html.includes(`data-date="${yest}"`) && b.html.includes('data-date="2026-12-25"') && b.html.includes(`data-date="${now.getFullYear()}-12-31T15:30"`), 'more chips', b.html)
   r = await ev(() => [...document.querySelectorAll('.blk[data-id=b1] time')].map((t) => t.textContent)); ok(r[1] === 'Tomorrow' && r[2] === 'Yesterday' && /Dec 25/.test(r[3]) && /Dec 31 3:30 PM/.test(r[4]), 'labels', r)

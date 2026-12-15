@@ -3,9 +3,11 @@
 body.side-hidden .sidebar{display:none}
 /* Collapsed-sidebar peek: hovering the left edge or the sidebar button floats it over the body (view-shell.js sidePeekInit).
    While it slides out (mo-peek-leaving) it stays drawn but cannot be clicked */
-body.side-hidden.side-peek .sidebar,body.side-hidden .sidebar.mo-peek-leaving{display:flex;position:fixed;top:0;left:0;bottom:0;z-index:40;box-shadow:var(--shadow)}
+body.side-hidden.side-peek .sidebar,body.side-hidden .sidebar.mo-peek-leaving{display:flex;position:fixed;top:0;left:0;bottom:0;z-index:40;box-shadow:var(--shadow);max-width:calc(100vw - 48px)}
 .sidebar.mo-peek-leaving{pointer-events:none}
-.side-header{height:46px;flex:none;display:flex;align-items:center;gap:4px;padding:0 8px 0 46px}
+body.side-dragging .sidebar{pointer-events:none}
+body.side-dragging .main::after{content:'';position:absolute;inset:0;z-index:39;background:rgba(15,15,15,.35);opacity:var(--side-ov,1)}
+.side-header{height:calc(46px + var(--sat));flex:none;display:flex;align-items:center;gap:4px;padding:var(--sat) 8px 0 calc(46px + var(--sal))}
 .side-header>.tb-btn{position:relative;display:grid;place-items:center;width:30px;height:28px;padding:0;color:var(--muted)}
 .side-header>.tb-btn:hover{color:var(--fg)}
 .menu.side-new-menu{min-width:180px}
@@ -15,7 +17,7 @@ body.side-hidden.side-peek .sidebar,body.side-hidden .sidebar.mo-peek-leaving{di
 .side-rz:hover::after,body.side-resizing .side-rz::after{background:var(--press)}
 body.side-resizing,body.side-resizing *{cursor:col-resize!important;-webkit-user-select:none!important;user-select:none!important}
 body.side-resizing iframe{pointer-events:none}
-.ws{display:flex;align-items:center;gap:6px;flex:none;padding:6px 8px 6px 14px;border-top:1px solid var(--line);font-weight:600}
+.ws{display:flex;align-items:center;gap:6px;flex:none;padding:6px 8px calc(6px + var(--sab)) calc(14px + var(--sal));border-top:1px solid var(--line);font-weight:600}
 .ws .ws-icon{flex:none;width:22px;height:22px;margin:-1px;padding:0;border:0;border-radius:4px;background:none;color:var(--fg);display:grid;place-items:center;font-size:18px;line-height:1;cursor:pointer}
 .ws .ws-icon:disabled{cursor:default}
 .ws .ws-icon:not(:disabled):hover{background:var(--hover)}
@@ -38,7 +40,7 @@ body.side-resizing iframe{pointer-events:none}
 .side-btn:hover{background:var(--hover)}
 /* Sections (Favorites · Recent · Pages): all stand within one scroll (sidebar-sections.js). Like Notion, the header line gets a background on hover, and
    a collapse arrow beside the name, with ↗ (Library) · ••• (section menu) · + (new page) at the right end. Clicking the header collapses and expands it */
-.side-scroll{flex:1;min-height:0;overflow:auto;padding:0 6px 12px;user-select:none}
+.side-scroll{flex:1;min-height:0;overflow:auto;padding:0 6px 12px;user-select:none;overscroll-behavior:contain}
 .side-label{display:flex;align-items:center;gap:4px;height:30px;margin-top:10px;padding:0 4px 0 8px;border-radius:5px;font-size:12px;font-weight:600;color:var(--faint);cursor:pointer}
 .side-label:hover,.side-label:has([aria-expanded="true"].sl-menu){background:var(--hover);color:var(--muted)}
 .side-label .sl-name{display:flex;align-items:center;gap:5px;min-width:0;height:100%;padding:0;border:0;background:none;font:inherit;color:inherit;cursor:pointer;white-space:nowrap}

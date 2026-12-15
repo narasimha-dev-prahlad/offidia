@@ -418,7 +418,7 @@ async function importApply(tree, docs, o, R) {
     for (const nd of nodes) {
       if (nd.kind !== 'db') continue
       const dbp = nd.page, table = parseCsv(nd.csv), head = table[0] || []
-      let tc = head.findIndex((x) => /^(name|이름|제목|title)$/i.test(x.trim()))
+      let tc = head.findIndex((x) => /^(name|Name|Title|title)$/i.test(x.trim()))
       if (tc < 0) tc = 0
       if (table.length >= 2) await importCsv(dbp.id, nd.csv, { fresh: true })
       else head.forEach((name, ci) => { name = name.trim(); if (!name) return; if (ci === tc) propById(dbp, 'title').name = name; else dbp.db.props.push({ id: uid('c'), name, type: 'text' }) })
@@ -430,7 +430,7 @@ async function importApply(tree, docs, o, R) {
         else {
           const x = importKey(row.title)
           k = left.findIndex((c) => c.exact && c.title === row.title)
-          if (k < 0) k = left.findIndex((c) => { const y = importKey(c.title); return y === x || (!x && /^(untitled|제목없음)$/.test(y)) || (!c.exact && y.length >= 12 && x.startsWith(y)) })
+          if (k < 0) k = left.findIndex((c) => { const y = importKey(c.title); return y === x || (!x && /^(untitled|Untitled)$/.test(y)) || (!c.exact && y.length >= 12 && x.startsWith(y)) })
         }
         if (k >= 0) { const c = left.splice(k, 1)[0]; c.page = row; c.id = row.id; c.isRow = true }
       })

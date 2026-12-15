@@ -13,7 +13,7 @@ const read = (p) => fs.readFileSync(p, 'utf8')
 /** order.txt → array of file names (blank lines and # comments are skipped) */
 export function readOrder(dir) {
   const file = path.join(dir, 'order.txt')
-  if (!fs.existsSync(file)) throw new Error(`순서 파일이 없습니다: ${file}`)
+  if (!fs.existsSync(file)) throw new Error(`Order File does not exist: ${file}`)
   return read(file).split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'))
 }
 
@@ -22,17 +22,17 @@ export function readParts(dir, ext) {
   const order = readOrder(dir)
   const seen = new Set()
   for (const name of order) {
-    if (seen.has(name)) throw new Error(`${dir}/order.txt: "${name}"이(가) 두 번 나옵니다`)
+    if (seen.has(name)) throw new Error(`${dir}/order.txt: "${name}" appears twice`)
     seen.add(name)
-    if (!fs.existsSync(path.join(dir, name))) throw new Error(`${dir}/order.txt: "${name}" 파일이 없습니다`)
+    if (!fs.existsSync(path.join(dir, name))) throw new Error(`${dir}/order.txt: "${name}" File does not exist`)
   }
   for (const name of fs.readdirSync(dir)) {
-    if (name.endsWith(ext) && !seen.has(name)) throw new Error(`${dir}/${name}: order.txt에 없는 파일입니다(순서를 적어 주세요)`)
+    if (name.endsWith(ext) && !seen.has(name)) throw new Error(`${dir}/${name}: order.txtis a File not in (please write the order)`)
   }
   return order.map((name) => {
     const text = read(path.join(dir, name))
-    if (text.includes('\r')) throw new Error(`${dir}/${name}: CR(\\r)이 들어 있습니다. 줄 끝은 LF만 씁니다`)
-    if (text && !text.endsWith('\n')) throw new Error(`${dir}/${name}: 파일 끝에 줄바꿈이 없습니다`)
+    if (text.includes('\r')) throw new Error(`${dir}/${name}: CR(\\r)is included. Line endings use LF only`)
+    if (text && !text.endsWith('\n')) throw new Error(`${dir}/${name}: No newline at end of File`)
     return { name, text, lines: text.split('\n').length - 1 }
   })
 }
@@ -53,7 +53,7 @@ export function revisionCount(dir) {
 export function appVersion(srcDir, rev = revisionCount(srcDir)) {
   const m = VERSION_RE.exec(fs.readFileSync(path.join(srcDir, 'js', 'core-base.js'), 'utf8'))
   const t = m && TEMPLATE_RE.exec(m[1])
-  if (!t) throw new Error(`src/js/core-base.js: const APP_VERSION = '주.부.x' 틀이 없습니다(지금 ${m ? `'${m[1]}'` : '줄 없음'})`)
+  if (!t) throw new Error(`src/js/core-base.js: const APP_VERSION = 'Main.Sub.x' template does not exist (now ${m ? `'${m[1]}'` : 'no line'})`)
   return `${t[1]}.${t[2]}.${rev == null ? 0 : rev}`
 }
 /** App version in finished html (null if none) */
@@ -67,11 +67,11 @@ export function assemble(srcDir, docOverride, { version } = {}) {
   const doc = docOverride != null ? docOverride : read(path.join(srcDir, 'doc.json'))
   const css = readParts(path.join(srcDir, 'css'), '.css')
   const js = readParts(path.join(srcDir, 'js'), '.js')
-  if (shell.includes('\r') || doc.includes('\r')) throw new Error('index.html 또는 doc.json에 CR(\\r)이 들어 있습니다')
+  if (shell.includes('\r') || doc.includes('\r')) throw new Error('index.html or in doc.json CR(\\r)is included')
   const fill = { doc, css: css.map((p) => p.text).join(''), js: js.map((p) => p.text).join('') }
   if (version != null) {
     const m = VERSION_RE.exec(fill.js)
-    if (!m || !TEMPLATE_RE.test(m[1])) throw new Error(`src/js/core-base.js: const APP_VERSION = '주.부.x' 틀이 없습니다`)
+    if (!m || !TEMPLATE_RE.test(m[1])) throw new Error(`src/js/core-base.js: const APP_VERSION = 'Main.Sub.x' template does not exist`)
     fill.js = fill.js.replace(VERSION_RE, () => `\nconst APP_VERSION = '${version}'`)
   }
   // Build-only: CommandCode key goes only into output (gitignored offidia.html). No key in source/commits; split restores placeholder.
@@ -83,8 +83,8 @@ export function assemble(srcDir, docOverride, { version } = {}) {
   let html = '', at = 0
   for (const k of ['doc', 'css', 'js']) {
     const i = shell.indexOf(MARK[k], at)
-    if (i < 0 || shell.indexOf(MARK[k]) !== shell.lastIndexOf(MARK[k])) throw new Error(`src/index.html: ${MARK[k].trim()} 자리 표시가 (doc, css, js 순서로) 정확히 한 번씩 있어야 합니다`)
-    if (fill[k] && !fill[k].endsWith('\n')) throw new Error(`${k}: 내용 끝에 줄바꿈이 없습니다`)
+    if (i < 0 || shell.indexOf(MARK[k]) !== shell.lastIndexOf(MARK[k])) throw new Error(`src/index.html: ${MARK[k].trim()} Placeholders must appear exactly once each (in doc, css, js order)`)
+    if (fill[k] && !fill[k].endsWith('\n')) throw new Error(`${k}: No newline at end of Content`)
     html += shell.slice(at, i) + fill[k]
     at = i + MARK[k].length
   }

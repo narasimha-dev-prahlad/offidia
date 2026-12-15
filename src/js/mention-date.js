@@ -1,10 +1,10 @@
 // ---- Date mentions · Reminders ----------------------------------------------------------------
-// A date in text is <time data-date="YYYY-MM-DD[THH:MM]" [data-remind="1d"]>2026년 12월 25일</time>.
-// The document always stores the full date text (easy for other tools to read); when drawn, show it as a relative label like "오늘 · 내일 · 12월 25일".
+// A date in text is <time data-date="YYYY-MM-DD[THH:MM]" [data-remind="1d"]>2026 December 25</time>.
+// The document always stores the full date text (easy for other tools to read); when drawn, show it as a relative label like "Today · Tomorrow · December 25".
 // In edit mode it is one chunk (contenteditable=false), and clicking it opens the calendar popover.
 // Reminder (data-remind): how far ahead of the base time (9 AM that day if no time) to notify. Seen state lives in this browser, not the document.
 const REMIND_MIN = { '0': 0, '5m': 5, '10m': 10, '15m': 15, '30m': 30, '1h': 60, '2h': 120, '1d': 1440, '2d': 2880, '1w': 10080 }
-// [value, screen text] — values ('0', '1d' …) are kept as-is as keys stored in the document's data-remind. 'remind' context: "~ 전에 알림" (translated differently from past-time "~ 전")
+// [value, screen text] — values ('0', '1d' …) are kept as-is as keys stored in the document's data-remind. 'remind' context: "~ before notification" (translated differently from past-time "~ before")
 const REMIND_DAY = [['0', tt('On the day (9 AM)')], ['1d', tt('1 day before (9 AM)')], ['2d', tt('2 days before (9 AM)')], ['1w', tt('1 week before (9 AM)')]]
 const REMIND_TIME = [['0', tt('At time of event')], ['5m', tt('{n} minutes before', { n: 5 }, 'remind')], ['10m', tt('{n} minutes before', { n: 10 }, 'remind')], ['15m', tt('{n} minutes before', { n: 15 }, 'remind')], ['30m', tt('{n} minutes before', { n: 30 }, 'remind')],
   ['1h', tt('{n} hours before', { n: 1 }, 'remind')], ['2h', tt('{n} hours before', { n: 2 }, 'remind')], ['1d', tt('1 day before', null, 'remind')], ['2d', tt('2 days before', null, 'remind')]]
@@ -31,7 +31,7 @@ function cleanDateChip(src) {
 const isoToDate = (iso) => { const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/); return new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0)) }
 const plusDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)
 const timeLabel = (hm) => { const [hh, mm] = hm.split(':').map(Number); return fmtHM(hh, mm) }
-/** Relative label: 오늘 · 내일 · 어제 · 12월 25일 · (in another year) 2027년 1월 3일, append "오후 3:00" if a time is present (English: Today · Dec 25 · Jan 3, 2027 · 3:00 PM) */
+/** Relative label: Today · Tomorrow · Yesterday · December 25 · (in another year) January 3, 2027, append "PM 3:00" if a time is present (English: Today · Dec 25 · Jan 3, 2027 · 3:00 PM) */
 function dateLabel(iso, now = new Date()) {
   const d = isoToDate(iso)
   const diff = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5)
@@ -58,13 +58,13 @@ function decorateDates(root, edit = S.mode === 'edit') {
     if (edit && t.contentEditable !== 'false') t.contentEditable = 'false'
   }
 }
-/** Text typed after '@' → date. 2026-12-25 · 2026.12.25 · 2026년 12월 25일 · 12/25 · 12월 25일 · 오늘/내일/어제/모레,
+/** Text typed after '@' → date. 2026-12-25 · 2026.12.25 · 2026 December 25 · 12/25 · December 25 · Today/Tomorrow/Yesterday/Day after tomorrow,
  *  English today/tomorrow/yesterday · Dec 25 · December 25 · Dec 25, 2026, Chinese 今天/明天/昨天/后天/前天 · 12月25日 · 2026年12月25日,
  *  Japanese 今日/明日/昨日/明後日/一昨日 (hiragana きょう/あした/あす/きのう/あさって/おととい also) · 12月25日
  *  — all understood regardless of UI language. Can append " 15:00". */
 // [Korean, day offset, English, Chinese, Japanese (several space-separated words)]
-const DAY_WORDS = [['오늘', 0, 'today', '今天', '今日 きょう'], ['내일', 1, 'tomorrow', '明天', '明日 あした あす'], ['어제', -1, 'yesterday', '昨天', '昨日 きのう'], // i18n-ignore — words the input understands
-  ['모레', 2, '', '后天', '明後日 あさって'], ['그저께', -2, '', '前天', '一昨日 おととい']] // i18n-ignore — words the input understands
+const DAY_WORDS = [['Today', 0, 'today', '今天', '今日 きょう'], ['Tomorrow', 1, 'tomorrow', '明天', '明日 あした あす'], ['Yesterday', -1, 'yesterday', '昨天', '昨日 きのう'], // i18n-ignore — words the input understands
+  ['Day after tomorrow', 2, '', '后天', '明後日 あさって'], ['Day before yesterday', -2, '', '前天', '一昨日 おととい']] // i18n-ignore — words the input understands
 /** Name shown in the menu (DAY_WORDS day offset → UI language) */
 const dayWordLabel = (d) => (d === 0 ? tt('Today') : d === 1 ? tt('Tomorrow') : d === -1 ? tt('Yesterday') : d === 2 ? tt('Day after tomorrow') : tt('Day before yesterday'))
 const EN_MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december']
@@ -79,8 +79,8 @@ function parseMentionDate(s, now = new Date()) {
   const word = DAY_WORDS.find(([k, , en, zh, ja]) => s === k || (en && s === en) || s === zh || ja.split(' ').includes(s))
   let m
   if (word) day = ymd(plusDays(now, word[1]))
-  else if ((m = s.match(/^(\d{4})[-./](\d{1,2})[-./](\d{1,2})\.?$/) || s.match(/^(\d{4})[년年]\s*(\d{1,2})[월月]\s*(\d{1,2})[일日号]?$/))) day = `${m[1]}-${pad2(m[2])}-${pad2(m[3])}`
-  else if ((m = s.match(/^(\d{1,2})[-./](\d{1,2})$/) || s.match(/^(\d{1,2})[월月]\s*(\d{1,2})[일日号]?$/))) day = `${now.getFullYear()}-${pad2(m[1])}-${pad2(m[2])}`
+  else if ((m = s.match(/^(\d{4})[-./](\d{1,2})[-./](\d{1,2})\.?$/) || s.match(/^(\d{4})[\uB144年]\s*(\d{1,2})[\uC6D4月]\s*(\d{1,2})[\uC77C日号]?$/))) day = `${m[1]}-${pad2(m[2])}-${pad2(m[3])}`
+  else if ((m = s.match(/^(\d{1,2})[-./](\d{1,2})$/) || s.match(/^(\d{1,2})[\uC6D4月]\s*(\d{1,2})[\uC77C日号]?$/))) day = `${now.getFullYear()}-${pad2(m[1])}-${pad2(m[2])}`
   else if ((m = s.match(/^([a-z]+\.?)\s*(\d{1,2})(?:st|nd|rd|th)?(?:,?\s*(\d{4}))?$/)) && enMonthOf(m[1])) day = `${m[3] || now.getFullYear()}-${pad2(enMonthOf(m[1]))}-${pad2(m[2])}` // Dec 25 · December 25 · Dec 25, 2026
   return day ? validDateAttr(day + time) : null
 }
@@ -92,7 +92,7 @@ function mentionDateItems(q, ctx) {
   if (exact) return [item(dateLabel(exact, now), exact)]
   const out = DAY_WORDS.filter(([k, d, en, zh, ja]) => (ql ? k.includes(ql) || (en && en.startsWith(ql)) || zh.includes(ql) || ja.split(' ').some((w) => w.startsWith(ql)) : Math.abs(d) <= 1)).map(([, d]) => item(dayWordLabel(d), ymd(plusDays(now, d))))
   const typingEn = /^[a-z]{3,}\.?(\s[\d,: ]*)?$/.test(ql) && !!enMonthOf(ql.match(/^[a-z]+/)[0])
-  if (!out.length && (/^\d[\d\-./년월일年月日号 :]*$/.test(ql) || typingEn)) out.push({ date: true, label: tt('Typing a date…'), icon: '📅', hint: tt('e.g. 2026-12-25 · 12/25 · Dec 25 · tomorrow 15:00'), action: () => {} })
+  if (!out.length && (/^\d[\d\-./Date年月日号 :]*$/.test(ql) || typingEn)) out.push({ date: true, label: tt('Typing a date…'), icon: '📅', hint: tt('e.g. 2026-12-25 · 12/25 · Dec 25 · tomorrow 15:00'), action: () => {} })
   return out
 }
 function dateChipClick(e) {

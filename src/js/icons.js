@@ -4,7 +4,7 @@
 //  - svgIcon(name)     One <svg class="icn"> by name
 //  - uiIcon(v)         icon value from menus · sidebar etc.: node as-is, icon name or known symbol as SVG,
 //                      rest (user page emoji icons etc.) via emojiNode(twemoji.js): emoji image or literal text
-//  - ico(label)        Button text starting with a symbol, like '🗑 삭제', splits into [icon slot, '삭제']
+//  - ico(label)        Button text starting with a symbol, like '🗑 Delete', splits into [icon slot, 'Delete']
 //                      (symbols kept in source because also used where only text written — export, notifications)
 //  - withIcon(name, …) [icon slot, …text]
 const SVG_NS = 'http://www.w3.org/2000/svg'
@@ -61,7 +61,7 @@ function uiIcon(v) {
   const name = iconName(v)
   return name ? svgIcon(name) : emojiNode(v)
 }
-/** '🗑 삭제' → ['trash-2', '삭제'] (null if not starting with symbol) */
+/** '🗑 Delete' → ['trash-2', 'Delete'] (null if not starting with symbol) */
 function splitGlyph(s) {
   const m = typeof s === 'string' && /^(\S{1,3})\s+(?=\S)/u.exec(s)
   const name = m && GLYPH_ICON[glyphKey(m[1])]

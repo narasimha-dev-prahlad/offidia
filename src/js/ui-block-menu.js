@@ -33,7 +33,7 @@ function openBlockMenu(anchor) {
 
 // ---- Block links · move to another page · turn into a page ---------------------------------
 // A block link extends a page link: #p/page id/b/block id. Opening it scrolls to that block and highlights it briefly.
-// A block link (mention) in text is <a href="#p/P/b/B" data-page="P" data-block="B">블록 글</a>.
+// A block link (mention) in text is <a href="#p/P/b/B" data-page="P" data-block="B">Block Text</a>.
 let pendingJump = null // { page, block }: block read from the hash, not yet visited
 function blockLinkFromHash(raw) {
   const m = /^(.+)\/b\/(.+)$/.exec(raw)
@@ -135,7 +135,7 @@ function afterBlocksMoved(from, to, moved) {
   }
   cmMoveThreads(from, to, moved)
 }
-/** Block menu "옮기기": pick a page from search, moves the selected blocks (including sub-blocks) to the end of that page. */
+/** Block menu "Move": pick a page from search, moves the selected blocks (including sub-blocks) to the end of that page. */
 function openMoveTo(rect) {
   const ids = selHeads()
   if (!ids.length || pageLocked()) return

@@ -1,7 +1,7 @@
 // ---- Sidebar sections: Favorites · Recent · Pages -------------------------------------------------
 // Like the Notion sidebar, each section has a header row. Clicking the header folds/unfolds the section, and hovering shows on the right
 // ↗ (open in Library) · ••• (section menu) · + (pages section: new page). The section menu has sort (pages section: manual · recently edited),
-// show count (on overflow the "더 보기" row goes to Library), move up · down, hide from sidebar. Hidden sections can be added back from Library.
+// show count (on overflow the "See more" row goes to Library), move up · down, hide from sidebar. Hidden sections can be added back from Library.
 // Section settings and folding are remembered in this browser, not the document (a per-person sidebar — the file does not change).
 const SIDE_SECS = ['fav', 'recent', 'pages']
 const SIDE_SEC_KEY = 'offidia:side-secs' // { order: ['pages', 'fav', 'recent'], hide: { recent: true }, show: { pages: 10 }, sort: { pages: 'edited' } }

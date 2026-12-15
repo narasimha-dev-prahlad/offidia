@@ -12,22 +12,22 @@
   const T = () => $('.db[data-db="T"]')
   const doc = { format: 'offidia/notes', version: 1, title: 't', home: 'h', pages: [
     { id: 'h', title: 'home', blocks: [{ id: 'b1', type: 'database', db: 'T' }] },
-    { id: 'x', title: '그냥 페이지', blocks: [{ id: 'xb', type: 'p', html: 'hi' }] },
-    { id: 'T', title: '작업', parent: 'h', blocks: [], db: { props: [
-      { id: 'title', name: '이름', type: 'title' },
-      { id: 'st', name: '상태', type: 'status', options: [{ id: 'o1', name: '시작 전', group: 'todo' }, { id: 'o2', name: '진행', group: 'doing', color: 'blue' }, { id: 'o3', name: '검토', group: 'doing' }, { id: 'o4', name: '완료', group: 'done', color: 'green' }, { id: 'o5', name: '보류', group: 'todo' }] },
-      { id: 'n', name: '가격', type: 'number' },
-      { id: 'd', name: '기간', type: 'date' },
-      { id: 'tg', name: '태그', type: 'multi_select', options: [{ id: 't1', name: 'A' }, { id: 't2', name: 'B' }] },
-      { id: 'fN', name: '두배', type: 'formula', expr: 'prop("가격") * 2', format: 'comma' },
-      { id: 'fD', name: '마감', type: 'formula', expr: 'dateAdd(dateEnd(prop("기간")), 1, "days")' },
-      { id: 'fB', name: '비쌈', type: 'formula', expr: '가격 >= 100' },
-      { id: 'fT', name: '글', type: 'formula', expr: 'upper(replace(lower(prop("이름")), "a", "b")) + "-" + round(prop("가격") / 3, 1)' },
-      { id: 'rel', name: '선행', type: 'relation', db: 'T' },
-      { id: 'ru', name: '선행 합', type: 'rollup', rel: 'rel', target: 'n', calc: 'sum' },
-      { id: 'uid', name: '번호', type: 'unique_id', prefix: 'T', next: 1 },
-      { id: 'fl', name: '첨부', type: 'files' },
-      { id: 'bt', name: '올리기', type: 'button', label: '+1', action: { kind: 'set', sets: [{ prop: 'n', value: '+1' }, { prop: 'd', value: 'today' }, { prop: 'tg', value: 't2' }, { prop: 'st', value: 'o4' }] } },
+    { id: 'x', title: 'Plain Page', blocks: [{ id: 'xb', type: 'p', html: 'hi' }] },
+    { id: 'T', title: 'Task', parent: 'h', blocks: [], db: { props: [
+      { id: 'title', name: 'Name', type: 'title' },
+      { id: 'st', name: 'Status', type: 'status', options: [{ id: 'o1', name: 'Not started', group: 'todo' }, { id: 'o2', name: 'In progress', group: 'doing', color: 'blue' }, { id: 'o3', name: 'In review', group: 'doing' }, { id: 'o4', name: 'Done', group: 'done', color: 'green' }, { id: 'o5', name: 'On hold', group: 'todo' }] },
+      { id: 'n', name: 'Price', type: 'number' },
+      { id: 'd', name: 'Period', type: 'date' },
+      { id: 'tg', name: 'Tag', type: 'multi_select', options: [{ id: 't1', name: 'A' }, { id: 't2', name: 'B' }] },
+      { id: 'fN', name: 'Double', type: 'formula', expr: 'prop("Price") * 2', format: 'comma' },
+      { id: 'fD', name: 'Due date', type: 'formula', expr: 'dateAdd(dateEnd(prop("Period")), 1, "days")' },
+      { id: 'fB', name: 'Expensive', type: 'formula', expr: 'Price >= 100' },
+      { id: 'fT', name: 'Text', type: 'formula', expr: 'upper(replace(lower(prop("Name")), "a", "b")) + "-" + round(prop("Price") / 3, 1)' },
+      { id: 'rel', name: 'Preceding', type: 'relation', db: 'T' },
+      { id: 'ru', name: 'Prior Total', type: 'rollup', rel: 'rel', target: 'n', calc: 'sum' },
+      { id: 'uid', name: 'Number', type: 'unique_id', prefix: 'T', next: 1 },
+      { id: 'fl', name: 'Attachment', type: 'files' },
+      { id: 'bt', name: 'Round up', type: 'button', label: '+1', action: { kind: 'set', sets: [{ prop: 'n', value: '+1' }, { prop: 'd', value: 'today' }, { prop: 'tg', value: 't2' }, { prop: 'st', value: 'o4' }] } },
     ], views: [{ id: 'v1', type: 'table' }, { id: 'v2', type: 'board', group: 'st', byGroup: true }, { id: 'v3', type: 'list' }, { id: 'v4', type: 'gallery', cover: 'fl' }, { id: 'v5', type: 'calendar', date: 'd' }] } },
     { id: 'r1', title: 'Banana', parent: 'T', blocks: [], props: { st: 'o1', n: 10, d: '2026-12-01/2026-12-05', tg: ['t1'], fl: [{ name: 'pic.png', src: 'https://example.invalid/pic.png' }, { name: 'a.pdf', src: 'docs/a.pdf' }] } },
     { id: 'r2', title: 'apple', parent: 'T', blocks: [], props: { st: 'o4', n: 300, d: '2026-12-10', rel: ['r1', 'r3'] } },
@@ -79,7 +79,7 @@
     E(`commit(() => { viewOf('T', 'v1').filters.push({ prop: 'fN', op: 'gt', value: 150 }) })`); await sleep(30)
     click($('.db-filter-rules .db-chip', T())); await sleep(30)
     ok('filter ui ops for number formula', $$('.dbpop .fcond select')[1] && $$('option', $$('.dbpop .fcond select')[1]).map((o) => o.value).join(','), 'eq,ne,gt,lt,ge,le,empty,not_empty')
-    ok('filter chip', $('.db-filter-rules .db-chip', T()).textContent, '두배: > 150')
+    ok('filter chip', $('.db-filter-rules .db-chip', T()).textContent, 'Double: > 150')
     ok('table rows filtered', $$('.db-tr[data-row]', T()).map((t) => t.dataset.row).join(','), 'r2,r3')
     setSel($$('.dbpop .fcond select')[0], 'fB'); await sleep(30)
     ok('filter ui → checkbox formula', [$$('option', $$('.dbpop .fcond select')[1]).map((o) => o.value).join(','), $$('.db-tr[data-row]', T()).length], ['checked,unchecked', 2])
@@ -119,7 +119,7 @@
     const pairCk = $$('.dbpop label.ptog input')[0]
     pairCk.checked = true; pairCk.dispatchEvent(new Event('change', { bubbles: true })); await sleep(40)
     const rev = pg('T').db.props.find((p) => p.pair === 'rel')
-    ok('self pair created', [!!rev, rev && rev.name, rev && rev.db, prop('rel').pair === (rev && rev.id)], [true, '선행 (reverse)', 'T', true])
+    ok('self pair created', [!!rev, rev && rev.name, rev && rev.db, prop('rel').pair === (rev && rev.id)], [true, 'Preceding (reverse)', 'T', true])
     ok('self pair backfilled', [pg('r1').props[rev.id], pg('r3').props[rev.id]], [['r2', 'r3'], ['r2']])
     E('closePop()')
     E(`commit(() => setPropVal(pageById('r4'), propById(dbPageOf('T'), 'rel'), ['r2']))`); await sleep(30)
@@ -132,12 +132,12 @@
     ok('undo all → no pair', [prop('rel').pair, pg('T').db.props.length, pg('r2').props.rel], [undefined, 14, ['r1', 'r3']])
     // ---- Renaming a property → the expression follows
     click($('.db-th[data-prop="n"]', T())); await sleep(40)
-    setInp($('.dbpop .pname'), '단가'); await sleep(40)
+    setInp($('.dbpop .pname'), 'Unit price'); await sleep(40)
     E('closePop()')
-    ok('rename updates formulas', [prop('fN').expr, prop('fB').expr, prop('fT').expr.includes('prop("단가") / 3')], ['prop("단가") * 2', 'prop("단가") >= 100', true])
+    ok('rename updates formulas', [prop('fN').expr, prop('fB').expr, prop('fT').expr.includes('prop("Unit price") / 3')], ['prop("Unit price") * 2', 'prop("Unit price") >= 100', true])
     ok('still computes', E(`propVal(pageById('r2'), propById(dbPageOf('T'), 'fN'))`), 600)
     E('undo()'); await sleep(30)
-    ok('rename undo', [prop('n').name, prop('fB').expr], ['가격', '가격 >= 100'])
+    ok('rename undo', [prop('n').name, prop('fB').expr], ['Price', 'Price >= 100'])
     ok('fxRenameProp edge', [E(`fxRenameProp('prop("a") + a + a(1) + "a" + x.a', 'a', 'b "q"')`), E(`fxRenameProp('"unclosed', 'a', 'b')`)], ['prop("b \\"q\\"") + prop("b \\"q\\"") + a(1) + "a" + x.a', '"unclosed'])
     // ---- A sidebar page into a DB → ID
     E(`movePageTo('x', 'T', 'in')`); await sleep(40)
@@ -146,12 +146,12 @@
     ok('move undo', [pg('x').parent, prop('uid').next], [null, 5])
     // ---- Check equation functions (required list)
     const fx = (expr, row = 'r1') => E(`(() => { const dbp = dbPageOf('T'); const f = fxCompile(${JSON.stringify(expr)}); if (f.err) return 'ERR ' + f.err; try { return fxOut(fxEval(f.ast, { row: pageById('${row}'), dbp })) } catch (e) { return 'ERR ' + e.message } })()`)
-    ok('fx list', [fx('floor(2.7) + ceil(2.1) + abs(-3) + min(4, 2, 9) + max(1, 7) + sum(1, 2, 3)'), fx('toNumber("12.5") + length(format(12))'), fx('formatDate(dateAdd(prop("기간"), 1, "months"), "YYYY/MM/DD")'), fx('dateBetween(dateEnd(prop("기간")), prop("기간"), "days")'),
-      fx('empty(prop("선행")) and not empty(prop("이름"))'), fx('contains(prop("이름"), "nan") or false'), fx('dateBetween(now(), today(), "days")'), fx('if(empty(prop("없는")), 1, 2)').slice(0, 3), fx('1 +').slice(0, 3), fx('eval("1")').slice(0, 3), fx('constructor').slice(0, 3), fx('prop("이름").constructor').slice(0, 3)],
+    ok('fx list', [fx('floor(2.7) + ceil(2.1) + abs(-3) + min(4, 2, 9) + max(1, 7) + sum(1, 2, 3)'), fx('toNumber("12.5") + length(format(12))'), fx('formatDate(dateAdd(prop("Period"), 1, "months"), "YYYY/MM/DD")'), fx('dateBetween(dateEnd(prop("Period")), prop("Period"), "days")'),
+      fx('empty(prop("Prior Total")) and not empty(prop("Name"))'), fx('contains(prop("Name"), "nan") or false'), fx('dateBetween(now(), today(), "days")'), fx('if(empty(prop("Missing")), 1, 2)').slice(0, 3), fx('1 +').slice(0, 3), fx('eval("1")').slice(0, 3), fx('constructor').slice(0, 3), fx('prop("Name").constructor').slice(0, 3)],
       [23, 14.5, '2027/01/01', 4, true, true, 0, 'ERR', 'ERR', 'ERR', 'ERR', 'ERR'])
     // ---- Equations whose result type differs per row
-    E(`commit(() => { propById(dbPageOf('T'), 'fT').expr = 'if(prop("가격") > 50, prop("가격"), if(prop("가격") > 5, "쌈", if(empty(prop("상태")), today(), true)))' })`); await sleep(30)
-    ok('mixed formula texts', ['r2', 'r1', 'r4'].map((r) => E(`valText(pageById('${r}'), propById(dbPageOf('T'), 'fT'))`)), ['300', '쌈', '✓'])
+    E(`commit(() => { propById(dbPageOf('T'), 'fT').expr = 'if(prop("Price") > 50, prop("Price"), if(prop("Price") > 5, "Cheap", if(empty(prop("Status")), today(), true)))' })`); await sleep(30)
+    ok('mixed formula texts', ['r2', 'r1', 'r4'].map((r) => E(`valText(pageById('${r}'), propById(dbPageOf('T'), 'fT'))`)), ['300', 'Cheap', '✓'])
     E('undo()'); await sleep(30)
     // ---- Save round-trip
     const canon = 'const canon = (v) => Array.isArray(v) ? v.map(canon) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])])) : v;'

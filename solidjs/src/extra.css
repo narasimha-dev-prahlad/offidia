@@ -1,0 +1,35 @@
+/* Solid port additions only. Everything else is the legacy stylesheet, copied verbatim into styles.css. */
+.solid-search{margin:2px 10px 8px}
+.solid-search input{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);padding:6px 8px;font:inherit;font-size:13px;outline:none}
+.solid-search input:focus{border-color:var(--accent)}
+.solid-hint{color:var(--faint);font-size:12px;padding:4px 12px}
+.blk-del{flex:none;border:0;background:none;color:var(--faint);border-radius:4px;padding:2px 6px;cursor:pointer;font-size:12px;opacity:0}
+.blk:hover .blk-del{opacity:1}
+.blk-del:hover{color:var(--danger);background:var(--hover)}
+.solid-addbar{display:flex;flex-wrap:wrap;gap:6px;margin:18px 0 0;padding:10px 0}
+.solid-addbar button{border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:6px;padding:5px 10px;cursor:pointer;font-size:13px}
+.solid-addbar button:hover{background:var(--hover)}
+.solid-db{overflow-x:auto;margin:6px 0 14px}
+.solid-db table{border-collapse:collapse;font-size:14px;min-width:100%}
+.solid-db th,.solid-db td{border:1px solid var(--line);padding:6px 10px;text-align:left;white-space:nowrap;max-width:260px;overflow:hidden;text-overflow:ellipsis}
+.solid-db th{background:var(--side);font-weight:600}
+.solid-db-empty{color:var(--faint);padding:14px;border:1px dashed var(--line);border-radius:6px;margin:6px 0 14px}
+.solid-db-tabs{display:flex;gap:4px;flex-wrap:wrap;margin:10px 0 4px}
+.solid-db-tabs button{border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:6px;padding:4px 10px;cursor:pointer;font-size:13px}
+.solid-db-tabs button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}
+.solid-chip{display:inline-block;border-radius:999px;padding:1px 8px;font-size:12px;background:var(--hover)}
+.solid-eq{font-family:var(--mono);background:var(--code-bg);border-radius:6px;padding:14px 16px;overflow-x:auto;white-space:nowrap}
+.solid-fallback{color:var(--muted);font-size:13px;border:1px dashed var(--line);border-radius:6px;padding:10px 12px}
+.solid-media-fallback{display:grid;place-items:center;gap:4px;background:var(--code-bg);border-radius:6px;padding:26px 16px;color:var(--muted);font-size:14px;text-align:center}
+.solid-media-fallback small{color:var(--faint);word-break:break-all}
+.solid-cover-preset{width:100%;height:100%}
+.page.full-width{max-width:none}
+.blk textarea.solid-code-edit{width:100%;font:inherit;font-family:var(--mono);font-size:13px;background:var(--code-bg);border:1px solid var(--line);border-radius:6px;padding:10px 12px;box-sizing:border-box;resize:vertical}
+.solid-action-btn{border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:6px;padding:6px 12px;cursor:pointer;font-weight:500}
+.solid-action-btn:hover{background:var(--hover)}
+.solid-bookmark{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:8px;padding:12px 14px;color:var(--fg);text-decoration:none}
+.solid-bookmark:hover{background:var(--hover)}
+.solid-bookmark img{width:64px;height:64px;object-fit:cover;border-radius:6px;flex:none}
+.solid-bookmark small{color:var(--faint)}
+.txt.done{text-decoration:line-through;color:var(--muted)}
+figure .caption,.caption{color:var(--muted);font-size:13px;text-align:center;margin-top:6px}

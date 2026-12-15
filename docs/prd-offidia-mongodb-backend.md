@@ -5,8 +5,8 @@
 - Status: approved for implementation.
 - Date: 2026-12-15.
 - Intent source: user request in chat, 2026-12-15 (Bengali, translated): store all Offidia data in a new `offidia` database on the host MongoDB, disable Dropbox and Google Drive everywhere, backend on Bun with Mongoose, realtime save with version history, easy deactivation, CPU- and query-optimized. Follow-up: deepen plan per feature; every feature's data must store in MongoDB; no manual "store what was written" prompt may appear.
-- Decisions locked in chat: reuse host `mongod` on 27017 with database `offidia`; per-page storage; disable Dropbox + Google Drive only; Bun + Elysia + Mongoose (house default, unanswered in form); token required when exposed beyond loopback (unanswered in form, default taken).
-- Revision log: r1 2026-12-15 initial from approved chat plan plus two read-only research waves (12 subagents). r2 2026-12-15 notebook switching (FR-11) and tunnel backend repoint to port 8788. r3 2026-12-15 English-only sources: tt literals and comments converted to English (functional Korean keywords/regex kept). r4 2026-12-15 server-mode new notebook creates its MongoDB document immediately (no local-file detach, no save dialog).
+- Decisions locked in chat: reuse host `mongod` on 27017 with database `offidia`; per-page storage; disable Dropbox + Google Drive only; Bun + Elysia + Mongoose (house default, unanswered in form); Google sign-in allowlist required when exposed beyond loopback (2026-12-15 user decision, replacing the shared server token).
+- Revision log: r1 2026-12-15 initial from approved chat plan plus two read-only research waves (12 subagents). r2 2026-12-15 notebook switching (FR-11) and tunnel backend repoint to port 8788. r3 2026-12-15 English-only sources: tt literals and comments converted to English (functional Korean keywords/regex kept). r4 2026-12-15 server-mode new notebook creates its MongoDB document immediately (no local-file detach, no save dialog). r5 2026-12-15 Google login replaces the shared server token (FR-9 three auth modes); debug demo login admin/admin for local/emulator testing only; Android release signing keystore generated (gitignored, passwords only in keystore.properties).
 
 ## 2. Problem and intent
 
@@ -50,21 +50,21 @@ Anti-goal: a backend that forces editor rewrites. The existing `F.handle` save s
 - FR-6 Assets: images/files/media/custom-emoji bytes store in GridFS by SHA-256 hash; client uploads only missing hashes (check endpoint); page PUT rejects unknown referenced asset hashes; load preloads manifest assets as blob URLs behind existing `asset:` resolution. Verified by dedup + reload-render test.
 - FR-7 Prefs and AI chats: all `localStorage` feature state syncs to MongoDB `prefs` (global scope) and per-document scope through the existing synchronous `lsGet`/`lsSet` API backed by a memory mirror seeded at boot. AI chats sync to `chats` collection (bulk replace per document). Verified by reload-in-fresh-context test.
 - FR-8 Cloud removal: Dropbox and Google Drive code, build entries, CSS, and tests are removed; no cloud menu, banner, token, or link path remains reachable; existing cloud `localStorage` keys become inert. Verified by grep zero-result audit plus UI absence assertion.
-- FR-9 Server lifecycle: server serves built `offidia.html` and API on one origin, binds 127.0.0.1 by default, refuses non-loopback bind without `OFFIDIA_TOKEN`, checks token header on `/api/*` when set, rejects cross-origin mutations, caps body sizes, returns generic error envelope. Deactivation: stop systemd user unit; `bun run db:drop` guarded by `OFFIDIA_CONFIRM_DROP` equal to database name. Verified by curl checks and drop-script refusal test.
+- FR-9 Server lifecycle: server serves built `offidia.html` and API on one origin, binds 127.0.0.1 by default, three auth modes from env: production Google allowlist (`FIREBASE_PROJECT_ID` + `ALLOWED_EMAILS`, verifies Firebase ID tokens on `/api/*`), debug demo (`OFFIDIA_DEMO_MODE=1`, loopback/0.0.0.0 binds only), loopback no-auth for tests; refuses startup on partial Google config or non-loopback bind without production auth, rejects cross-origin mutations, caps body sizes, returns generic error envelope. Deactivation: stop systemd user unit; `bun run db:drop` guarded by `OFFIDIA_CONFIRM_DROP` equal to database name. Verified by curl checks and drop-script refusal test.
 - FR-10 File mode preserved: opening built HTML via `file://` behaves exactly as before (probe finds no server, local save paths unchanged). Verified by existing sync/connect test suites staying green.
 - FR-11 Notebook switching: server mode supports multiple documents (notebooks) from the workspace menu — list (`GET /api/docs`), switch (flush current, load target, reset baselines), create (import new empty doc), rename (meta PUT), delete (`DELETE /api/docs/:id` cascades pages/versions/chats/draft/doc-scoped prefs; shared GridFS assets retained). Last opened notebook persists per browser (`offidia:last-doc`, excluded from prefs sync) and boots by default; a missing last-doc falls back to the embedded document. A pre-server-mode localStorage draft (`offidia:draft:<docId>`) migrates once on Mongo boot when no server draft applied. Verified by mongo-sync test sections 7-9.
 
 ## 7. Quality bar
 
 - Performance: page PUT = 1 indexed update + 1 atomic rev increment; meta poll = 1 `_id` lean read per second per tab; prefs write debounced 700 ms. No `populate`, no unbounded finds; lists paginated by index order.
-- Security: token ≥ 32 random characters recommended; constant-time compare; identical generic 401 body; asset bytes never accepted by query-string token; `nosniff` on asset download; error envelope never leaks stack, Mongo fragments, or token material. AI provider key and Notion token stay browser-only (exception below).
+- Security: Firebase ID tokens verified per request (RS256 signature, issuer, audience, expiry, verified email) and matched exactly against `ALLOWED_EMAILS`; identical generic 401 body; distinct 403 `EMAIL_NOT_ALLOWED` only signs the client out; asset bytes never accepted by query-string credentials; `nosniff` on asset download; error envelope never leaks stack, Mongo fragments, or token material. AI provider key and Notion token stay browser-only (exception below).
 - Offline: server unreachable at boot falls back to embedded document; edits queue into server draft on reconnect path and browser draft in file mode. No editor block.
 - i18n: new UI strings use `tt('…')` and `node tools/i18n.mjs --sync`; deliverable text English per project memory.
 - Accessibility: no UI surface changes beyond status text in server mode; existing focus/ARIA behavior untouched.
 
 ## 8. Surfaces and flows
 
-HTTP surfaces: `GET /`, `GET /offidia.html`, `GET /health`, document import/meta/page/version/draft endpoints, asset check/upload/download, prefs get/put, chats bulk get/put, docs list. States: loading (boot probe ≤3 s then fallback), empty database (first boot imports embedded document), error (generic envelope, client maps 401 to not-allowed handling, 404 import path), success (status `Saved {time}`), unauthorized (token prompt once, stored only in browser).
+HTTP surfaces: `GET /`, `GET /offidia.html`, `GET /health`, document import/meta/page/version/draft endpoints, asset check/upload/download, prefs get/put, chats bulk get/put, docs list. States: loading (boot probe ≤3 s then fallback), empty database (first boot imports embedded document), error (generic envelope, client maps 401 to not-allowed handling, 404 import path), success (status `Saved {time}`), unauthorized (login gate before the first authenticated call: Google sign-in in production mode, admin/admin demo form in demo mode, nothing in loopback mode; no credential stored in browser localStorage).
 Client surfaces unchanged except: status text in server mode, no draft banner, no Ctrl+S download in server mode, version preview/restore hydrate async.
 
 ## 9. Data and contracts
@@ -99,7 +99,7 @@ Backward compatibility: embedded HTML and file/WebDAV modes unchanged; imported 
 
 - Host `mongod` (shared with console-api): fallback is dedicated instance later; risk recorded.
 - Mongoose 9 + mongodb driver 7 GridFSBucket; Elysia 1.4. Constructor bucket only after `mongoose.connect` resolves (`mongoose.connection.db` unset before).
-- Cloudflare Tunnel at handover only, with token mandatory for any non-loopback bind. Three-link handover per global rule.
+- Cloudflare Tunnel at handover only, with production Google allowlist mandatory for any non-loopback bind (demo and loopback modes refused there). Three-link handover per global rule.
 
 ## 11. Scope (ambition pass)
 
@@ -122,15 +122,15 @@ Backward compatibility: embedded HTML and file/WebDAV modes unchanged; imported 
 | Encrypt AI key at rest server-side | Won't (now) | Key stays browser-only by design |
 | Dedicated mongod instance | Won't (now) | User chose reuse host mongod |
 
-Secret exceptions (browser-only by design): AI provider API key (`offidia:ai-providers` key fields stripped before prefs sync), Notion token (`offidia:notion` excluded from sync), server token itself (`offidia:server-token`, excluded).
+Secret exceptions (browser-only by design): AI provider API key (`offidia:ai-providers` key fields stripped before prefs sync), Notion token (`offidia:notion` excluded from sync).
 
 ## 12. Risks, alternatives, mitigations
 
 - Shared mongod belongs to console-api today: restart/load coupling. Mitigation: database-level isolation; dedicated instance is documented upgrade path.
 - Silent LWW abuse: mitigated by per-page CAS + pinned conflict versions + assets-first ordering + draft CAS (wave-2 reviewer findings).
 - Partial multi-page flush: dirty hashes cleared only per successful PUT; retry resumes remainder; transient mixed revs visible only to other clean tabs on next poll reload.
-- Header token cannot auth `<img>`: assets load via authenticated fetch into blob URLs; never query-string tokens.
-- Tunnel without token = public write access: server refuses non-loopback bind when `OFFIDIA_TOKEN` unset.
+- Bearer ID token cannot auth `<img>`: assets load via authenticated fetch into blob URLs; never query-string credentials.
+- Tunnel without Google allowlist = public write access: server refuses non-loopback bind unless production mode is configured.
 - Alternatives rejected: whole-document blob (16 MB limit, full rewrite each flush); cookie auth (CSRF surface, more code); client-managed conflict snapshots (can be thinned/overwritten); WebSocket push (new machinery, poll already exists).
 
 ## 13. Verification and traceability
@@ -143,7 +143,7 @@ Secret exceptions (browser-only by design): AI provider API key (`offidia:ai-pro
 | FR-6 | server GridFS routes, `src/js/view-page.js` asset resolution | suite dedup + render after reload |
 | FR-7 | `src/js/prefs-sync.js`, `src/js/view-shell.js`, `src/js/ai-chat.js` | suite fresh-context round-trip |
 | FR-8 | deleted `cloud-*`, order files, 6 caller files | grep audit + suite menu absence |
-| FR-9 | `server/src/index.ts`, `server/src/drop.ts` | curl health/auth checks; drop refusal run |
+| FR-9 | `server/src/index.ts`, `server/src/drop.ts` | curl health auth-mode checks (401 without token, demo bypass, loopback no-auth); drop refusal run |
 | FR-10 | probe gate in `src/js/sync-mongo.js` | existing `dav-sync`, `sync-connect`, `new-document` suites |
 
 Commands: `node tools/build.mjs --check`, `NODE_PATH=~/offidia-pw/node_modules node tools/test.mjs mongo-sync`, regression subset, `bun run` smoke against `offidia_test`.
@@ -158,14 +158,14 @@ Commands: `node tools/build.mjs --check`, `NODE_PATH=~/offidia-pw/node_modules n
 ## 15. Open questions (decided defaults)
 
 - Stack unanswered in form → Bun + Elysia + Mongoose house default.
-- Token unanswered in form → required for non-loopback; prompt-once browser entry; loopback without token allowed with startup warning.
+- Auth decision (2026-12-15): shared server token removed; production = Google sign-in with `ALLOWED_EMAILS` allowlist from server env; debug servers may set `OFFIDIA_DEMO_MODE=1` for the local admin/admin demo login (loopback/0.0.0.0 only, never tunnel); loopback test servers run without auth.
 - AI key in Mongo? → No, browser-only exception; user may override later with encrypted storage.
 - Chat storage shape → bulk replace per document in `chats` (deviation from per-chat rows; same Mongo outcome, less code).
 
 ## 16. Implementation contract
 
-1. Create `server/` (package.json, `src/index.ts`, `src/drop.ts`, `.env.example`): Elysia app, token guard, generic error envelope, GridFS after connect, routes per §9.
+1. Create `server/` (package.json, `src/index.ts`, `src/drop.ts`, `.env.example`): Elysia app, three-mode auth guard (Google allowlist / demo / loopback), generic error envelope, GridFS after connect, routes per §9.
 2. Client: add `src/js/sync-mongo.js` (probe, load/import, structured save, poll-reload, draft apply, asset preload, version post/hydrate helpers, cloud stubs) and `src/js/prefs-sync.js` (enqueue/seed); register both in `src/js/order.txt` after `sync-dav.js`; remove cloud files and CSS from orders and delete files.
 3. Surgical edits: `boot.js` async server load before first render and short-circuit resume; `api.js` boot call; `view-shell.js` lsSet hook; `sync-file.js` mongo write branch and status text; `sync-connect.js`/`app-mode-save.js`/`ui-more-menu.js`/`sync-dav.js` cloud-reference removal and mongo guards; `version-history.js` stubs/hydrate/post; `ai-chat.js` bulk sync; `view-page.js` asset URL map check.
 4. Tests: new `tests/mongo-sync.test.js` spawning server subprocess on ephemeral port with `offidia_test` database and hooked HTML copy; delete `tests/cloud-sync.test.js`; patch `tests/doc-assets.test.js` and `tests/new-document.test.js` cloud references.
-5. Verify: build check, new suite, regression subset, curl auth checks, drop-script refusal. Then audit wave with reviewer subagents and fix only verified in-scope defects.
+5. Verify: build check, new suite, regression subset, curl auth-mode checks (health mode field, 401 without token, demo bypass), drop-script refusal. Then audit wave with reviewer subagents and fix only verified in-scope defects.

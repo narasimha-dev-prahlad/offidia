@@ -16,12 +16,12 @@ const TARGET = path.resolve(process.env.OFFIDIA_HTML || path.join(ROOT, 'offidia
 const FIXTURES = path.join(__dirname, '..', 'fixtures')
 
 const GUIDE = [
-  'playwright-core 를 찾지 못했습니다. 저장소 밖 아무 폴더에나 설치하고 위치를 알려 주세요.',
+  'playwright-core not found. Install it in any folder outside the repository and tell me the location.',
   '  mkdir ~/offidia-pw && cd ~/offidia-pw && npm init -y && npm i playwright-core',
-  '  npx playwright-core install chromium        (Chromium 이 아직 없을 때)',
+  '  npx playwright-core install chromium        (Chromium when this is not yet available)',
   '  NODE_PATH=~/offidia-pw/node_modules node tools/test.mjs',
-  '    또는 OFFIDIA_PLAYWRIGHT=~/offidia-pw/node_modules/playwright-core',
-  '  이미 있는 Chromium/Chrome 을 쓰려면 OFFIDIA_CHROMIUM=<실행 파일 경로>',
+  '    or OFFIDIA_PLAYWRIGHT=~/offidia-pw/node_modules/playwright-core',
+  '  To use an existing Chromium/Chrome, OFFIDIA_CHROMIUM=<executable path>',
 ].join('\n')
 
 // ---- Locating playwright-core · browser ----
@@ -59,8 +59,8 @@ function probe() {
   const pw = findPlaywright()
   if (!pw) return { ok: false, msg: GUIDE }
   const exe = findChromium(pw)
-  if (!exe) return { ok: false, msg: 'Chromium 실행 파일을 찾지 못했습니다. `npx playwright-core install chromium` 을 돌리거나 OFFIDIA_CHROMIUM 으로 경로를 주세요.' }
-  if (!fs.existsSync(TARGET)) return { ok: false, msg: `대상 파일이 없습니다: ${TARGET}\n  node tools/build.mjs 로 먼저 묶으세요.` }
+  if (!exe) return { ok: false, msg: 'Chromium Executable File not found. Run `npx playwright-core install chromium` or give the path via OFFIDIA_CHROMIUM.' }
+  if (!fs.existsSync(TARGET)) return { ok: false, msg: `Target File does not exist: ${TARGET}\n  node tools/build.mjs Zip it first.` }
   return { ok: true, pw, exe }
 }
 if (require.main === module) { // node tests/lib/harness.js --probe : when the runner asks for readiness
@@ -84,13 +84,13 @@ const DOC_OPEN = 'id="offidia-doc">', BOOT = 'boot()\n})();'
 function targetHtml({ empty = false, hook = false } = {}) {
   let s = fs.readFileSync(TARGET, 'utf8')
   if (empty) {
-    const i = s.indexOf(DOC_OPEN); if (i < 0) throw new Error('offidia-doc 블록을 찾지 못했습니다')
+    const i = s.indexOf(DOC_OPEN); if (i < 0) throw new Error('offidia-doc Block not found')
     const a = i + DOC_OPEN.length, b = s.indexOf('</script>', a)
     s = s.slice(0, a) + '\n' + s.slice(b)
   }
   if (hook) {
     const bv = s.lastIndexOf('void ' + BOOT) // also covers 'void boot()': searching only for 'boot()' would insert after 'void' and break syntax
-    const j = bv > -1 ? bv : s.lastIndexOf(BOOT); if (j < 0) throw new Error('boot() 자리를 찾지 못했습니다')
+    const j = bv > -1 ? bv : s.lastIndexOf(BOOT); if (j < 0) throw new Error('boot() Position not found')
     s = s.slice(0, j) + 'window.__ev = window.__x = (s) => eval(s)\n' + s.slice(j)
   }
   return s

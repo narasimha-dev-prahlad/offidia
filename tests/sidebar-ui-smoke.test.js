@@ -55,7 +55,7 @@ const H = require('./lib/harness'), { ok } = H
   await page.mouse.up()
   ok(await page.evaluate(() => window.getSelection().toString()) === '', 'dragging over search result labels does not select text')
   ok(await selectionStyle('.search .sf select') === 'none', 'search filters do not select')
-  await page.selectOption('.search .sf select[title="Date"]', 'custom'); await page.keyboard.type('List 항목'); await page.waitForTimeout(150)
+  await page.selectOption('.search .sf select[title="Date"]', 'custom'); await page.keyboard.type('List Item'); await page.waitForTimeout(150)
   ok((await n('.search')) === 1 && (await page.evaluate(() => document.querySelector('.search .sf select[title="Date"]').value)) === 'custom', 'search: date filter set to custom')
   await page.screenshot({ path: H.tmp('shot-search.png') })
   const query = page.locator('.search > input').first()

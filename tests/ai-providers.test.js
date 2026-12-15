@@ -65,28 +65,28 @@ const LS = 'offidia:ai-providers'
   eq('eye: shows the key as text', await page.getAttribute(`${sec('openai')} .ai-key`, 'type'), 'text')
   await page.click(`${sec('openai')} .ai-eye`)
   eq('eye: hides it again', await page.getAttribute(`${sec('openai')} .ai-key`, 'type'), 'password')
-  ok(/새 키 …abcd/.test(await page.locator(`${sec('openai')} .ai-state`).textContent()), 'state: new key shows only the last four characters', await page.locator(`${sec('openai')} .ai-state`).textContent())
+  ok(/New key …abcd/.test(await page.locator(`${sec('openai')} .ai-state`).textContent()), 'state: new key shows only the last four characters', await page.locator(`${sec('openai')} .ai-state`).textContent())
 
   // Warns when it looks like a key from elsewhere
   await page.fill(`${sec('openrouter')} .ai-key`, OPENAI_KEY)
-  ok(/OpenAI 키처럼/.test(await msg('openrouter')), 'warn: OpenAI-looking key in the OpenRouter field', await msg('openrouter'))
+  ok(/OpenAI Like a key/.test(await msg('openrouter')), 'warn: OpenAI-looking key in the OpenRouter field', await msg('openrouter'))
   await page.fill(`${sec('openrouter')} .ai-key`, 'sk-or-wrong')
 
   // Connection check: OpenAI success → model list
   await page.click(`${sec('openai')} .ai-verify`)
-  await waitMsg('openai', /Connected|HTTP|맞지|Connections하지/)
-  ok(/Connected · 모델 3개/.test(await msg('openai')), 'verify openai: success with model count', await msg('openai'))
+  await waitMsg('openai', /Connected|HTTP|does not match|Connections do not/)
+  ok(/Connected · 3 models/.test(await msg('openai')), 'verify openai: success with model count', await msg('openai'))
   eq('verify openai: datalist filled (sorted)', await page.evaluate(() => [...document.querySelectorAll('#ai-models-openai option')].map((o) => o.value)), ['gpt-a', 'gpt-b', 'text-embed'])
   ok(seen.some((r) => r.url === 'https://api.openai.com/v1/models' && r.auth === 'Bearer ' + OPENAI_KEY), 'verify openai: key sent as a bearer token to api.openai.com', seen)
   // Connection check: OpenRouter failure (401)
   await page.click(`${sec('openrouter')} .ai-verify`)
-  await waitMsg('openrouter', /Connected|HTTP|맞지|Connections하지/)
-  ok(/키가 맞지 않거나/.test(await msg('openrouter')) && (await page.locator(`${sec('openrouter')} .ai-msg.err`).count()) === 1, 'verify openrouter: 401 shows an error', await msg('openrouter'))
+  await waitMsg('openrouter', /Connected|HTTP|does not match|Connections do not/)
+  ok(/The key does not match or/.test(await msg('openrouter')) && (await page.locator(`${sec('openrouter')} .ai-msg.err`).count()) === 1, 'verify openrouter: 401 shows an error', await msg('openrouter'))
   // Success with the fixed key → limits and model list
   await page.fill(`${sec('openrouter')} .ai-key`, OR_KEY)
   await page.click(`${sec('openrouter')} .ai-verify`)
-  await waitMsg('openrouter', /Connected|HTTP|맞지|Connections하지/)
-  ok(/Connected · 남은 한도 \$8\.5 · 모델 2개/.test(await msg('openrouter')), 'verify openrouter: success with remaining limit and models', await msg('openrouter'))
+  await waitMsg('openrouter', /Connected|HTTP|does not match|Connections do not/)
+  ok(/Connected · Remaining limit \$8\.5 · 2 models/.test(await msg('openrouter')), 'verify openrouter: success with remaining limit and models', await msg('openrouter'))
   ok(!seen.some((r) => r.url.endsWith('/api/v1/models') && r.auth), 'verify openrouter: public model list is fetched without the key', seen.filter((r) => r.url.endsWith('/models')))
   ok(seen.every((r) => (r.auth.includes(OPENAI_KEY) ? r.url.startsWith('https://api.openai.com/') : true) && (r.auth.includes(OR_KEY) ? r.url.startsWith('https://openrouter.ai/') : true)), 'verify: each key goes only to its own provider', seen)
   await page.fill(`${sec('openrouter')} .ai-model`, 'anthropic/claude-x')
@@ -110,7 +110,7 @@ const LS = 'offidia:ai-providers'
   await page.keyboard.press('Enter') // Enter in the key field = save
   await page.waitForSelector('.modal.ai-modal', { state: 'detached' })
   eq('save: settings in localStorage (trimmed)', await ls(), { openai: { key: OPENAI_KEY, model: 'gpt-a' }, openrouter: { key: OR_KEY }, active: 'openrouter' })
-  ok(/OpenRouter 사용 중/.test(await page.locator('.toast').textContent()), 'save: toast names the active provider', await page.locator('.toast').textContent())
+  ok(/OpenRouter In use/.test(await page.locator('.toast').textContent()), 'save: toast names the active provider', await page.locator('.toast').textContent())
   eq('aiProvider(): active provider', await ev('aiProvider()'), { id: 'openrouter', name: 'OpenRouter', base: 'https://openrouter.ai/api/v1', key: OR_KEY, model: '' })
   eq('aiProvider("openai"): a specific provider', await ev('aiProvider("openai").model'), 'gpt-a')
   eq('aiHeaders(): bearer + json', await ev('aiHeaders(aiProvider())'), { Authorization: 'Bearer ' + OR_KEY, 'Content-Type': 'application/json' })
@@ -127,14 +127,14 @@ const LS = 'offidia:ai-providers'
 
   // Menu hint
   await openMore()
-  ok(/OpenRouter 사용 중/.test(await page.locator('.menu .item:has-text("AI provider")').textContent()), 'menu: hint shows the active provider')
+  ok(/OpenRouter In use/.test(await page.locator('.menu .item:has-text("AI provider")').textContent()), 'menu: hint shows the active provider')
   await page.keyboard.press('Escape')
 
   // Saved values on reopening
   await openDialog()
   eq('reopen: saved values restored', await page.evaluate(() => [...document.querySelectorAll('.ai-prov')].map((s) => [s.querySelector('.ai-key').value, s.querySelector('.ai-model').value])), [[OPENAI_KEY, 'gpt-a'], [OR_KEY, '']])
   eq('reopen: active provider restored', await page.inputValue('.ai-active'), 'openrouter')
-  ok(/save된 키 …abcd/.test(await page.locator(`${sec('openai')} .ai-state`).textContent()), 'reopen: state shows the saved key tail')
+  ok(/saveready key …abcd/.test(await page.locator(`${sec('openai')} .ai-state`).textContent()), 'reopen: state shows the saved key tail')
 
   // Deleting the key of the chosen place makes the place with a key the default
   await page.click(`${sec('openrouter')} .ai-clear`)

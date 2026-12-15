@@ -26,12 +26,13 @@ const MONGO = {
   on: false, docId: null, docRev: 0,
   pageRev: {}, pageHash: {}, metaHash: '',
   manifest: {}, assetUrls: {}, assetKnown: new Set(),
-  auth: false, draftPending: false, chatsTimer: 0, tokenTried: false, down: false, epoch: 0, switching: false,
+  auth: false, draftPending: false, chatsTimer: 0, down: false, failMsg: '', epoch: 0, switching: false,
   chatsPending: null, chatsDocId: null,
 }
-const MONGO_TOKEN_KEY = 'offidia:server-token'
 const LAST_DOC_KEY = 'offidia:last-doc' // The notebook last opened in this browser (excluded from prefs-sync)
+const MONGO_BASE = window.offidiaMobile ? 'https://offidia.advancequiz.cloud' : '' // App origin is not the server origin; desktop stays same-origin
 
+function mongoFailText() { return MONGO.failMsg || tt('Mongo server unreachable · temporary browser storage only') }
 function mongoErr(status, message) {
   const e = new Error(message || 'MongoDB server error')
   e.status = status
@@ -43,21 +44,18 @@ async function mongoFetch(path, opt = {}, timeoutMs = 10000, retried = false) {
   const timer = setTimeout(() => ctl.abort(), timeoutMs)
   try {
     const headers = { ...(opt.headers || {}) }
-    const token = lsGet(MONGO_TOKEN_KEY, '')
-    if (token) headers['x-offidia-token'] = token
+    if (path !== '/api/health') { const token = await authIdToken(retried); if (token) headers.authorization = 'Bearer ' + token }
     let body = opt.body
     if (opt.json !== undefined) { headers['content-type'] = 'application/json'; body = JSON.stringify(opt.json) }
-    const res = await fetch(path, { method: opt.method || 'GET', headers, body, signal: ctl.signal, credentials: 'same-origin' })
-    if (res.status === 401 && !retried && !MONGO.tokenTried) {
-      MONGO.tokenTried = true
-      const got = window.prompt(tt('Enter the server token'))
-      if (got) { lsSet(MONGO_TOKEN_KEY, got.trim()); return mongoFetch(path, opt, timeoutMs, true) }
-      throw mongoErr(401, 'Unauthorized')
+    const res = await fetch(MONGO_BASE + path, { method: opt.method || 'GET', headers, body, signal: ctl.signal, credentials: MONGO_BASE ? 'omit' : 'same-origin' })
+    if (res.status === 401 && !retried && AUTH.mode === 'firebase' && (AUTH.user || nativeAuth())) {
+      return mongoFetch(path, opt, timeoutMs, true) // Silent token refresh only; the login gate owns popups (user gesture)
     }
     if (res.status === 404) throw mongoErr(404, 'Not found')
     if (!res.ok) {
       let msg = 'HTTP ' + res.status, revField = null, codeField = ''
       try { const j = await res.json(); if (j && j.error && j.error.message) msg = j.error.message; revField = j.rev ?? null; codeField = (j.error && j.error.code) || '' } catch { /* Ignore */ }
+      if (codeField === 'EMAIL_NOT_ALLOWED' && !AUTH.notAllowed) { AUTH.notAllowed = true; AUTH.notAllowedEmail = AUTH.email || ''; setBlockedEmail(AUTH.notAllowedEmail); void googleSignOut(); toast(tt('This Google account is not allowed'), 4000) }
       const err = mongoErr(res.status, msg); err.rev = revField; err.code = codeField; throw err
     }
     if (opt.raw) return res
@@ -68,12 +66,13 @@ async function mongoFetch(path, opt = {}, timeoutMs = 10000, retried = false) {
 const mongoApi = (path, opt) => mongoFetch(path, opt)
 
 async function mongoProbe() {
-  if (!/^https?:$/.test(location.protocol)) return false
+  if (!MONGO_BASE && !/^https?:$/.test(location.protocol)) return false
   try {
-    const h = await mongoFetch('/api/health', {}, 1200)
+    const h = await mongoFetch('/api/health', {}, MONGO_BASE ? 5000 : 1200)
     if (!h || !h.ok) { MONGO.down = true; return false }
-    MONGO.on = true; MONGO.down = false
+    MONGO.on = true; MONGO.down = false; MONGO.failMsg = ''
     MONGO.auth = !!h.auth
+    AUTH.mode = h.mode || (h.auth ? 'firebase' : 'loopback')
     return true
   } catch { MONGO.down = true; return false }
 }
@@ -274,9 +273,15 @@ function mongoDraftPayload() {
   const { assetsManifest, ...meta } = mongoMetaOf(S.doc)
   return { at: Date.now(), baseRev: MONGO.docRev, meta, pages }
 }
+let mongoDraftChain = Promise.resolve() // Serialized: a slower older PUT must not regress the server draft or delete a newer local copy
 function mongoDraftPut() {
   if (!MONGO.on || !MONGO.docId) return
-  mongoApi(`/api/docs/${encodeURIComponent(MONGO.docId)}/draft`, { method: 'PUT', json: mongoDraftPayload() }).catch(() => {})
+  const docId = MONGO.docId, payload = mongoDraftPayload()
+  mongoDraftChain = mongoDraftChain.then(() => mongoApi(`/api/docs/${encodeURIComponent(docId)}/draft`, { method: 'PUT', json: payload })
+    .then(() => lsSet('offidia:draft:' + docId, null))
+    .catch(() => { // Server unreachable: keep one transient local copy until Mongo accepts it (merged on next boot by mongoApplyLocalDraft)
+      try { lsSet('offidia:draft:' + docId, { at: Date.now(), body: docText(S.doc, docAssetTotal(S.doc) > DOC_LIMIT.inline) }) } catch { /* Ignore */ }
+    }))
 }
 function mongoDraftClear(docId = MONGO.docId) {
   if (!MONGO.on || !docId) return
@@ -370,9 +375,10 @@ async function mongoFinishLoad(assembled, docId, deferBaselines = false) {
   return { normalized, afterDraft, localApplied, baselines }
 }
 
-async function mongoBootDoc(embedded) {
+async function mongoBootDoc(embedded, retried403 = false) {
   try {
     if (!(await mongoProbe())) return null
+    if (!(await authGateIfNeeded())) return null
     const list = await mongoApi('/api/docs')
     const lastDoc = lsGet(LAST_DOC_KEY, '')
     MONGO.docId = lastDoc && (list.docs || []).some((d) => d.docId === lastDoc) ? lastDoc : embedded.docId
@@ -403,14 +409,19 @@ async function mongoBootDoc(embedded) {
     return afterDraft || normalized
   } catch (err) {
     console.warn('[offidia] MongoDB load failed, falling back to embedded document', err)
+    if (AUTH.mode === 'firebase' && err && err.status === 403 && !retried403) {
+      await authGateIfNeeded() // Blocked-account gate; web redirect reloads the page, native resolves after an allowed sign-in
+      return mongoBootDoc(embedded, true)
+    }
+    MONGO.failMsg = err && err.status === 403 ? tt('This Google account is not allowed') : ''
     MONGO.down = true; MONGO.on = false
     return null
   }
 }
 async function mongoRetryBoot() {
-  if (!/^https?:$/.test(location.protocol) || MONGO.on || MONGO.switching) return false
+  if ((!MONGO_BASE && !/^https?:$/.test(location.protocol)) || MONGO.on || MONGO.switching) return false
   if (dirty()) { toast(tt('You have unsaved changes. Press Ctrl+S to save.'), 4000); return false }
-  MONGO.tokenTried = false
+  AUTH.notAllowed = false
   const sd = await mongoBootDoc(S.doc)
   if (!sd || !MONGO.on) { renderStatus(); return false }
   S.doc = sd; S.carried = null; S.detached = false

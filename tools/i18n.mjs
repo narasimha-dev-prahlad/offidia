@@ -5,14 +5,14 @@
 //   node tools/i18n.mjs --check         Above report + exit 1 on problems (including missing translations, unwrapped Korean)
 //   node tools/i18n.mjs --sync          Rewrite dictionary files (src/js/i18n-<lang>.js): group by file where source first appears,
 //                                       placeholder missing keys as null, drop keys unused in source
-//   node tools/i18n.mjs --merge <lang> <fragment.json>…   Merge { "원문": "번역" } fragments into dictionary (existing different translation: warn and keep). Use with --sync
-//   node tools/i18n.mjs --missing <lang>              Show missing sources as { "원문": null } JSON (for handing off translation)
+//   node tools/i18n.mjs --merge <lang> <fragment.json>…   Merge { "Source": "Translation" } fragments into dictionary (existing different translation: warn and keep). Use with --sync
+//   node tools/i18n.mjs --missing <lang>              Show missing sources as { "Source text": null } JSON (for handing off translation)
 //   node tools/i18n.mjs --merge-demo <lang> <fragment.json>…  Merge into starter-document (demo) dictionary (src/js/demo-<lang>.js). Use with --sync
 //   node tools/i18n.mjs --missing-demo <lang>         Show missing starter-document sources as JSON
 //   --all  Show all unwrapped Korean strings (default: first few)      --src <folder>  Another src folder
 //
 // Rules (same as src/js/i18n.js header comment)
-// - Write screen text as tt('한국어 원문', vars?, ctx?); ttParts('원문', nodes, ctx?) inserting elements mid-sentence uses same key. First arg is string literal (placeholders are {name}). With ctx, dictionary key is '맥락::원문'.
+// - Write screen text as tt('Korean source text', vars?, ctx?); ttParts('Source text', nodes, ctx?) inserting elements mid-sentence uses same key. First arg is string literal (placeholders are {name}). With ctx, dictionary key is 'Context::Source text'.
 // - Korean strings that stay untranslated (input patterns, search keywords, etc.) get // i18n-ignore on that line. kw: values and emoji-dictionary keywords are skipped automatically.
 // - Using function name tt as local variable · parameter breaks translation inside → error.
 // - Write starter document (src/doc.json) in Korean; per-language demo dictionary demo-<lang>.js translates text wholesale (rules in "Starter document" comment in src/js/i18n.js).
@@ -22,7 +22,7 @@ import path from 'node:path'
 import vm from 'node:vm'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-const HANGUL = /[가-힣ㄱ-ㆎ]/
+const HANGUL = /[\uAC00-\uD7A3\u3130-\u31CE]/
 const SKIP_FILES = new Set(['icons-data.js', 'twemoji-data.js', 'icon-pack-data.js'])
 const KEYWORDS_BEFORE_REGEX = new Set(['return', 'typeof', 'case', 'do', 'else', 'in', 'of', 'new', 'delete', 'void', 'throw', 'yield', 'await', 'instanceof'])
 
@@ -145,9 +145,9 @@ function scanFile(name, src) {
         const a = toks[k + 2]
         const where = `${name}:${lineOf(src, t.s)}`
         if (ignored(t.s)) continue // Wrapper passing through received source (tt inside ttParts, etc.)
-        if (!a || !(a.type === 'str' || (a.type === 'tpl' && !a.exprs.length))) { errors.push(`${where}: ${t.v}()의 첫 인자가 문자열 리터럴이 아닙니다`); continue }
+        if (!a || !(a.type === 'str' || (a.type === 'tpl' && !a.exprs.length))) { errors.push(`${where}: ${t.v}()'s first argument is not a string literal`); continue }
         let key
-        try { key = evalLit(a.raw) } catch { errors.push(`${where}: ${t.v}()의 첫 인자를 읽지 못했습니다`); continue }
+        try { key = evalLit(a.raw) } catch { errors.push(`${where}: ${t.v}()'s first argument could not be read`); continue }
         used.add(a)
         // Third arg (ctx): count commas at paren depth 0
         let depth = 0, commas = 0, ctx = null
@@ -184,7 +184,7 @@ function scanFile(name, src) {
           }
           return false
         })()
-        if (decl || arrow || param) errors.push(`${name}:${lineOf(src, t.s)}: 이름 tt 를 지역 이름으로 씁니다(번역 함수 tt 가 가려집니다)`)
+        if (decl || arrow || param) errors.push(`${name}:${lineOf(src, t.s)}: Name tt is used as a local name (the translation function tt is shadowed)`)
       }
     }
     for (let k = 0; k < toks.length; k++) {
@@ -212,7 +212,7 @@ function loadCatalogs(jsDir) {
     if (!m) continue
     const text = fs.readFileSync(path.join(jsDir, f), 'utf8')
     const ctx = { I18N: {} }
-    try { vm.runInNewContext(text, ctx, { filename: f }) } catch (e) { throw new Error(`${f}: 읽지 못했습니다: ${e.message}`) }
+    try { vm.runInNewContext(text, ctx, { filename: f }) } catch (e) { throw new Error(`${f}: Could not read: ${e.message}`) }
     out[m[1]] = { file: path.join(jsDir, f), text, dict: ctx.I18N[m[1]] || {} }
   }
   return out
@@ -224,7 +224,7 @@ const sameSlots = (a, b) => { const x = slots(a), y = slots(b); return x.size ==
 // Fingerprint made with same function as app (read core-base.js cyrb53 as-is)
 function loadCyrb53(jsDir) {
   const m = /^function cyrb53[\s\S]*?^}/m.exec(fs.readFileSync(path.join(jsDir, 'core-base.js'), 'utf8'))
-  if (!m) throw new Error('core-base.js 에서 cyrb53 을 찾지 못했습니다')
+  if (!m) throw new Error('core-base.js could not find cyrb53 in')
   return vm.runInNewContext(m[0] + '\ncyrb53')
 }
 /** data URL holding text (svg · csv …) → that text, else null */
@@ -246,11 +246,11 @@ function demoSource(srcDir) {
     if (Array.isArray(v)) { for (const x of v) walk(x, group); return }
     if (v && typeof v === 'object') for (const x of Object.values(v)) walk(x, group)
   }
-  const GROUP = { trash: '휴지통', templates: '템플릿', history: '버전 기록' }
+  const GROUP = { trash: 'Trash', templates: 'Template', history: 'Version history' }
   for (const [k, v] of Object.entries(doc)) {
     if (k === 'assets') continue
     if (k === 'pages' && Array.isArray(v)) { for (const p of v) walk(p, `${p.id} ${p.title || ''}`.trim()); continue }
-    walk(v, GROUP[k] || '문서')
+    walk(v, GROUP[k] || 'Document')
   }
   const textAssets = Object.entries(doc.assets || {}).filter(([, s]) => { const t = dataText(s); return t != null && HANGUL.test(t) }).map(([k]) => k)
   return { print: text.length + ':' + cyrb53(text).toString(36), strings, textAssets, assetIds: new Set(Object.keys(doc.assets || {})) }
@@ -262,7 +262,7 @@ function loadDemoCatalogs(jsDir) {
     if (!m) continue
     const text = fs.readFileSync(path.join(jsDir, f), 'utf8')
     const ctx = { DEMO_I18N: {} }
-    try { vm.runInNewContext(text, ctx, { filename: f }) } catch (e) { throw new Error(`${f}: 읽지 못했습니다: ${e.message}`) }
+    try { vm.runInNewContext(text, ctx, { filename: f }) } catch (e) { throw new Error(`${f}: Could not read: ${e.message}`) }
     const L = ctx.DEMO_I18N[m[1]] || {}
     out[m[1]] = { file: path.join(jsDir, f), text, src: String(L.src || ''), t: L.t || {}, assets: L.assets || {} }
   }
@@ -276,7 +276,7 @@ export function demoReport(srcDir) {
   for (const [lang, cat] of Object.entries(catalogs)) {
     const missing = [...D.strings.keys()].filter((k) => typeof cat.t[k] !== 'string' || cat.t[k] === '')
     const unused = Object.keys(cat.t).filter((k) => !D.strings.has(k) && !D.strings.has(k.replace(/^[\w-]+::/, '')))
-    const bad = Object.entries(cat.t).filter(([, v]) => v != null && typeof v !== 'string').map(([k]) => `demo-${lang}: "${k}": 번역 값이 글자가 아닙니다`)
+    const bad = Object.entries(cat.t).filter(([, v]) => v != null && typeof v !== 'string').map(([k]) => `demo-${lang}: "${k}": Translation value is not a string`)
     const missingAssets = D.textAssets.filter((k) => typeof cat.assets[k] !== 'string')
     const unusedAssets = Object.keys(cat.assets).filter((k) => !D.assetIds.has(k))
     langs[lang] = { missing, unused, bad, stale: cat.src !== D.print, missingAssets, unusedAssets }
@@ -318,12 +318,12 @@ export function i18nReport(srcDir) {
       const v = cat.dict[k]
       if (v == null || v === '') { missing.push(k); continue }
       const forms = typeof v === 'object' ? Object.values(v) : [v]
-      if (typeof v === 'object' && v.other == null) bad.push(`${lang}: "${k}": 복수형에 other 가 없습니다`)
-      for (const s of forms) if (typeof s !== 'string') bad.push(`${lang}: "${k}": 번역 값이 글자가 아닙니다`)
+      if (typeof v === 'object' && v.other == null) bad.push(`${lang}: "${k}": Plural has no other`)
+      for (const s of forms) if (typeof s !== 'string') bad.push(`${lang}: "${k}": Translation value is not a string`)
       // Placeholders: translation must not use {name} absent from source (plural may drop number)
       const src = slots(k.replace(/^[\w-]+::/, ''))
-      for (const s of forms) for (const x of slots(s)) if (!src.has(x)) bad.push(`${lang}: "${k}": 원문에 없는 자리 표시 ${x}`)
-      if (typeof v === 'string' && !sameSlots(k.replace(/^[\w-]+::/, ''), v)) bad.push(`${lang}: "${k}": 자리 표시가 원문과 다릅니다 → "${v}"`)
+      for (const s of forms) for (const x of slots(s)) if (!src.has(x)) bad.push(`${lang}: "${k}": Placeholder not in source text ${x}`)
+      if (typeof v === 'string' && !sameSlots(k.replace(/^[\w-]+::/, ''), v)) bad.push(`${lang}: "${k}": Placeholder differs from source text → "${v}"`)
     }
     const unused = Object.keys(cat.dict).filter((k) => !keys.has(k))
     langs[lang] = { missing, unused, bad }
@@ -396,7 +396,7 @@ if (isMain) {
       }
     }
     console.log(`demo-${opt.mergeDemo.lang}: merged ${added}`)
-    if (!opt.sync) { writeDemoCatalog(opt.mergeDemo.lang, cat, { ...r.demo, print: cat.src, strings: new Map([...r.demo.strings, ...Object.keys(cat.t).filter((k) => !r.demo.strings.has(k) && !/^[\w-]+::/.test(k)).map((k) => [k, '(시작 문서에서 쓰지 않음)'])]) }); console.log('(merged without --sync: fingerprint and unused keys kept as-is)'); r = i18nReport(opt.src) }
+    if (!opt.sync) { writeDemoCatalog(opt.mergeDemo.lang, cat, { ...r.demo, print: cat.src, strings: new Map([...r.demo.strings, ...Object.keys(cat.t).filter((k) => !r.demo.strings.has(k) && !/^[\w-]+::/.test(k)).map((k) => [k, '(Not used in starter Document)'])]) }); console.log('(merged without --sync: fingerprint and unused keys kept as-is)'); r = i18nReport(opt.src) }
   }
   if (opt.merge) {
     const cat = r.catalogs[opt.merge.lang]
@@ -412,7 +412,7 @@ if (isMain) {
       }
     }
     console.log(`${opt.merge.lang}: merged ${added}`)
-    if (!opt.sync) { writeCatalog(opt.merge.lang, cat, new Map([...r.keys, ...Object.keys(cat.dict).filter((k) => !r.keys.has(k)).map((k) => [k, ['(소스에서 쓰지 않음):0']])])); console.log('(merged without --sync: unused keys kept too)') }
+    if (!opt.sync) { writeCatalog(opt.merge.lang, cat, new Map([...r.keys, ...Object.keys(cat.dict).filter((k) => !r.keys.has(k)).map((k) => [k, ['(Not used in source):0']])])); console.log('(merged without --sync: unused keys kept too)') }
   }
   if (opt.sync) {
     for (const [lang, cat] of Object.entries(r.catalogs)) {

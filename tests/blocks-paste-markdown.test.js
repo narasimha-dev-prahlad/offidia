@@ -9,9 +9,9 @@ const { open, check, fails } = require('./lib/blocks-env')
     // Paste an HTML table
     await load([{ id: 'a', type: 'p', html: '' }])
     await page.click('[data-edit="a"]')
-    await paste({ 'text/html': '<table><thead><tr><th>Name</th><th>값</th></tr></thead><tbody><tr><td><b>a</b></td><td><p>1</p><p>2</p></td></tr><tr><td colspan="2" style="background:#fdebec">merged</td></tr></tbody></table><p>tail</p>', 'text/plain': 'x' })
+    await paste({ 'text/html': '<table><thead><tr><th>Name</th><th>Value</th></tr></thead><tbody><tr><td><b>a</b></td><td><p>1</p><p>2</p></td></tr><tr><td colspan="2" style="background:#fdebec">merged</td></tr></tbody></table><p>tail</p>', 'text/plain': 'x' })
     let bl = await blocks()
-    check('paste html table', bl[0].type === 'table' && bl[0].hrow && JSON.stringify(bl[0].rows) === JSON.stringify([['Name', '값'], ['<b>a</b>', '1<br>2'], ['merged', '']]) && bl[0].bg[2][0] === 'red_bg' && bl[1].html === 'tail', bl)
+    check('paste html table', bl[0].type === 'table' && bl[0].hrow && JSON.stringify(bl[0].rows) === JSON.stringify([['Name', 'Value'], ['<b>a</b>', '1<br>2'], ['merged', '']]) && bl[0].bg[2][0] === 'red_bg' && bl[1].html === 'tail', bl)
     // Paste a Markdown table + equation
     await load([{ id: 'a', type: 'p', html: '' }])
     await page.click('[data-edit="a"]')
@@ -31,8 +31,8 @@ const { open, check, fails } = require('./lib/blocks-env')
     // md round-trip: paste the exported text back
     await load([{ id: 'a', type: 'p', html: '' }])
     await page.click('[data-edit="a"]'); await paste({ 'text/plain': clip })
-    // Copied Markdown carries the page title (# 테스트) at the top, so pasting it adds one more block in front
-    const same = (x) => x[0].type === 'h1' && x[0].html === '테스트' && x.length === bl.length + 1 && x[1].type === 'h1' && x[1].html === bl[0].html && x[2].type === 'table' && JSON.stringify(x[2].rows) === JSON.stringify(bl[1].rows) && x[2].hrow === bl[1].hrow && x[3].type === 'equation' && x[3].tex === bl[2].tex && x[4].html === bl[3].html
+    // Copied Markdown carries the page title (# Test) at the top, so pasting it adds one more block in front
+    const same = (x) => x[0].type === 'h1' && x[0].html === 'Test' && x.length === bl.length + 1 && x[1].type === 'h1' && x[1].html === bl[0].html && x[2].type === 'table' && JSON.stringify(x[2].rows) === JSON.stringify(bl[1].rows) && x[2].hrow === bl[1].hrow && x[3].type === 'equation' && x[3].tex === bl[2].tex && x[4].html === bl[3].html
     const bl2 = await blocks()
     check('md roundtrip', same(bl2), bl2)
     // The same text pasted with CRLF line endings (copied by another program on Windows) must come out the same
@@ -103,12 +103,12 @@ const { open, check, fails } = require('./lib/blocks-env')
     bl = await blocks(); check('turn h1→h3 keeps toggle', bl[0].type === 'h3' && bl[0].toggle && bl[0].open, bl[0])
     await page.keyboard.press('Control+Alt+0'); bl = await blocks(); check('turn → p drops toggle', bl[0].type === 'p' && !bl[0].toggle && !bl[0].open, bl[0])
     // View mode + dark screenshot
-    await load([{ id: 'bc', type: 'breadcrumb' }, { id: 'toc', type: 'toc' }, { id: 'h', type: 'h1', html: 'Title 하나', toggle: true, open: true }, { id: 'c', type: 'p', html: 'Toggle Title의 자식 <span data-tex="e^{i\\pi}+1=0">e^{i\\pi}+1=0</span>', indent: 1 },
+    await load([{ id: 'bc', type: 'breadcrumb' }, { id: 'toc', type: 'toc' }, { id: 'h', type: 'h1', html: 'Title One', toggle: true, open: true }, { id: 'c', type: 'p', html: 'Toggle Title Child <span data-tex="e^{i\\pi}+1=0">e^{i\\pi}+1=0</span>', indent: 1 },
       { id: 'h2', type: 'h2', html: 'Second', toggle: true }, { id: 'hid', type: 'p', html: 'hidden', indent: 1 },
-      { id: 't', type: 'table', hrow: true, hcol: true, rows: [['', '월', '화'], ['오전', '<b>회의</b>', ''], ['오후', '', '<i>코딩</i>']], bg: [['', '', ''], ['', 'yellow_bg', ''], ['', '', 'red']] },
-      { id: 'c0', type: 'columns' }, { id: 'c1', type: 'column', indent: 1, w: 1.4 }, { id: 'x', type: 'callout', html: '왼쪽 열', indent: 2, icon: '💡' }, { id: 'x2', type: 'bullet', html: 'List', indent: 2 }, { id: 'x3', type: 'bullet', html: '중첩', indent: 3 },
-      { id: 'c2', type: 'column', indent: 1, w: 0.6 }, { id: 'y', type: 'number', html: '하나', indent: 2 }, { id: 'y2', type: 'number', html: '둘', indent: 2 }, { id: 'e', type: 'equation', tex: '\\sum_{k=1}^{n} k^2 = \\frac{n(n+1)(2n+1)}{6}', indent: 2 },
-      { id: 'z', type: 'p', html: '끝' }])
+      { id: 't', type: 'table', hrow: true, hcol: true, rows: [['', 'Mon', 'Tue'], ['Morning', '<b>Meeting</b>', ''], ['Afternoon', '', '<i>Coding</i>']], bg: [['', '', ''], ['', 'yellow_bg', ''], ['', '', 'red']] },
+      { id: 'c0', type: 'columns' }, { id: 'c1', type: 'column', indent: 1, w: 1.4 }, { id: 'x', type: 'callout', html: 'Left column', indent: 2, icon: '💡' }, { id: 'x2', type: 'bullet', html: 'List', indent: 2 }, { id: 'x3', type: 'bullet', html: 'Nested', indent: 3 },
+      { id: 'c2', type: 'column', indent: 1, w: 0.6 }, { id: 'y', type: 'number', html: 'One', indent: 2 }, { id: 'y2', type: 'number', html: 'Two', indent: 2 }, { id: 'e', type: 'equation', tex: '\\sum_{k=1}^{n} k^2 = \\frac{n(n+1)(2n+1)}{6}', indent: 2 },
+      { id: 'z', type: 'p', html: 'End' }])
     await page.screenshot({ path: 'all-edit-dark.png' })
     await page.evaluate(() => window.offidia.setMode('view')); await page.waitForTimeout(100)
     check('view: no contenteditable in table', await page.$$eval('.tbl [contenteditable="true"]', (e) => e.length) === 0)

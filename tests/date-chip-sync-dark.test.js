@@ -8,8 +8,8 @@ const now = new Date(), today = ymd(now), yest = ymd(new Date(now.getFullYear(),
 const SVG = 'data:image/svg+xml;base64,' + Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="900" height="400"><rect width="900" height="400" fill="#4a90d9"/><circle cx="450" cy="200" r="120" fill="#fff"/></svg>').toString('base64')
 const DOC = { format: 'offidia/notes', version: 1, docId: 'test-w03b-3', title: 'T', home: 'pA', pages: [
   { id: 'pA', title: 'Alpha', icon: '', parent: null, blocks: [
-    { id: 'b1', type: 'p', html: `회의는 <time data-date="${today}T23:59" data-remind="0">x</time> and <time data-date="2026-12-25">x</time> 까지 <span data-tex="x^2">x^2</span>` },
-    { id: 'c1', type: 'code', lang: 'javascript', text: 'function hello() {\n  return "world" // ' + 'long '.repeat(60) + '\n}', wrap: true, caption: 'Code Caption입니다' },
+    { id: 'b1', type: 'p', html: `Meeting <time data-date="${today}T23:59" data-remind="0">x</time> and <time data-date="2026-12-25">x</time> until <span data-tex="x^2">x^2</span>` },
+    { id: 'c1', type: 'code', lang: 'javascript', text: 'function hello() {\n  return "world" // ' + 'long '.repeat(60) + '\n}', wrap: true, caption: 'Code Captionis' },
     { id: 'c2', type: 'code', lang: 'mermaid', text: 'graph TD\nA-->B' },
     { id: 'i1', type: 'image', src: SVG, caption: 'Align center Image', width: 360, align: 'center' },
     { id: 's1', type: 'synced', sync: 'g1', orig: true },
@@ -60,7 +60,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-w03b-3', title: 
   ok(!!(await page.$('.datepop')), 'chip inside comment mark still opens pop', await ev(() => document.querySelector('.dbpop') ? document.querySelector('.dbpop').className : 'none'))
   await page.keyboard.press('Escape'); await w(100)
   // Day-change refresh: breaking the display text lets the periodic check fix it
-  await ev(() => { document.querySelector('.blk[data-id=b1] time[data-date="2026-12-25"]').textContent = '낡은 표기' })
+  await ev(() => { document.querySelector('.blk[data-id=b1] time[data-date="2026-12-25"]').textContent = 'Old notation' })
   // Dark mode + lightbox
   await page.keyboard.press('Control+Shift+l'); await w(200)
   await page.hover('.blk[data-id=c2] .body'); await w(250); await shot('shot-dark.png')

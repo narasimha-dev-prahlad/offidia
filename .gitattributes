@@ -1,5 +1,5 @@
-# src 조각과 빌드 도구는 LF로 고정한다(빌드 결과가 바이트 단위로 같아야 한다).
+# src Fragments and build tool are fixed to LF (build output must be identical byte for byte).
 /src/** text eol=lf
 /tools/** text eol=lf
-# 테스트도 LF로 둔다.
+# Tests are also kept as LF.
 /tests/**/*.js text eol=lf

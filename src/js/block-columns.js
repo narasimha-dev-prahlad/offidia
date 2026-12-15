@@ -74,7 +74,7 @@ defineBlock('columns', {
       i = stop
     }
   },
-  slash: [2, 3, 4, 5].map((n) => ({ t: 'cols' + n, label: tt('{n} columns', { n }), hint: tt('Lay out blocks side by side in {n} columns', { n }), icon: '▯'.repeat(Math.min(n, 3)), kw: `columns column ${n} 다단 단 열 나란히 컬럼`, make: () => makeColumns(n) })),
+  slash: [2, 3, 4, 5].map((n) => ({ t: 'cols' + n, label: tt('{n} columns', { n }), hint: tt('Lay out blocks side by side in {n} columns', { n }), icon: '▯'.repeat(Math.min(n, 3)), kw: `columns column ${n} Multi-column columns side-by-side column`, make: () => makeColumns(n) })),
 })
 defineBlock('column', {
   fields: ['w'],

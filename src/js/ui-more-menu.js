@@ -135,6 +135,7 @@ function openDocumentMenu(anchor) {
     { section: tt('Settings') },
     ...moreMenuExtra(anchor),
     { label: tt('Privacy Policy'), icon: 'lock', action: () => window.open('https://cr545l.github.io/offidia/privacy.html', '_blank', 'noopener') },
+    MONGO.on && AUTH.mode === 'firebase' && { label: tt('Sign out of Google'), icon: 'lock', hint: AUTH.email || '', action: async () => { await googleSignOut(); location.reload() } },
     mermaidCdnItem(),
     { section: tt('Document actions') },
     !MONGO.on && { label: tt('New document…'), icon: 'square-pen', hint: tt('Blank · standalone file'), action: startNewDocument },
@@ -148,8 +149,8 @@ function openDocumentMenu(anchor) {
     ((!F.handle && cloudLink()) || (S.mode === 'view' && F.handle?.cloud)) && { label: cloudLocalEditLabel(), icon: 'cloud-off', action: cloudEditLocally },
     // Connect only here. A page from a file-writable browser or a WebDAV server shows the connection guide (file select · server · cloud…); otherwise go straight to cloud.
     // The menu after connecting (disconnect · connect on open) opens from the top-right status indicator (sync-file.js openConnMenu).
-    (!F.handle || window.offidiaMobile) && !MONGO.on && { label: tt('Connect to server'), icon: 'cloud', hint: tt('Saves in real time'), action: () => {
-      const connections = window.offidiaMobile?.connectionMenu() ?? [
+    !F.handle && !MONGO.on && !window.offidiaMobile && { label: tt('Connect to server'), icon: 'cloud', hint: tt('Saves in real time'), action: () => {
+      const connections = [
         { label: tt('Connect to server'), icon: 'cloud', action: async () => {
           if (await connectFlow()) setMode('edit')
         } },
@@ -160,7 +161,6 @@ function openDocumentMenu(anchor) {
       openMenu(rect, connections.filter(Boolean), { keyboard: true, cls: 'doc-menu' })
     } },
   ]
-  if (window.offidiaMobile) items.push(...window.offidiaMobile.documentMenu())
   const opened = openMenu(rect, items.filter(Boolean), { keyboard: true, cls: 'doc-menu', minWidth: ui.sidebar.offsetWidth - 16,
     onClose: () => anchor.setAttribute('aria-expanded', 'false') })
   if (opened) anchor.setAttribute('aria-expanded', 'true')

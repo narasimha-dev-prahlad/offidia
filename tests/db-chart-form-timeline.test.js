@@ -10,29 +10,29 @@ const D0 = (off) => { const d = new Date(today.getFullYear(), today.getMonth(), 
 const doc = {
   format: 'offidia/notes', version: 1, docId: 't1', title: 'T', home: 'home',
   pages: [
-    { id: 'home', title: '홈', parent: null, blocks: [{ id: 'b1', type: 'p', html: 'hi' }, { id: 'b2', type: 'database', db: 'db1' }] },
-    { id: 'db1', title: '프로젝트', parent: 'home', blocks: [], db: {
+    { id: 'home', title: 'Home', parent: null, blocks: [{ id: 'b1', type: 'p', html: 'hi' }, { id: 'b2', type: 'database', db: 'db1' }] },
+    { id: 'db1', title: 'Project', parent: 'home', blocks: [], db: {
       props: [{ id: 'title', name: 'Name', type: 'title' },
         { id: 'c-st', name: 'Status', type: 'status', options: [opt('s1', 'Not started'), opt('s2', 'In progress', 'blue'), opt('s3', 'Done', 'green')] },
         { id: 'c-tag', name: 'Tags', type: 'multi_select', options: [opt('t1', 'Red', 'red'), opt('t2', 'Blue', 'blue')] },
-        { id: 'c-sel', name: '분류', type: 'select', options: [opt('k1', '갑', 'orange'), opt('k2', '을', 'purple')] },
-        { id: 'c-n', name: '금액', type: 'number', format: 'comma' },
+        { id: 'c-sel', name: 'Category', type: 'select', options: [opt('k1', 'A', 'orange'), opt('k2', 'B', 'purple')] },
+        { id: 'c-n', name: 'Amount', type: 'number', format: 'comma' },
         { id: 'c-d', name: 'Date', type: 'date' },
         { id: 'c-e', name: 'Due', type: 'date' },
         { id: 'c-ck', name: 'OK', type: 'checkbox' },
         { id: 'c-u', name: 'Link', type: 'url' },
-        { id: 'c-m', name: '메일', type: 'email' },
-        { id: 'c-p', name: '전화', type: 'phone' },
-        { id: 'c-ct', name: '생성', type: 'created_time' },
-        { id: 'c-t', name: '메모', type: 'text' }],
+        { id: 'c-m', name: 'Email', type: 'email' },
+        { id: 'c-p', name: 'Phone', type: 'phone' },
+        { id: 'c-ct', name: 'Created', type: 'created_time' },
+        { id: 'c-t', name: 'Memo', type: 'text' }],
       views: [{ id: 'v1', name: 'Table', type: 'table', sorts: [], filters: [], hidden: [], widths: {} }] } },
     ...[
-      ['r1', '가', { 'c-st': 's1', 'c-tag': ['t1'], 'c-sel': 'k1', 'c-n': 100, 'c-d': D0(0), 'c-e': D0(4), 'c-ck': true, 'c-t': 'apple' }],
-      ['r2', '나', { 'c-st': 's2', 'c-tag': ['t1', 't2'], 'c-sel': 'k2', 'c-n': 250, 'c-d': D0(2), 'c-t': 'banana' }],
-      ['r3', '다', { 'c-st': 's2', 'c-sel': 'k1', 'c-n': 1200, 'c-d': D0(-40) + 'T09:30', 'c-ck': true, 'c-t': 'apple' }],
-      ['r4', '라', { 'c-st': 's3', 'c-tag': ['t2'], 'c-n': 50, 'c-d': D0(5) + '/' + D0(9) }],
-      ['r5', '마', { 'c-n': 5, 'c-t': 'cherry' }],
-      ['r6', '바', { 'c-st': 's1', 'c-n': -30, 'c-d': D0(-3) }],
+      ['r1', 'A', { 'c-st': 's1', 'c-tag': ['t1'], 'c-sel': 'k1', 'c-n': 100, 'c-d': D0(0), 'c-e': D0(4), 'c-ck': true, 'c-t': 'apple' }],
+      ['r2', 'B', { 'c-st': 's2', 'c-tag': ['t1', 't2'], 'c-sel': 'k2', 'c-n': 250, 'c-d': D0(2), 'c-t': 'banana' }],
+      ['r3', 'C', { 'c-st': 's2', 'c-sel': 'k1', 'c-n': 1200, 'c-d': D0(-40) + 'T09:30', 'c-ck': true, 'c-t': 'apple' }],
+      ['r4', 'D', { 'c-st': 's3', 'c-tag': ['t2'], 'c-n': 50, 'c-d': D0(5) + '/' + D0(9) }],
+      ['r5', 'E', { 'c-n': 5, 'c-t': 'cherry' }],
+      ['r6', 'F', { 'c-st': 's1', 'c-n': -30, 'c-d': D0(-3) }],
     ].map(([id, title, props]) => ({ id, title, parent: 'db1', blocks: [], props, created: '2026-12-01T00:00:00.000Z' })),
   ], assets: {},
 }
@@ -100,10 +100,10 @@ const errs = []
   await setSel('X axis', 'c-d'); await setSel('Date grouping', 'week')
   ok((await views())[1].chart.xUnit === 'week', 'date X axis weekly unit; marks=' + await page.locator('.ch-svg .ch-mark').count())
   await page.click('.dbpop .lay[data-kind="line"]'); await w(120)
-  await setSel('색', 'purple')
+  await setSel('Color', 'purple')
   await page.keyboard.press('Escape'); await shot('chart-line-date')
   await page.click('.ch-set'); await w()
-  await setSel('X축', 'c-st'); await setSel('Y축', 'count'); await page.click('.dbpop .lay[data-kind="donut"]'); await setSel('색', 'auto'); await w(120)
+  await setSel('XAxis', 'c-st'); await setSel('YAxis', 'count'); await page.click('.dbpop .lay[data-kind="donut"]'); await setSel('Color', 'auto'); await w(120)
   await page.keyboard.press('Escape'); await w()
   ok(await page.locator('.ch-slice').count() === 3, 'donut slices 3 (empty values omitted): ' + await page.locator('.ch-slice').count())
   await shot('chart-donut')
@@ -117,7 +117,7 @@ const errs = []
   const w1 = await page.locator('.ch-svg').evaluate((e) => e.getAttribute('width'))
   await page.setViewportSize({ width: 800, height: 900 }); await w(200)
   const w2 = await page.locator('.ch-svg').evaluate((e) => e.getAttribute('width'))
-  ok(+w2 < +w1, `창 크기 반응 ${w1} → ${w2}`)
+  ok(+w2 < +w1, `Window size responsive ${w1} → ${w2}`)
   await page.setViewportSize({ width: 1400, height: 900 }); await w(200)
   await page.emulateMedia({ colorScheme: 'dark' }); await w(); await shot('chart-dark'); await page.emulateMedia({ colorScheme: 'light' })
   // Undo
@@ -136,7 +136,7 @@ const errs = []
   await page.waitForSelector('.db-tl .tl-barx')
   ok(await page.locator('.tl-barx').count() === 5, '5 bars (1 dateless row): ' + await page.locator('.tl-barx').count())
   const bw = (id) => page.locator(`.tl-barx[data-row="${id}"]`).evaluate((e) => e.offsetWidth)
-  ok(await bw('r1') === 25 && await bw('r4') === 25 && await bw('r2') === 8, `월 Unit 너비 r1(끝 Properties 5일)=${await bw('r1')} r4(값 Span 5일)=${await bw('r4')} r2(하루)=${await bw('r2')}`)
+  ok(await bw('r1') === 25 && await bw('r4') === 25 && await bw('r2') === 8, `Month Unit width r1(end Properties 5 days)=${await bw('r1')} r4(value Span 5 days)=${await bw('r4')} r2(one day)=${await bw('r2')}`)
   await shot('tl-month')
   await page.click('.tl-unit[data-unit="day"]'); await w(150)
   ok((await views())[2].timeline.unit === 'day' && await bw('r1') === 180, 'day unit r1=' + await bw('r1'))
@@ -151,11 +151,11 @@ const errs = []
   const center = async (sel) => { await page.locator(sel).evaluate((e) => { const sc = e.closest('.tl-scroll'); sc.scrollLeft += e.getBoundingClientRect().left - sc.getBoundingClientRect().left - sc.clientWidth * 0.6 }); await w(60) }
   await drag('.tl-barx[data-row="r1"]', 72)
   let r = await row('r1')
-  ok(r.props['c-d'] === D0(2) && r.props['c-e'] === D0(6), `막대 Move to +2일: ${r.props['c-d']} ~ ${r.props['c-e']}`)
+  ok(r.props['c-d'] === D0(2) && r.props['c-e'] === D0(6), `Bar Move to +2 days: ${r.props['c-d']} ~ ${r.props['c-e']}`)
   await drag('.tl-barx[data-row="r1"]', 36, 'r')
-  r = await row('r1'); ok(r.props['c-d'] === D0(2) && r.props['c-e'] === D0(7), `오른쪽 끝 +1일: 끝=${r.props['c-e']}`)
+  r = await row('r1'); ok(r.props['c-d'] === D0(2) && r.props['c-e'] === D0(7), `Right end +1 day: End=${r.props['c-e']}`)
   await drag('.tl-barx[data-row="r1"]', -36, 'l')
-  r = await row('r1'); ok(r.props['c-d'] === D0(1) && r.props['c-e'] === D0(7), `왼쪽 끝 -1일: Starts with=${r.props['c-d']}`)
+  r = await row('r1'); ok(r.props['c-d'] === D0(1) && r.props['c-e'] === D0(7), `Left end -1 day: Starts with=${r.props['c-d']}`)
   await center('.tl-barx[data-row="r4"]'); await drag('.tl-barx[data-row="r4"]', 36, 'r')
   r = await row('r4'); ok(r.props['c-d'] === D0(5) + '/' + D0(10), 'value span ({start,end}) length resize: ' + JSON.stringify(r.props['c-d']))
   await drag('.tl-barx[data-row="r4"]', -72)
@@ -173,8 +173,8 @@ const errs = []
   await page.mouse.click(r1b.x + 36 * 3 + 10, tb.y + tb.height / 2); await w(150)
   const all = await rows()
   ok(all.length === n0 + 1 && all[all.length - 1].props['c-d'] === D0(4), 'click empty space for a new row: ' + JSON.stringify(all[all.length - 1].props))
-  await page.keyboard.type('새 Timeline'); await page.keyboard.press('Enter'); await w()
-  ok((await rows()).pop().title === '새 Timeline', 'new row title typed at once')
+  await page.keyboard.type('New Timeline'); await page.keyboard.press('Enter'); await w()
+  ok((await rows()).pop().title === 'New Timeline', 'new row title typed at once')
   // Click the empty lane of a dateless row
   const eb = await page.locator('.tl-row[data-row="r5"] .tl-track').boundingBox()
   await page.mouse.click(r1b.x + 10, eb.y + eb.height / 2); await w(120)
@@ -184,7 +184,7 @@ const errs = []
   await page.click('.dbpop [data-setting="group"]'); await w(); await setSel('Group by', 'c-st'); await page.keyboard.press('Escape'); await w(); await page.click('.db-more'); await w()
   await page.click('.dbpop [data-setting="layout"]')
   ok(await page.locator('.tl-g').count() === 4, 'group lane group by 4: ' + await page.locator('.tl-g').count())
-  await page.locator('.dbpop label.xtog:has-text("금액") input').click(); await w()
+  await page.locator('.dbpop label.xtog:has-text("Amount") input').click(); await w()
   ok((await views())[2].timeline.cols.includes('c-n') && await page.locator('.tl-sh .tl-c').count() === 2, 'add property to the table')
   await setSel('End date', '')
   ok(await page.locator('.tl-barx[data-row="r1"] .rz').count() === 2 && await page.locator('.tl-barx[data-row="r4"] .rz').count() === 2, 'no end property: a date property row still gets a one-day bar handle (the value can become a span)')
@@ -198,7 +198,7 @@ const errs = []
   const sl1 = await page.locator('.tl-scroll').evaluate((e) => e.scrollLeft)
   await page.click('.tl-today'); await w(700)
   const sl2 = await page.locator('.tl-scroll').evaluate((e) => e.scrollLeft)
-  ok(sl1 !== sl2 && await page.locator('.tl-grid .now').evaluate((e) => { const r = e.getBoundingClientRect(), s = e.closest('.tl-scroll').getBoundingClientRect(); return r.left > s.left && r.left < s.right }), `Next ×3 → Set to today 이동 (${sl1} → ${sl2})`)
+  ok(sl1 !== sl2 && await page.locator('.tl-grid .now').evaluate((e) => { const r = e.getBoundingClientRect(), s = e.closest('.tl-scroll').getBoundingClientRect(); return r.left > s.left && r.left < s.right }), `Next ×3 → Set to today Move (${sl1} → ${sl2})`)
   await shot('tl-week')
 
   // ===== Forms =====
@@ -206,13 +206,13 @@ const errs = []
   ok((await views())[3].type === 'form', 'Form view Add')
   await page.waitForSelector('.fm-card.build')
   ok(await page.locator('.fm-q').count() === 12, '12 questions (read-only properties excluded): ' + await page.locator('.fm-q').count())
-  await page.fill('.fm-card input.fm-title', '참가 신청'); await page.fill('.fm-card input.fm-desc', '아래 내용을 적어 주세요'); await page.locator('.fm-q[data-prop="c-st"] .fm-ql').click(); await w()
-  await page.fill('.fm-q[data-prop="c-st"] .fm-ql', 'Now Status는?'); await page.fill('.fm-q[data-prop="c-st"] .fm-qd', '하나만 고르세요'); await page.locator('.fm-q[data-prop="c-n"] .fm-req input').click(); await w()
+  await page.fill('.fm-card input.fm-title', 'Registration'); await page.fill('.fm-card input.fm-desc', 'Please write the details below'); await page.locator('.fm-q[data-prop="c-st"] .fm-ql').click(); await w()
+  await page.fill('.fm-q[data-prop="c-st"] .fm-ql', 'Now Statusis it?'); await page.fill('.fm-q[data-prop="c-st"] .fm-qd', 'Please select only one'); await page.locator('.fm-q[data-prop="c-n"] .fm-req input').click(); await w()
   let fv = (await views())[3].form
-  ok(fv.title === '참가 신청' && fv.desc === '아래 내용을 적어 주세요' && fv.fields.find((q) => q.prop === 'c-st').label === 'Now Status는?' && fv.fields.find((q) => q.prop === 'c-st').desc === '하나만 고르세요' && fv.fields.find((q) => q.prop === 'c-n').required, 'Title·Description·Question text·Required save')
-  await page.locator('.fm-q[data-prop="c-p"] .fm-x[title^="질문 Remove"]').click(); await w()
+  ok(fv.title === 'Registration' && fv.desc === 'Please write the details below' && fv.fields.find((q) => q.prop === 'c-st').label === 'Now Status?' && fv.fields.find((q) => q.prop === 'c-st').desc === 'Please select only one' && fv.fields.find((q) => q.prop === 'c-n').required, 'Title·Description·Question text·Required save')
+  await page.locator('.fm-q[data-prop="c-p"] .fm-x[title^="Question Remove"]').click(); await w()
   ok(!(await views())[3].form.fields.some((q) => q.prop === 'c-p'), 'question remove')
-  await page.click('.fm-add'); await page.locator('.menu').getByText('전화', { exact: true }).click(); await w()
+  await page.click('.fm-add'); await page.locator('.menu').getByText('Phone', { exact: true }).click(); await w()
   ok((await views())[3].form.fields.slice(-1)[0].prop === 'c-p', 'question add')
   // Drag to order: last (Phone) to the top
   const g = await page.locator('.fm-q[data-prop="c-p"] .fm-grip').boundingBox(), first = await page.locator('.fm-q').first().boundingBox()
@@ -223,13 +223,13 @@ const errs = []
   await shot('form-build')
   // Fill out
   await page.click('.fm-mode[data-mode="fill"]'); await w()
-  ok(await page.locator('.fm-card.fill h2').innerText() === '참가 신청', 'fill-out mode title')
+  ok(await page.locator('.fm-card.fill h2').innerText() === 'Participation request', 'fill-out mode title')
   const nRows = (await rows()).length
   await page.click('.fm-submit'); await w()
   ok(await page.locator('.fm-field.err').count() === 2 && (await rows()).length === nRows, 'required validation (name · amount): err=' + await page.locator('.fm-field.err').count())
   await shot('form-err')
   const F = (p) => page.locator(`.fm-field[data-prop="${p}"]`)
-  await F('title').locator('input').fill('Form으로 만든 행')
+  await F('title').locator('input').fill('FormRow created with')
   await F('c-n').locator('input').fill('abc'); await page.click('.fm-submit'); await w()
   ok((await F('c-n').locator('.fm-err').innerText()).includes('Number'), 'number validation')
   await F('c-n').locator('input').fill('1,234')
@@ -241,11 +241,11 @@ const errs = []
   await F('c-u').locator('input').fill('example.com/x')
   await F('c-m').locator('input').fill('a@b.co')
   await F('c-p').locator('input').fill('010-1234-5678')
-  await F('c-t').locator('input').fill('메모입니다')
+  await F('c-t').locator('input').fill('It is a Memo')
   await shot('form-fill')
   await page.click('.fm-submit'); await w(150)
   const nr = (await rows()).pop()
-  ok((await rows()).length === nRows + 1 && nr.title === 'Form으로 만든 행' && nr.props['c-n'] === 1234 && nr.props['c-st'] === 's2' && JSON.stringify(nr.props['c-tag']) === '["t1","t2"]' && nr.props['c-sel'] === 'k2' && nr.props['c-d'] === D0(10) && nr.props['c-ck'] === true && nr.props['c-u'] === 'example.com/x' && nr.props['c-m'] === 'a@b.co' && nr.props['c-p'] === '010-1234-5678' && nr.props['c-t'] === '메모입니다', 'Submit → Add row: ' + JSON.stringify(nr.props))
+  ok((await rows()).length === nRows + 1 && nr.title === 'FormRow created with' && nr.props['c-n'] === 1234 && nr.props['c-st'] === 's2' && JSON.stringify(nr.props['c-tag']) === '["t1","t2"]' && nr.props['c-sel'] === 'k2' && nr.props['c-d'] === D0(10) && nr.props['c-ck'] === true && nr.props['c-u'] === 'example.com/x' && nr.props['c-m'] === 'a@b.co' && nr.props['c-p'] === '010-1234-5678' && nr.props['c-t'] === 'It is a Memo', 'Submit → Add row: ' + JSON.stringify(nr.props))
   ok(await page.locator('.fm-done').count() === 1, 'submit done screen')
   await shot('form-done')
   await page.click('.fm-again'); await w()
@@ -253,21 +253,21 @@ const errs = []
   // Full screen
   await page.click('.fm-fullbtn'); await w()
   ok(await page.locator('.fm-full .fm-card.fill').count() === 1, 'full screen fill-out mode')
-  await page.locator('.fm-full .fm-field[data-prop="title"] input').fill('Total 화면 응답'); await page.locator('.fm-full .fm-field[data-prop="c-n"] input').fill('7')
+  await page.locator('.fm-full .fm-field[data-prop="title"] input').fill('Total Screen response'); await page.locator('.fm-full .fm-field[data-prop="c-n"] input').fill('7')
   await shot('form-full')
   await page.locator('.fm-full .fm-field[data-prop="c-n"] input').press('Enter'); await w(150)
-  ok((await rows()).pop().title === 'Total 화면 응답' && await page.locator('.fm-full .fm-done').count() === 1, 'submit with Enter on the full screen')
+  ok((await rows()).pop().title === 'Total Screen response' && await page.locator('.fm-full .fm-done').count() === 1, 'submit with Enter on the full screen')
   await page.keyboard.press('Escape'); await w()
   ok(await page.locator('.fm-full').count() === 0, 'close full screen with Esc')
   await page.keyboard.press('Control+z'); await w()
-  ok((await rows()).pop().title !== 'Total 화면 응답', 'submit undone')
+  ok((await rows()).pop().title !== 'Total Screen response', 'submit undone')
 
   // ===== Duplicate · rename · delete views, save round-trip =====
   await page.click('.db-tab.on'); await w()
-  await page.fill('.dbpop .vname', '신청서'); await page.locator('.dbpop .vname').press('Enter'); await w()
-  ok((await views())[3].name === '신청서', 'view name changed')
+  await page.fill('.dbpop .vname', 'Application form'); await page.locator('.dbpop .vname').press('Enter'); await w()
+  ok((await views())[3].name === 'Application form', 'view name changed')
   await page.click('.dbpop .pb:has-text("Views Duplicate")'); await w()
-  vs = await views(); ok(vs.length === 5 && vs[4].type === 'form' && vs[4].form.title === '참가 신청', 'Views Duplicate')
+  vs = await views(); ok(vs.length === 5 && vs[4].type === 'form' && vs[4].form.title === 'Participation request', 'Views Duplicate')
   await page.click('.db-tab.on'); await w(); await page.click('.dbpop .pb:has-text("Views Delete")'); await w()
   ok((await views()).length === 4, 'Views Delete')
   const html = await page.evaluate(() => window.offidia.serialize())

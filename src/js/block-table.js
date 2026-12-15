@@ -370,7 +370,7 @@ defineBlock('table', {
   },
   html: (b) => `<table>${b.rows.map((row, y) => `<tr>${row.map((c, x) => { const t = (b.hrow && y === 0) || (b.hcol && x === 0) ? 'th' : 'td'; return `<${t}>${c}</${t}>` }).join('')}</tr>`).join('')}</table>`,
   menu: (b) => tblOptionItems(b.id),
-  slash: [{ t: 'table', label: tt('Table'), hint: tt('Simple table (free rows and columns)'), icon: '▦', kw: 'table simple grid 표 테이블 단순 행 열', make: () => newBlock('table') }],
+  slash: [{ t: 'table', label: tt('Table'), hint: tt('Simple table (free rows and columns)'), icon: '▦', kw: 'table simple grid Table simple row column', make: () => newBlock('table') }],
 })
 /** Multi-line blocks in Markdown paste: pipe tables, $$ block equations. From lines[i]: { block, last (last line no.) }. */
 function mdSpecialAt(lines, i) {

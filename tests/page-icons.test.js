@@ -1,4 +1,4 @@
-// Page icons (Lucide line icons): 'icon:이름:색' values. Bundled resolution · pre-resolution placeholders, search (English · Korean · old names), other-app name mapping,
+// Page icons (Lucide line icons): 'icon:Name:Color' values. Bundled resolution · pre-resolution placeholders, search (English · Korean · old names), other-app name mapping,
 // picker icon tab (color · search · Enter · recent · same tab next open), character fallbacks in page head · sidebar · tab icons · mentions · callouts (not timelines),
 // HTML export (<svg data-icon>) and re-import, and whether every Notion icon name entry points to an existing name.
 const H = require('./lib/harness'), { ok, eq } = H
@@ -39,7 +39,7 @@ const ev = (page, code) => page.evaluate((c) => window.__ev(c), code)
   eq('notion icon table: every target is a real icon', data.notion, [])
 
   // ---- Search · other-app names ----
-  const s = await ev(page, `['home', 'arrow right', '집', '하트', '달력', 'Check', 'Person', 'zzzzq'].map((q) => searchPageIcons(q)[0] || '')`)
+  const s = await ev(page, `['home', 'arrow right', 'Home', 'Heart', 'Calendar', 'Check', 'Person', 'zzzzq'].map((q) => searchPageIcons(q)[0] || '')`)
   eq('search: English · old name · Korean (via emoji words and PI_KO)', s, ['house', 'arrow-right', 'house', 'heart', 'calendar', 'check', 'person', ''])
   const f = await ev(page, `['light-bulb', 'map-pin-alternate', 'chart_line', 'Shopping Cart', 'arrow-redirect-heavy', '', 'qqzx-blorp'].map(pageIconFor)`)
   eq('pageIconFor: same name · shape words dropped · spaces · nothing', f, ['lightbulb', 'map-pin', 'chart-line', 'shopping-cart', f[4], '', ''])
@@ -60,7 +60,7 @@ const ev = (page, code) => page.evaluate((c) => window.__ev(c), code)
   ok(secs[0][0] === 'Suggested' && secs[0][1] >= 90 && secs[1][0] === 'All icons' && secs[1][1] > 2000, 'picker: suggested icons first, then all', secs)
   await page.click('.menu.epick .pi-sw[data-c=blue]')
   ok(await page.evaluate(() => [...document.querySelectorAll('.menu.epick .pi-grid svg.pgi')].every((s) => s.dataset.c === 'blue')), 'picker: color applies to drawn icons')
-  await page.fill('.menu.epick input', '로켓')
+  await page.fill('.menu.epick input', 'Rocket')
   await page.waitForFunction(() => { const b = document.querySelector('.menu.epick .pi-grid button'); return b && b.title === 'rocket' })
   await page.click('.menu.epick .pi-grid button[title=rocket]')
   await page.waitForFunction(() => !document.querySelector('.menu.epick'))

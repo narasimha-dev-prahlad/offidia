@@ -56,7 +56,7 @@ const isOwnBlock = (b) => b != null && (normBlock(b) === normBlock(BOOT_BLOCK) |
  *  3. After aligning as chosen, make it the save target and, if interactive, report what was done.
  * trusted: a target directly connected from this file (cloud), so even if a different document is in it, load without asking when there are no unsaved changes.
  * own: a remembered handle — unless it is this page's own file (isOwnBlock), neither ask nor connect; return false (the caller falls through to the file picker).
- * When loading without asking (non-interactive) a document that was not in this file, keep it in S.carried: return to this file's document via the [버리기] banner above.
+ * When loading without asking (non-interactive) a document that was not in this file, keep it in S.carried: return to this file's document via the [Discard] banner above.
  */
 async function adopt(handle, interactive, trusted = false, own = false) {
   if (!(await ensureWrite(handle, interactive))) { if (interactive) toast(tt('Couldn’t connect without write access')); return false }
@@ -120,7 +120,7 @@ async function adopt(handle, interactive, trusted = false, own = false) {
 
 // ---- Reconciling content: when the chosen file differs from the current screen ------------------------------------------
 // The user chooses which content to keep. Show both side by side (document · last edit · page count · what changed)
-// so the choice is made knowing what will be overwritten. The default button (Enter) is the reversible "파일 내용 불러오기" (Ctrl+Z).
+// so the choice is made knowing what will be overwritten. The default button (Enter) is the reversible "Load file contents" (Ctrl+Z).
 const syncWhen = (ms) => { if (!ms) return ''; try { return new Date(ms).toLocaleString(UI_LOCALE, { dateStyle: 'medium', timeStyle: 'short' }) } catch { return new Date(ms).toLocaleString() } }
 const docEdited = (doc) => { const t = Date.parse(doc && doc.modified); return Number.isFinite(t) ? t : 0 }
 /** Page differences between two documents (by the on-disk shape): pages only in the file · only on screen, and pages in both with different content */
@@ -186,7 +186,7 @@ function askSync(handle, file, disk, st) {
 }
 // Start location for the file picker.
 // This API cannot set the start folder by a path string (startIn accepts only a fixed folder name or an already-held handle).
-// A page opened over file:// has no handle to itself, so at first "이 파일이 있는 폴더" cannot be specified. So:
+// A page opened over file:// has no handle to itself, so at first "Folder containing this file" cannot be specified. So:
 //  · If a remembered handle exists, pass it as startIn → the picker opens in that file's folder.
 //  · Give each file its own picker id → the browser remembers the last folder per file.
 //  · At first, put this file's full path on the clipboard so it can be pasted into the file-name field and opened with Enter.
@@ -196,7 +196,7 @@ const FILE_PATH = (() => {
   if (location.protocol !== 'file:') return ''
   try {
     const p = decodeURIComponent(location.pathname)
-    if (location.host) return '\\\\' + location.host + p.replace(/\//g, '\\') // \\서버\공유\…
+    if (location.host) return '\\\\' + location.host + p.replace(/\//g, '\\') // \\Server\Share\…
     if (/^\/[A-Za-z]:\//.test(p)) return p.slice(1).replace(/\//g, '\\') // C:\…
     return p // macOS, Linux
   } catch { return '' }
@@ -235,7 +235,7 @@ async function pickedNotDoc(handle) {
     return file
   } catch { return null }
 }
-/** In the connect picker, a non-offidia document file was chosen (mistaking the edit button for "파일 열기" and picking Markdown is common).
+/** In the connect picker, a non-offidia document file was chosen (mistaking the edit button for "Open file" and picking Markdown is common).
  *  If it is an importable file, ask whether to import it: { file } import · false cancel. Otherwise only tell them to choose this HTML file */
 async function notDocPicked(file) {
   if (!IMPORT_KINDS.test(extOf(file.name))) {
@@ -250,7 +250,7 @@ async function notDocPicked(file) {
   onOpen: ({ el }) => { const m = $('.modal', el); if (m) m.classList.add('sc-modal') } })
   return v === 'import' ? { file } : false
 }
-/** Switched to import from the connect guide (a non-document file was chosen or [가져오기…] was pressed). The save destination is not decided yet, so
+/** Switched to import from the connect guide (a non-document file was chosen or [Import…] was pressed). The save destination is not decided yet, so
  *  enter edit mode without connecting and call run (connect later or Ctrl+S). Enter first, so importing does not re-enter edit mode and show this guide again.
  *  Return value is connectFlow's: false if via the edit button (edit without connecting), else null (so Ctrl+S does not download a copy) */
 function importRoute(why, run) {
@@ -258,7 +258,7 @@ function importRoute(why, run) {
   run()
   return why === 'edit' ? false : null
 }
-/** Last line of the connect guide: mistaking the edit button's [파일 선택…] for "파일 열기" and picking Markdown etc. is common (GitHub issue #2).
+/** Last line of the connect guide: mistaking the edit button's [Select file…] for "Open file" and picking Markdown etc. is common (GitHub issue #2).
  *  Those wanting another file go to import here. Pressing it closes the guide as 'import' (connectModalOpen) */
 function connectImportNote() {
   const link = h('button', { type: 'button', class: 'sc-link' }, tt('Import…'))
@@ -285,7 +285,7 @@ function connectCloudNote() {
   const link = cloudLink()
   return link ? h('p', { class: 'sc-lead sc-cloud' }, ttParts('This file is linked to {target}. Reconnecting replaces the screen with the latest cloud content.', { target: h('b', null, cloudTarget(link)) })) : null
 }
-/** Cloud chosen in the connect guide: if a linked file exists, reconnect (progress and [중단] in the banner); else the cloud connect dialog. true connected · null could not connect · aborted · cancelled */
+/** Cloud chosen in the connect guide: if a linked file exists, reconnect (progress and [Stop] in the banner); else the cloud connect dialog. true connected · null could not connect · aborted · cancelled */
 async function connectCloud() {
   const link = cloudLink()
   const ok = link && !F.handle && !cloudDraftPending() ? await cloudResume(true) : await cloudConnectFlow(link)
@@ -301,12 +301,12 @@ async function cloudLinkFlow(why) {
   return v === 'alt' ? false : null
 }
 /**
- * Connect guide: decide the file that saves edits. The body is one line and the buttons say what can be chosen. At the end put one line, "다른 파일을 열려면 [가져오기…]"
- * (mistaking [파일 선택…] for "파일 열기" and picking Markdown is common — even then pickAndAdopt recommends import, but tell them the way first).
+ * Connect guide: decide the file that saves edits. The body is one line and the buttons say what can be chosen. At the end put one line, "To open another file, [Import…]"
+ * (mistaking [Select file…] for "Open file" and picking Markdown is common — even then pickAndAdopt recommends import, but tell them the way first).
  * Reconciling the chosen file with the screen (asking if different) is done by adopt at that point.
  * A new document (S.detached) is first saved to a new file or the cloud, not this file (newDocSaveFlow).
  * A page opened over http(s) goes to the server-version guide (davConnectFlow) if that server accepts WebDAV writes, or straight to cloud if the browser cannot write files either.
- * If this file is linked to a cloud file (cloudLink), either guide names that file and makes "다시 연결" the default button. Reconnecting replaces the screen with
+ * If this file is linked to a cloud file (cloudLink), either guide names that file and makes "Reconnect" the default button. Reconnecting replaces the screen with
  * the cloud content, so it never reconnects without asking (edit mode may have been enabled to import another document). A browser that cannot write files uses cloudLinkFlow.
  * why: how it was opened — 'edit' via edit mode (edit without connecting) · 'save' Ctrl+S (download a copy) · 'connect' menu · status indicator (no other path)
  * davAsked: the caller just asked the server (enterEdit). If the login prompt was cancelled, do not ask again (so the prompt does not appear twice)
@@ -314,7 +314,7 @@ async function cloudLinkFlow(why) {
  */
 async function connectFlow(why = 'connect', davAsked = false) {
   if (MONGO.on || (F.handle && F.handle.mongo)) return true
-  if (MONGO.auth && /^https?:$/.test(location.protocol) && !F.handle) { if (await mongoRetryBoot()) return true; if (!dirty()) toast(tt('Mongo server unreachable · temporary browser storage only'), 5000); return null }
+  if (MONGO.auth && /^https?:$/.test(location.protocol) && !F.handle) { if (await mongoRetryBoot()) return true; if (!dirty()) toast(mongoFailText(), 5000); return null }
   if (S.detached) return newDocSaveFlow(why)
   // Page opened over http(s): if that server accepts WebDAV writes, connect to this file on the server instead of this file (sync-dav.js)
   if (davAsked ? DAV.state === 'yes' : await davDetect(true)) return davConnectFlow(why)

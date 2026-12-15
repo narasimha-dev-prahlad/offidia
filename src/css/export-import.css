@@ -10,7 +10,7 @@
 .modal .x-eta{margin:8px 0 0;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
 .modal .acts .imp-fold svg,.modal .acts .imp-pv-wide svg{width:15px;height:15px;vertical-align:-3px}
 /* Collapsed progress window: small bar in a screen corner (click to expand again). Layer below dialogs · below notifications */
-.imp-pill{position:fixed;right:18px;bottom:18px;z-index:70;display:flex;align-items:stretch;width:min(360px,calc(100vw - 36px));background:var(--glass-solid,var(--bg));-webkit-backdrop-filter:var(--glass-fx);backdrop-filter:var(--glass-fx);border:1px solid var(--line);border-radius:12px;box-shadow:var(--glass-shadow-lg,var(--shadow));overflow:hidden}
+.imp-pill{position:fixed;right:calc(18px + var(--sar));bottom:calc(18px + var(--sab));z-index:70;display:flex;align-items:stretch;width:min(360px,calc(100vw - 36px - var(--sal) - var(--sar)));background:var(--glass-solid,var(--bg));-webkit-backdrop-filter:var(--glass-fx);backdrop-filter:var(--glass-fx);border:1px solid var(--line);border-radius:12px;box-shadow:var(--glass-shadow-lg,var(--shadow));overflow:hidden}
 .imp-pill button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
 .imp-pill .imp-main{flex:1;min-width:0;display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:10px;row-gap:6px;align-items:center;padding:9px 12px;text-align:left}
 .imp-pill .imp-main:hover,.imp-pill .imp-pv:hover{background:var(--hover)}

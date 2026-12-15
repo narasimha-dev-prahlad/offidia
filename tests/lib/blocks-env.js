@@ -11,7 +11,7 @@ async function open({ dark = false } = {}) {
   const doc = () => page.evaluate(() => window.offidia.doc())
   const blocks = async () => { const d = await doc(); const id = await page.evaluate(() => location.hash.slice(3)); return d.pages.find((p) => p.id === decodeURIComponent(id)).blocks }
   const load = async (blocksList, extraPages = []) => {
-    const ok = await page.evaluate(([bl, extra]) => window.offidia.loadDoc({ format: 'offidia/notes', version: 1, title: 'T', home: 'p1', pages: [{ id: 'p1', title: '테스트', icon: '', parent: null, blocks: bl }, ...extra] }), [blocksList, extraPages])
+    const ok = await page.evaluate(([bl, extra]) => window.offidia.loadDoc({ format: 'offidia/notes', version: 1, title: 'T', home: 'p1', pages: [{ id: 'p1', title: 'Test', icon: '', parent: null, blocks: bl }, ...extra] }), [blocksList, extraPages])
     if (!ok) throw new Error('loadDoc failed')
     await page.evaluate(() => { location.hash = '#p/p1' })
     await page.waitForTimeout(80)

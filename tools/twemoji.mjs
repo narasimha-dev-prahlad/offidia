@@ -59,9 +59,9 @@ export function missingEmoji(srcDir = SRC) {
   return [...emojiRefs(srcDir)].filter(([em]) => !have.has(emojiKey(em)))
 }
 
-const LICENSE = `// 그림: Twemoji (https://github.com/jdecked/twemoji) — Copyright 2019 Twitter, Inc and other contributors.
+const LICENSE = `// Illustration: Twemoji (https://github.com/jdecked/twemoji) — Copyright 2019 Twitter, Inc and other contributors.
 //   CC-BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
-// SVG 최적화본: @twemoji/svg — MIT License, Copyright (c) 2023 Samuel Kopp
+// SVG Optimized build: @twemoji/svg — MIT License, Copyright (c) 2023 Samuel Kopp
 // Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation
 // files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy,
 // modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the
@@ -93,26 +93,26 @@ function generate(svgDir) {
   for (const [em, where] of emojiRefs()) {
     const file = fileOf(em), key = emojiKey(em)
     if (!file) { missing.push(`${em} (${where[0]})`); continue }
-    if (byKey.has(key) && byKey.get(key) !== file) throw new Error(`키가 겹칩니다: ${key} → ${byKey.get(key)}.svg, ${file}.svg`)
+    if (byKey.has(key) && byKey.get(key) !== file) throw new Error(`Keys overlap: ${key} → ${byKey.get(key)}.svg, ${file}.svg`)
     byKey.set(key, file)
   }
   const keys = [...byKey.keys()].sort()
   const inner = keys.map((k) => {
     const svg = fs.readFileSync(path.join(svgDir, byKey.get(k) + '.svg'), 'utf8').trim()
     const m = /^<svg\b([^>]*)>([\s\S]*)<\/svg>$/.exec(svg)
-    if (!m || !/\bviewBox="0 0 36 36"/.test(m[1])) throw new Error(`viewBox 0 0 36 36 인 <svg> 가 아닙니다: ${byKey.get(k)}.svg`)
-    if (/<(?:text|script|foreignObject|image)\b/i.test(m[2])) throw new Error(`담지 않는 요소가 들어 있습니다: ${byKey.get(k)}.svg`)
+    if (!m || !/\bviewBox="0 0 36 36"/.test(m[1])) throw new Error(`viewBox 0 0 36 36  is not an <svg>: ${byKey.get(k)}.svg`)
+    if (/<(?:text|script|foreignObject|image)\b/i.test(m[2])) throw new Error(`Contains elements that are not included: ${byKey.get(k)}.svg`)
     return m[2].replace(/\s*\n\s*/g, ' ')
   })
   const plain = inner.join('\n')
   const packed = zlib.deflateRawSync(Buffer.from(plain), { level: 9 }).toString('base64')
   const version = (() => { try { return JSON.parse(fs.readFileSync(path.join(svgDir, 'package.json'), 'utf8')).version } catch { return '' } })()
-  const text = `// ---- 이모지 그림 데이터 (자동 생성: node tools/twemoji.mjs — 손으로 고치지 않는다) ----------------
-// 소스(src/js, src/doc.json)에 적힌 이모지 ${keys.length}개의 Twemoji SVG. 그리는 쪽은 twemoji.js.
-//  - EMOJI_KEYS  이모지 키(코드포인트 16진수를 '-'로 이음, FE0F는 뺌). 빈칸·줄바꿈으로 나눈다
-//  - EMOJI_PACK  키 순서대로 SVG의 <svg viewBox="0 0 36 36"> 안쪽을 줄바꿈으로 이어 deflate-raw로 압축한 base64
-//                (평문 ${plain.length}바이트 → 압축 ${Math.ceil(packed.length * 3 / 4)}바이트. 줄바꿈은 atob이 무시한다)
-// 출처: @twemoji/svg${version ? ' ' + version : ''}
+  const text = `// ---- Emoji illustration data (auto-generated: node tools/twemoji.mjs — Do not edit by hand) ----------------
+// Twemoji SVGs for the ${keys.length} emoji listed in source (src/js, src/doc.json). The drawing side twemoji.js.
+//  - EMOJI_KEYS  Emoji keys (codepoint hex joined by '-', FE0F omitted). Separated by spaces and newlines
+//  - EMOJI_PACK  In key order, the inner contents of each SVG's <svg viewBox="0 0 36 36"> joined by newlines and compressed with deflate-raw base64
+//                (Plaintext ${plain.length} bytes → Compressed ${Math.ceil(packed.length * 3 / 4)} bytes. atob ignores line breaks)
+// Source: @twemoji/svg${version ? ' ' + version : ''}
 ${LICENSE}
 const EMOJI_KEYS = \`
 ${wrapWords(keys, 118)}

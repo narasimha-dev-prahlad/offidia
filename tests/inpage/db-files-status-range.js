@@ -14,13 +14,13 @@
   const cell = (db, row, prop) => $(`.db[data-db="${db}"] [data-row="${row}"][data-prop="${prop}"]`)
   try {
     E('go("h")'); await sleep(50)
-    const relId = propByName('T', '프로젝트').id, idId = propByName('T', '번호').id
+    const relId = propByName('T', 'Project').id, idId = propByName('T', 'Number').id
     // ---- F. Files
     click($('.db-th.add', T())); await sleep(30)
-    setInp($('.dbpop .pname'), '첨부')
+    setInp($('.dbpop .pname'), 'Attachment')
     click($('.dbpop .property-type-change'))
     click($('.dbpop .property-type-option[data-type="files"]')); await sleep(30)
-    const fId = propByName('T', '첨부').id
+    const fId = propByName('T', 'Attachment').id
     E('closePop()')
     click(cell('T', 'r1', fId)); await sleep(30)
     ok('files pop', !!$('.dbpop .filepop'), true)
@@ -39,13 +39,13 @@
     fv = pg('r1').props[fId]
     ok('links added (js: rejected)', fv.slice(3).map((f) => [f.name, f.src]), [['pic.jpg', 'https://example.com/a/pic.jpg'], ['spec.pdf', 'docs/spec.pdf']])
     // Rename · delete
-    setInp($$('.dbpop .fitem input')[1], '메모.txt'); await sleep(30)
-    ok('rename', pg('r1').props[fId][1].name, '메모.txt')
+    setInp($$('.dbpop .fitem input')[1], 'Memo.txt'); await sleep(30)
+    ok('rename', pg('r1').props[fId][1].name, 'Memo.txt')
     click($$('.dbpop .fitem')[2].querySelectorAll('.pb.x')[1]); await sleep(30)
-    ok('delete file', pg('r1').props[fId].map((f) => f.name), ['dot.png', '메모.txt', 'pic.jpg', 'spec.pdf'])
+    ok('delete file', pg('r1').props[fId].map((f) => f.name), ['dot.png', 'Memo.txt', 'pic.jpg', 'spec.pdf'])
     E('closePop()')
     const chips = $$('.db-file', cell('T', 'r1', fId))
-    ok('cell chips', chips.map((c) => (c.classList.contains('img') ? 'img' : (c.querySelector('svg') ? c.querySelector('svg').dataset.icon + ':' : '') + c.textContent.trim())), ['img', 'paperclip:메모.txt', 'img', 'paperclip:spec.pdf'])
+    ok('cell chips', chips.map((c) => (c.classList.contains('img') ? 'img' : (c.querySelector('svg') ? c.querySelector('svg').dataset.icon + ':' : '') + c.textContent.trim())), ['img', 'paperclip:Memo.txt', 'img', 'paperclip:spec.pdf'])
     ok('thumb src', $('img', chips[0]).src.startsWith('data:image/png'), true)
     // Open · download (view mode)
     let opened = []; const wo = window.open; window.open = (u) => { opened.push(String(u).slice(0, 5)); return null }
@@ -55,17 +55,17 @@
     await E(`openFile(fileList(pageById('r1'), propById(dbPageOf('T'), '${fId}'))[0])`); await sleep(30)
     ok('open image → lightbox', !!$('.db-lightbox img'), true); $('.db-lightbox').click()
     E(`downloadFile(fileList(pageById('r1'), propById(dbPageOf('T'), '${fId}'))[1])`)
-    ok('download', dl, ['메모.txt'])
+    ok('download', dl, ['Memo.txt'])
     // html downloads instead of opening in a new tab
     E(`commit(() => { const r = pageById('r2'); r.props['${fId}'] = [{ name: 'page.html', src: ${JSON.stringify(fv.length ? 'x' : 'x')} }] })`)
     window.open = wo; HTMLAnchorElement.prototype.click = ac
     E('undo()'); await sleep(20)
     // Gallery preview
-    E(`commit(() => { const d = dbPageOf('T'); d.db.views.push({ id: 'vg', name: '갤러리', type: 'gallery', sorts: [], filters: [], hidden: [], widths: {}, cover: '${fId}' }) }); DBUI.view.set('T', 'vg'); refreshDb('T')`); await sleep(40)
+    E(`commit(() => { const d = dbPageOf('T'); d.db.views.push({ id: 'vg', name: 'Gallery', type: 'gallery', sorts: [], filters: [], hidden: [], widths: {}, cover: '${fId}' }) }); DBUI.view.set('T', 'vg'); refreshDb('T')`); await sleep(40)
     ok('gallery cover from files', ($('.db-gcard[data-row="r1"] .prev img') || {}).src.startsWith('data:image/png'), true)
     click($('.db-more', T())); await sleep(30)
     click($('.dbpop [data-setting="layout"]')); await sleep(30)
-    ok('gallery cover setting', $$('option', rowLabel('Preview')).map((o) => o.textContent), ['Note cover · content', '📎 첨부', 'None'])
+    ok('gallery cover setting', $$('option', rowLabel('Preview')).map((o) => o.textContent), ['Note cover · content', '📎 Attachment', 'None'])
     setSel(rowLabel('Preview').querySelector('select'), 'none'); await sleep(30)
     ok('cover none', [pg('T').db.views.find((v) => v.id === 'vg').cover, $$('.db-gcard .prev').length], ['none', 0])
     E('closePop()')
@@ -117,7 +117,7 @@
     click($('.db-th[data-prop="st"]', T())); await sleep(30)
     click($('.dbpop .property-status-settings')); await sleep(30)
     ok('status sections', $$('.dbpop .status-group-title .sec').map((s) => s.textContent), ['To-do', 'In progress', 'Done'])
-    ok('status rows by group', $$('.dbpop .status-option .pill').map((r) => r.textContent), ['시작 전', '진행 중', '검토', '완료'])
+    ok('status rows by group', $$('.dbpop .status-option .pill').map((r) => r.textContent), ['Not started', 'In progress', 'In review', 'Done'])
     click($('.dbpop .status-option[data-opt="o3"]')); await sleep(30)
     setSel($('.dbpop .status-option-detail select'), 'done'); await sleep(30)
     ok('move group', pg('T').db.props.find((p) => p.id === 'st').options.map((o) => o.group), ['todo', 'doing', 'done', 'done'])
@@ -144,7 +144,7 @@
     setSel(fsel, 'g:done'); await sleep(30)
     E('closePop()')
     ok('filter by group rows', $$('.db-table .db-tr[data-row]', T()).map((r) => r.dataset.row), ['r2', 'r3'])
-    ok('filter chip', $('.db-filter-rules .db-chip', T()).textContent, '상태: Is Done group')
+    ok('filter chip', $('.db-filter-rules .db-chip', T()).textContent, 'Status: Is Done group')
     E('undo(); undo()'); await sleep(30)
     out.push('DONE')
   } catch (e) { out.push('EXC ' + e.message + '\n' + (e.stack || '').split('\n').slice(0, 4).join('\n')) }

@@ -9,7 +9,7 @@
 }}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-html,body{margin:0;height:100%}
+html,body{margin:0;height:100%;overscroll-behavior:none}
 body{background:var(--bg);color:var(--fg);font:16px/1.5 var(--font);-webkit-font-smoothing:antialiased}
 button{font:inherit;color:inherit}
 /* UI used for navigation and operation. Reading content in the document body and panels can be selected. */

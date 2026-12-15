@@ -1,7 +1,7 @@
-# Beta 문서
+# Beta Document
 
 ~~~js
 const x = `a`
 ~~~
 
-![캡션 글](https://example.com/x.png)
+![Caption text](https://example.com/x.png)
