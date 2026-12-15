@@ -477,8 +477,18 @@ async function aiRunTools(chat, msg, ctl) {
       if (AC.chat === chat) aiRender()
     }
     await flush()
-  } finally { // 실행이 끝나기 전에 죽어도 빈 결과로 두지 않는다(호출과 결과의 짝을 맞춘다)
-    for (const m of chat.messages) if (m.role === 'tool' && m.status === 'run') { delete m.ask; Object.assign(m, { status: 'stopped', content: JSON.stringify({ ok: false, error: 'Interrupted before this tool ran.' }) }) }
+  } finally { // 실행이 끝나기 전에 죽어도 빈 결과·빠진 결과로 두지 않는다(호출과 결과의 짝을 맞춘다)
+    const have = new Map()
+    for (const m of chat.messages.slice(chat.messages.indexOf(msg) + 1)) if (m.role === 'tool') {
+      if (m.status === 'run') { delete m.ask; Object.assign(m, { status: 'stopped', content: JSON.stringify({ ok: false, error: 'Interrupted before this tool ran.' }) }) }
+      have.set(m.tool_call_id, (have.get(m.tool_call_id) || 0) + 1)
+    }
+    for (const call of msg.tool_calls) {
+      const n = have.get(call.id) || 0
+      if (n) { have.set(call.id, n - 1); continue }
+      const def = AI_TOOL[call.function.name]
+      chat.messages.push({ role: 'tool', tool_call_id: call.id, name: call.function.name, content: JSON.stringify({ ok: false, error: 'Interrupted before this tool ran.' }), at: nowIso(), status: 'stopped', summary: def ? def.label : call.function.name })
+    }
   }
   if (ctl && ctl.signal.aborted) { go = false; msg.stopped = true }
   return go

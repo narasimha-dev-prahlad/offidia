@@ -204,6 +204,9 @@ const ok = H.check
   await page.setViewportSize({ width: 375, height: 812 }); await page.waitForTimeout(150)
   const padL = () => page.evaluate(() => getComputedStyle(document.querySelector('.page')).paddingLeft)
   ok('모바일 전체 너비: 옆 여백 11px', (await padL()) === '11px', await padL())
+  if (!await page.evaluate(() => document.body.classList.contains('side-hidden'))) await page.click('.side-toggle')
+  await page.waitForTimeout(200)
+  if (!await page.locator('.menu.more-menu').count()) await page.click(more)
   await page.click('.menu .item:has-text("전체 너비")'); await page.waitForTimeout(100)
   ok('모바일 일반 너비: 옆 여백 22px', (await padL()) === '22px', await padL())
   await page.click('.menu .item:has-text("전체 너비")'); await page.waitForTimeout(100)
@@ -211,6 +214,8 @@ const ok = H.check
   await page.keyboard.press('Escape')
   await shot('mobile-fullwidth')
   await page.setViewportSize({ width: 1280, height: 900 }); await page.waitForTimeout(100)
+  if (await page.evaluate(() => document.body.classList.contains('side-hidden'))) await page.click('.side-toggle')
+  await page.waitForTimeout(200)
   await page.click(more)
   ok('토글 스위치 표시', await page.locator('.menu .item .tgl.on').count() === 2)
   // 단어 수

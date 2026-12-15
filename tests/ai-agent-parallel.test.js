@@ -82,6 +82,53 @@ const H = require('./lib/harness'), { ok, eq } = H
   ok(await ev("!!pageById('p-start')"), 'segment: page not trashed')
   eq('segment: deny without feedback stops the loop', reqs.length, n3 + 1)
 
+  // ---- 4. 읽기 12개(10개 넘는 구간): 청크를 나눠 실행해도 전부 짝지어진다 ----
+  const n4 = reqs.length
+  queue = [
+    { calls: Array.from({ length: 12 }, (_, i) => ['read_page', { page_id: 'p-start', offset: i }]) },
+    { text: '다 읽었습니다.' },
+  ]
+  await send('페이지를 끝까지 읽어 봐')
+  await idle()
+  eq('chunk: 12 reads, one follow-up request', reqs.length, n4 + 2)
+  const asst4 = [...reqs[n4 + 1].messages].reverse().find((m) => m.role === 'assistant' && m.tool_calls)
+  const tm4 = toolMsgs(reqs[n4 + 1]).slice(-12)
+  eq('chunk: all 12 paired in order', tm4.map((t) => t.id), asst4.tool_calls.map((c) => c.id))
+  ok(tm4.every((t) => t.r.title === '시작하기'), 'chunk: every read returned the page')
+
+  // ---- 5. 읽기 → 쓰기 한 턴: 읽기가 먼저 끝난 뒤 묻고, 둘 다 순서대로 기록된다 ----
+  const blk5 = await ev("pageById('p-start').blocks[0].id")
+  const n5 = reqs.length
+  queue = [
+    { calls: [['read_page', { page_id: 'p-start' }], ['update_block', { page_id: 'p-start', block_id: blk5, markdown: '## 바뀐 제목' }]] },
+    { text: '바꿨습니다.' },
+  ]
+  await send('읽고 나서 제목을 바꿔 줘')
+  await page.waitForSelector('.ai-ask')
+  await page.keyboard.press('Enter')
+  await idle()
+  eq('order: read+write in one turn, one follow-up', reqs.length, n5 + 2)
+  const tm5 = toolMsgs(reqs[n5 + 1]).slice(-2)
+  ok(tm5.length === 2 && tm5[0].r.title === '시작하기' && tm5[1].r.ok === true, 'order: read result before write result, both applied', tm5.map((t) => t.r.title || t.r.ok))
+  eq('order: block changed', await ev("blockPlain(pageById('p-start').blocks[0])"), '바뀐 제목')
+
+  // ---- 6. 거부하며 말 남기기: 그 턴은 건너뛰되 루프는 이어진다(go=true) ----
+  const n6 = reqs.length
+  queue = [
+    { calls: [['update_block', { page_id: 'p-start', block_id: blk5, markdown: '## 또 바꾸기' }]] },
+    { text: '알겠습니다. 그대로 두겠습니다.' },
+  ]
+  await send('제목을 또 바꿔 줘')
+  await page.waitForSelector('.ai-ask')
+  await page.click('.ai-input')
+  await page.keyboard.type('제목은 그대로 둬')
+  await page.keyboard.press('Enter')
+  await idle()
+  eq('deny-feedback: loop continues to the model', reqs.length, n6 + 2)
+  const den6 = toolMsgs(reqs[n6 + 1]).pop()
+  ok(den6.r.ok === false && den6.r.denied === true && /제목은 그대로 둬/.test(den6.r.message), 'deny-feedback: feedback sent as tool result', den6.r)
+  eq('deny-feedback: block unchanged', await ev("blockPlain(pageById('p-start').blocks[0])"), '바뀐 제목')
+
   ok(!errs.length, 'no console errors', errs.slice(0, 5))
   await H.closeAll(); process.exit(H.fails() ? 1 : 0)
 })()

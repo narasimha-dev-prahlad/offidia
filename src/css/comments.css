@@ -38,7 +38,7 @@
 .cm-where{display:block;width:100%;text-align:left;border:0;background:none;color:var(--muted);font-size:12px;padding:3px 6px;margin:0 0 4px -6px;border-radius:4px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cm-where:hover{background:var(--hover);color:var(--fg)}
 .cm-empty{padding:14px 6px;color:var(--faint);line-height:1.5}
-@media (max-width:760px){.cm-badge{right:-22px;padding:2px 1px}.cm-badge span{display:none}}
+@media (max-width:760px){.cm-badge{right:-22px;padding:2px 1px}.cm-badge span{display:none}.page.full-width .cm-badge{right:-11px}}
 @media print{.cm-badge,.cm-compose,.cm-acts{display:none!important}.txt span[data-comment]{background:none!important;border:0!important}}
 /* 팝오버 안에서는 .dbpop textarea(수식 편집용 고정폭·최소 높이)가 이기므로 다시 맞춘다 */
 .dbpop textarea.cm-input{font-family:inherit;font-size:14px;min-height:0;resize:none;padding:5px 8px;border-radius:6px}

@@ -92,7 +92,7 @@ function aiSystemPrompt(pages, tools = null) {
   if (tools) {
     out.push(
       'You can use tools to look through this workspace and to change it. Work like a careful agent: find and read what you need first (read_page gives block ids), do the work with tools instead of only describing it, and when you are done reply with a short summary of what you changed.',
-      'Independent calls run together: when one answer needs several reads (search_pages, then read_page on each match — or several offset pages of one long page), emit all of them in the same turn instead of one per turn. Never put a call that depends on an earlier result in the same turn; wait for that result first.',
+      'Independent calls run together: when one answer needs several reads you can already name (pages the user pointed at, pages found in an earlier turn, several offset pages of one long page), emit all of them in the same turn instead of one per turn. A call that depends on an earlier result waits for the next turn: search_pages first, then read_page on its matches.',
       'When the user asks you to write, add, edit, organize or delete notes, do it in the pages with the write tools rather than pasting the result into the chat.',
       'Write ordinary page content as Markdown: # headings (up to ###), paragraphs, - bullets, 1. numbered items, - [ ] to-dos, > quotes, ``` code fences, | tables |, --- dividers and $math$. Link to a page with [title](#p/<page id>). For what Markdown cannot express (callouts, toggles, columns, colors, mentions, buttons, synced blocks, embeds, linked database views…) pass "blocks" as JSON instead; read_page shows the JSON "data" of such blocks. Use update_blocks to change single fields such as a to-do\'s check, a color or a block type.',
       'Databases are pages whose rows are child pages with typed property values. read_page on a database shows its properties, views (with their settings), row templates, automations and rows. Change them with create_database, add_database_rows, update_database_rows, delete_database_rows, database_row_actions, update_database_properties, update_database_views, update_database_automations, update_database_features, manage_row_templates and import_csv; edit a row body with the block tools on the row page. Use a database (not a Markdown table) when the user wants something to track, sort or filter.',
@@ -152,7 +152,7 @@ async function aiCompletionsStream(p, model, messages, { signal, onDelta, tools 
       r = await send()
       if (r.ok) break
       const err = await aiReadError(r)
-      if (tries < 3 && par && (r.status === 400 || r.status === 404) && /parallel/i.test(err.msg)) { par = false; AI_NOPARALLEL.add(p.id + ':' + model); continue } // 병렬 호출을 모르는 모델: 플래그만 뺀다
+      if (tries < 3 && useTools && par && (r.status === 400 || r.status === 404) && /parallel/i.test(err.msg)) { par = false; AI_NOPARALLEL.add(p.id + ':' + model); continue } // 병렬 호출을 모르는 모델: 플래그만 뺀다
       if (tries < 3 && useTools && (r.status === 400 || r.status === 404) && AI_NOTOOLS_RE.test(err.msg)) { useTools = false; noTools = true; continue } // 도구를 못 쓰는 모델
       if (tries < 3 && stream && r.status === 400 && /stream/i.test(err.msg)) { stream = false; continue } // 스트리밍을 막아 둔 모델(조직 인증 전 등)
       throw aiFail(err.text, err.status)
@@ -262,7 +262,7 @@ async function aiResponsesStream(p, model, messages, { signal, onDelta, tools = 
       if (r.ok) break
       const err = await aiReadError(r)
       const bad = r.status === 400 || r.status === 404
-      if (tries < 4 && par && bad && /parallel/i.test(err.msg)) { par = false; AI_NOPARALLEL.add(p.id + ':' + model); continue } // 병렬 호출을 모르는 모델: 플래그만 뺀다
+      if (tries < 4 && useTools && par && bad && /parallel/i.test(err.msg)) { par = false; AI_NOPARALLEL.add(p.id + ':' + model); continue } // 병렬 호출을 모르는 모델: 플래그만 뺀다
       if (tries < 4 && useTools && bad && AI_NOTOOLS_RE.test(err.msg)) { useTools = false; noTools = true; continue } // 도구를 못 쓰는 모델
       if (tries < 4 && stream && r.status === 400 && /stream/i.test(err.msg)) { stream = false; continue } // 스트리밍을 막아 둔 모델(조직 인증 전 등)
       if (tries < 4 && include && r.status === 400 && /encrypted_content|reasoning\.|\binclude\b/i.test(err.msg)) { include = false; continue } // 생각 항목을 주지 않는 모델
