@@ -45,6 +45,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-todo-remind', ti
     ok(!rmList.some((r) => r[1] === 't2'), 'checked todo reminder excluded', rmList)
     ok(await ev(() => !!document.querySelector('.blk[data-id=t1] .todo-remind-badge')), 'todo badge shown')
     ok(await ev(() => !document.querySelector('.blk[data-id=t2] .todo-remind-badge')), 'checked todo: no badge')
+    ok(!(await ev(() => document.querySelector('.blocks').innerText)).includes('null'), 'no "null" text from empty badge')
     ok(await ev(() => !!document.querySelector('.remind-chip')), 'page remind chip shown')
     // 체크 → 취소선(done) + 배지 사라짐 + 알림 제외
     await ev(() => { const cb = document.querySelector('.blk[data-id=t1] input[type=checkbox]'); cb.click() }); await w(300)

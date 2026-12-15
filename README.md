@@ -164,6 +164,9 @@ If both sides changed, it asks which version to keep.
 - **Templates**: meeting notes, to-do list, journal, project plan, reading list and weekly plan, plus your own pages saved as templates.
 - **Mentions**: link pages with `[[` or `@`, insert dates with `@today` or `@tomorrow` and set reminders
   that show up in the sidebar **Inbox**, add emoji with `:name:`.
+- **To-do pages & reminders**: the sidebar **+** menu has **New to-do**, a page of checkbox to-dos
+  (checking strikes a to-do through). Every page can carry a whole-page reminder and every to-do its
+  own, from the title chip, the block handle menu, or the AI (`set_reminder`). Done to-dos never remind.
 - **Cloud saving**: choose **Connect to cloud / file / WebDAV…** in the document menu to save to Dropbox or Google Drive
   as you type, straight from the browser. You register your own Dropbox or Google app once and enter its credentials.
 - **WebDAV server saving**: put `offidia.html` on a WebDAV server (for example Apache `mod_dav`, rclone `serve webdav`

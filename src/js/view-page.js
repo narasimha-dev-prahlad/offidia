@@ -192,7 +192,8 @@ function renderBlock(b, num, edit, vis) {
       const cb = h('input', { type: 'checkbox', disabled: !edit, 'aria-label': tt('완료') })
       cb.checked = !!b.checked
       cb.addEventListener('change', () => commit(() => { if (cb.checked) b.checked = true; else delete b.checked }))
-      el.append(h('div', { class: 'marker' }, cb), text(b.html, b.id, PH.todo), todoRemindBadge(b, edit))
+      el.append(h('div', { class: 'marker' }, cb), text(b.html, b.id, PH.todo))
+      const badge = todoRemindBadge(b, edit); if (badge) el.append(badge)
       if (b.checked) el.classList.add('done')
       break
     }
