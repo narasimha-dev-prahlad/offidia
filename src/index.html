@@ -31,6 +31,7 @@
   - 미디어 블록: {"type":"bookmark","url",…,"title","desc","thumb"}, {"type":"embed","url"}, {"type":"video"|"audio"|"file"|"pdf","src","name","size"} (모두 "caption" 선택).
     버튼은 {"type":"button","label","icon","actions":[…]}, 동기화 블록은 {"type":"synced","sync":묶음 id,"orig":true} + 들여쓴 자식(내용은 원본 자리에만 저장).
   - 글 안의 날짜는 <time data-date="YYYY-MM-DD[THH:MM]" data-remind="1d">…</time> (data-remind는 알림, 선택).
+  - 페이지 알림은 페이지의 "remind": {date, rm}, 할 일 블록 알림은 블록의 "remind": {date, rm} (todo 블록만; rm은 data-remind와 같은 키). 체크한 할 일은 알림하지 않는다.
   - 페이지 꾸미기(모두 선택): "cover"('preset:이름' | 'asset:키' | 주소), "coverPos", "font"('serif'|'mono'), "smallText", "fullWidth", "locked", "fav"(즐겨찾기 순서 번호).
     "icon"은 이모지, 이미지('asset:키' | 주소) 또는 선 아이콘('icon:이름' | 'icon:이름:색' — 이름은 Lucide 아이콘, 색은 글자 색 이름). 콜아웃 "icon"도 같다.
   - 문서 최상위의 선택 필드(1.4.0): "trash"(삭제한 페이지 묶음 [{id, at, root, from, pos, pages}]), "trashDays"(자동 정리 기한, 없으면 30일 · 0이면 끔),

@@ -82,6 +82,7 @@ function openSideNewMenu(anchor) {
   }
   openMenu(anchor.getBoundingClientRect(), [
     { label: tt('새 페이지'), icon: 'file-text', action: () => create(() => addPage(null)) },
+    { label: tt('새 할 일'), icon: 'square-check', action: () => create(createTodoPage) },
     { label: tt('새 채팅'), icon: 'message-square', action: () => { if (sideNarrow()) setSideHidden(true); aiChatOpen(); aiStartChat() } },
     { label: tt('새 데이터베이스'), icon: 'table', action: () => create(addRootDatabase) },
   ], { keyboard: true, cls: 'side-new-menu' })

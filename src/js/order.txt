@@ -105,6 +105,7 @@ block-code.js
 block-mermaid.js
 mention-page.js
 mention-date.js
+todo-remind.js
 backlinks.js
 block-extra-common.js
 block-table.js

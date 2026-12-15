@@ -62,6 +62,9 @@ function normalizeBlock(b, id) {
   else if (type !== 'divider') out.html = sanitizeInline(b.html)
   if (type === 'code' || type === 'image') normalizeMediaProps(out, b)
   if (type === 'todo') { if (b.checked) out.checked = true; else delete out.checked }
+  // 할 일 알림(todo-remind.js): todo 블록만 {date, rm}을 갖는다. 다른 타입은 지운다.
+  if (type === 'todo') { const rm = typeof cleanRemind === 'function' ? cleanRemind(b.remind) : null; if (rm) out.remind = rm; else delete out.remind }
+  else delete out.remind
   if (type === 'toggle') { if (b.open) out.open = true; else delete out.open }
   if (isHeading(type)) { if (b.toggle) { out.toggle = true; if (b.open) out.open = true; else delete out.open } else delete out.toggle }
   if (type === 'callout') out.icon = str(b.icon) || '💡'
@@ -114,6 +117,7 @@ function normalizeDoc(raw) {
     if ('props' in p) { if (isObj(p.props)) page.props = { ...p.props }; else delete page.props }
     if ('comments' in p) { const cm = normalizeComments(p.comments); if (cm) page.comments = cm; else delete page.comments }
     normalizePageLook(page)
+    const prm = typeof cleanRemind === 'function' ? cleanRemind(page.remind) : null; if (prm) page.remind = prm; else delete page.remind // 페이지 알림(todo-remind.js)
     return page
   })
   const byId = new Map(doc.pages.map((p) => [p.id, p]))

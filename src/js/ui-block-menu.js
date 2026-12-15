@@ -15,6 +15,7 @@ function openBlockMenu(anchor) {
     { label: tt('아래로 이동'), icon: '↓', hint: 'Ctrl+Shift+↓', action: () => moveSelection(1) },
     { label: tt('색'), icon: '🎨', hint: tt('글자 색 · 배경 색'), action: () => openMenu(rect, colorItems((c) => setBlockColor(selHeads(), c)), { keyboard: true }) },
     { label: tt('댓글'), icon: '💬', hint: 'Ctrl+Shift+M', action: () => cmOpenForBlock(selHeads()[0]) },
+    one && one.type === 'todo' && { label: tt('알림 설정'), icon: '🔔', hint: cleanRemind(one.remind) ? dateLabel(one.remind.date) : '', action: () => openRemindPop({ getBoundingClientRect: () => rect }, one.remind, (v) => commit(() => { if (v) one.remind = v; else delete one.remind })) },
     { label: tt('블록 링크 복사'), icon: '🔗', action: copyBlockLink },
     { label: tt('옮기기'), icon: '↪', hint: tt('다른 페이지로'), action: () => openMoveTo(rect) },
     { label: tt('페이지로 전환'), icon: '📄', hint: tt('하위 블록은 그 페이지의 본문으로'), action: () => blocksToPage(selHeads()) },

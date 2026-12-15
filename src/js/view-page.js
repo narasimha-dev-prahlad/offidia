@@ -59,6 +59,7 @@ function renderPageBody() {
   if (edit) title.contentEditable = 'plaintext-only'
   head.append(title)
   if (p.updated && !p.db) { const ed = pageEditor(p); head.append(h('div', { class: 'page-meta', dataset: { mo: 'meta' } }, tt('마지막 수정 {time}', { time: new Date(p.updated).toLocaleString(UI_LOCALE) }), ed ? [' · ', personChip(ed, 'sm')] : null)) }
+  const prEl = pageRemindEl(p, edit); if (prEl) head.append(prEl) // 페이지 알림 칩(todo-remind.js)
   const backlinks = renderBacklinks(p)
   if (backlinks) head.append(backlinks)
   const discussion = cmRenderPageDiscussion(p, edit)
@@ -191,7 +192,7 @@ function renderBlock(b, num, edit, vis) {
       const cb = h('input', { type: 'checkbox', disabled: !edit, 'aria-label': tt('완료') })
       cb.checked = !!b.checked
       cb.addEventListener('change', () => commit(() => { if (cb.checked) b.checked = true; else delete b.checked }))
-      el.append(h('div', { class: 'marker' }, cb), text(b.html, b.id, PH.todo))
+      el.append(h('div', { class: 'marker' }, cb), text(b.html, b.id, PH.todo), todoRemindBadge(b, edit))
       if (b.checked) el.classList.add('done')
       break
     }

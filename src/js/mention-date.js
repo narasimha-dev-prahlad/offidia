@@ -40,7 +40,7 @@ function dateLabel(iso, now = new Date()) {
   return iso.includes('T') ? `${day} ${timeLabel(iso.slice(11))}` : day
 }
 const remindAt = (iso, rm) => new Date(isoToDate(iso.includes('T') ? iso : iso + 'T09:00').getTime() - REMIND_MIN[rm] * 60000)
-const remindText = (iso, rm) => ((iso.includes('T') ? REMIND_TIME : REMIND_DAY).find(([k]) => k === rm) || ['', ''])[1]
+const remindText = (iso, rm) => ((iso.includes('T') ? REMIND_TIME : REMIND_DAY).find(([k]) => k === rm) || (iso.includes('T') ? REMIND_DAY : REMIND_TIME).find(([k]) => k === rm) || ['', ''])[1]
 /** 날짜 칩을 지금 날짜 기준으로 꾸민다(상대 표기, 알림 표시, 편집 모드에서는 한 덩어리). 날이 바뀌면 다시 부른다. */
 function decorateDates(root, edit = S.mode === 'edit') {
   const now = new Date()
@@ -168,7 +168,14 @@ const remindSeenKey = () => 'offidia:remind-seen:' + S.doc.docId
 function collectReminders() {
   const out = [], dup = new Set() // 동기화 블록의 사본처럼 같은 글·같은 날짜는 한 번만
   const tplEd = tplEditIds()
-  for (const p of S.doc.pages) if (!p.tpl && !tplEd.has(p.id)) for (const b of p.blocks || []) for (const html of blockHtmls(b)) { // 글 · 캡션 · 표의 칸
+  for (const p of S.doc.pages) if (!p.tpl && !tplEd.has(p.id)) {
+    const pr = typeof cleanRemind === 'function' ? cleanRemind(p.remind) : null // 페이지 알림: 노트·할 일 페이지 전체
+    if (pr) out.push({ key: `page:${p.id}|${pr.date}|${pr.rm}`, pageId: p.id, blockId: null, iso: pr.date, rm: pr.rm, at: remindAt(pr.date, pr.rm).getTime(), text: '' })
+    for (const b of p.blocks || []) {
+      if (b.type === 'todo' && b.checked) continue // 끝난 할 일은 칩·구조화 알림 모두 끈다
+      const tr = b.type === 'todo' && typeof cleanRemind === 'function' ? cleanRemind(b.remind) : null
+      if (tr) { const bt = htmlToText(b.html || '').replace(/\s+/g, ' ').trim(); out.push({ key: `${b.id}|${tr.date}|${tr.rm}|todo`, pageId: p.id, blockId: b.id, iso: tr.date, rm: tr.rm, at: remindAt(tr.date, tr.rm).getTime(), text: bt.length > 60 ? bt.slice(0, 60) + '…' : bt }) }
+      for (const html of blockHtmls(b)) { // 글 · 캡션 · 표의 칸
     if (typeof html !== 'string' || !html.includes('data-remind')) continue
     const d = INERT.createElement('div')
     d.innerHTML = html
@@ -179,7 +186,9 @@ function collectReminders() {
       if (dup.has(`${iso}|${rm}|${text}`)) continue
       dup.add(`${iso}|${rm}|${text}`)
       out.push({ key: `${b.id}|${iso}|${rm}`, pageId: p.id, blockId: b.id, iso, rm, at: remindAt(iso, rm).getTime(), text: text.length > 60 ? text.slice(0, 60) + '…' : text })
+      }
     }
+  }
   }
   return out.sort((a, b) => a.at - b.at)
 }
@@ -252,7 +261,7 @@ function gotoReminder(r) {
   if (!pageById(r.pageId)) return
   if (sideNarrow()) setSideHidden(true)
   if (r.pageId !== S.pageId) go(r.pageId)
-  jumpToBlock(r.blockId)
+  if (r.blockId) jumpToBlock(r.blockId) // 페이지 알림은 블록이 없다
 }
 function openReminderList(anchor) {
   const now = Date.now()

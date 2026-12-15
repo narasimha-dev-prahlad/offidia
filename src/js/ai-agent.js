@@ -124,7 +124,7 @@ function aiContent(a, ctx, { need = true } = {}) {
 }
 /** Markdown으로 그대로 나타나지 않는 블록인가(read_page가 data를 붙인다) */
 const AI_MD_SAFE = new Set(['p', 'h1', 'h2', 'h3', 'bullet', 'number', 'todo', 'quote', 'code', 'divider'])
-const aiNeedsData = (b) => !AI_MD_SAFE.has(b.type) || !!b.color || !!b.toggle || (b.type === 'code' && (b.caption || b.wrap))
+const aiNeedsData = (b) => !AI_MD_SAFE.has(b.type) || !!b.color || !!b.toggle || !!b.remind || (b.type === 'code' && (b.caption || b.wrap))
   || /<(span|mark|u|time)\b|data-page|data-tex/i.test(str(b.html))
 /** read_page의 data: 블록 JSON에서 id · indent를 뺀 것(긴 것은 줄인다) */
 function aiBlockData(b) {
@@ -170,13 +170,14 @@ function aiLookInfo(p) {
   if (p.backlinks) o.backlinks = p.backlinks
   if (p.discussion === 'off') o.comments_box = false
   if (p.tpl) o.row_template_of = p.parent
+  if (p.remind) o.reminder = p.remind
   return o
 }
 const aiIcon = (v) => { const s = str(v).trim(); return s && s.length <= 16 && /\p{Extended_Pictographic}/u.test(s) && !/[<>"'\s]/.test(s) ? s : '' }
 
 // ---- 도구 ----
 const AI_BLOCKS_DOC = 'Blocks as JSON, for what Markdown cannot express. A page is a flat list: nesting is "indent" (0–8; children follow their parent with a deeper indent). '
-  + 'Text blocks p, h1, h2, h3, bullet, number, todo ("checked"), toggle ("open"), quote, callout ("icon": emoji) hold "html": inline HTML with <b> <i> <u> <s> <code> <mark> <br>, <a href="…">, '
+  + 'Text blocks p, h1, h2, h3, bullet, number, todo ("checked", and a to-do reminder "remind": {"date": "YYYY-MM-DD" or "YYYY-MM-DDTHH:MM", "rm": "0"|"5m"|"10m"|"15m"|"30m"|"1h"|"2h"|"1d"|"2d"}), toggle ("open"), quote, callout ("icon": emoji) hold "html": inline HTML with <b> <i> <u> <s> <code> <mark> <br>, <a href="…">, '
   + 'colored text <span data-color="red"> or background <span data-color="red_bg"> (gray, brown, orange, yellow, green, blue, purple, pink, red), a page mention <a href="#p/PAGE_ID" data-page="PAGE_ID">title</a>, '
   + 'inline math <span data-tex="x^2">x^2</span>, a date <time data-date="2026-12-20">. Any block takes "color" (the same names, or NAME_bg for a background). Headings take "toggle": true to fold their children. '
   + 'Others: code {text, lang, caption?, wrap?}; divider; equation {tex}; table {rows: [[cell html…]…], hrow?: header row, hcol?: header column, bg?: cell colors}; image {src, caption, width?, align?: center|right}; '
@@ -276,11 +277,12 @@ const AI_TOOLS = [
   },
   {
     name: 'create_page', label: tt('새 페이지 만들기'), icon: 'plus', write: true,
-    description: 'Create a new page with content (markdown or blocks; do not repeat the title as a heading). Without parent_id it becomes a top-level page.',
+    description: 'Create a new page with content (markdown or blocks; do not repeat the title as a heading). Without parent_id it becomes a top-level page. For a to-do page, give todo blocks (JSON blocks with "remind" where the user wants a reminder) and optionally a page-level "remind".',
     parameters: { type: 'object', required: ['title'], properties: {
       title: { type: 'string' },
       ...AI_CONTENT_REF,
       parent_id: { type: 'string', description: 'Create it as a sub-page of this page.' },
+      remind: { type: 'object', description: 'Optional whole-page reminder {"date": "YYYY-MM-DD" or "YYYY-MM-DDTHH:MM", "rm": "0"|"5m"|"10m"|"15m"|"30m"|"1h"|"2h"|"1d"|"2d"}.', properties: { date: { type: 'string' }, rm: { type: 'string' } } },
       icon: { type: 'string', description: 'Optional single emoji.' } } },
     prep(a, ctx) {
       const title = str(a.title).trim().slice(0, 300)
@@ -288,6 +290,7 @@ const AI_TOOLS = [
       if (parent && parent.db) throw aiErr('Creating database rows is not supported yet; choose a normal page as parent_id.')
       if (parent && parent.tpl) throw aiErr('Cannot create pages inside a template.')
       const blocks = aiContent(a, ctx, { need: false })
+      const rm = cleanRemind(a.remind); if (a.remind && !rm) throw aiErr('remind.date must be YYYY-MM-DD or YYYY-MM-DDTHH:MM.')
       return {
         title: tt('새 페이지 만들기'), target: `“${aiClip(title || tt('제목 없음'), 60)}” · ` + (parent ? tt('{page} 아래', { page: aiQuote(parent) }) : tt('맨 위', null, 'place')), blocks,
         apply() {
@@ -295,6 +298,7 @@ const AI_TOOLS = [
           if (blocks.length) np.blocks = cloneJson(blocks)
           const icon = aiIcon(a.icon)
           if (icon) np.icon = icon
+          if (rm) np.remind = rm
           np.updated = np.created
           aiCommit(() => {
             S.doc.pages.splice(aiPageSlot(parent && parent.id), 0, np)
@@ -373,7 +377,7 @@ const AI_TOOLS = [
   },
   {
     name: 'update_blocks', label: tt('블록 속성 바꾸기'), icon: 'pen-line', write: true,
-    description: 'Change some fields of existing blocks without rewriting them: check or uncheck to-dos, set or remove a color or background, change the type (p → h2, bullet → todo…), a callout icon, open or close toggles, indent (children move along), image width or alignment, code language, table cells, button actions, linked database views… Each change sets only the given fields; null removes a field. Block fields are described under insert_blocks.blocks.',
+    description: 'Change some fields of existing blocks without rewriting them: check or uncheck to-dos ("checked"), set or clear a to-do reminder ("remind": {"date", "rm"} on todo blocks; null clears), set or remove a color or background, change the type (p → h2, bullet → todo…), a callout icon, open or close toggles, indent (children move along), image width or alignment, code language, table cells, button actions, linked database views… Each change sets only the given fields; null removes a field. Block fields are described under insert_blocks.blocks.',
     parameters: { type: 'object', required: ['page_id', 'changes'], properties: {
       page_id: { type: 'string' },
       changes: { type: 'array', items: { type: 'object', required: ['block_id', 'set'], properties: { block_id: { type: 'string' }, set: { type: 'object', description: 'Fields to set, e.g. {"checked": true}, {"color": "blue_bg"}, {"type": "h2"}, {"indent": 1}.' } } } } } },
@@ -418,6 +422,36 @@ const AI_TOOLS = [
           return { ok: true, page_id: p.id, updated: plan.length }
         },
         done: (r) => tt('{page}의 블록 {n}개 바꿈', { page: aiQuote(p), n: r.updated }),
+        page: () => p.id,
+      }
+    },
+  },
+  {
+    name: 'set_reminder', label: tt('알림 설정'), icon: 'bell', write: true,
+    description: 'Set or clear a reminder. Without block_id it sets the whole-page reminder of page_id (a note or a to-do page). With block_id it sets that to-do block\'s reminder (the block must be a todo). date format YYYY-MM-DD or YYYY-MM-DDTHH:MM; rm is how long before: 0, 5m, 10m, 15m, 30m, 1h, 2h, 1d, 2d (default 0 = at the date/time). Give date: null to clear. A checked to-do never reminds.',
+    parameters: { type: 'object', required: ['page_id'], properties: {
+      page_id: { type: 'string' },
+      block_id: { type: 'string', description: 'A todo block on that page. Omit for a whole-page reminder.' },
+      date: { type: ['string', 'null'], description: 'YYYY-MM-DD or YYYY-MM-DDTHH:MM, or null to clear the reminder.' },
+      rm: { type: 'string', description: 'Offset key: 0, 5m, 10m, 15m, 30m, 1h, 2h, 1d or 2d. Default 0.' } } },
+    prep(a) {
+      const p = aiEditablePage(a.page_id)
+      const bid = str(a.block_id)
+      const b = bid ? p.blocks[blockIndex(bid, p)] : null
+      if (bid && !b) throw aiErr(`No block ${bid} on page "${titleOf(p)}". Read the page again to get current block ids.`)
+      if (bid && b.type !== 'todo') throw aiErr('A reminder block_id must point to a todo block.')
+      if (a.date === undefined) throw aiErr('date is required: YYYY-MM-DD[THH:MM], or null to clear.')
+      const v = a.date === null ? null : cleanRemind({ date: a.date, rm: a.rm || '0' })
+      if (a.date !== null && !v) throw aiErr('date must be YYYY-MM-DD or YYYY-MM-DDTHH:MM.')
+      const target = bid ? `${aiQuote(p)} · “${aiClip(blockPlain(b).trim() || b.type, 32)}”` : aiQuote(p)
+      const note = v ? `🔔 ${v.date} (${v.rm})` : tt('알림 지우기')
+      return {
+        title: tt('알림 설정'), target, note,
+        apply() {
+          aiCommit(() => { const t = bid ? b : p; if (v) t.remind = v; else delete t.remind; aiStamp(p) })
+          return { ok: true, page_id: p.id, ...(bid ? { block_id: bid } : {}), reminder: v }
+        },
+        done: () => tt('{page} 알림 바꿈', { page: aiQuote(p) }),
         page: () => p.id,
       }
     },

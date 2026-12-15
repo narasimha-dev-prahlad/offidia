@@ -112,6 +112,7 @@ I18N.en = {
   '끌어서 옮기기\n클릭해서 메뉴 열기': 'Drag to move\nClick to open menu',
   '사이드바 (Ctrl+\\)': 'Sidebar (Ctrl+\\)',
   '더 보기': 'More',
+  '새 할 일': 'New to-do',
   '새 채팅': 'New chat',
   '새 데이터베이스': 'New database',
   '제목 없음': 'Untitled',
@@ -639,6 +640,7 @@ I18N.en = {
   // ui-block-menu.js
   '복제': 'Duplicate',
   '댓글': 'Comment',
+  '알림 설정': 'Set reminder',
   '블록 링크 복사': 'Copy link to block',
   '옮기기': 'Move to',
   '다른 페이지로': 'To another page',
@@ -831,6 +833,8 @@ I18N.en = {
   '{page}의 블록 고침': 'Edited a block in {page}',
   '블록 속성 바꾸기': 'Change block properties',
   '{page}의 블록 {n}개 바꿈': { one: 'Changed {n} block in {page}', other: 'Changed {n} blocks in {page}' },
+  '알림 지우기': 'Clear reminder',
+  '{page} 알림 바꿈': '{page} reminder updated',
   '블록 옮기기': 'Move blocks',
   '블록 {n}개 옮김': { one: 'Moved {n} block', other: 'Moved {n} blocks' },
   '페이지 내용 전체 바꾸기': 'Replace page content',
@@ -912,7 +916,6 @@ I18N.en = {
   '하위 페이지 만들기': 'Create subpages',
   '이 페이지 아래에 다음 하위 페이지들을 만들어 줘: ': 'Create these subpages under this page: ',
   '무엇을 도와드릴까요?': 'How can I help?',
-  'AI를 쓰려면 OpenAI 또는 OpenRouter API 키가 필요합니다. 키는 이 브라우저에만 저장됩니다.': 'To use AI, you need an OpenAI or OpenRouter API key. Keys are stored only in this browser.',
   'AI를 쓰려면 OpenAI · OpenRouter · CommandCode API 키가 필요합니다. 기본값은 CommandCode의 {model}입니다. 키는 이 브라우저에만 저장됩니다.': 'To use AI, you need an OpenAI, OpenRouter or CommandCode API key. The default is CommandCode {model}. Keys are stored only in this browser.',
   'AI 프로바이더 설정': 'AI provider settings',
   '지금 모델({model})은 채팅 모델이 아닙니다. 설정에서 다른 모델을 고르세요.': "The current model ({model}) isn't a chat model. Choose another model in settings.",
@@ -947,7 +950,6 @@ I18N.en = {
   '맥락에서 빼기': 'Remove from context',
   '맥락에 페이지 추가 (@)': 'Add page to context (@)',
   '페이지 추가': 'Add page',
-  '프로바이더 설정 필요': 'Set up a provider',
   '거부하고 이렇게 하라고 알려 주기 (Enter)': 'Deny and say what to do instead (Enter)',
   '응답 멈추기': 'Stop response',
   '보내기 (Enter)': 'Send (Enter)',
@@ -966,7 +968,6 @@ I18N.en = {
   '이 대화 삭제': 'Delete this chat',
   '대화를 삭제했습니다': 'Chat deleted',
   '설정한 모델': 'Your model',
-  '키가 있는 프로바이더가 없습니다': 'No provider has a key',
   '설정': 'Settings',
   '모델 · 키 설정…': 'Model & key settings…',
   '맥락에 넣을 페이지 검색': 'Search pages to add to context',
@@ -2015,6 +2016,10 @@ I18N.en = {
   '모두 확인으로 표시': 'Mark all as seen',
   '예정된 알림': 'Upcoming',
   '알림 없음': 'No reminders',
+
+  // todo-remind.js
+  '날짜를 읽을 수 없습니다': 'Could not read that date',
+  '페이지 알림 추가': 'Add page reminder',
 
   // backlinks.js
   '이 페이지를 링크한 페이지': 'Pages that link to this page',
