@@ -1,5 +1,5 @@
-// AI 에이전트 병렬 도구 호출: 한 턴에 여러 읽기 호출을 보내면 한 번에 실행되고 한 번만 더 묻는다.
-// CommandCode(유일한 등록 프로바이더) Chat Completions 경로를 가로채 본다. (ai-agent.test.js는 OpenAI 시절 것이라 이 배포본에서는 돌지 않는다.)
+// AI agent parallel tool calls: several read calls in one turn run at once and are asked about only once more.
+// Intercepts the CommandCode (the only registered provider) Chat Completions path. (ai-agent.test.js dates from the OpenAI era and does not run in this build.)
 const H = require('./lib/harness'), { ok, eq } = H
 ;(async () => {
   const { page, errs } = await H.open({ kind: 'empty+hook', edit: true, ignore: /ERR_NAME_NOT_RESOLVED|ERR_INTERNET_DISCONNECTED|ERR_FILE_NOT_FOUND|status of 40[0-4]/ })
@@ -40,7 +40,7 @@ const H = require('./lib/harness'), { ok, eq } = H
   await page.click('.ai-perm-btn')
   await page.click('.menu.ai-perm-menu .item:has-text("Ask before editing")')
 
-  // ---- 1. 한 턴의 여러 읽기 호출(검색 + 다른 오프셋으로 읽기 둘) → 한 번만 더 묻고 결과가 순서대로 짝지어진다 ----
+  // ---- 1. Several read calls in one turn (search + reading at two different offsets) → asked once more and results paired in order ----
   const n1 = reqs.length
   queue = [
     { calls: [['search_pages', { query: 'Starts with' }], ['read_page', { page_id: 'p-start', offset: 0 }], ['read_page', { page_id: 'p-start', offset: 2 }]] },
@@ -56,7 +56,7 @@ const H = require('./lib/harness'), { ok, eq } = H
   eq('batch: calls paired with results in order', tm.map((t) => t.id), asst.tool_calls.map((c) => c.id))
   ok(Array.isArray(tm[0].r.results) && tm[1].r.title && tm[2].r.title === tm[1].r.title && tm[1].r.blocks[0].id !== tm[2].r.blocks[0].id, 'batch: search + both offset reads returned', tm.map((t) => t.r.title || 'search'))
 
-  // ---- 2. parallel_tool_calls를 거부하는 모델: 플래그만 빼고 다시 보내고 그 모델은 기억한다 ----
+  // ---- 2. A model that rejects parallel_tool_calls: resend without the flag only and remember that model ----
   const n2 = reqs.length
   queue = [
     { error: [400, "'parallel_tool_calls' is not supported with this model."], ifTools: true },
@@ -69,7 +69,7 @@ const H = require('./lib/harness'), { ok, eq } = H
   ok((reqs[n2] || {}).parallel_tool_calls === true && (reqs[n2 + 1] || {}).parallel_tool_calls === undefined && !!(reqs[n2 + 1] || {}).tools, 'parallel reject: retry drops only parallel_tool_calls, keeps tools', [(reqs[n2] || {}).parallel_tool_calls, (reqs[n2 + 1] || {}).parallel_tool_calls])
   ok(/List을 봤습니다/.test(await page.locator('.ai-a:last-child .ai-md').last().textContent()), 'parallel reject: final answer shown')
 
-  // ---- 3. 같은 턴의 쓰기 둘: 거부하면 둘째는 건너뛰고(실행 금지) 이어 묻지 않는다 ----
+  // ---- 3. Two writes in one turn: on rejection the second is skipped (never executed) and nothing more is asked ----
   const firstBlock = await ev("pageById('p-start').blocks[0].id")
   const before3 = await ev("blockPlain(pageById('p-start').blocks[0])")
   const n3 = reqs.length
@@ -84,7 +84,7 @@ const H = require('./lib/harness'), { ok, eq } = H
   ok(await ev("!!pageById('p-start')"), 'segment: page not trashed')
   eq('segment: deny without feedback stops the loop', reqs.length, n3 + 1)
 
-  // ---- 4. 읽기 12개(10개 넘는 구간): 청크를 나눠 실행해도 전부 짝지어진다 ----
+  // ---- 4. 12 reads (past ten): splitting into chunks still pairs everything ----
   const n4 = reqs.length
   queue = [
     { calls: Array.from({ length: 12 }, (_, i) => ['read_page', { page_id: 'p-start', offset: i }]) },
@@ -98,7 +98,7 @@ const H = require('./lib/harness'), { ok, eq } = H
   eq('chunk: all 12 paired in order', tm4.map((t) => t.id), asst4.tool_calls.map((c) => c.id))
   ok(tm4.every((t) => t.r.title === 'Getting started'), 'chunk: every read returned the page')
 
-  // ---- 5. 읽기 → 쓰기 한 턴: 읽기가 먼저 끝난 뒤 묻고, 둘 다 순서대로 기록된다 ----
+  // ---- 5. Read → write in one turn: asks after the read finishes, both recorded in order ----
   const blk5 = await ev("pageById('p-start').blocks[0].id")
   const n5 = reqs.length
   queue = [
@@ -114,7 +114,7 @@ const H = require('./lib/harness'), { ok, eq } = H
   ok(tm5.length === 2 && tm5[0].r.title === 'Getting started' && tm5[1].r.ok === true, 'order: read result before write result, both applied', tm5.map((t) => t.r.title || t.r.ok))
   eq('order: block changed', await ev("blockPlain(pageById('p-start').blocks[0])"), '바뀐 Title')
 
-  // ---- 6. 거부하며 말 남기기: 그 턴은 건너뛰되 루프는 이어진다(go=true) ----
+  // ---- 6. Leaving a message with a denial: that turn is skipped but the loop continues (go=true) ----
   const n6 = reqs.length
   queue = [
     { calls: [['update_block', { page_id: 'p-start', block_id: blk5, markdown: '## 또 바꾸기' }]] },

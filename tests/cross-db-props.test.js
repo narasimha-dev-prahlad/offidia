@@ -1,4 +1,4 @@
-// 머지 교차 점검(DB 쪽): ab1의 새 속성(수식·관계형·롤업·파일·버튼·ID·기간·상태 그룹) × main(그룹·계산·차트·폼·타임라인·캘린더·일괄 편집·템플릿·CSV·링크된 보기·잠금·옆 창·내보내기·가져오기)
+// Merge cross-check (DB side): ab1's new properties (equation·relation·rollup·file·button·ID·period·status groups) × main (group·calc·chart·form·timeline·calendar·batch edit·templates·CSV·linked views·lock·side peek·export·import)
 const H = require('./lib/harness'), { chromium, ok } = H
 H.prep({'test-ev.html':'empty+hook'})
 const fs = require('fs'), path = require('path'), os = require('os')
@@ -51,22 +51,22 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm7', title: 'X', home
     ok(await ev((d) => offidia.loadDoc(JSON.stringify(d)), DOC), 'loadDoc')
     await ev(() => offidia.setMode('edit')); await w()
     await goTo('A')
-    // ---- 정규화: 기간 모양, 템플릿의 ID 번호, byGroup → groupCfg
+    // ---- Normalization: period shape, a template's ID number, byGroup → groupCfg
     const r3 = await pg('r3'), tp = await pg('tp'), A0 = await pg('A')
     ok(r3.props.dt === '2026-04-01/2026-04-03', 'normalize: {start,end} date → "s/e" string', r3.props)
     ok(!('uid' in tp.props) && tp.props.n === 9, 'normalize: template has no unique id number', tp.props)
     const vb = A0.db.views.find((v) => v.id === 'vb')
     ok(vb.groupCfg && vb.groupCfg.by === 'group' && !('byGroup' in vb), 'normalize: board byGroup → groupCfg.by=group (one setting)', vb)
-    // ---- 6. opKind / effType 규약
+    // ---- 6. opKind / effType conventions
     ok(await E(`opKind(${P('fx')})`) === 'number' && await E(`opKind(${P('fd')})`) === 'date' && await E(`opKind(${P('fc')})`) === 'checkbox' && await E(`opKind(${P('ru')})`) === 'number' && await E(`opKind(${P('rel')})`) === 'text' && await E(`opKind('number')`) === 'number', 'opKind(p) uses effective type (formula/rollup); string form still works')
     ok(await E(`valNum(pageById('r2'), ${P('fx')})`) === 6 && await E(`numOf(pageById('r2'), ${P('ru')})`) === 150 && await E(`dateOf(pageById('r1'), ${P('dt')}) === valDate(pageById('r1'), ${P('dt')}).start && dateEndOf(pageById('r1'), ${P('dt')}) === '2026-03-05' && dateOf(pageById('r1'), ${P('fd')}) === '2026-03-05'`), 'numOf/valNum · dateOf/valDate agree', [await E(`valNum(pageById('r2'), ${P('fx')})`), await E(`numOf(pageById('r2'), ${P('ru')})`)])
-    // 링크된 보기의 수식 필터·계산이 유지되고 동작
+    // A linked view's equation filter · calc are kept and work
     const b2 = (await pg('home')).blocks.find((b) => b.id === 'b2')
     ok(b2.views[0].filters.length === 1 && b2.views[0].calc.fx === 'sum', 'linked view keeps formula(number) filter + calc through dbViewFix', b2.views[0])
     ok((await J(`viewRows(dbPageOf('A'), viewOf('A', 'lv1')).map((r) => r.id)`)).join() === 'r2,r3', 'formula filter (gt) filters rows in linked view')
     ok(await E(`String(calcValue(${P('fx')}, dbRows(dbPageOf('A')), 'sum'))`) === '18' && (await J(`calcsFor(${P('bt')})`)).length === 0 && (await J(`calcsFor(${P('fc')})`)).includes('checked'), 'calc: formula sum, checkbox-formula offers checked, button has none', await E(`String(calcValue(${P('fx')}, dbRows(dbPageOf('A')), 'sum'))`))
     ok(await E(`calcValue(${P('dt')}, dbRows(dbPageOf('A')), 'latest')`) !== await E(`calcValue(${P('dt')}, [pageById('r1')], 'earliest')`) && String(await E(`calcValue(${P('dt')}, [pageById('r1')], 'date_range')`)).includes('4'), 'calc on date ranges uses both ends', [await E(`calcValue(${P('dt')}, [pageById('r1')], 'date_range')`), await E(`calcValue(${P('dt')}, dbRows(dbPageOf('A')), 'latest')`)])
-    // ---- 9. 기간: 필터·정렬·타임라인·캘린더·CSV 키
+    // ---- 9. Periods: filter · sort · timeline · calendar · CSV keys
     ok(await E(`matchFilter(pageById('r1'), ${P('dt')}, { op: 'is', value: '2026-03-03' }) || matchFilter(pageById('r1'), ${P('dt')}, { op: 'after', value: '2026-02-28' })`), 'matchFilter on date range')
     ok(typeof (await E(`sortKey(pageById('r1'), ${P('dt')})`)) !== 'undefined' && (await J(`[...dbRows(dbPageOf('A'))].sort((a, b) => (sortKey(a, ${P('dt')}) < sortKey(b, ${P('dt')}) ? -1 : 1)).map((r) => r.id)`)).join() === 'r1,r2,r3', 'sortKey on date range')
     const sp = await J(`(() => { const s = tlSpan(pageById('r1'), ${P('dt')}, null), t = tlSpan(pageById('r2'), ${P('dt')}, null); return [s.e - s.s, s.resizable, t.e - t.s, t.resizable] })()`)
@@ -82,10 +82,10 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm7', title: 'X', home
     await E(`commit(() => setPropVal(pageById('r3'), ${P('dt')}, '2026-04-01/2026-04-03'))`)
     ok(tlBars >= 1 && calEv >= 1, 'timeline + calendar render rows with ranges', [tlBars, calEv])
     ok(await E(`csvKeyOfRow(pageById('r1'), ${P('dt')})`) === await E(`csvKeyOfRaw(${P('dt')}, '2026-03-01 → 2026-03-05')`), 'CSV merge key: date range row value == raw "s → e"', [await E(`csvKeyOfRow(pageById('r1'), ${P('dt')})`), await E(`csvKeyOfRaw(${P('dt')}, '2026-03-01 → 2026-03-05')`)])
-    // 날짜 그룹 끌기: 기간 길이 유지
+    // Dragging a date group: period length kept
     const gv = await E(`groupValueFor(pageById('r1'), ${P('dt')}, { by: 'month' }, groupKeys(pageById('r3'), ${P('dt')}, { by: 'month' })[0], groupKeys(pageById('r1'), ${P('dt')}, { by: 'month' })[0])`)
     ok(typeof gv === 'string' && /^2026-04-\d\d\/2026-04-\d\d$/.test(gv) && (Date.parse(gv.split('/')[1]) - Date.parse(gv.split('/')[0])) / 864e5 === 4, 'group drag by month keeps range length', gv)
-    // ---- 10/11. 그룹: 관계형(대상마다)·상태 그룹
+    // ---- 10/11. Groups: relations (per target) · status groups
     const rg = await J(`buildGroups(${P('rel')}, {}, dbRows(dbPageOf('A')), { none: true }).map((g) => [g.label || g.name || g.key, g.rows.map((r) => r.id).join('+')])`)
     ok(rg.some((g) => g[0].includes('알파') && g[1] === 'r1+r2') && rg.some((g) => g[0].includes('베타') && g[1] === 'r2') && rg.some((g) => g[1] === 'r3'), 'group by relation: one group per target row (+ none)', rg)
     const sg = await J(`buildGroups(${P('st')}, { by: 'group' }, dbRows(dbPageOf('A')), {}).map((g) => [g.key, g.rows.length])`)
@@ -98,14 +98,14 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm7', title: 'X', home
     ok((await pg('r1')).props.st === 'o4', 'board drop into status group sets first option of that group', (await pg('r1')).props)
     await E(`dbCommit(() => groupDrop(dbPageOf('A'), viewOf('A', 'vb'), pageById('r2'), { g: 'g:doing' }, { g: 'g:doing' }))`)
     ok((await pg('r2')).props.st === 'o2', 'drop into own status group keeps the option')
-    // 읽기 전용 속성으로 묶인 그룹에 끌어도 쓰지 않는다
+    // Dragging onto a group bound to a read-only property does not write
     await E(`dbCommit(() => groupDrop(dbPageOf('A'), { group: 'fx' }, pageById('r1'), { g: '999' }, { g: '2' }))`)
     const r1a = await pg('r1'); ok(!('fx' in r1a.props) && !('uid2' in r1a.props), 'group drag on formula group writes nothing', r1a.props)
-    // 차트: 상태 그룹·관계형·파일
+    // Charts: status groups · relations · files
     const ck = await J(`[chartKeys(pageById('r2'), ${P('st')}, 'month', true), chartKeys(pageById('r2'), ${P('rel')}, 'month').length, chartKeys(pageById('r1'), ${P('fl')}, 'month').length, chartKeys(pageById('r3'), ${P('fc')}, 'month').length]`)
     ok(JSON.stringify(ck[0]).includes('In progress') && ck[1] === 2 && ck[2] >= 1 && ck[3] === 1, 'chartKeys: status group, relation per target, files, checkbox formula', ck)
     await setView('A', 'vch'); ok(await ev(() => !!document.querySelector('.db[data-db="A"] svg')) , 'chart view renders (status group X)')
-    // ---- 갤러리 미리보기: 페이지 커버 / 파일 속성 하나의 설정
+    // ---- Gallery preview: a page cover / one file property's setting
     await setView('A', 'vg')
     const g1 = await ev(() => [...document.querySelectorAll('.db[data-db="A"] .db-gcard[data-row="r1"]')].map((c) => !!c.querySelector('.prev') && (!!c.querySelector('.prev img') || getComputedStyle(c.querySelector('.prev')).backgroundImage !== 'none' || c.querySelector('.prev').innerHTML.length > 0)))
     await E(`commit(() => { viewOf('A', 'vg').cover = 'fl' })`); await w(300)
@@ -113,20 +113,20 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm7', title: 'X', home
     await E(`commit(() => { viewOf('A', 'vg').cover = 'none' })`); await w(300)
     const g3 = await ev(() => document.querySelectorAll('.db[data-db="A"] .db-gcard .prev').length)
     ok(g1[0] === true && g2 === true && g3 === 0, 'gallery preview: page cover (default) / files prop / none', [g1, g2, g3])
-    // ---- 10. 값 안전: valText / isEmptyVal / renderValue, 관계 칩 → 옆 창
+    // ---- 10. Value safety: valText / isEmptyVal / renderValue, relation chips → side peek
     ok(await E(`valText(pageById('r2'), ${P('rel')})`) === '알파, 베타' && await E(`valText(pageById('r1'), ${P('fl')})`) === 'doc.pdf, pic.png' && await E(`isEmptyVal(pageById('r3'), ${P('rel')})`) && await E(`isEmptyVal(pageById('r3'), ${P('fl')})`) && await E(`valText(pageById('r1'), ${P('uid')})`) === 'T-1', 'valText/isEmptyVal for relation·files·unique id')
     await setView('A', 'v1')
     await page.click('.db[data-db="A"] .db-tr[data-row="r2"] a.db-rel'); await w(400)
     const pk = await ev(() => ({ peek: !!document.querySelector('.peek'), title: (document.querySelector('.peek [data-edit="title"], .peek .title') || {}).textContent, hash: location.hash }))
     ok(pk.peek && /알파/.test(pk.title || '') && pk.hash === '#p/A', 'relation chip click opens the row in peek (page stays)', pk)
     await E('closePeek()'); await w(300)
-    // DB 버튼: 값 바꾸기 / 페이지 열기(옆 창)
+    // DB buttons: change a value / open a page (side peek)
     await page.click('.db[data-db="A"] .db-tr[data-row="r2"] .db-td[data-prop="bt"] button'); await w(300)
     ok((await pg('r2')).props.st === 'o4', 'DB button sets value')
     await page.click('.db[data-db="A"] .db-tr[data-row="r3"] .db-td[data-prop="bo"] button'); await w(400)
     ok(await ev(() => !!document.querySelector('.peek')) && await E('PEEK && PEEK.hostId') === 'A' && await E('PEEK.rowId') === 'r3', 'DB button "open" opens peek')
     await E('closePeek()'); await w(300)
-    // ---- 8. 행 만들기 경로 → afterRowInsert (ID 번호·관계 짝), 템플릿 제외
+    // ---- 8. Row-creation path → afterRowInsert (ID numbers · relation pairs), templates excluded
     await E(`addRow('A', 'v1', {})`); await w(200)
     let rows = await J(`dbRows(dbPageOf('A')).map((r) => [r.id, r.props.uid])`)
     ok(rows.length === 4 && rows[3][1] === 4, 'addRow: next unique id (template number ignored)', rows)
@@ -139,7 +139,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm7', title: 'X', home
     rows = await J(`dbRows(dbPageOf('A')).map((r) => [r.id, r.props.uid, (r.props.rel || []).join()])`)
     const dup = rows.find((r) => r[1] === 6)
     ok(dup && dup[2] === 'p1' && (await pg('p1')).props.back.includes(dup[0]), 'duplicateRow: new id number + pair updated', [rows, (await pg('p1')).props])
-    // 폼: 읽기 전용 속성은 질문이 아니다, 관계형·파일·기간 위젯, 제출 → afterRowInsert
+    // Forms: a read-only property is not a question; relation · file · period widgets; submit → afterRowInsert
     const fq = await J(`formCfg(dbPageOf('A'), viewOf('A', 'vf')).fields.map((q) => q.prop)`)
     ok(!fq.some((x) => ['fx', 'fd', 'fc', 'ru', 'bt', 'bo', 'uid'].includes(x)) && fq.includes('rel') && fq.includes('fl') && fq.includes('dt'), 'form questions exclude read-only types, include relation/files/date', fq)
     await setView('A', 'vf'); await w(200)
@@ -148,11 +148,11 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm7', title: 'X', home
     await E(`(() => { const st = formState('A', 'vf'); st.vals = { title: '폼행', dt: '2026-05-01/2026-05-03', rel: ['p1'], fl: [{ name: 'x.png', src: 'https://example.com/x.png' }] }; submitForm('A', 'vf') })()`); await w(300)
     const fr = (await doc()).pages.find((p) => p.title === '폼행')
     ok(fr && fr.props.dt === '2026-05-01/2026-05-03' && fr.props.rel.join() === 'p1' && fr.props.fl.length === 1 && fr.props.uid === 7 && (await pg('p1')).props.back.includes(fr.id), 'form submit: range/relation/files stored, id assigned, pair written', fr && fr.props)
-    // 일괄 편집 목록·CSV 합치기 대상에 읽기 전용이 없다
+    // No read-only property among batch-edit targets · CSV merge targets
     ok(!(await J(`dbPageOf('A').db.props.filter(editableProp).map((p) => p.type)`)).some((t) => ['formula', 'rollup', 'button', 'unique_id'].includes(t)), 'bulk edit / CSV merge targets exclude read-only types')
     await E(`commit(() => { for (const id of ['fx', 'ru', 'uid', 'bt']) setPropVal(pageById('r1'), ${'propById(dbPageOf("A"), id)'}, 123) })`)
     const r1b = (await pg('r1')).props; ok(!('fx' in r1b) && !('ru' in r1b) && !('bt' in r1b) && r1b.uid === 1, 'setPropVal never writes read-only types', r1b)
-    // ---- 삭제 경로 → purgeRelations
+    // ---- Delete path → purgeRelations
     await E(`(DBSEL.db = 'A', DBSEL.ids = new Set(['${dup[0]}', '${nr[0]}']), deleteSelRows())`); await w(300)
     const shown = (id) => J(`relIds(pageById('${id}'), propById(dbPageOf('P'), 'back'))`)
     ok(!(await shown('p1')).includes(dup[0]) && !(await shown('p2')).includes(nr[0]) && (await pg('p1')).props.back.includes(dup[0]), 'bulk delete → trash: links hidden on the other side, raw value kept for restore', [(await pg('p1')).props, (await pg('p2')).props])
@@ -160,7 +160,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm7', title: 'X', home
     ok(!(await shown('p1')).includes(fr.id), 'deleteRow → trash: link hidden')
     await ev(() => offidia.trash.empty()); await w(300)
     ok(!(await pg('p1')).props.back.includes(dup[0]) && !(await pg('p1')).props.back.includes(fr.id) && !((await pg('p2')).props.back || []).includes(nr[0]), 'emptying the trash purges relation ids', [(await pg('p1')).props, (await pg('p2')).props])
-    // ---- 12. 속성 삭제·이름 바꾸기: 링크된 보기·수식
+    // ---- 12. Deleting · renaming properties: linked views · equations
     await E(`commit(() => renameProp(dbPageOf('A'), ${P('n')}, '수량'))`)
     ok((await pg('A')).db.props.find((p) => p.id === 'fx').expr.includes('prop("수량")') && await E(`valNum(pageById('r3'), ${P('fx')})`) === 10, 'renameProp rewrites formula prop("Name")', (await pg('A')).db.props.find((p) => p.id === 'fx'))
     await E(`deleteProp('A', 'fl')`); await w(300)
@@ -171,17 +171,17 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm7', title: 'X', home
     const lv1 = (await pg('home')).blocks.find((b) => b.id === 'b2').views[0]
     ok(lv1.filters.length === 0 && !(lv1.calc && lv1.calc.fx), 'deleteProp: linked view filter + calc on that prop dropped', lv1)
     await page.keyboard.press('Control+z'); await w(300)
-    // 수식의 결과 유형이 바뀌면 링크된 보기의 필터도 맞춘다
+    // When an equation's result type changes, a linked view's filter is adjusted too
     await E(`commit(() => { ${P('fx')}.expr = 'concat("a", "b")'; fixViewsOf(dbPageOf('A')) })`)
     const lv1b = (await pg('home')).blocks.find((b) => b.id === 'b2').views[0]
     ok(!lv1b.filters.some((f) => f.op === 'gt') && !(lv1b.calc && lv1b.calc.fx === 'sum'), 'formula result type change fixes linked view filter/calc', lv1b)
     await page.keyboard.press('Control+z'); await w(300)
-    // 관계형 삭제 → 짝 속성도
+    // Deleting a relation → its pair property too
     await E(`deleteProp('A', 'rel')`); await w(300)
     const Pp = (await pg('P')).db.props
     ok(!Pp.some((p) => p.id === 'back' && p.pair) , 'deleteProp(relation): pair on the other DB is removed or unpaired', Pp)
     await page.keyboard.press('Control+z'); await w(300)
-    // ---- 잠금
+    // ---- Lock
     await goTo('L')
     await page.click('.db[data-db="L"] .db-tr[data-row="l1"] .db-td[data-prop="bt"] button'); await w(300)
     ok((await pg('l1')).props.ck === true, 'DB button works in a locked DB (edit mode)')
@@ -196,7 +196,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm7', title: 'X', home
     await E(`runDbButton('L', 'l1', 'bt')`); await w(200)
     ok(!(await pg('l1')).props.ck, 'view mode: DB button that changes values is blocked')
     await ev(() => offidia.setMode('edit')); await w(200)
-    // ---- 13. 내보내기·가져오기
+    // ---- 13. Export · import
     await goTo('A')
     const csv = await E(`csvOf('A', 'v1')`), csvAll = await E(`exportCsvAll(dbPageOf('A'))`)
     ok(csv.includes('2026-03-01 → 2026-03-05') && csv.includes('"알파, 베타"') && csv.includes('T-1') && !csv.split('\r\n')[0].includes('Done하기') && csvAll.includes('2026-03-01 → 2026-03-05') && !csvAll.split('\r\n')[0].includes('Done하기') && csvAll.includes('doc.pdf'), 'CSV export: range, relation titles, unique id, files; no button column', [csv.slice(0, 400), csvAll.slice(0, 300)])
@@ -206,11 +206,11 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm7', title: 'X', home
     ok(xr.includes('doc.pdf') && xr.includes('T-1') && !xr.includes('[object'), 'HTML export of a row: properties incl. files/id', xr.slice(0, 500))
     const zip = await J(`exportBuild({ format: 'md', scope: 'subtree', images: true, csv: false }).map((f) => [f.name, typeof f.data === 'string' ? f.data.slice(0, 600) : 'bin'])`)
     ok(zip.some((f) => f[1] === 'bin' && /\.pdf$/.test(f[0])) && zip.some((f) => typeof f[1] === 'string' && /\[doc\.pdf\]\(/.test(f[1])), 'MD export zip includes file-property asset and links it', zip.map((f) => f[0]))
-    // importMergeDoc: 관계 id·대상 DB·자산 키 재매핑
+    // importMergeDoc: remapping relation ids · target DBs · asset keys
     const imp = await J(`(() => { const src = JSON.parse(JSON.stringify(S.doc)); const before = Object.keys(S.doc.assets).length; const out = importMergeDoc(normalizeDoc(src), null); return { pages: out.map((p) => ({ id: p.id, title: p.title, parent: p.parent, props: p.props, db: p.db && p.db.props.filter((x) => x.type === 'relation').map((x) => [x.id, x.db, x.pair]) })), assets: Object.keys(S.doc.assets).length - before } })()`)
     const iA = imp.pages.find((p) => p.title === 'Tasks'), iP = imp.pages.find((p) => p.title === '프로젝트'), ir1 = imp.pages.find((p) => p.title === '하나'), ip1 = imp.pages.find((p) => p.title === '알파')
     ok(iA.id !== 'A' && iA.db[0][1] === iP.id && iP.db[0][1] === iA.id && ir1.parent === iA.id && ir1.props.rel.join() === ip1.id && ip1.props.back.includes(ir1.id) && ir1.props.fl.every((f) => f.src.startsWith('asset:')), 'importMergeDoc: relation target DB + row ids remapped; file assets resolved', [iA, iP, ir1, ip1, imp.assets])
-    // 직렬화 왕복
+    // Serialization round-trip
     ok(await ev(() => { const a = offidia.serialize(); const before = JSON.stringify(offidia.doc().pages); offidia.loadDoc(a); return before === JSON.stringify(offidia.doc().pages) }), 'serialize → loadDoc roundtrip identical')
   } catch (e) { H.bump(); console.log('EXC ' + (e.stack || e.message).slice(0, 900)) }
   ok(errs.length === 0, 'no console errors', errs.slice(0, 6))

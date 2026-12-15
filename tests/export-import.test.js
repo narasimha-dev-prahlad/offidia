@@ -1,4 +1,4 @@
-// 내보내기(Markdown · HTML · CSV · zip · PDF 화면)와 가져오기(노션 zip · md · csv · offidia 문서 합치기)
+// Export (Markdown · HTML · CSV · zip · PDF screen) and import (Notion zip · md · csv · offidia document merge)
 const H = require('./lib/harness'), { chromium, ok } = H
 const fs = require('fs'), path = require('path'), { readZip } = require('./lib/zip')
 const SRC = H.TARGET, DIR = H.tmp('test'), FIX = H.fixture('export-import')
@@ -60,7 +60,7 @@ const DOC = {
   const importPaths = (paths, opt) => page.evaluate(async ([list, opt]) => {
     const files = list.map(([name, b64]) => new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], name))
     const p = window.offidia.importFiles(files, opt)
-    // 결과 대화상자가 뜨면 닫는다
+    // Close the result dialog when it appears
     const t = setInterval(() => { const b = [...document.querySelectorAll('.modal .acts button')].find((x) => x.textContent === 'OK'); if (b) b.click() }, 50)
     try { return await p } finally { clearInterval(t) }
   }, [paths.map((p) => [path.basename(p), fs.readFileSync(p).toString('base64')]), opt || {}])
@@ -70,9 +70,9 @@ const DOC = {
   ok(await page.evaluate(() => window.offidia.status().mode) === 'edit', 'Edit 모드')
   await load()
 
-  // ---------- Markdown 내보내기 ----------
+  // ---------- Markdown export ----------
   let files = await exportFiles({ format: 'md', scope: 'page', images: false, csv: false })
-  ok(files.length === 1 && files[0].name === '루트 Page 1.md', 'md: 한 Page(Image·CSV None) = File 하나', files.map((f) => f.name))
+  ok(files.length === 1 && files[0].name === '루트 Page 1.md', 'md: one Page (Image·CSV None) = one file', files.map((f) => f.name))
   const md1 = files[0].text
   ok(md1.startsWith('# 루트: Page/1\n') && md1.includes('**굵게** and 하위 (둘) 멘션') && !md1.includes('#p/'), 'md: Scope 밖 멘션은 Title Text', md1.slice(0, 200))
   ok(md1.includes('| Name |') && !md1.includes('![') , 'md: CSV 끔 → 표는 본문에, Image 끔 → Image None')
@@ -91,52 +91,52 @@ const DOC = {
   files = await exportFiles({ format: 'md', scope: 'all' })
   ok(files.some((f) => f.name === '다른 Top level.md') && files.length === 9, 'md: Total Task 공간', files.map((f) => f.name))
 
-  // zip 검증 (CRC까지 직접 읽어 확인)
+  // Verify the zip (read it directly, including CRC)
   fs.writeFileSync(path.join(DIR, 'out-md.zip'), Buffer.from(await zipB64({ format: 'md', scope: 'all' }), 'base64'))
   let pz = {}
   try { const z = readZip(fs.readFileSync(path.join(DIR, 'out-md.zip'))); pz = { bad: z.bad, names: z.names, comp: z.comp, utf8: z.utf8, txt: z.read('루트 Page 1.md').toString('utf8').slice(0, 20) } } catch (e) { pz = { err: e.message } }
   ok(pz.bad === null && pz.names && pz.names.length === 9 && pz.comp.includes(8) && pz.utf8 && pz.txt.startsWith('# 루트'), 'zip: 검증(CRC, UTF-8 Name, deflate)', pz)
 
-  // ---------- 내보낸 Markdown zip 다시 가져오기 (왕복) ----------
+  // ---------- Re-import the exported Markdown zip (round-trip) ----------
   await load({ format: 'offidia/notes', version: 1, title: '빈', home: 'z', pages: [{ id: 'z', title: '빈 Page', parent: null, blocks: [] }] })
   const undoLen = async () => page.evaluate(() => window.offidia.status().rev)
   let r = await importPaths([path.join(DIR, 'out-md.zip')])
   let d = await doc()
   const byTitle = (t) => d.pages.find((p) => p.title === t)
-  ok(r && r.pages === 4 && r.databases === 1 && r.rows === 3 && r.images === 1, '왕복: 결과 요약', r)
+  ok(r && r.pages === 4 && r.databases === 1 && r.rows === 3 && r.images === 1, 'round-trip: result summary', r)
   const P1 = byTitle('루트: Page/1'), P2 = byTitle('하위 (둘)'), P3 = byTitle('손자'), DB = byTitle('책')
-  ok(P1 && P2 && P3 && DB && P2.parent === P1.id && P3.parent === P2.id && DB.parent === P1.id && !!DB.db, '왕복: 계층', d.pages.map((p) => [p.title, p.parent]))
+  ok(P1 && P2 && P3 && DB && P2.parent === P1.id && P3.parent === P2.id && DB.parent === P1.id && !!DB.db, 'round-trip: hierarchy', d.pages.map((p) => [p.title, p.parent]))
   const types = P1 ? P1.blocks.map((b) => b.type) : []
   ok(['p', 'h2', 'bullet', 'bullet', 'todo', 'number', 'bullet', 'p', 'quote', 'callout', 'code', 'divider', 'image', 'page', 'database'].join() === types.join(), '왕복: Blocks Type', types)
   if (P1) {
     ok(P1.blocks[0].html.includes(`data-page="${P2.id}"`) && P1.blocks[0].html.includes('<b>굵게</b>'), '왕복: 멘션 재Connections', P1.blocks[0].html)
-    ok(P1.blocks[3].indent === 1 && P1.blocks[4].checked === true && P1.blocks[7].indent === 1, '왕복: 들여쓰기·Checked')
-    ok(P1.blocks[8].html === 'Quote<br>Second 줄' && P1.blocks[9].icon === '🔥' && P1.blocks[9].html === 'Callout', '왕복: Quote 줄바꿈·Callout', [P1.blocks[8], P1.blocks[9]])
-    ok(P1.blocks[10].text === 'const a = 1 < 2\n' && P1.blocks[10].lang === 'javascript', '왕복: Code', P1.blocks[10])
+    ok(P1.blocks[3].indent === 1 && P1.blocks[4].checked === true && P1.blocks[7].indent === 1, 'round-trip: indent·checked')
+    ok(P1.blocks[8].html === 'Quote<br>Second 줄' && P1.blocks[9].icon === '🔥' && P1.blocks[9].html === 'Callout', 'round-trip: quote line break·callout', [P1.blocks[8], P1.blocks[9]])
+    ok(P1.blocks[10].text === 'const a = 1 < 2\n' && P1.blocks[10].lang === 'javascript', 'round-trip: Code', P1.blocks[10])
     ok(/^asset:/.test(P1.blocks[12].src) && d.assets[P1.blocks[12].src.slice(6)] && P1.blocks[12].caption === 'Images Description', '왕복: Image 자산', P1.blocks[12])
-    ok(P1.blocks[13].page === P2.id && P1.blocks[14].db === DB.id, '왕복: Link to page·인라인 DB Blocks')
+    ok(P1.blocks[13].page === P2.id && P1.blocks[14].db === DB.id, 'round-trip: page link·inline DB blocks')
   }
   const rows = d.pages.filter((p) => DB && p.parent === DB.id)
   ok(rows.map((x) => x.title).join('|') === '책 하나|책, 둘|책 셋' && rows[0].blocks.length === 1 && rows[0].blocks[0].html === '행 본문, "따옴표"', '왕복: 행과 행 본문(Properties 줄 Remove)', rows.map((x) => [x.title, x.blocks]))
   ok(DB && DB.db.props.map((p) => p.name).join() === 'Name,Status,점수,Date,OK' && rows[0].props && Object.keys(rows[0].props).length === 4, '왕복: DB Properties', DB && [DB.db.props, rows[0].props])
   ok(P2 && P2.blocks[0].html.includes(`data-page="${P1.id}"`) && P2.blocks[1].type === 'page' && P2.blocks[1].page === P3.id, '왕복: 하위 → 부모 멘션')
-  // 실행 취소 한 번
+  // One undo
   await closeModal()
   await page.keyboard.press('Control+z')
   await page.waitForTimeout(100)
   d = await doc()
-  ok(d.pages.length === 1 && d.pages[0].id === 'z', 'Import 실행 Cancel 한 번으로 Restore', d.pages.map((p) => p.title))
+  ok(d.pages.length === 1 && d.pages[0].id === 'z', 'import cancelled once restores', d.pages.map((p) => p.title))
   await page.keyboard.press('Control+Shift+z')
   await page.waitForTimeout(100)
   ok((await doc()).pages.length === 9, '다시 실행')
 
-  // ---------- 노션 Markdown & CSV zip (UI로: ⋯ → 가져오기 → 파일 선택) ----------
+  // ---------- Notion Markdown & CSV zip (via UI: ⋯ → Import → file picker) ----------
   await load({ format: 'offidia/notes', version: 1, title: '빈', home: 'z', pages: [{ id: 'z', title: '빈 Page', parent: null, blocks: [{ id: 'zb', type: 'p', html: '' }] }] })
   await page.click('.ws-name')
   await page.click('.menu .item:has-text("Import")')
   await page.waitForSelector('.modal .x-form')
   await page.screenshot({ path: path.join(DIR, 'shot-import.png') })
-  await page.selectOption('.modal .x-row select', { index: 1 }) // Current page의 하Move up
+  await page.selectOption('.modal .x-row select', { index: 1 }) // Move the current page down
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('.modal .acts button.primary')])
   await chooser.setFiles(path.join(FIX, 'notion-md.zip'))
   await page.waitForSelector('.modal:has-text("Import complete")')
@@ -146,65 +146,65 @@ const DOC = {
   await closeModal()
   d = await doc()
   const N = byTitle('프로젝트 노트'), NS = byTitle('하위 페이지'), ND = byTitle('더 깊은 페이지'), NDB = byTitle('읽을 책')
-  ok(N && NS && ND && NDB && N.parent === 'z' && NS.parent === N.id && ND.parent === NS.id && NDB.parent === N.id, '노션 md: 해시 Remove한 Title과 계층', d.pages.map((p) => [p.title, p.parent]))
+  ok(N && NS && ND && NDB && N.parent === 'z' && NS.parent === N.id && ND.parent === NS.id && NDB.parent === N.id, 'Notion md: hash-stripped titles and hierarchy', d.pages.map((p) => [p.title, p.parent]))
   ok(d.pages[0].blocks.some((b) => b.type === 'page' && b.page === (N && N.id)), '노션 md: Related to on the page Link Blocks')
   if (N) {
     const t = N.blocks.map((b) => b.type + (b.indent ? b.indent : ''))
     ok(t.join() === 'p,h2,bullet,bullet1,bullet2,todo,todo,number,number,quote,callout,code,divider,table,image,page,database,p', '노션 md: Blocks 변환', t)
-    ok(N.blocks[0].html === '첫 문단은 두 줄로 이어집니다. <b>굵게</b> <i>기울임</i> <s>취소</s> <code>코드</code> <a href="https://example.com/a_b_c">링크</a> 그리고 snake_case_name.', '노션 md: 문단 잇기와 인라인 서식', N.blocks[0].html)
-    ok(N.blocks[6].checked === true && !N.blocks[5].checked, '노션 md: To-do')
-    ok(N.blocks[9].html === '인용 첫 줄<br>인용 둘째 줄', '노션 md: Quote 합치기', N.blocks[9].html)
-    ok(N.blocks[10].type === 'callout' && N.blocks[10].icon === '💡' && N.blocks[10].html === '콜아웃 내용입니다', '노션 md: <aside> Callout', N.blocks[10])
+    ok(N.blocks[0].html === '첫 문단은 두 줄로 이어집니다. <b>굵게</b> <i>기울임</i> <s>취소</s> <code>코드</code> <a href="https://example.com/a_b_c">링크</a> 그리고 snake_case_name.', 'Notion md: paragraph joining and inline formats', N.blocks[0].html)
+    ok(N.blocks[6].checked === true && !N.blocks[5].checked, 'Notion md: to-do')
+    ok(N.blocks[9].html === '인용 첫 줄<br>인용 둘째 줄', 'Notion md: quote merging', N.blocks[9].html)
+    ok(N.blocks[10].type === 'callout' && N.blocks[10].icon === '💡' && N.blocks[10].html === '콜아웃 내용입니다', 'Notion md: <aside> callout', N.blocks[10])
     ok(N.blocks[11].lang === 'python' && N.blocks[11].text === 'def hi():\n    return "*not italic*"', '노션 md: Code 펜스', N.blocks[11])
     ok(N.blocks[13].type === 'table' && JSON.stringify(N.blocks[13].rows.slice(0,2)) === JSON.stringify([['이름','값'],['a','1']]) && N.blocks[13].hrow === true, '노션 md: 표 → table Blocks(수정된 기대)', N.blocks[13])
     ok(/^asset:/.test(N.blocks[14].src) && N.blocks[14].caption === '', '노션 md: Image 자산(File name Caption은 버림)', N.blocks[14])
-    ok(N.blocks[15].page === NS.id && N.blocks[16].db === NDB.id, '노션 md: Subpage·DB Blocks')
-    ok(N.blocks[17].html === `본문 속 <a href="#p/${NS.id}" data-page="${NS.id}">하위 페이지</a> 멘션과 없는 파일.`, '노션 md: 본문 멘션, 없는 File은 Text', N.blocks[17].html)
+    ok(N.blocks[15].page === NS.id && N.blocks[16].db === NDB.id, 'Notion md: subpage·DB blocks')
+    ok(N.blocks[17].html === `본문 속 <a href="#p/${NS.id}" data-page="${NS.id}">하위 페이지</a> 멘션과 없는 파일.`, 'Notion md: body mention, missing file stays text', N.blocks[17].html)
   }
   const nrows = d.pages.filter((p) => NDB && p.parent === NDB.id)
   ok(nrows.length === 3 && NDB.db.props.map((p) => p.name).join() === '이름,상태,점수,태그', '노션 md: _all.csv 사용', NDB && NDB.db.props)
   ok(nrows[0] && nrows[0].blocks.map((b) => b.type).join() === 'p,bullet' && nrows[0].blocks[0].html === '행 본문 메모입니다.', '노션 md: 행 본문 Connections + Properties 줄 Remove', nrows[0] && nrows[0].blocks)
-  ok(nrows[2] && nrows[2].blocks.length === 1 && nrows[2].blocks[0].html === '잘린 이름의 본문.', '노션 md: 잘린 File name도 행에 Connections', nrows[2] && nrows[2].blocks)
+  ok(nrows[2] && nrows[2].blocks.length === 1 && nrows[2].blocks[0].html === '잘린 이름의 본문.', 'Notion md: truncated file names also link to rows', nrows[2] && nrows[2].blocks)
   ok(NS && NS.blocks[0].html.includes(`data-page="${N.id}"`), '노션 md: ../ Link')
   await page.keyboard.press('Control+z'); await page.waitForTimeout(100)
   d = await doc()
-  ok(d.pages.length === 1 && d.pages[0].blocks.length === 1, 'UI Import 실행 Cancel 한 번', d.pages.map((p) => p.title))
+  ok(d.pages.length === 1 && d.pages[0].blocks.length === 1, 'UI import cancelled once', d.pages.map((p) => p.title))
 
-  // Part 분할 zip
+  // Part-split zip
   r = await importPaths([path.join(FIX, 'notion-parts.zip')])
-  ok(r && r.pages === 3 && r.databases === 1 && r.rows === 3 && r.images === 1, '노션 Part 분할(zip 안의 zip)', r)
+  ok(r && r.pages === 3 && r.databases === 1 && r.rows === 3 && r.images === 1, 'Notion Part split (zip in zip)', r)
   await page.keyboard.press('Control+z'); await page.waitForTimeout(100)
 
-  // ---------- 노션 HTML zip ----------
+  // ---------- Notion HTML zip ----------
   r = await importPaths([path.join(FIX, 'notion-html.zip')])
   d = await doc()
   const HN = byTitle('HTML 노트'), HS = byTitle('하위'), HD = byTitle('표')
   ok(r && r.pages === 2 && r.databases === 1 && r.rows === 2 && r.images === 1 && r.skipped.some((s) => s.includes('Table of contents')), '노션 html: 요약', r)
-  ok(HN && HS && HD && HS.parent === HN.id && HD.parent === HN.id && HN.icon === '🧪' && !!HD.db, '노션 html: 계층·Icons·DB', d.pages.map((p) => [p.title, p.parent]))
+  ok(HN && HS && HD && HS.parent === HN.id && HD.parent === HN.id && HN.icon === '🧪' && !!HD.db, 'Notion html: hierarchy·icons·DB', d.pages.map((p) => [p.title, p.parent]))
   if (HN) {
     const t = HN.blocks.map((b) => b.type + (b.indent ? b.indent : ''))
     ok(t.join() === 'p,bullet,bullet1,todo,callout,code,image,page,database', '노션 html: Blocks', t)
     ok(/^asset:/.test(HN.blocks[6].src) && HN.blocks[7].page === HS.id && HN.blocks[8].db === HD.id && HN.blocks[3].checked === true, '노션 html: Image·Link·Checked')
   }
   const hrows = d.pages.filter((p) => HD && p.parent === HD.id)
-  ok(hrows.length === 2 && hrows[0].title === '행 하나' && hrows[0].blocks.length === 1 && hrows[0].blocks[0].html === '행 하나의 본문', '노션 html: 표 → DB, 행 본문', hrows)
+  ok(hrows.length === 2 && hrows[0].title === '행 하나' && hrows[0].blocks.length === 1 && hrows[0].blocks[0].html === '행 하나의 본문', 'Notion html: table → DB, row bodies', hrows)
   ok(HD && HD.db.props.map((p) => p.name + ':' + p.type).join() === 'Name:title,Tags:multi_select,Done:checkbox,Score:number', '노션 html: Properties 유형 추론', HD && HD.db.props.map((p) => p.name + ':' + p.type))
   ok(HS && HS.blocks[0].html.includes(`data-page="${HN.id}"`), '노션 html: 상대 Link → 멘션')
   await page.keyboard.press('Control+z'); await page.waitForTimeout(100)
 
-  // ---------- 낱개 파일 여러 개 + 프런트매터 ----------
+  // ---------- Multiple loose files + front matter ----------
   r = await importPaths([path.join(FIX, 'alpha.md'), path.join(FIX, 'beta.md'), path.join(FIX, 'memo.txt'), path.join(FIX, 'people.csv')], { frontmatter: true })
   d = await doc()
   const A = byTitle('프런트 제목'), B = byTitle('Beta 문서'), M = byTitle('memo'), PC = byTitle('people')
-  ok(r && r.pages === 3 && r.databases === 1 && A && B && M && PC && !!PC.db, '낱개 File: md·txt·csv', [r, d.pages.map((p) => p.title)])
+  ok(r && r.pages === 3 && r.databases === 1 && A && B && M && PC && !!PC.db, 'loose files: md·txt·csv', [r, d.pages.map((p) => p.title)])
   if (A) {
     const t = A.blocks.map((b) => b.type)
     ok(t.join() === 'code,p,h1,p,p,h3,divider' && A.blocks[0].lang === 'yaml' && A.blocks[0].text.includes('tags: [a, b]'), '프런트매터 보존(Code Blocks) + Title', [t, A.blocks[0]])
-    ok(A.blocks[1].html === `본문은 <a href="#p/${B.id}" data-page="${B.id}">Beta 문서</a>를 가리킨다.`, '낱개 File끼리 Link → 멘션', A.blocks[1].html)
-    ok(A.blocks[2].html === 'Setext 제목' && A.blocks[3].html === '한 줄<br>강제 줄바꿈', '밑줄식 Title · 강제 줄바꿈', [A.blocks[2], A.blocks[3]])
-    ok(A.blocks[4].html === '<b>밑줄굵게</b> <i>밑줄기울임</i> <b><i>둘다</i></b> <u>밑줄</u> *별표*', '인라인: __ _ *** <u> 이스케이프', A.blocks[4].html)
+    ok(A.blocks[1].html === `본문은 <a href="#p/${B.id}" data-page="${B.id}">Beta 문서</a>를 가리킨다.`, 'loose-file links → mentions', A.blocks[1].html)
+    ok(A.blocks[2].html === 'Setext 제목' && A.blocks[3].html === '한 줄<br>강제 줄바꿈', 'setext title · forced line break', [A.blocks[2], A.blocks[3]])
+    ok(A.blocks[4].html === '<b>밑줄굵게</b> <i>밑줄기울임</i> <b><i>둘다</i></b> <u>밑줄</u> *별표*', 'inline: __ _ *** <u> escapes', A.blocks[4].html)
   }
-  ok(B && B.blocks.length === 2 && B.blocks[0].type === 'code' && B.blocks[0].lang === 'javascript' && B.blocks[0].text === 'const x = `a`' && B.blocks[1].src === 'https://example.com/x.png' && B.blocks[1].caption === '캡션 글', '~~~ 펜스(CRLF) · 원격 Image Caption', B && B.blocks)
+  ok(B && B.blocks.length === 2 && B.blocks[0].type === 'code' && B.blocks[0].lang === 'javascript' && B.blocks[0].text === 'const x = `a`' && B.blocks[1].src === 'https://example.com/x.png' && B.blocks[1].caption === '캡션 글', '~~~ fence (CRLF) · remote image caption', B && B.blocks)
   ok(M && M.blocks.map((b) => b.type + ':' + b.html).join('|') === 'h1:그냥 글|p:줄 둘', 'txt: 줄마다 Blocks', M && M.blocks)
   ok(d.pages.filter((p) => PC && p.parent === PC.id).length === 2, 'csv → 새 DB')
   await page.keyboard.press('Control+z'); await page.waitForTimeout(100)
@@ -213,10 +213,10 @@ const DOC = {
   ok(byTitle('프런트 제목') && byTitle('프런트 제목').blocks[0].type === 'p', '프런트매터 무시(Default)')
   await page.keyboard.press('Control+z'); await page.waitForTimeout(100)
 
-  // ---------- HTML 내보내기 → 다시 가져오기 ----------
+  // ---------- HTML export → re-import ----------
   await load()
   files = await exportFiles({ format: 'html', scope: 'page' })
-  ok(files.length === 1 && files[0].name === '루트 Page 1.html', 'html: 한 Page = File 하나', files.map((f) => f.name))
+  ok(files.length === 1 && files[0].name === '루트 Page 1.html', 'html: one Page = one file', files.map((f) => f.name))
   const html1 = files[0].text
   fs.writeFileSync(path.join(DIR, 'out-page.html'), html1)
   ok(html1.includes('<h1 class="page-title">루트: Page/1</h1>') && html1.includes('src="data:image/png;base64,') && !html1.includes('contenteditable') && !/<script/i.test(html1) && html1.includes('<details><summary>Toggle</summary><div class="kids"><p>Toggle 안</p></div></details>'), 'html: 독립 Document(Edit기·스크립트 None, Image 내장, Toggle)', html1.slice(html1.indexOf('<body'), html1.indexOf('<body') + 600))
@@ -225,7 +225,7 @@ const DOC = {
   ok(files.length === 8 && files.some((f) => f.name === '루트 Page 1/책.csv') && files.some((f) => f.name === '루트 Page 1/책/책 하나.html'), 'html: 하위 Contains + CSV', files.map((f) => f.name))
   ok(files.find((f) => f.name === '루트 Page 1.html').text.includes('href="루트%20Page%201/하위%20%28둘%29.html"') && files.find((f) => f.name.endsWith('손자.html')).text.includes('class="xcrumbs"'), 'html: 상대 Link와 Path Show')
   fs.writeFileSync(path.join(DIR, 'out-html.zip'), Buffer.from(await zipB64({ format: 'html', scope: 'subtree', csv: false }), 'base64'))
-  // 내보낸 HTML을 브라우저로 열어 본다
+  // Open the exported HTML in a browser
   const view = await ctx.newPage()
   await view.goto('file:///' + path.join(DIR, 'out-page.html').replace(/\\/g, '/'))
   ok(await view.evaluate(() => document.querySelector('.page-title').textContent === '루트: Page/1' && document.querySelector('figure img').naturalWidth === 1 && getComputedStyle(document.querySelector('.callout')).display === 'flex'), 'html: 브라우저에서 열림')
@@ -245,7 +245,7 @@ const DOC = {
   ok(xr && xr.parent === XD.id && xr.blocks.length === 1 && xr.props && Object.keys(xr.props).length === 4, 'html 왕복: 행 본문·Properties(href로 Connections)', xr)
   await page.keyboard.press('Control+z'); await page.waitForTimeout(100)
 
-  // ---------- offidia JSON / HTML 합치기 ----------
+  // ---------- offidia JSON / HTML merge ----------
   await load()
   fs.writeFileSync(path.join(DIR, 'other.json'), JSON.stringify({ ...DOC, title: 'Different document', assets: { 'img-t1': PNG.replace('AAAAB', 'AAAAC'), 'img-new': PNG } }))
   r = await importPaths([path.join(DIR, 'other.json')])
@@ -254,7 +254,7 @@ const DOC = {
   ok(r && r.pages === 8 && d.pages.length === 16 && new Set(ids).size === 16 && new Set([...ids, ...bids]).size === ids.length + bids.length, 'JSON 합치기: id 충돌 → 새 id', [r, ids])
   const m1 = d.pages[8], m2 = d.pages[9]
   ok(m1.title === '루트: Page/1' && m1.id !== 'p1' && m2.parent === m1.id && m1.blocks[0].html.includes(`data-page="${m2.id}"`) && m1.blocks[13].page === m2.id && m1.blocks[14].db === d.pages[11].id && d.pages[12].parent === d.pages[11].id, 'JSON 합치기: 참조(부모·멘션·Link·DB) 다시 잇기', [m1.blocks[0], m1.blocks[13], m1.blocks[14]])
-  ok(m1.blocks[12].src === 'asset:img-t1-2' && d.assets['img-t1-2'] && d.assets['img-t1'] === PNG, 'JSON 합치기: 자산 키 충돌', m1.blocks[12])
+  ok(m1.blocks[12].src === 'asset:img-t1-2' && d.assets['img-t1-2'] && d.assets['img-t1'] === PNG, 'JSON merge: asset key collision', m1.blocks[12])
   await page.keyboard.press('Control+z'); await page.waitForTimeout(100)
   ok((await doc()).pages.length === 8, 'JSON 합치기 실행 Cancel')
   fs.writeFileSync(path.join(DIR, 'copy.html'), await page.evaluate(() => window.offidia.serialize()))
@@ -266,7 +266,7 @@ const DOC = {
   ok(r && r.pages === 0 && r.skipped.length === 1 && (await doc()).pages.length === 8, '지원하지 않는 File은 Skipped', r)
   ok(await page.evaluate(() => !!document.querySelector('.modal')) === false, '대화상자 닫힘')
 
-  // ---------- 끌어 놓기 ----------
+  // ---------- Drag and drop ----------
   const dropped = await page.evaluate(async (b64) => {
     const dt = new DataTransfer()
     dt.items.add(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], 'beta.md', { type: 'text/markdown' }))
@@ -281,7 +281,7 @@ const DOC = {
   ok(await page.evaluate(() => document.querySelector('.page-title').textContent) === 'Beta 문서', '가져온 Go to page')
   await page.keyboard.press('Control+z'); await page.waitForTimeout(100)
 
-  // ---------- 내보내기 대화상자 (UI) + 다운로드 ----------
+  // ---------- Export dialog (UI) + download ----------
   await load()
   await page.click('.ws-name')
   await page.click('.menu .item:has-text("Export")')
@@ -294,7 +294,7 @@ const DOC = {
   await dl.saveAs(path.join(DIR, 'dl.zip'))
   let dz = {}
   try { const z = readZip(fs.readFileSync(path.join(DIR, 'dl.zip'))); dz = { bad: z.bad, n: z.names.length } } catch (e) { dz = { err: e.message } }
-  ok(dz.bad === null && dz.n === 8, '대화상자: 받은 zip 검증', dz)
+  ok(dz.bad === null && dz.n === 8, 'dialog: received zip verified', dz)
   await page.click('.ws-name')
   await page.click('.menu .item:has-text("Export")')
   ok(await page.evaluate(() => document.querySelector('.modal .x-row:nth-child(2) select').value) === 'subtree', '대화상자: Latest Select 기억')
@@ -308,7 +308,7 @@ const DOC = {
   ok(/Copy note as Markdown/.test(menuText) && !/Copy document JSON/.test(docMenuText) && /Download a copy/.test(docMenuText), 'Page menu는 Markdown Copy, Document 메뉴는 Download a copy(Document JSON Copy는 None)', { menuText, docMenuText })
   await page.keyboard.press('Escape')
 
-  // ---------- PDF (인쇄) ----------
+  // ---------- PDF (print) ----------
   await page.evaluate(() => { window.__printed = 0; window.print = () => { window.__printed++ } })
   await page.click('.ws-name')
   await page.click('.menu .item:has-text("Export")')
@@ -325,17 +325,17 @@ const DOC = {
     brk: getComputedStyle(document.querySelectorAll('.print-root article.xp')[1]).breakBefore,
     link: document.querySelector('.print-root a[href^="#x-"]').getAttribute('href'), has: !!document.getElementById('x-p2'),
   }))
-  ok(pr.arts === 7 && pr.cls && pr.app === 'none' && pr.root === 'block' && pr.open && pr.brk === 'page' && pr.link === '#x-p2' && pr.has && pr.title === '루트: Page/1', 'PDF: 인쇄용 Copy(앱 숨김, Subpage 이어 붙임, 쪽 나눔, Toggle 펼침)', pr)
+  ok(pr.arts === 7 && pr.cls && pr.app === 'none' && pr.root === 'block' && pr.open && pr.brk === 'page' && pr.link === '#x-p2' && pr.has && pr.title === '루트: Page/1', 'PDF: print copy (app hidden, subpages joined, page breaks, toggles expanded)', pr)
   await page.emulateMedia({ media: 'screen' })
   ok(await page.evaluate(() => getComputedStyle(document.querySelector('.print-root')).display) === 'none', 'PDF: 화면에서는 Copy이 안 보임')
   await page.emulateMedia({ media: null })
-  const pdf = await page.pdf({ path: path.join(DIR, 'out.pdf'), format: 'A4' }) // 끝나면 afterprint가 온다
+  const pdf = await page.pdf({ path: path.join(DIR, 'out.pdf'), format: 'A4' }) // afterprint fires when done
   const pages = (pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length
-  ok(pdf.length > 5000 && pages >= 7, 'PDF: 실제 PDF 렌더(쪽 수 ≥ 7)', { size: pdf.length, pages })
+  ok(pdf.length > 5000 && pages >= 7, 'PDF: real PDF render (≥ 7 pages)', { size: pdf.length, pages })
   await page.evaluate(() => window.dispatchEvent(new Event('afterprint')))
   ok(await page.evaluate(() => !document.querySelector('.print-root') && !document.body.classList.contains('x-printing') && /시험 공간/.test(document.title)), 'PDF: 인쇄 뒤 정리')
 
-  // ---------- 붙여넣기(기존 Markdown 파서) 회귀 ----------
+  // ---------- Paste (legacy Markdown parser) regression ----------
   await load({ format: 'offidia/notes', version: 1, title: 't', home: 'p1', pages: [{ id: 'p1', title: '시험', parent: null, blocks: [{ id: 'b1', type: 'p', html: '' }] }] })
   await page.click('.blk[data-id="b1"] .txt')
   await page.evaluate(() => {
@@ -350,7 +350,7 @@ const DOC = {
   await page.keyboard.press('Control+z'); await page.waitForTimeout(80)
   ok((await doc()).pages[0].blocks.length === 1, '붙여넣기 실행 Cancel')
 
-  // ---------- 회귀: 입력, 실행 취소, 직렬화 왕복 ----------
+  // ---------- Regression: input, undo, serialization round-trip ----------
   await page.click('.blk[data-id="b1"] .txt')
   await page.keyboard.type('안녕 hello')
   await page.waitForTimeout(1200)
@@ -362,10 +362,10 @@ const DOC = {
   const before = await page.evaluate(() => JSON.stringify(window.offidia.doc().pages, (k, v) => (k === 'updated' ? undefined : v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v)))
   ok(ser.includes('id="offidia-doc"') && !ser.includes('class="xdoc print-root"') && !/<body[^>]*x-printing/.test(ser), '직렬화에 인쇄용 Copy이 섞이지 않음')
   const back = await page.evaluate((html) => { const m = html.match(/id="offidia-doc">([\s\S]*?)<\/script>/); const okk = window.offidia.loadDoc(m[1]); return okk && JSON.stringify(window.offidia.doc().pages, (k, v) => (k === 'updated' ? undefined : v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v)) }, ser)
-  ok(back === before, '직렬화 → loadDoc 왕복')
+  ok(back === before, 'serialization → loadDoc round-trip')
   await page.click('.tnode:has-text("다른 Top level")')
   ok(await page.evaluate(() => document.querySelector('.page-title').textContent) === '다른 Top level', 'Open page')
-  ok(errors.length === 0, '콘솔 오류 None', errors)
+  ok(errors.length === 0, 'no console errors', errors)
   await browser.close()
   console.log(H.fails() ? `\n${H.fails()} FAILED` : '\nALL PASS')
   process.exit(H.fails() ? 1 : 0)

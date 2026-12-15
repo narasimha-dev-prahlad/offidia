@@ -1,4 +1,4 @@
-// 동기화 블록 · 버튼 · Mermaid 편집 흐름: 모드 전환, 실시간 갱신, 묶기 · 복제 · 해제, 페이지 복제
+// Synced blocks · buttons · Mermaid editing flow: mode switching, live updates, grouping · duplicating · ungrouping, page duplication
 const H = require('./lib/harness'), { chromium, ok } = H
 const path = require('path'), fs = require('fs')
 const work = H.tmp('work.html')
@@ -31,19 +31,19 @@ const D = [
     console.log(i, svg ? 'SVG ' + await v.locator('svg').getAttribute('width') + 'x' + await v.locator('svg').getAttribute('height') : 'MSG ' + JSON.stringify((await v.innerText()).slice(0, 60)))
     if ([0, 3, 10, 1].includes(i)) await v.screenshot({ path: `mmd${i}.png` })
   }
-  ok(!(await page.locator('.mmd-view svg').evaluateAll((l) => l.some((s) => /NaN|undefined|Infinity/.test(s.outerHTML)))), 'SVG에 NaN None')
-  // 모드 전환
+  ok(!(await page.locator('.mmd-view svg').evaluateAll((l) => l.some((s) => /NaN|undefined|Infinity/.test(s.outerHTML)))), 'No NaN in SVG')
+  // Mode switching
   await page.locator('.blk[data-id=m4] .mmd-modes button', { hasText: 'Split' }).click()
-  ok(await page.locator('.blk[data-id=m4]').getAttribute('data-mview') === 'split' && (await O(() => window.offidia.doc())).pages[0].blocks[4].mview === 'split', '모드 Turn into save')
-  // 실시간 갱신
+  ok(await page.locator('.blk[data-id=m4]').getAttribute('data-mview') === 'split' && (await O(() => window.offidia.doc())).pages[0].blocks[4].mview === 'split', 'Mode change saved')
+  // Live update
   await page.locator('.blk[data-id=m4] [data-edit]').click()
   await page.keyboard.press('Control+End'); await page.keyboard.type(' --> B[둘]')
   await page.waitForTimeout(500)
-  ok((await page.locator('.blk[data-id=m4] .mmd-view svg').innerHTML()).includes('둘'), '입력 뒤 Preview 갱신')
+  ok((await page.locator('.blk[data-id=m4] .mmd-view svg').innerHTML()).includes('둘'), 'Preview updates after input')
   await page.locator('.blk[data-id=m4] .mmd-modes button', { hasText: 'Code' }).click()
-  ok(await page.locator('.blk[data-id=m4] .mmd-view').isHidden(), 'Code만 Views')
+  ok(await page.locator('.blk[data-id=m4] .mmd-view').isHidden(), 'Code only in view')
   await page.keyboard.press('Control+z')
-  // 슬래시: 동기화 블록
+  // Slash: synced block
   await page.locator('[data-edit=x]').click()
   await page.waitForTimeout(400)
   await page.keyboard.type('/')
@@ -57,24 +57,24 @@ const D = [
   let d = await O(() => window.offidia.doc())
   let bl = d.pages[0].blocks
   console.log(JSON.stringify(bl.slice(-4)))
-  ok(bl[bl.length - 2].type === 'synced' && bl[bl.length - 2].orig && bl[bl.length - 1].html === '안쪽 글' && bl[bl.length - 1].indent === 1, '슬래시 Synced block + 입력')
-  // 빈 블록에서 백스페이스로 빠져나오기 → 빈 문단 자동 보충 안 꼬이는지
+  ok(bl[bl.length - 2].type === 'synced' && bl[bl.length - 2].orig && bl[bl.length - 1].html === '안쪽 글' && bl[bl.length - 1].indent === 1, 'Slash synced block + input')
+  // Leaving an empty block with Backspace → the automatic empty-paragraph refill must not tangle
   await page.keyboard.press('Enter'); await page.keyboard.press('Backspace')
   await page.keyboard.type('바깥 글')
   d = await O(() => window.offidia.doc()); bl = d.pages[0].blocks
   console.log(JSON.stringify(bl.slice(-4)))
-  ok(bl[bl.length - 1].html === '바깥 글' && !bl[bl.length - 1].indent && bl[bl.length - 2].html === '안쪽 글', '백스페이스로 Group by 밖으로')
-  // 슬래시: 버튼
+  ok(bl[bl.length - 1].html === '바깥 글' && !bl[bl.length - 1].indent && bl[bl.length - 2].html === '안쪽 글', 'Backspace out of the group')
+  // Slash: button
   await page.keyboard.press('Enter'); await page.keyboard.type('/Button'); await page.waitForTimeout(100); await page.keyboard.press('Enter')
   await page.waitForSelector('.bcfg')
   await page.keyboard.type('내 Button')
   await page.locator('.bcfg .mini.add', { hasText: 'Insert blocks' }).click()
   await page.locator('.bcfg .acts .primary').click()
   d = await O(() => window.offidia.doc()); bl = d.pages[0].blocks
-  ok(bl[bl.length - 1].type === 'button' && bl[bl.length - 1].label === '내 Button' && bl[bl.length - 1].actions.length === 1, '슬래시 Button + update settings')
+  ok(bl[bl.length - 1].type === 'button' && bl[bl.length - 1].label === '내 Button' && bl[bl.length - 1].actions.length === 1, 'Slash button + update settings')
   await page.locator('.ubtn').click()
-  ok((await page.locator('.toast').innerText()).includes('Skipped'), '빈 Templates 안내')
-  // 블록 메뉴: 동기화 블록으로 묶기 (m9, m10 대신 바깥 글 선택)
+  ok((await page.locator('.toast').innerText()).includes('Skipped'), 'Empty templates guidance')
+  // Block menu: group into a synced block (select the outside text instead of m9, m10)
   const outId = bl[bl.length - 2].id
   await O((id) => { document.querySelector(`[data-edit="${id}"]`).focus() }, outId)
   await page.locator(`[data-edit="${outId}"]`).click()
@@ -84,29 +84,29 @@ const D = [
   await page.locator('.menu .item', { hasText: 'Turn into synced block' }).click()
   d = await O(() => window.offidia.doc()); bl = d.pages[0].blocks
   const wi = bl.findIndex((b) => b.id === outId)
-  ok(bl[wi - 1].type === 'synced' && bl[wi].indent === 1, 'Blocks 메뉴: Turn into synced block')
-  // 복제(Ctrl+D)로 사본 → 같은 묶음
+  ok(bl[wi - 1].type === 'synced' && bl[wi].indent === 1, 'Block menu: turn into synced block')
+  // Duplicate (Ctrl+D) → copy in the same group
   await page.locator(`[data-edit="${outId}"]`).click()
-  // 막대는 selectionchange(비동기)에서 켜지므로 클릭 직후가 아니라 뜰 때까지 기다린다
-  ok(await page.locator(`.blk[data-id="${bl[wi - 1].id}"] .sync-bar`).waitFor({ state: 'visible', timeout: 2000 }).then(() => true, () => false), '묶은 Blocks 안 캐럿 → 막대')
+  // The bar turns on via selectionchange (async), so wait until it appears, not right after clicking
+  ok(await page.locator(`.blk[data-id="${bl[wi - 1].id}"] .sync-bar`).waitFor({ state: 'visible', timeout: 2000 }).then(() => true, () => false), 'Caret inside grouped blocks → bar')
   await page.locator(`.blk[data-id="${bl[wi - 1].id}"]`).hover()
   await page.locator('.g-handle').click()
   await page.locator('.menu .item', { hasText: 'Duplicate' }).click()
   d = await O(() => window.offidia.doc()); bl = d.pages[0].blocks
   const same = bl.filter((b) => b.type === 'synced' && b.sync === bl[wi - 1].sync)
-  ok(same.length === 2 && same.filter((b) => b.orig).length === 1, 'Duplicate = 동기화된 Copy ' + same.length)
+  ok(same.length === 2 && same.filter((b) => b.orig).length === 1, 'Duplicate = synchronized copy ' + same.length)
   await page.screenshot({ path: H.tmp('shot6.png') })
-  // 모든 사본 동기화 해제
+  // Unsync all copies
   await page.locator(`.blk[data-id="${same[0].id}"]`).hover()
   await page.locator('.g-handle').click()
   await page.locator('.menu .item', { hasText: 'Unsync all copies' }).click()
   d = await O(() => window.offidia.doc()); bl = d.pages[0].blocks
   console.log(JSON.stringify(bl.slice(-8)))
   ok(!bl.some((b) => b.sync === same[0].sync) && bl.filter((b) => b.html === '바깥 글').length === 2, 'Unsync all copies')
-  // 페이지 복제 · 회귀
-  ok(await O(() => { const t = window.offidia.docText(); return window.offidia.loadDoc(t) && JSON.stringify(JSON.parse(window.offidia.docText()).pages.map((p) => p.blocks)) === JSON.stringify(JSON.parse(t).pages.map((p) => p.blocks)) }), '직렬화 왕복')
+  // Page duplicate · regression
+  ok(await O(() => { const t = window.offidia.docText(); return window.offidia.loadDoc(t) && JSON.stringify(JSON.parse(window.offidia.docText()).pages.map((p) => p.blocks)) === JSON.stringify(JSON.parse(t).pages.map((p) => p.blocks)) }), 'Serialization round-trip')
   console.log('ERRORS', errs)
-  ok(!errs.length, '콘솔 오류 None')
+  ok(!errs.length, 'No console errors')
   await br.close()
   console.log(H.fails() ? 'FAILED ' + H.fails() : 'ALL PASS')
 })().catch((e) => { console.error('CRASH', e); process.exit(1) })

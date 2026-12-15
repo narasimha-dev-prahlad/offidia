@@ -1,7 +1,7 @@
-// AI 에이전트의 나머지 도구: JSON 블록 · 블록 속성 · 블록 옮기기 · 하위 페이지로 · 페이지 설정(늘 묻는 잠금 풀기) · 댓글 ·
-// 휴지통 · 복제 · 즐겨찾기 · 페이지 템플릿 · 버전 기록 · 워크스페이스 · 사용자 이모지 · 버튼 · 동기화 블록 ·
-// 데이터베이스(버튼 속성 · 자동화 · 하위 항목 · 행 템플릿 · 행 옮기기/복제 · 보기 설정 · CSV).
-// 프로바이더는 가로채 미리 적어 둔 도구 호출을 차례로 돌려준다(네트워크를 쓰지 않는다).
+// The remaining AI agent tools: JSON blocks · block properties · move blocks · turn into a subpage · page settings (unlocking always asks) · comments ·
+// trash · duplicate · favorites · page templates · version history · workspace · custom emoji · buttons · synced blocks ·
+// databases (button properties · automations · sub-items · row templates · move/duplicate rows · view settings · CSV).
+// The provider is intercepted and returns pre-scripted tool calls in turn (no network).
 const H = require('./lib/harness'), { ok, eq } = H
 const { routeOpenAI } = require('./lib/openai-route')
 const KEY = 'sk-test-openai-1234567890abcd'
@@ -31,7 +31,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   const idle = () => page.waitForFunction(() => !document.querySelector('.ai-a.busy'))
   const send = async (text) => { await page.fill('.ai-input', text); await page.press('.ai-input', 'Enter') }
   const results = (s0) => reqs[reqs.length - 1].messages.filter((m) => m.role === 'tool' && Number(m.tool_call_id.slice(5)) > s0).map((m) => JSON.parse(m.content))
-  /** 도구 호출들을 한 단계씩 돌리고, 그 호출들의 결과를 돌려준다. answer를 주면 나오는 승인 카드마다 그 단추를 누른다 */
+  /** Runs the tool calls one step at a time and returns their results. With answer, clicks the button on every approval card that appears */
   const run = async (steps, { text = '해 줘', answer = null } = {}) => {
     const s0 = seq
     queue = [...steps.map((calls) => ({ calls })), { text: '했습니다.' }]
@@ -52,7 +52,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   await page.keyboard.press('Control+j')
   await page.waitForSelector('.ai-panel')
 
-  // ---- 1. JSON 블록으로 만들기 (허용 카드에서 "Allow all in this chat") ----
+  // ---- 1. Create from JSON blocks ("Allow all in this chat" on the allow card) ----
   const work = await one('create_page', { title: 'Task장', blocks: [
     { type: 'callout', icon: '⚠️', html: '중요한 <b>안내</b> 문구', color: 'yellow_bg' },
     { type: 'toggle', html: '접는 List', open: true }, { type: 'p', html: 'Toggle 안', indent: 1 },
@@ -73,12 +73,12 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   const bad = await one('insert_blocks', { page_id: W, blocks: [{ type: 'nope' }] })
   ok(bad.ok === false && /unknown block type/.test(bad.error), 'json: unknown type rejected', bad)
 
-  // ---- 2. 읽기: Markdown으로 다 안 보이는 블록에는 data ----
+  // ---- 2. Read: blocks not fully visible in Markdown carry data ----
   const read = await one('read_page', { page_id: W })
   const rb = (i) => read.blocks[i]
   ok(rb(0).data && rb(0).data.icon === '⚠️' && rb(3).data && rb(8).data.rows && !rb(11).data && rb(11).md === '- [ ] To-do 하나', 'read: data on callout / columns / table, not on a plain to-do', read.blocks.slice(0, 12))
 
-  // ---- 3. update_blocks: 체크 · 색 · 종류 · 들여쓰기(자식도 함께) ----
+  // ---- 3. update_blocks: check · color · type · indent (children too) ----
   const ids = wp.blocks.map((b) => b.id)
   const r3 = await one('update_blocks', { page_id: W, changes: [
     { block_id: ids[11], set: { checked: true } },
@@ -92,7 +92,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   ok(B(ids[12]).indent === 1 && B(ids[13]).indent === 2, 'update_blocks: indent moves the children along', [B(ids[12]), B(ids[13])])
   await one('update_blocks', { page_id: W, changes: [{ block_id: ids[12], set: { indent: 0 } }] })
 
-  // ---- 4. 안에 넣기 · 블록 옮기기(다른 페이지로: 댓글도 함께) ----
+  // ---- 4. Insert inside · move blocks (to another page: comments too) ----
   await one('insert_blocks', { page_id: W, after_block_id: ids[1], position: 'inside', markdown: '- at the start 자식' })
   wp = await pageOf(W)
   ok(wp.blocks[2].type === 'bullet' && wp.blocks[2].indent === 1 && wp.blocks[3].html === 'Toggle 안', 'insert inside: first child of the toggle heading', wp.blocks.slice(1, 4))
@@ -103,7 +103,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   ok(mv.ok && demo.blocks[0].id === ids[8] && !wp4.blocks.some((b) => b.id === ids[8]), 'move_blocks: table moved to the start of another page', mv)
   ok((demo.comments || []).some((t) => t.id === cm.thread_id) && !(wp4.comments || []).some((t) => t.id === cm.thread_id), 'move_blocks: its comment thread moved too')
 
-  // ---- 5. 댓글: 페이지 · 글 일부(quote) · 답글 · 해결 · 삭제 ----
+  // ---- 5. Comments: page · part of the text (quote) · reply · resolve · delete ----
   const c1 = await one('add_comment', { page_id: W, text: 'Page Total 의견' })
   const c2 = await one('add_comment', { page_id: W, block_id: ids[0], quote: '안내', text: '여기 단어' })
   wp = await pageOf(W)
@@ -117,13 +117,13 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   wp = await pageOf(W)
   ok(!/data-comment/.test(wp.blocks[0].html) && !wp.comments.some((t) => t.id === c2.thread_id), 'comments: deleting the thread removes its mark', wp.blocks[0].html)
 
-  // ---- 6. 블록을 하위 페이지로 ----
+  // ---- 6. Turn a block into a subpage ----
   const tp = await one('turn_into_page', { page_id: W, block_ids: [wp.blocks.find((b) => b.html === '하Move up 뺄 Title').id] })
   const sub = await pageOf(tp.new_page_ids[0])
   wp = await pageOf(W)
   ok(sub && sub.title === '하Move up 뺄 Title' && sub.parent === W && sub.blocks[0].html === '딸린 본문' && !sub.blocks[0].indent && wp.blocks.some((b) => b.type === 'page' && b.page === sub.id), 'turn_into_page: title, body and link block', { sub, last: wp.blocks.slice(-2) })
 
-  // ---- 7. 페이지 설정 · 잠금 풀기는 편집 자동 허용이어도 묻는다 ----
+  // ---- 7. Page settings · unlocking asks even when edits are auto-allowed ----
   await one('update_page', { page_id: W, cover: 'preset:ocean', font: 'serif', full_width: true, small_text: true, locked: true })
   wp = await pageOf(W)
   ok(wp.cover === 'preset:ocean' && wp.font === 'serif' && wp.fullWidth && wp.smallText && wp.locked, 'update_page: cover, font, width, small text, lock', wp)
@@ -140,7 +140,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   const rl = await one('read_page', { page_id: W })
   ok(rl.cover === 'preset:ocean' && rl.font === 'serif' && rl.full_width === true, 'read_page shows page settings', rl)
 
-  // ---- 8. 휴지통: 삭제 → 목록 → 복원, 영구 삭제는 늘 묻는다 ----
+  // ---- 8. Trash: delete → list → restore; permanent delete always asks ----
   await one('delete_page', { page_id: sub.id })
   const lt = await one('list_trash', {})
   ok(lt.entries.some((e) => e.page_id === sub.id), 'trash: deleted page listed', lt)
@@ -150,7 +150,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   const pd = await one('delete_permanently', { ids: [sub.id] }, { answer: 'Allow' })
   ok(pd.ok && !(await doc()).trash, 'trash: permanently deleted after asking', pd)
 
-  // ---- 9. 복제 · 즐겨찾기 · 워크스페이스 ----
+  // ---- 9. Duplicate · favorites · workspace ----
   const dup = await one('duplicate_page', { page_id: W })
   ok(dup.ok && dup.title === 'Task장 (Copy)' && (await pageOf(dup.page_id)).blocks.length === (await pageOf(W)).blocks.length, 'duplicate_page', dup)
   await one('set_favorite', { page_ids: [W, 'p-demo'], favorite: true })
@@ -162,7 +162,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   const gw = await one('get_workspace', {})
   ok(gw.name === 'AI Note' && gw.start_page.id === 'p-demo' && gw.favorites.length === 2, 'get_workspace', gw)
 
-  // ---- 10. 페이지 템플릿 ----
+  // ---- 10. Page templates ----
   const lt10 = await one('list_templates', {})
   ok(lt10.templates.some((t) => t.id === 'builtin:meeting' && t.builtin), 'templates: built-ins listed', lt10)
   const ut = await one('use_template', { template_id: 'builtin:meeting', parent_id: W, title: '주간 회의' })
@@ -174,7 +174,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   await one('manage_templates', { action: 'delete', template_id: sv.template_id })
   ok(!(await doc()).templates, 'templates: deleted')
 
-  // ---- 11. 버전 기록: 저장 → 고침 → 되돌리기(묻는다) ----
+  // ---- 11. Version history: save → edit → restore (asks) ----
   const vs = await one('manage_versions', { page_id: 'p-demo', action: 'save' })
   ok(vs.ok && vs.version_id, 'versions: saved', vs)
   await one('insert_blocks', { page_id: 'p-demo', markdown: '되돌릴 문단', position: 'start' })
@@ -183,13 +183,13 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   const rv = await one('manage_versions', { page_id: 'p-demo', action: 'restore', version_id: vs.version_id }, { answer: 'Allow' })
   ok(rv.ok && !(await pageOf('p-demo')).blocks.some((b) => b.html === '되돌릴 문단'), 'versions: restored after asking', rv)
 
-  // ---- 12. 사용자 이모지(사용자가 준 링크) ----
+  // ---- 12. Custom emoji (a link the user gave) ----
   const em = await one('manage_custom_emoji', { action: 'add', name: 'logo', image: 'https://img.example.org/logo.png' }, { text: '이 Images으로 Emoji 만들어 줘 https://img.example.org/logo.png' })
   ok(em.ok && em.emojis.includes('logo') && (await doc()).emojis[0].src === 'https://img.example.org/logo.png', 'custom emoji added from a link the user gave', em)
   const em2 = await one('manage_custom_emoji', { action: 'add', name: 'evil', image: 'https://evil.example.net/a.png' })
   ok(em2.ok === false, 'custom emoji: other links refused', em2)
 
-  // ---- 13. 버튼 블록 누르기 · 동기화 블록 · 동기화 해제 ----
+  // ---- 13. Press a button block · synced blocks · unsync ----
   const ib = await one('insert_blocks', { page_id: W, position: 'end', blocks: [
     { type: 'button', label: 'To-do Add', actions: [{ type: 'insert', where: 'below', blocks: [{ type: 'todo', html: 'Button이 넣은 To-do' }] }, { type: 'url', url: 'https://example.com' }] },
     { type: 'synced' }, { type: 'p', html: '함께 바뀌는 글', indent: 1 },
@@ -210,7 +210,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   dm = await pageOf('p-demo')
   ok(!dm.blocks.some((b) => b.type === 'synced') && dm.blocks.some((b) => b.html === '함께 바뀌는 글' && !b.indent), 'unsync: copy became normal blocks', dm.blocks.slice(-2))
 
-  // ---- 14. 데이터베이스: 버튼 속성 · 자동화 · 하위 항목 · 행 템플릿 · 행 다루기 · 보기 설정 · CSV ----
+  // ---- 14. Databases: button properties · automations · sub-items · row templates · handling rows · view settings · CSV ----
   const cd = await one('create_database', { title: '일감', parent_id: W, properties: [
     { name: 'Status', type: 'status' }, { name: 'Done일', type: 'date' }, { name: '점수', type: 'number' },
     { name: '끝내기', type: 'button', button_label: 'Done', button_action: { kind: 'set', sets: [{ property: 'Status', value: 'Done' }] } },

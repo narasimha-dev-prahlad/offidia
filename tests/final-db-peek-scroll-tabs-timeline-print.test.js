@@ -1,11 +1,11 @@
-// 마무리 점검(데이터베이스): 옆 창이 열린 채 뒤 화면에서 행을 끌 때 자동 스크롤은 뒤 화면을 움직인다, 넘치는 보기 탭에서 지금 보기 탭이 보인다,
-// 타임라인의 짧은 막대는 이름을 막대 오른쪽 바깥에 적는다, 인쇄할 때 넓은 표가 쪽 폭 안에 들어온다
+// Final check (databases): with a peek open, autoscroll while dragging a back-screen row moves the back screen; the current view tab is visible among overflowing view tabs,
+// a short timeline bar's name is written outside right of the bar; when printing, a wide table fits the page width
 const { ok, info, boot, big, full } = require('./lib/db-full-env')
 ;(async () => {
   const t = await boot({ w: 1300, h: 700 })
   const { page, E, J, w8 } = t
 
-  // ---- 1) 옆 창 + 뒤 화면 행 끌기: 자동 스크롤 ----
+  // ---- 1) Peek + back-screen row drag: autoscroll ----
   const B = big(120)
   B.pages[0].blocks.push({ id: 'bd', type: 'database', db: 'D' })
   delete B.pages[1].db.subitems
@@ -27,8 +27,8 @@ const { ok, info, boot, big, full } = require('./lib/db-full-env')
   ok(s2[0] < s1[0] && s2[1] === 0, 'drag in host: scrolls back up at the top edge', [s1, s2])
   await page.keyboard.press('Escape'); await page.mouse.up(); await w8(200)
   ok(await J(`!!PEEK && !document.querySelector('.db-ghost')`), 'drag cancelled, peek still open')
-  // 옆 창 안의 사각형 선택은 예전처럼 옆 창을 스크롤한다
-  const h0 = await J(`PEEK.hostSc.scrollTop`) // 끌기를 끝낸 뒤의 뒤 화면 위치
+  // Rectangle selection inside the peek still scrolls the peek as before
+  const h0 = await J(`PEEK.hostSc.scrollTop`) // back-screen position after the drag ends
   const pk = await page.locator('.peek .scroller').boundingBox()
   await page.mouse.move(pk.x + pk.width - 30, pk.y + 200); await page.mouse.down()
   await page.mouse.move(pk.x + pk.width - 60, pk.y + 240, { steps: 3 })
@@ -38,7 +38,7 @@ const { ok, info, boot, big, full } = require('./lib/db-full-env')
   ok(s3[1] > 50 && s3[0] === h0, 'rubber band inside the peek scrolls the peek, not the host', [h0, s3])
   await E(`closePeek()`); await w8(200)
 
-  // ---- 6) 타임라인 월 단위: 짧은 막대의 이름 ----
+  // ---- 6) Timeline month unit: a short bar's name ----
   await E(`commit(() => { pageById('r7').props.dt = '2026-01-08/2026-09-30'; pageById('r8').title = '' })`)
   await page.evaluate(() => { location.hash = '#p/D' }); await w8(200)
   await E(`DBUI.view.set('D', 'v3'); renderAll()`); await w8(500)
@@ -47,12 +47,12 @@ const { ok, info, boot, big, full } = require('./lib/db-full-env')
   ok(tl.short.out && tl.short.tl >= tl.short.br && tl.short.text === 'Row 12', 'month scale: short bar puts its name to the right, outside the bar', tl.short)
   ok(!tl.long.out && tl.long.tl >= tl.long.bl && tl.long.tr <= tl.long.br, 'long bar keeps its name inside', tl.long)
   ok(tl.outs === tl.n - 1, 'every short bar is marked', [tl.outs, tl.n])
-  // 겹침: 바깥 이름은 같은 줄의 다음 막대가 없으니(행마다 한 줄) 가리는 것이 없다 → 눈금 단위를 '일'로 바꾸면 안으로 들어온다
+  // Overlap: the outside name has nothing to cover (no next bar on the same line, one line per row) → switching the tick unit to 'days' pulls it inside
   await E(`document.querySelector('.tl-unit[data-unit="day"]').click()`); await w8(500)
   const tl2 = await J(`(() => { const b = document.querySelector('.tl-barx[data-row="r12"]'), t = b.querySelector('.tl-bt').getBoundingClientRect(), r = b.getBoundingClientRect(); return [b.classList.contains('out'), t.left >= r.left && t.right <= r.right] })()`)
   ok(!tl2[0] && tl2[1], 'day scale: the same bar is wide enough, name inside', tl2)
   await E(`document.querySelector('.tl-unit[data-unit="month"]').click()`); await w8(500)
-  // 끌어서 늘이면 이름이 안으로 들어온다
+  // Stretching by dragging pulls the name inside
   await E(`(() => { const sc = document.querySelector('.tl-scroll'), b = document.querySelector('.tl-barx[data-row="r12"]'); b.scrollIntoView({ block: 'center' }); sc.scrollLeft += b.getBoundingClientRect().left - sc.getBoundingClientRect().left - 500 })()`); await w8(150)
   const bar = await page.locator('.tl-barx[data-row="r12"]').boundingBox()
   await page.mouse.move(bar.x + bar.width - 2, bar.y + bar.height / 2); await page.mouse.down()
@@ -61,7 +61,7 @@ const { ok, info, boot, big, full } = require('./lib/db-full-env')
   await page.keyboard.press('Escape'); await page.mouse.up(); await w8(200)
   ok(await J(`document.querySelector('.tl-barx[data-row="r12"]').classList.contains('out')`), 'Escape restores the short bar and its outside name')
 
-  // ---- 5) 넘치는 보기 탭 ----
+  // ---- 5) Overflowing view tabs ----
   const F = full()
   const D = F.pages.find((p) => p.id === 'D')
   for (let i = 0; i < 14; i++) D.db.views.push({ id: 'w' + i, name: 'Add Views 번호 ' + i, type: i % 2 ? 'list' : 'table' })
@@ -83,15 +83,15 @@ const { ok, info, boot, big, full } = require('./lib/db-full-env')
   await E(`DBUI.view.set('D', 'v1'); renderAll()`); await w8(250)
   tb = await tabs()
   ok(tb.view === 'v1' && tb.vis, 'back to the first view: tab visible again', tb)
-  // 탭을 눌러 바꿔도 같다
+  // The same after switching tabs by clicking
   await E(`document.querySelector('.db[data-db="D"] .db-tabs').scrollLeft = 1e5`); await w8(100)
   await page.locator('.db[data-db="D"] .db-tab[data-view="w13"]').click(); await w8(250)
   tb = await tabs()
   ok(tb.view === 'w13' && tb.vis, 'clicking a tab at the far end keeps it visible', tb)
 
-  // ---- 9) 인쇄: 넓은 표 ----
+  // ---- 9) Print: a wide table ----
   await E(`DBUI.view.set('D', 'v1'); commit(() => { viewOf('D', 'v1').hidden = dbPageOf('D').db.props.map((p) => p.id).filter((id) => !['title', 'st', 'dt', 'num', 'tag', 'sel', 'ck', 'url', 'fx'].includes(id)) })`); await w8(250)
-  await page.setViewportSize({ width: 794, height: 1100 }) // A4 세로쯤
+  await page.setViewportSize({ width: 794, height: 1100 }) // about A4 portrait
   await w8(200)
   const measure = () => J(`(() => { const tb = document.querySelector('.db[data-db="D"] .db-table'), a = tb.getBoundingClientRect(); const rows = Array.from(tb.querySelectorAll('.db-tr')); const head = Array.from(tb.querySelectorAll('.db-thead .db-th')).filter((c) => c.offsetWidth).map((c) => c.getBoundingClientRect().left); const r1 = Array.from(tb.querySelector('.db-tr[data-row="r1"]').querySelectorAll('.db-td')).map((c) => c.getBoundingClientRect().left); const last = tb.querySelector('.db-thead .db-th[data-prop="url"]').getBoundingClientRect(); return { cols: head.length, over: tb.scrollWidth - tb.clientWidth, maxRight: Math.max(...rows.map((r) => r.getBoundingClientRect().right)), right: a.right, vw: innerWidth, aligned: head.length >= r1.length && r1.every((x, i) => Math.abs(x - head[i]) <= 1.5), lastRight: last.right, lastW: last.width, docOver: document.documentElement.scrollWidth - innerWidth } })()`)
   const scr = await measure()

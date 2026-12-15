@@ -1,11 +1,11 @@
-// 블록을 다른 블록의 왼쪽 · 오른쪽에 놓아 다단 만들기(블록 종류마다), 사이드바의 페이지를 본문에 끌어 놓기, 접힌 사이드바 엿보기
+// Drop a block left · right of another to make columns (per block type), drag a sidebar page into the body, peek at a collapsed sidebar
 const { open, check, fails } = require('./lib/blocks-env')
 ;(async () => {
   const { browser, page, errors, blocks, load, doc } = await open()
   const types = (bl) => bl.map((b) => b.type + (b.indent ? ':' + b.indent : '')).join(' ')
   const settle = () => page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect && a.effect.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))))
   const box = async (sel) => (await page.$(sel)).boundingBox()
-  /** 블록 손잡이를 잡아 (x, y)로 끌어 놓는다. 손잡이 자리에서 조금 내려간 뒤 간다(기존 다단 테스트와 같은 길) */
+  /** Grab the block handle and drag it to (x, y). Go slightly below the handle spot first (same path as the existing column tests) */
   const dragBlock = async (id, x, y) => {
     const fb = await box(`.blk[data-id="${id}"]`)
     await page.mouse.move(fb.x + 30, fb.y + Math.min(fb.height / 2, 12))
@@ -18,7 +18,7 @@ const { open, check, fails } = require('./lib/blocks-env')
     return line
   }
   try {
-    // ---- 1. 블록 종류마다 왼쪽 · 오른쪽에 놓기 ----
+    // ---- 1. Left · right drops per block type ----
     const kinds = [
       { type: 'p', html: 'para' }, { type: 'h1', html: 'Heading' }, { type: 'h2', html: 'Sub' }, { type: 'todo', html: 'task' },
       { type: 'bullet', html: 'item' }, { type: 'number', html: 'one' }, { type: 'quote', html: 'said' }, { type: 'callout', html: 'note' },
@@ -37,7 +37,7 @@ const { open, check, fails } = require('./lib/blocks-env')
         check(`${k.type}: ${side} drop line is vertical`, !!line && line.h > line.w, line)
       }
     }
-    // DB 블록(표 보기는 왼쪽 바깥에 고르기 칸이 있다)
+    // DB block (a table view has a checkbox column outside-left)
     {
       const dbPages = [{ id: 'd1', title: 'DB', icon: '', parent: 'p1', blocks: [], db: { props: [{ id: 'title', name: 'Name', type: 'title' }], views: [{ id: 'v1', name: 'Table', type: 'table' }] } },
         { id: 'r1', title: 'row', icon: '', parent: 'd1', blocks: [], props: {} }]
@@ -50,7 +50,7 @@ const { open, check, fails } = require('./lib/blocks-env')
         check(`database: drop on the ${side} makes columns (not a row)`, bl.some((b) => b.type === 'columns') && order === (side === 'left' ? 'm,x' : 'x,m') && rowCount === 1, types(bl) + ' / ' + order + ' rows ' + rowCount)
       }
     }
-    // 이미 있는 다단의 왼쪽 바깥 → 맨 앞에 새 열
+    // Outside-left of an existing column block → a new first column
     await load([{ id: 'c0', type: 'columns' }, { id: 'c1', type: 'column', indent: 1 }, { id: 'a', type: 'p', html: 'A', indent: 2 }, { id: 'c2', type: 'column', indent: 1 }, { id: 'b', type: 'p', html: 'B', indent: 2 }, { id: 'm', type: 'p', html: 'MOVE' }])
     {
       const cb = await box('.blk[data-id="c0"]')
@@ -58,7 +58,7 @@ const { open, check, fails } = require('./lib/blocks-env')
       const bl = await blocks()
       check('left of columns → new first column', types(bl) === 'columns column:1 p:2 column:1 p:2 column:1 p:2' && bl.filter((b) => b.indent === 2).map((b) => b.id).join() === 'm,a,b', types(bl))
     }
-    // 세로로만 옮길 때 손잡이 언저리에서 조금 왼쪽으로 흔들려도 다단이 되지 않는다
+    // Moving only vertically, wobbling slightly left near the handle does not make a column
     await load([{ id: 'a', type: 'p', html: 'AAA' }, { id: 'b', type: 'p', html: 'BBB' }, { id: 'm', type: 'p', html: 'MOVE' }])
     {
       const ab = await box('.blk[data-id="a"]'), g0 = await (async () => { await page.mouse.move(ab.x + 30, ab.y + 10); await page.waitForSelector('.gutter:not([hidden])'); return box('.g-handle') })()
@@ -67,7 +67,7 @@ const { open, check, fails } = require('./lib/blocks-env')
       check('vertical drag with a small left drift just reorders', types(bl) === 'p p p' && bl.map((b) => b.id).join() === 'm,a,b', bl.map((b) => b.id))
     }
 
-    // ---- 2. 사이드바의 페이지를 본문에 끌어 놓기 ----
+    // ---- 2. Drag a sidebar page into the body ----
     const treePages = [
       { id: 'p2', title: 'Two', icon: '', parent: 'p1', blocks: [{ id: 'q1', type: 'p', html: 'in two' }, { id: 'qp', type: 'page', page: 'p3' }] },
       { id: 'p3', title: 'Three', icon: '', parent: 'p2', blocks: [] },
@@ -90,7 +90,7 @@ const { open, check, fails } = require('./lib/blocks-env')
     await load([{ id: 'a', type: 'p', html: 'AAA' }, { id: 'b', type: 'p', html: 'BBB' }, { id: 'bp2', type: 'page', page: 'p2' }, { id: 'c', type: 'p', html: 'CCC' }], treePages)
     await expand('p1'); await expand('p2')
     check('tree shows the nested pages', (await tree()).join() === 'p1,p2,p3,p4', await tree())
-    // p3(p2 본문에 하위 페이지 블록이 있다)을 p1 본문의 A와 B 사이로
+    // p3 (with a subpage block in p2's body) between A and B of p1's body
     let bb = await box('.blk[data-id="b"]')
     let st = await dragTree('p3', bb.x + 80, bb.y + 3)
     check('tree drag over the body shows a drop line and a row-like ghost', st.line && st.ghost.includes('Three') && st.icon, st)
@@ -99,37 +99,37 @@ const { open, check, fails } = require('./lib/blocks-env')
     check('its sub-page block moves here between A and B', p1.blocks.map((b) => b.type === 'page' ? 'page:' + b.page : b.id).join() === 'a,page:p3,b,page:p2,c' && p1.blocks[1].id === 'qp', p1.blocks.map((b) => b.id + ':' + b.type))
     check('the old parent loses its sub-page block', !p2.blocks.some((b) => b.type === 'page'), p2.blocks)
     check('sidebar order follows the body (p3 before p2)', (await tree()).join() === 'p1,p3,p2,p4', await tree())
-    const tw = async () => page.waitForTimeout(350) // 끌기 직후의 누르기는 사이드바가 무시한다(drag-sidebar.js treeDragEnd)
+    const tw = async () => page.waitForTimeout(350) // pressing right after dragging is ignored by the sidebar (drag-sidebar.js treeDragEnd)
     await page.keyboard.press('Control+z'); await page.waitForTimeout(80)
     p1 = await pageOf('p1'); p2 = await pageOf('p2'); p3 = await pageOf('p3')
     check('one undo restores page and blocks', p3.parent === 'p2' && p1.blocks.length === 4 && p2.blocks.some((b) => b.id === 'qp'), [p3.parent, p1.blocks.length, p2.blocks.map((b) => b.id)])
-    // 블록이 없는 맨 위 페이지 p4 → C 아래: 새 하위 페이지 블록
+    // Top page p4 with no blocks → below C: a new subpage block
     const cbx = await box('.blk[data-id="c"]')
     await dragTree('p4', cbx.x + 80, cbx.y + cbx.height - 2)
     p1 = await pageOf('p1')
     check('a page without a block gets a new sub-page block at the drop', (await pageOf('p4')).parent === 'p1' && p1.blocks.map((b) => b.type === 'page' ? 'page:' + b.page : b.id).join() === 'a,b,page:p2,c,page:p4', p1.blocks.map((b) => b.id + ':' + b.type))
-    // 이미 있는 블록은 그 자리를 옮길 뿐 늘지 않는다
+    // An existing block only moves place, never grows
     const ab = await box('.blk[data-id="a"]')
     await dragTree('p4', ab.x + 80, ab.y + 3)
     p1 = await pageOf('p1')
     check('dragging again moves the same block (no duplicate)', p1.blocks.filter((b) => b.type === 'page' && b.page === 'p4').length === 1 && p1.blocks[0].type === 'page', p1.blocks.map((b) => b.id + ':' + b.type))
-    // 왼쪽 바깥에 놓으면 그 블록과 나란히
+    // Dropping outside-left puts it beside that block
     bb = await box('.blk[data-id="b"]')
     await dragTree('p2', bb.x - 40, bb.y + bb.height / 2)
     p1 = await pageOf('p1')
     check('dropping left of a block puts the page block in a left column', types(p1.blocks).includes('columns column:1 page:2 column:1 p:2') && p1.blocks.find((b) => b.indent === 2).id === 'bp2' && (await pageOf('p2')).parent === 'p1', types(p1.blocks))
-    // 자기 자신의 본문이나 자기 아래 페이지로는 놓을 수 없다
+    // Cannot drop onto its own body or a page under itself
     await tw(); await page.click('.tree .tnode[data-id="p2"]'); await page.waitForTimeout(120); await settle()
     const qb = await box('.blk[data-id="q1"]')
     st = await dragTree('p1', qb.x + 80, qb.y + 3)
     check('an ancestor cannot be dropped into its descendant', !st.line && (await pageOf('p1')).parent == null, st)
-    // 사이드바 안에서 줄을 옮기는 것은 그대로
+    // Moving lines inside the sidebar is unchanged
     await tw(); await page.click('.tree .tnode[data-id="p1"]'); await page.waitForTimeout(120); await settle()
     const t4 = await box('.tree .tnode[data-id="p4"]')
     await dragTree('p4', t4.x + 60, (await box('.tree .tnode[data-id="p1"]')).y + 3)
     check('tree reorder inside the sidebar still works', (await pageOf('p4')).parent == null && (await doc()).pages.filter((p) => !p.parent).map((p) => p.id).join() === 'p4,p1', (await doc()).pages.map((p) => p.id + ':' + p.parent))
 
-    // ---- 3. 접힌 사이드바 엿보기 ----
+    // ---- 3. Peek at a collapsed sidebar ----
     const sb = () => page.evaluate(() => { const r = document.querySelector('.sidebar').getBoundingClientRect(); const c = document.body.classList; return { hidden: c.contains('side-hidden'), peek: c.contains('side-peek'), x: Math.round(r.x), w: Math.round(r.width), main: Math.round(document.querySelector('.main').getBoundingClientRect().x) } })
     await page.mouse.move(700, 400)
     await page.keyboard.press('Control+\\'); await page.waitForTimeout(80); await settle()
@@ -145,7 +145,7 @@ const { open, check, fails } = require('./lib/blocks-env')
     check('leaving it hides it again', s.hidden && !s.peek && s.w === 0, s)
     await page.mouse.move(400, 400); await page.mouse.move(2, 400); await page.waitForTimeout(40); await page.mouse.move(400, 400); await page.waitForTimeout(300)
     check('only passing over the edge does not open it', !(await sb()).peek)
-    // 사이드바 단추에 올리면 바로 열리고, 누르면 그 자리에 붙는다
+    // Hovering the sidebar button opens it at once; pressing pins it there
     const tg = await box('.side-toggle')
     await page.mouse.move(tg.x + tg.width / 2, tg.y + tg.height / 2, { steps: 3 }); await page.waitForTimeout(60); await settle()
     check('hovering the sidebar button opens it', (await sb()).peek)
@@ -157,7 +157,7 @@ const { open, check, fails } = require('./lib/blocks-env')
     check('collapsing with the mouse on the button does not reopen it at once', s.hidden && !s.peek, s)
     await page.mouse.move(500, 300, { steps: 3 }); await page.mouse.move(tg.x + tg.width / 2, tg.y + tg.height / 2, { steps: 3 }); await page.waitForTimeout(60)
     check('leaving and coming back opens it again', (await sb()).peek)
-    // 엿보는 사이드바에서 연 메뉴가 닫힐 때까지는 걷지 않는다
+    // Does not walk until a menu opened from the peeked sidebar closes
     const nd = await box('.tree .tnode[data-id="p1"]')
     await page.mouse.move(nd.x + 60, nd.y + nd.height / 2, { steps: 3 })
     await page.click('.tree .tnode[data-id="p1"]', { button: 'right' }); await page.waitForSelector('.menu')
@@ -165,12 +165,12 @@ const { open, check, fails } = require('./lib/blocks-env')
     check('an open menu keeps it shown', (await sb()).peek && !!(await page.$('.menu')))
     await page.keyboard.press('Escape'); await page.mouse.move(905, 600); await page.waitForTimeout(700); await settle()
     check('after the menu closes it hides', !(await sb()).peek)
-    // 엿보는 사이드바에서 Ctrl+\ → 그 자리에 붙는다
+    // Ctrl+\ in a peeked sidebar → pins it there
     await page.mouse.move(3, 300, { steps: 3 }); await page.waitForTimeout(260)
     await page.keyboard.press('Control+\\'); await page.waitForTimeout(80); await settle()
     s = await sb()
     check('Ctrl+\\ while peeking docks it', !s.hidden && !s.peek && s.main > 150, s)
-    // 좁은 창에서는 엿보기를 쓰지 않는다(사이드바가 원래 본문을 덮는다)
+    // A narrow window does not peek (the sidebar covers the body as before)
     await page.keyboard.press('Control+\\'); await page.waitForTimeout(80)
     await page.setViewportSize({ width: 700, height: 800 }); await page.waitForTimeout(80)
     await page.mouse.move(400, 300); await page.mouse.move(3, 300, { steps: 3 }); await page.waitForTimeout(260)

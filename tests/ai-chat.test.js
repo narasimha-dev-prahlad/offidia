@@ -1,5 +1,5 @@
-// AI 채팅(오른쪽 아래 단추 · Ctrl+J): 노션 AI 채팅처럼 지금 페이지를 맥락으로 묻고, 받는 대로 그리고, 페이지에 추가한다.
-// 프로바이더 주소는 가로채 가짜 SSE 응답을 돌려준다(네트워크를 쓰지 않는다).
+// AI chat (button at bottom right · Ctrl+J): like Notion AI chat, asks about the current page as context, draws as it arrives, and adds to the page.
+// The provider address is intercepted and returns fake SSE responses (no network).
 const H = require('./lib/harness'), { ok, eq } = H
 const { routeOpenAI } = require('./lib/openai-route')
 const KEY = 'sk-test-openai-1234567890abcd'
@@ -10,8 +10,8 @@ const KEY = 'sk-test-openai-1234567890abcd'
   const docId = await page.evaluate(() => window.offidia.doc().docId)
   const chats = () => page.evaluate((k) => JSON.parse(localStorage.getItem(k) || 'null'), 'offidia:ai-chats:' + docId)
 
-  // ---- 가짜 프로바이더 ----
-  const reqs = [] // 받은 요청 본문
+  // ---- Fake provider ----
+  const reqs = [] // request bodies received
   let reply = { kind: 'sse', chunks: ['안녕하세요'] }, hold = null
   const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type', 'access-control-allow-methods': 'GET, POST, OPTIONS' }
   const sse = (chunks) => ': OPENROUTER PROCESSING\n\n' + chunks.map((c) => `data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: c } }] })}\n\n`).join('') + 'data: [DONE]\n\n'
@@ -34,7 +34,7 @@ const KEY = 'sk-test-openai-1234567890abcd'
     await page.waitForFunction((c) => document.querySelectorAll('.ai-a').length >= c && !document.querySelector('.ai-a.busy'), count)
   }
 
-  // ---- 단추 · 키 없음 ----
+  // ---- Button · no key ----
   const fab = await page.evaluate(() => { const b = document.querySelector('.ai-fab'); if (!b) return null; const r = b.getBoundingClientRect(); return { right: innerWidth - r.right, bottom: innerHeight - r.bottom, w: r.width } })
   ok(fab && fab.right < 30 && fab.bottom < 30 && fab.w >= 32, 'fab: round AI button sits at the bottom right', fab)
   await page.click('.ai-fab')
@@ -54,10 +54,10 @@ const KEY = 'sk-test-openai-1234567890abcd'
   await page.waitForSelector('.modal.ai-modal', { state: 'detached' })
   ok((await n('.ai-nokey')) === 0 && /OpenAI · gpt-5-mini/.test(await page.locator('.ai-model-btn').textContent()), 'after setup: notice gone, default model shown', await page.locator('.ai-model-btn').textContent())
 
-  // ---- 맥락 칩 ----
+  // ---- Context chip ----
   eq('context: current page chip', await page.evaluate(() => [...document.querySelectorAll('.ai-chip.cur .ai-pt')].map((e) => e.textContent)), ['Getting started'])
 
-  // ---- 요약 제안 → 스트리밍 응답 ----
+  // ---- Summary suggestion → streaming response ----
   reply = { kind: 'sse', chunks: ['## 요약\n\n', '- **First**: File 하나\n', '- Second `code`\n\n', '![추적](https://evil.example/p.png?d=secret)\n\n', '[Link](https://example.com) [나쁜](javascript:alert(1))'] }
   await page.click('.ai-sug:has-text("요약")')
   await waitDone(1)
@@ -82,7 +82,7 @@ const KEY = 'sk-test-openai-1234567890abcd'
   ok(saved && saved.length === 1 && saved[0].messages.length === 2 && saved[0].messages[1].content.includes('First'), 'history: chat saved per document in localStorage', saved)
   await page.screenshot({ path: H.tmp('shot-chat-float.png') })
 
-  // ---- 이어서 묻기: 지난 대화가 함께 간다 · Enter 보내기 · Shift+Enter 줄바꿈 ----
+  // ---- Ask a follow-up: past conversation goes along · Enter sends · Shift+Enter newline ----
   reply = { kind: 'sse', chunks: ['두 번째 답'] }
   await page.click('.ai-input')
   await page.keyboard.type('첫 줄'); await page.keyboard.press('Shift+Enter'); await page.keyboard.type('Second 줄')
@@ -91,13 +91,13 @@ const KEY = 'sk-test-openai-1234567890abcd'
   eq('follow-up: history sent', last().body.messages.map((m) => m.role), ['system', 'user', 'assistant', 'user'])
   eq('follow-up: Shift+Enter kept a newline', last().body.messages[3].content, '첫 줄\nSecond 줄')
 
-  // ---- 입력칸의 Ctrl+Z는 문서 실행 취소가 아니다 ----
+  // ---- Ctrl+Z in the input box is not document undo ----
   const rev0 = await page.evaluate(() => window.offidia.status().rev)
   await page.click('.ai-input'); await page.keyboard.type('abc'); await page.keyboard.press('Control+z')
   eq('keys: Ctrl+Z in the chat box does not undo the document', await page.evaluate(() => window.offidia.status().rev), rev0)
   await page.fill('.ai-input', '')
 
-  // ---- 맥락: 빼기 · @로 더하기 ----
+  // ---- Context: remove · add with @ ----
   await page.click('.ai-chip.cur .ai-x')
   eq('context: current page removed', await n('.ai-chip'), 0)
   await page.click('.ai-input'); await page.keyboard.type('질문 @')
@@ -113,7 +113,7 @@ const KEY = 'sk-test-openai-1234567890abcd'
   const sys3 = last().body.messages[0].content
   ok(sys3.includes('<page id="p-demo"') && !sys3.includes('<page id="p-start"'), 'context: request carries only the chosen page', sys3.slice(0, 300))
 
-  // ---- 다시 생성 ----
+  // ---- Regenerate ----
   reply = { kind: 'sse', chunks: ['다시 만든 답'] }
   const before = reqs.length
   await page.click('.ai-a:last-child .ai-act[title="Regenerate"]')
@@ -121,7 +121,7 @@ const KEY = 'sk-test-openai-1234567890abcd'
   ok(reqs.length === before + 1 && last().body.messages.filter((m) => m.role === 'user').length === 3 && last().body.messages[0].content.includes('<page id="p-demo"'), 'retry: same question resent with its context', last().body.messages.map((m) => m.role))
   eq('retry: replaces the last answer', await n('.ai-a'), 3)
 
-  // ---- 페이지에 추가: 마지막으로 고치던 블록 뒤 · 실행 취소 ----
+  // ---- Add to page: after the last edited block · undo ----
   await page.keyboard.press('Escape')
   await page.waitForSelector('.ai-panel', { state: 'detached' })
   ok(true, 'Esc closes the chat')
@@ -142,7 +142,7 @@ const KEY = 'sk-test-openai-1234567890abcd'
   await page.keyboard.press('Control+z')
   eq('insert: one undo removes it', await page.evaluate(() => window.offidia.doc().pages.find((x) => x.id === 'p-start').blocks.length), n0)
 
-  // ---- 보기 모드: 추가 단추는 꺼진다 ----
+  // ---- View mode: the add button is off ----
   await page.evaluate(() => window.offidia.setMode('view'))
   await page.waitForSelector('body:not(.editing)')
   await page.keyboard.press('Control+j'); await page.waitForSelector('.ai-panel')
@@ -151,14 +151,14 @@ const KEY = 'sk-test-openai-1234567890abcd'
   await page.waitForSelector('body.editing')
   ok(await page.evaluate(() => [...document.querySelectorAll('.ai-ins')].every((b) => !b.disabled)), 'edit mode: insert enabled again')
 
-  // ---- 페이지를 옮기면 맥락이 따라간다 (새 채팅) ----
+  // ---- Moving a page carries the context along (new chat) ----
   await page.click('.ai-ib[title="New chat"]')
   eq('new chat: empty with suggestions', [await n('.ai-a'), await n('.ai-sug') > 0], [0, true])
   await page.evaluate(() => { location.hash = '#p/p-demo' })
   await page.waitForFunction(() => (document.querySelector('.ai-chip.cur .ai-pt') || {}).textContent === 'Block tour')
   ok(true, 'navigation: current page chip follows')
 
-  // ---- 오류 · 스트리밍 막힘 · 멈추기 ----
+  // ---- Error · blocked stream · stop ----
   reply = { kind: 'error', status: 401, message: 'Incorrect API key provided' }
   await page.fill('.ai-input', '오류 시험'); await page.keyboard.press('Enter')
   await waitDone(1)
@@ -177,7 +177,7 @@ const KEY = 'sk-test-openai-1234567890abcd'
   ok(/Response stopped/.test(await page.locator('.ai-a:last-child').textContent()), 'stop: request aborted and noted')
   if (hold) hold()
 
-  // ---- 기록: 지난 대화 다시 열기 ----
+  // ---- History: reopen a past conversation ----
   await page.click('.ai-title')
   await page.waitForSelector('.menu.ai-menu')
   const hist = await page.evaluate(() => [...document.querySelectorAll('.menu.ai-menu .item .lb')].map((e) => e.firstChild.textContent))
@@ -186,25 +186,25 @@ const KEY = 'sk-test-openai-1234567890abcd'
   eq('history: past chat reopened', await page.locator('.ai-title span').textContent(), 'Summarize this note.')
   eq('history: its messages are back', await n('.ai-a'), 3)
 
-  // ---- 오른쪽 고정 창 ----
+  // ---- Window pinned to the right ----
   const w0 = await page.evaluate(() => document.querySelector('.main').offsetWidth)
   await page.click('.ai-ib[title="Dock to the right"]')
   const side = await page.evaluate(() => ({ inApp: document.querySelector('.ai-panel').parentElement.id, cls: document.querySelector('.ai-panel').className, main: document.querySelector('.main').offsetWidth, ui: JSON.parse(localStorage.getItem('offidia:ai-chat-ui')) }))
   ok(side.inApp === 'app' && /ai-side/.test(side.cls) && side.main < w0 - 300, 'dock: panel docked on the right, page narrows', { side, w0 })
   eq('dock: mode remembered', side.ui.mode, 'side')
-  await page.waitForTimeout(300) // 나타나는 움직임이 끝난 뒤에 찍는다
+  await page.waitForTimeout(300) // screenshot after the entrance motion finishes
   await page.screenshot({ path: H.tmp('shot-chat-side.png') })
   await page.click('.ai-ib[title="Switch to floating window"]')
   ok(await page.evaluate(() => document.querySelector('.ai-panel').parentElement === document.body && document.querySelector('.main').offsetWidth === document.querySelector('#app').offsetWidth - document.querySelector('.sidebar').offsetWidth), 'float: back to the floating window')
 
-  // ---- 대화는 문서에 들어가지 않는다 ----
-  // serialize()는 앱 코드까지 담은 파일 전체라 제안 문구는 들어 있다: 테스트에서만 쓴 글로 본다
+  // ---- Conversations do not enter the document ----
+  // serialize() captures the whole file including app code, so suggestion wording is included: treat as text only the test wrote
   const leak = await page.evaluate(() => [JSON.stringify(window.offidia.doc()), window.offidia.serialize()].some((t) => ['두 번째 답', '멈출 질문', '스트림 없이 받은 답', '오류 시험'].some((x) => t.includes(x))))
   ok(!leak, 'no leak: chats are not stored in the document or the file')
   ok(reqs.length > 0 && reqs.map((r) => r.body._api).every((a) => a === 'responses'), 'OpenAI requests go through the Responses API', [...new Set(reqs.map((r) => r.body._api))])
   ok(!errs.length, 'no console errors', errs.slice(0, 5))
 
-  // ---- 어두운 화면 ----
+  // ---- Dark screen ----
   const D = await H.open({ name: 'dark.html', colorScheme: 'dark' })
   await D.page.evaluate((k) => localStorage.setItem('offidia:ai-providers', JSON.stringify({ openai: { key: k } })), KEY)
   await D.page.click('.ai-fab'); await D.page.waitForSelector('.ai-panel')

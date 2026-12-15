@@ -1,4 +1,4 @@
-// 아이콘 · 고르기 칸: 화면 아이콘이 한 벌의 SVG로 그려지고, <select>가 운영체제 목록 대신 앱 메뉴로 펼쳐지는지
+// Icon · select field: screen icons render as one set of SVG, and <select> opens as an app menu instead of the OS list
 const H = require('./lib/harness'), { ok } = H
 
 ;(async () => {
@@ -8,14 +8,14 @@ const H = require('./lib/harness'), { ok } = H
   const doc = () => ev(() => window.offidia.doc())
   const db = 'p-help-tasks'
 
-  // ---- 화면 아이콘: 글리프가 아니라 SVG ----
-  ok(await ev(() => [...document.querySelectorAll('.side-btn .si')].every((s) => s.querySelector('svg.icn') && !s.textContent.trim())), '사이드바 단추 Icons은 SVG')
-  ok(await ev(() => [...document.querySelectorAll('.topbar>.tb-btn')].every((b) => b.querySelector('svg.icn') && !b.textContent.trim())), '위 막대 단추는 SVG')
-  ok(await ev(() => { const th = [...document.querySelectorAll('.db-th .pi')]; return th.length > 2 && th.every((s) => s.querySelector('svg.icn') && !s.textContent.trim()) }), '표 머리 Properties Icons은 SVG')
-  ok(await ev(() => [...document.querySelectorAll('.db-tab .vi')].every((s) => s.querySelector('svg.icn'))), 'Views 탭 Icons은 SVG')
-  ok(await ev(() => { const s = document.querySelector('.tree .tnode .tw svg'); return !!s && s.getBoundingClientRect().width > 0 }), '트리 펼침 화살표는 SVG')
+  // ---- Screen icons: SVG, not glyphs ----
+  ok(await ev(() => [...document.querySelectorAll('.side-btn .si')].every((s) => s.querySelector('svg.icn') && !s.textContent.trim())), 'Sidebar buttons: Icons are SVG')
+  ok(await ev(() => [...document.querySelectorAll('.topbar>.tb-btn')].every((b) => b.querySelector('svg.icn') && !b.textContent.trim())), 'Top bar buttons are SVG')
+  ok(await ev(() => { const th = [...document.querySelectorAll('.db-th .pi')]; return th.length > 2 && th.every((s) => s.querySelector('svg.icn') && !s.textContent.trim()) }), 'Table header Properties: Icons are SVG')
+  ok(await ev(() => [...document.querySelectorAll('.db-tab .vi')].every((s) => s.querySelector('svg.icn'))), 'Views tab: Icons are SVG')
+  ok(await ev(() => { const s = document.querySelector('.tree .tnode .tw svg'); return !!s && s.getBoundingClientRect().width > 0 }), 'Tree expand arrows are SVG')
 
-  // ---- 속성 메뉴: 동작 단추 글이 한 세로줄에서 시작한다(아이콘 칸 고정 폭) ----
+  // ---- Property menu: action button text starts in one vertical line (fixed-width icon cell) ----
   await page.click('.db-th[data-prop="c-help-date"]')
   await page.waitForSelector('.dbpop .acts .pb')
   const xs = await ev(() => [...document.querySelectorAll('.dbpop .acts .pb')].map((b) => {
@@ -23,12 +23,12 @@ const H = require('./lib/harness'), { ok } = H
     if (!t) return null
     r.selectNodeContents(t); return Math.round(r.getBoundingClientRect().left)
   }))
-  ok(xs.length >= 5 && xs.every((x) => x != null && Math.abs(x - xs[0]) <= 1), 'Properties 메뉴: Action Text의 Starts with 위치가 같다', xs)
-  ok(await ev(() => [...document.querySelectorAll('.dbpop .acts .pb .bi')].every((s) => s.querySelector('svg.icn'))), 'Properties 메뉴: Icons 칸은 SVG')
+  ok(xs.length >= 5 && xs.every((x) => x != null && Math.abs(x - xs[0]) <= 1), 'Properties menu: Action Text Starts with position matches', xs)
+  ok(await ev(() => [...document.querySelectorAll('.dbpop .acts .pb .bi')].every((s) => s.querySelector('svg.icn'))), 'Properties menu: Icons cell is SVG')
 
-  // ---- 유형 고르기 칸: 클릭하면 앱 메뉴, 지금 값에 체크, 고르면 change ----
+  // ---- Type select field: click opens app menu, current value checked, choosing fires change ----
   const sel = '.dbpop select'
-  ok(await ev((s) => document.querySelector(s).classList.contains('has-ic'), sel), '닫힌 유형 칸에도 Icons')
+  ok(await ev((s) => document.querySelector(s).classList.contains('has-ic'), sel), 'Closed type field also has Icons')
   await page.click(sel)
   await page.waitForSelector('.menu.menu-sel')
   const m = await ev(() => {
@@ -37,68 +37,68 @@ const H = require('./lib/harness'), { ok } = H
       checked: items.filter((i) => i.getAttribute('aria-checked') === 'true').map((i) => i.querySelector('.lb').textContent),
       glyph: items.some((i) => /[◉☰◔📅☑🔗☏🕒Σ⇄⌕📎▸№]/u.test(i.textContent)) }
   })
-  ok(m.n > 10 && m.icons === m.n, '유형 List: 모든 줄에 SVG Icons', m)
-  ok(m.checked.length === 1 && m.checked[0] === 'Date', '유형 List: Now 값(Date)에 Checked', m.checked)
-  ok(!m.glyph, '유형 List: Symbols Text가 섞이지 않는다', m)
-  ok(await ev(() => { const a = document.querySelector('.menu-sel'), b = document.querySelector('.dbpop'); return +getComputedStyle(a).zIndex > +getComputedStyle(b).zIndex }), '유형 List이 팝오버 위에 뜬다')
+  ok(m.n > 10 && m.icons === m.n, 'Type list: every row has SVG Icons', m)
+  ok(m.checked.length === 1 && m.checked[0] === 'Date', 'Type list: current value (Date) is checked', m.checked)
+  ok(!m.glyph, 'Type list: no Symbols Text mixed in', m)
+  ok(await ev(() => { const a = document.querySelector('.menu-sel'), b = document.querySelector('.dbpop'); return +getComputedStyle(a).zIndex > +getComputedStyle(b).zIndex }), 'Type list appears above the popover')
   await page.click('.menu-sel .item:has-text("Text")')
   await sleep(80)
-  ok((await doc()).pages.find((p) => p.id === db).db.props.find((p) => p.id === 'c-help-date').type === 'text', 'List에서 고르면 유형이 바뀐다')
-  ok(!(await page.$('.menu-sel')), '고르면 List이 닫힌다')
-  ok(!!(await page.$('.dbpop')), '팝오버는 그대로')
-  await page.selectOption(sel, 'date'); await sleep(80) // 되돌려 둔다
+  ok((await doc()).pages.find((p) => p.id === db).db.props.find((p) => p.id === 'c-help-date').type === 'text', 'Choosing from the list changes the type')
+  ok(!(await page.$('.menu-sel')), 'Choosing closes the list')
+  ok(!!(await page.$('.dbpop')), 'Popover stays as is')
+  await page.selectOption(sel, 'date'); await sleep(80) // restore
 
-  // ---- 키보드: Enter로 펼치고 화살표·Enter로 고르기, Esc는 목록만 닫는다 ----
+  // ---- Keyboard: Enter opens, arrows + Enter choose, Esc closes only the list ----
   await page.keyboard.press('Escape'); await sleep(60)
   await page.click('.db-th[data-prop="c-help-date"]')
   await page.waitForSelector(sel)
-  ok(await ev((s) => document.querySelector(s).value, sel) === 'date', '되돌린 뒤 다시 연 유형 칸은 Date', await ev((s) => document.querySelector(s).value, sel))
+  ok(await ev((s) => document.querySelector(s).value, sel) === 'date', 'Type field reopened after restoring is Date', await ev((s) => document.querySelector(s).value, sel))
   await page.focus(sel)
   await page.keyboard.press('Enter')
-  ok(!!(await page.waitForSelector('.menu.menu-sel').catch(() => null)), 'Enter로 펼친다')
+  ok(!!(await page.waitForSelector('.menu.menu-sel').catch(() => null)), 'Enter opens it')
   await page.keyboard.press('Escape'); await sleep(60)
-  ok(!(await page.$('.menu-sel')) && !!(await page.$('.dbpop')), 'Esc는 List만 닫는다')
+  ok(!(await page.$('.menu-sel')) && !!(await page.$('.dbpop')), 'Esc closes only the list')
   await page.focus(sel)
   await page.keyboard.press('Alt+ArrowDown')
   await page.waitForSelector('.menu.menu-sel')
   await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); await sleep(80)
-  ok((await doc()).pages.find((p) => p.id === db).db.props.find((p) => p.id === 'c-help-date').type === 'checkbox', '화살표 + Enter로 Next 유형(Checkbox)', (await doc()).pages.find((p) => p.id === db).db.props.find((p) => p.id === 'c-help-date').type)
-  await page.selectOption(sel, 'date'); await sleep(80) // 되돌려 둔다
+  ok((await doc()).pages.find((p) => p.id === db).db.props.find((p) => p.id === 'c-help-date').type === 'checkbox', 'Arrows + Enter select the next type (Checkbox)', (await doc()).pages.find((p) => p.id === db).db.props.find((p) => p.id === 'c-help-date').type)
+  await page.selectOption(sel, 'date'); await sleep(80) // restore
   await page.keyboard.press('Escape'); await sleep(60)
 
-  // ---- 다시 누르면 닫힌다 · selectOption(자동화)도 그대로 ----
+  // ---- Clicking again closes it · selectOption (automation) still works ----
   await page.click('.db-th[data-prop="c-help-date"]')
   await page.waitForSelector(sel)
   await page.click(sel); await page.waitForSelector('.menu.menu-sel')
   await page.click(sel); await sleep(60)
-  ok(!(await page.$('.menu-sel')), '펼친 칸을 다시 누르면 닫힌다')
+  ok(!(await page.$('.menu-sel')), 'Clicking the open field again closes it')
   await page.selectOption(sel, 'number'); await sleep(80)
-  ok((await doc()).pages.find((p) => p.id === db).db.props.find((p) => p.id === 'c-help-date').type === 'number', 'selectOption 으로도 바뀐다')
-  await page.selectOption(sel, 'date'); await sleep(80) // 되돌려 둔다
+  ok((await doc()).pages.find((p) => p.id === db).db.props.find((p) => p.id === 'c-help-date').type === 'number', 'selectOption also changes it')
+  await page.selectOption(sel, 'date'); await sleep(80) // restore
   await page.keyboard.press('Escape'); await sleep(60)
 
-  // ---- 대화상자 안의 고르기 칸: 목록이 대화상자 위에, Esc는 목록만 ----
+  // ---- Select field inside a dialog: list above the dialog, Esc closes only the list ----
   await page.click('.ws-name'); await page.click('.menu .item:has-text("Export")')
   await page.waitForSelector('.modal-back select')
   const ms = '.modal-back select'
   await page.click(ms)
   await page.waitForSelector('.menu.menu-sel')
-  ok(await ev(() => +getComputedStyle(document.querySelector('.menu-sel')).zIndex > +getComputedStyle(document.querySelector('.modal-back')).zIndex), '대화상자 위에 List이 뜬다')
+  ok(await ev(() => +getComputedStyle(document.querySelector('.menu-sel')).zIndex > +getComputedStyle(document.querySelector('.modal-back')).zIndex), 'List appears above the dialog')
   const before = await ev((s) => document.querySelector(s).value, ms)
   const other = await ev((s) => [...document.querySelector(s).options].find((o) => !o.selected && !o.disabled).textContent, ms)
   await page.click(`.menu-sel .item:has-text("${other}")`); await sleep(60)
-  ok(await ev((s) => document.querySelector(s).value, ms) !== before, '대화상자 안에서 고르면 값이 바뀐다')
+  ok(await ev((s) => document.querySelector(s).value, ms) !== before, 'Choosing inside the dialog changes the value')
   await page.click(ms); await page.waitForSelector('.menu.menu-sel')
   await page.keyboard.press('Escape'); await sleep(60)
-  ok(!(await page.$('.menu-sel')) && !!(await page.$('.modal-back')), '대화상자 안에서 Esc는 List만 닫는다')
+  ok(!(await page.$('.menu-sel')) && !!(await page.$('.modal-back')), 'Esc inside the dialog closes only the list')
   await page.keyboard.press('Escape'); await sleep(60)
 
-  // ---- 메뉴 아이콘: 슬래시 · 블록 메뉴 · More의 아이콘 칸에 글리프가 남지 않는다 ----
+  // ---- Menu icons: no glyphs remain in the icon cells of Slash, Block menu, and More ----
   await ev(() => { location.hash = '#p/p-demo' }); await sleep(200)
-  // 아이콘 칸에 글자(기호)가 그대로 든 것. 색 견본 같은 요소는 의도한 것이라 뺀다
+  // Elements whose icon cell still holds a character (symbol). Color swatches are intentional, so excluded
   const glyphLeft = () => ev(() => [...document.querySelectorAll('.menu .item .ic')].filter((s) => s.firstChild && s.firstChild.nodeType === 3 && s.textContent.trim()).map((s) => s.textContent.trim()))
   await page.click('.topbar .tb-btn[title="More"]'); await page.waitForSelector('.menu')
-  ok((await glyphLeft()).length === 0, 'More 메뉴: Icons이 All SVG', await glyphLeft())
+  ok((await glyphLeft()).length === 0, 'More menu: all Icons are SVG', await glyphLeft())
   await page.keyboard.press('Escape'); await sleep(60)
   const p1 = page.locator('.blocks > .blk[data-type=p] [contenteditable]').first()
   await p1.click(); await page.keyboard.press('End'); await page.keyboard.press('Enter'); await page.keyboard.type('/')
@@ -108,14 +108,14 @@ const H = require('./lib/harness'), { ok } = H
     for (let i = 0; i < 40; i++) { for (const s of m.querySelectorAll('.item .ic')) if (s.firstChild && s.firstChild.nodeType === 3 && s.textContent.trim()) out.add(s.textContent.trim()); m.scrollTop += 200; await new Promise((r) => setTimeout(r, 10)) }
     return [...out]
   })
-  ok(slashLeft.length === 0, '슬래시 메뉴: Icons이 All SVG', slashLeft)
+  ok(slashLeft.length === 0, 'Slash menu: all Icons are SVG', slashLeft)
   await page.keyboard.press('Escape'); await sleep(60)
   await page.hover('.blocks > .blk[data-type=quote]'); await sleep(80)
   await page.click('.gutter .g-handle'); await page.waitForSelector('.menu')
-  ok((await glyphLeft()).length === 0, 'Blocks 메뉴: Icons이 All SVG', await glyphLeft())
+  ok((await glyphLeft()).length === 0, 'Blocks menu: all Icons are SVG', await glyphLeft())
   await page.keyboard.press('Escape')
 
-  ok(errs.length === 0, '오류 None', errs)
+  ok(errs.length === 0, 'No errors', errs)
   console.log(H.fails() ? `FAILS ${H.fails()}` : 'ALL OK')
   await browser.close()
 })().catch((e) => { console.error(e); process.exit(1) })

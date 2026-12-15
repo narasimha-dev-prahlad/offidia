@@ -1,11 +1,11 @@
-// 데이터베이스 점검: 그룹화된 보기의 "+ New", 템플릿 행 × 보기 맥락 기본값, 속성 유형 변환·삭제·이름 바꾸기 뒤 모든 보기(링크된 보기 포함) 정리
+// Database check: a grouped view's "+ New", template rows × per-view context defaults, and tidying every view (linked views included) after property type changes · deletions · renames
 const { ok, info, boot, full } = require('./lib/db-full-env')
 ;(async () => {
   const t = await boot()
   const { page, E, J, w8 } = t
   await t.load(full(), '#p/D')
   const setView = async (v, key = 'D') => { await E(`DBUI.view.set('${key}', '${v}'); renderAll()`); await w8(200) }
-  // ---- 1. 그룹화된 표: "+ New" 중복 없음
+  // ---- 1. Grouped table: no duplicate "+ New" ----
   await setView('v9')
   let n = await J(`[document.querySelectorAll('.db-body > .db-add-row').length, document.querySelectorAll('.db-grp .db-add-row').length, document.querySelectorAll('.db-grp').length]`)
   ok(n[0] === 0 && n[1] === n[2] && n[2] >= 3, 'grouped table: no bottom add-row, one per group', n)
@@ -16,11 +16,11 @@ const { ok, info, boot, full } = require('./lib/db-full-env')
   await setView('v3'); ok(await J(`document.querySelectorAll('.db-body > .db-gcard.add').length`) === 0 && await J(`document.querySelectorAll('.db-grp .db-add-row').length`) >= 3, 'grouped gallery: no extra add card')
   await E(`commit(() => { delete viewOf('D','v4').group; delete viewOf('D','v3').group })`)
   await setView('v3'); ok(await J(`document.querySelectorAll('.db-body > .db-gcard.add').length`) === 1, 'ungrouped gallery: add card kept')
-  // 그룹은 있는데 그룹이 하나도 안 그려질 때(모두 숨김): 맨 아래 것은 남는다
+  // Groups exist but none is drawn (all hidden): the bottom one remains
   await E(`commit(() => { const v = viewOf('D','v9'); v.groupCfg = { hidden: ['o1','o2','o3',''] } })`); await setView('v9')
   ok(await J(`document.querySelectorAll('.db-body > .db-add-row').length`) === 1, 'grouped table with all groups hidden keeps bottom add-row')
   await E(`undo()`)
-  // ---- 2. 템플릿 메뉴 × 맥락 기본값
+  // ---- 2. Template menu × context defaults
   await E(`commit(() => { const a = newRowPage('D'); a.id = 'tA'; a.tpl = true; a.title = 'T-plain'; a.props = { num: 77 }; insertRowPage('D', a); const b = newRowPage('D'); b.id = 'tB'; b.tpl = true; b.title = 'T-dated'; b.props = { dt: '2030-01-05' }; insertRowPage('D', b) })`)
   const today = await J(`ymd(new Date())`)
   const viaMenu = async (v, label) => {
@@ -40,7 +40,7 @@ const { ok, info, boot, full } = require('./lib/db-full-env')
   await E(`commit(() => { viewOf('D','v2').filters = [{ prop: 'sel', op: 'is', value: 'st2' }] })`)
   r = await viaMenu('v2', 'T-plain'); ok(r && r.props.sel === 'st2' && r.props.num === 77, 'board: template row gets filter default', r && r.props)
   r = await viaMenu('v1', 'T-plain'); ok(r && r.props.dt == null && r.props.num === 77, 'table: no date default', r && r.props)
-  // 그룹 + / 캘린더 날짜 + : 기본 템플릿과 함께 맥락 값
+  // Group + / calendar date + : context values together with the default template
   await E(`commit(() => { dbPageOf('D').db.defaultTemplate = 'tA' })`)
   await setView('v9')
   let before = new Set(await J(`dbRows(dbPageOf('D')).map((r) => r.id)`))
@@ -48,11 +48,11 @@ const { ok, info, boot, full } = require('./lib/db-full-env')
   let id = (await J(`dbRows(dbPageOf('D')).map((r) => r.id)`)).find((x) => !before.has(x)); r = await t.pg(id)
   ok(r && r.props.st === 'o2' && r.props.num === 77, 'group + with default template: group value + template', r && r.props)
   await E(`commit(() => { delete dbPageOf('D').db.defaultTemplate; viewOf('D','v2').filters = [] })`)
-  // ---- 3. 속성 삭제·유형 변환 × 모든 보기(링크된 보기 포함)
+  // ---- 3. Property deletion · type change × every view (linked views included)
   await E(`commit(() => { const d = dbPageOf('D'); d.db.props.push({ id: 'dt2', name: '끝', type: 'date' }); const v = linkedView('D','lv3'); v.timeline.end = 'dt2'; const a = viewOf('D','v1'); a.filters = [{ group: 'or', items: [{ prop: 'num', op: 'gt', value: 1 }, { prop: 'title', op: 'contains', value: 'A' }] }, { prop: 'num', op: 'lt', value: 50 }]; a.order = ['title','num','st']; a.widths.num = 99; a.calc = { num: 'sum', fx: 'sum' }; a.sorts = [{ prop: 'num', desc: false }, { prop: 'fx', desc: true }]; a.filters.push({ prop: 'fx', op: 'gt', value: 1 }) })`)
   const views = () => J(`dbAllViews(dbPageOf('D'))`)
   const uses = (vs, pid) => vs.filter((v) => JSON.stringify({ ...v, hidden: [] }).includes('"' + pid + '"')).map((v) => v.id)
-  // 수식 "Formula"은 점수를 참조한다. 점수를 텍스트로 바꾸면 수식 결과 유형이 달라진다 → fx에 걸린 숫자 필터·계산이 정리되는가
+  // The equation "Formula" references the score. Changing the score to text changes the equation result type → are the number filters · calcs hanging on fx cleaned up
   await setView('v1')
   await page.locator('.db-th[data-prop="num"]').first().click(); await w8(200)
   await page.click('.dbpop .property-type-change')
@@ -70,7 +70,7 @@ const { ok, info, boot, full } = require('./lib/db-full-env')
   ok(t.errs.length === 0, 'no errors after convert', t.errs)
   await E('undo()'); await w8(200)
   ok(await J(`propById(dbPageOf('D'),'num').type`) === 'number', 'undo convert')
-  // 날짜 → 텍스트: 캘린더·타임라인(링크된 것 포함)은 남은 날짜 속성(끝)으로, 타임라인 end는 같은 속성이면 비운다
+  // Date → text: calendar · timeline (linked ones included) use the remaining date property (end); a timeline end on the same property is emptied
   await page.locator('.db-th[data-prop="dt"]').first().click(); await w8(200)
   await page.click('.dbpop .property-type-change')
   await page.click('.dbpop .property-type-option[data-type="text"]'); await w8(300); await page.keyboard.press('Escape'); await w8(100)
@@ -81,7 +81,7 @@ const { ok, info, boot, full } = require('./lib/db-full-env')
   for (const v of ['v5', 'v6', 'v7', 'v8', 'v2', 'v3', 'v4', 'v9', 'v1']) await setView(v)
   ok(t.errs.length === 0, 'all views render after date convert', t.errs)
   await E('undo()'); await w8(200)
-  // 상태 → 텍스트: 보드(그룹 = 상태)·차트 x·그룹표 설정
+  // Status → text: board (group = status) · chart x · grouped-table settings
   await E(`commit(() => { viewOf('D','v9').groupCfg = { by: 'group', collapsed: ['g:todo'], hidden: ['g:done'], sort: 'desc' } })`)
   await setView('v9'); await page.locator('.db-th[data-prop="st"]').first().click(); await w8(200)
   await page.click('.dbpop .property-type-change')
@@ -92,7 +92,7 @@ const { ok, info, boot, full } = require('./lib/db-full-env')
   for (const v of ['v2', 'v7', 'v8', 'v9']) await setView(v)
   ok(t.errs.length === 0, 'views render after status convert', t.errs)
   await E('undo()'); await w8(200)
-  // 삭제: 점수
+  // Delete: score
   await E(`commit(() => { const a = viewOf('D','v1'); a.order = ['title','num','st']; a.widths.num = 99 })`)
   await E(`dbCommit(() => deleteProp('D', 'num'))`); await w8(300)
   vs = await views()
@@ -104,7 +104,7 @@ const { ok, info, boot, full } = require('./lib/db-full-env')
   for (const v of ['lv1', 'lv2', 'lv3', 'lv4', 'lv5']) await setView(v, 'lb')
   ok(t.errs.length === 0, 'all views render after delete', t.errs)
   await E(`go('D')`); await w8(200); await E('undo()'); await w8(200)
-  // 삭제: 그룹 속성(보드) → 남은 선택 속성으로
+  // Delete: the grouping property (board) → the remaining selectable property
   await E(`dbCommit(() => deleteProp('D', 'st'))`); await w8(200)
   vs = await views()
   ok(vs.find((v) => v.id === 'v2').group === 'sel', 'delete group prop: board repicks select', vs.find((v) => v.id === 'v2').group)
@@ -114,7 +114,7 @@ const { ok, info, boot, full } = require('./lib/db-full-env')
   await page.locator('.db-btn').first().click().catch(() => {}); await w8(100)
   ok(t.errs.length === 0, 'button with deleted target: no error', t.errs)
   await E('undo()'); await w8(200)
-  // 삭제: 관계형(롤업이 쓰는) / 하위 항목 속성
+  // Delete: a relation (one a rollup uses) / a sub-items property
   await E(`dbCommit(() => deleteProp('D', 'rel'))`); await w8(200)
   ok(await J(`!propById(dbPageOf('P'),'back').pair`), 'delete relation: pair left one-way')
   ok(await J(`valText(pageById('r1'), propById(dbPageOf('D'),'ru'))`) === '', 'rollup on deleted relation is empty')
@@ -123,7 +123,7 @@ const { ok, info, boot, full } = require('./lib/db-full-env')
   await E(`dbCommit(() => deleteProp('D', 'pp'))`); await w8(200)
   ok(await J(`!dbPageOf('D').db.subitems && !dbAllViews(dbPageOf('D')).some((v) => v.subOpen || v.sub)`), 'delete parent prop: subitems off, subOpen cleared everywhere')
   await E('undo()'); await w8(100)
-  // 이름 바꾸기: 수식·버튼 URL
+  // Rename: equation · button URL
   await E(`commit(() => { const d = dbPageOf('D'); renameProp(d, propById(d,'num'), '포인트') })`)
   ok(await J(`propById(dbPageOf('D'),'fx').expr`) === 'prop("포인트") * 2' && await J(`valText(pageById('r2'), propById(dbPageOf('D'),'fx'))`) === '4', 'rename: formula follows', await J(`propById(dbPageOf('D'),'fx').expr`))
   await E('undo()'); await w8(100)

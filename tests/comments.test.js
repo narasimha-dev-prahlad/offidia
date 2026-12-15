@@ -1,4 +1,4 @@
-// 댓글: 블록 · 인라인 댓글 쓰기, 스레드, 패널, 해결, 블록 옮기기와 함께, 전체 실행 취소, 직렬화 왕복
+// Comments: block · inline comment writing, threads, panel, resolve, moving blocks together, whole-document undo, serialization round-trip
 const H = require('./lib/harness'), { chromium, ok } = H
 const path = require('path'), fs = require('fs'), os = require('os')
 const copy = path.join(H.dir, 'test-w04-2.html')
@@ -16,7 +16,7 @@ fs.copyFileSync(H.TARGET, copy)
   await page.waitForTimeout(100)
   const doc = () => page.evaluate(() => window.offidia.doc())
   const demo = async () => (await doc()).pages.find((p) => p.id === 'p-demo')
-  // 회귀: 글 입력, 실행 취소, Enter 나누기
+  // Regression: typing text, undo, Enter split
   const before = await page.evaluate(() => JSON.stringify(window.offidia.doc().pages))
   await page.locator('.blk[data-id="b-f8h7dqwz"] .txt').click()
   await page.keyboard.press('End')
@@ -27,7 +27,7 @@ fs.copyFileSync(H.TARGET, copy)
   await page.keyboard.type('새 줄')
   await page.waitForTimeout(50)
   ok((await demo()).blocks[2].html === '새 줄', 'enter makes new block')
-  // 블록 여러 개 골라 댓글·옮기기
+  // Comment on · move several picked blocks
   await page.keyboard.press('Escape')
   await page.keyboard.press('Shift+ArrowUp')
   await page.waitForTimeout(50)
@@ -39,7 +39,7 @@ fs.copyFileSync(H.TARGET, copy)
   await page.screenshot({ path: path.join(H.dir, 'shot-compose.png') })
   await page.keyboard.press('Enter')
   await page.waitForTimeout(100)
-  // 인라인 댓글 + 페이지 토론 추가 후 스크린샷
+  // Inline comment + page discussion, then screenshot
   await page.keyboard.press('Escape')
   await page.locator('.blk[data-id="b-1g7j4a71"] .txt').click()
   await page.keyboard.press('Home')
@@ -66,14 +66,14 @@ fs.copyFileSync(H.TARGET, copy)
   await page.waitForTimeout(100)
   await page.screenshot({ path: path.join(H.dir, 'shot-panel.png') })
   await page.keyboard.press('Escape')
-  // 댓글 있는 글을 Enter로 나누기 → 표시 양쪽 유지, 스레드 유지
+  // Splitting commented text with Enter → marks kept on both sides, thread kept
   await page.locator('.blk[data-id="b-1g7j4a71"] .txt').click()
   await page.keyboard.press('Home'); await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight')
   await page.keyboard.press('Enter')
   await page.waitForTimeout(80)
   let dd = await demo()
   ok(dd.comments.length === 3 && dd.blocks.filter((b) => (b.html || '').includes('data-comment')).length === 2, 'split keeps marks on both blocks')
-  // 표시된 글을 다 지우면 스레드도 사라진다
+  // Deleting all marked text also removes the thread
   await page.keyboard.press('Control+z')
   await page.waitForTimeout(80)
   await page.locator('.blk[data-id="b-1g7j4a71"] .txt').click()
@@ -86,7 +86,7 @@ fs.copyFileSync(H.TARGET, copy)
   await page.waitForTimeout(80)
   dd = await demo()
   ok(dd.comments.length === 3, 'undo restores inline thread')
-  // 여러 블록 옮기기 (다중 선택)
+  // Move several blocks (multi-select)
   await page.locator('.blk[data-id="b-jw86ha8e"] .txt').click()
   await page.keyboard.press('Escape')
   await page.keyboard.press('Shift+ArrowDown')
@@ -110,17 +110,17 @@ fs.copyFileSync(H.TARGET, copy)
   ok(st.blocks.slice(-4).map((b) => b.id).join() === 'b-jw86ha8e,b-rus5lkp4,b-z0p476ic,b-8hefw094' && !dm.blocks.some((b) => b.id === 'b-jw86ha8e'), 'multi move with children', st.blocks.slice(-5).map((b) => b.id))
   await page.keyboard.press('Control+z')
   await page.waitForTimeout(100)
-  // 전부 실행 취소해서 원래대로
+  // Undo everything back to the start
   for (let i = 0; i < 40; i++) { await page.keyboard.press('Control+z'); await page.waitForTimeout(30) }
   const after = await page.evaluate(() => JSON.stringify(window.offidia.doc().pages))
   const strip = (s) => JSON.stringify(JSON.parse(s).map((p) => { delete p.updated; return p }))
   ok(strip(after) === strip(before), 'undo all returns to original', H.diff(strip(after), strip(before)))
   { const A = JSON.parse(strip(after)), B = JSON.parse(strip(before)); A.forEach((p, i) => { const x = JSON.stringify(p), y = JSON.stringify(B[i]); if (x !== y) { let k = 0; while (x[k] === y[k]) k++; console.log('DIFF', p.id, x.slice(Math.max(0, k - 80), k + 200), '\n----', y.slice(Math.max(0, k - 80), k + 200)) } }) }
-  // 직렬화 왕복(페이지만 비교)
+  // Serialization round-trip (pages only compared)
   for (let i = 0; i < 8; i++) await page.keyboard.press('Control+Shift+z')
   await page.waitForTimeout(100)
   const round = await page.evaluate(() => {
-    const T = () => window.offidia.docText().replace(/"(updated|modified)":\s*"[^"]*",?\s*/g, '') // docText 는 top level 필드를 "modified": "…" 처럼 띄어 쓴다
+    const T = () => window.offidia.docText().replace(/"(updated|modified)":\s*"[^"]*",?\s*/g, '') // docText writes top-level fields like "modified": "..." with spaces
     const b = T()
     const html = window.offidia.serialize()
     const m = html.indexOf(' id="offidia-doc"'); const s = html.indexOf('>', m) + 1; const e = html.indexOf('</scr' + 'ipt>', s)

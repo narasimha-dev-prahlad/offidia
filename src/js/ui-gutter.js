@@ -1,20 +1,20 @@
-// ---- 왼쪽 손잡이(＋ ⋮⋮) -------------------------------------------------------
-// 블록마다 손잡이를 두지 않고, 마우스가 있는 줄을 따라다니는 손잡이 하나를 둔다.
-// 줄 왼쪽 빈 곳으로 마우스를 옮겨도 사라지지 않으므로 손잡이에 닿을 수 있다.
+// ---- Left handle (＋ ⋮⋮) -------------------------------------------------------
+// One handle follows the row under the mouse instead of one handle per block.
+// Moving the mouse to the empty area left of the row does not hide it, so the handle stays reachable.
 let gutterId = null
-/** 화면의 모든 블록 줄(문서 순서). 다단의 열 안에 든 줄도 포함한다. */
+/** All block rows on screen (document order), including rows inside multi-column boxes. */
 const blockRows = () => (ui.blocks ? $$('.blk[data-id]', ui.blocks) : [])
 const rowEl = (id) => blockRows().find((r) => r.dataset.id === id) || null
-/** 줄 안의 열 상자들(다단 블록). 보통 블록은 빈 배열. 상자의 자식은 모두 블록 줄이다. */
+/** Column boxes inside a row (multi-column block). Empty array for normal blocks. A box's children are all block rows. */
 const rowBoxes = (row) => (row.dataset.type === 'columns' ? $$(':scope > .cols > .col', row) : [])
-const COL_GAP = 46 // 열 사이 틈: 오른쪽 열의 손잡이(＋ ⋮⋮)가 놓이는 자리
-/** x 위치의 열. 열 왼쪽의 틈은 그 열에 속한다. */
+const COL_GAP = 46 // gap between columns: where the right column's handle (＋ ⋮⋮) sits
+/** Column at x. The gap left of a column belongs to that column. */
 function boxAtX(boxes, x) {
   let hit = boxes[0]
   for (const c of boxes) if (x >= c.getBoundingClientRect().left - COL_GAP) hit = c
   return hit
 }
-/** (x, y) 위치의 블록 줄(위아래 2px 여유). 줄은 위에서 아래로 놓여 있으니 이분 탐색하고, 다단이면 그 열 안으로 들어간다. */
+/** Block row at (x, y) (2px slack above/below). Rows run top to bottom, so binary-search, then descend into the column for multi-column blocks. */
 function rowAt(x, y, box = ui.blocks) {
   const rows = box ? box.children : []
   let lo = 0, hi = rows.length - 1
@@ -26,7 +26,7 @@ function rowAt(x, y, box = ui.blocks) {
   }
   return null
 }
-/** y에 가장 가까운 줄: 블록 사이의 틈이나 페이지 위아래에서도 하나를 고른다. x를 주면 다단의 열 안까지 들어간다. */
+/** Row nearest y: picks one even in gaps between blocks or beyond the page. With x, descends into a multi-column column. */
 function rowNear(y, x = null, box = ui.blocks) {
   const rows = box ? Array.from(box.children) : []
   let best = rows[0] || null
@@ -39,7 +39,7 @@ function onScrollerMove(e) {
   if (pageLocked()) return hideGutter()
   const box = ui.blocks.getBoundingClientRect()
   if (e.clientX < box.left - 96 || e.clientX > box.right + 48) return hideGutter()
-  // 열 사이 틈의 왼쪽 가장자리는 너비 조절 자리: 오른쪽 열 블록의 손잡이를 띄우지 않는다
+  // Left edge of the inter-column gap is the resize zone: do not show the right column block's handle
   const rz = e.target.closest ? e.target.closest('.col-rz') : null
   if (rz && e.clientX - rz.getBoundingClientRect().left < 9) return hideGutter()
   const row = rowAt(e.clientX, e.clientY)
@@ -51,9 +51,9 @@ function showGutter(row, at = null) {
   syncHover(row)
   const boxes = rowBoxes(row), sc = ui.scroller.getBoundingClientRect()
   if (boxes.length && at) {
-    // 다단 자체의 손잡이: 첫 열의 블록들 아래 빈 곳에 마우스가 있을 때, 다단 왼쪽의 마우스 높이에 둔다.
-    // (열 안 블록의 손잡이 자리와 겹치지 않아야 마우스를 손잡이로 옮겨도 다단을 계속 가리킨다.
-    //  다른 열의 빈 곳에서는 숨긴다 — 그 왼쪽 틈은 열 너비를 조절하는 자리다.)
+    // Multi-column block's own handle: when the mouse is in empty space below the first column's blocks, place it left of the columns at mouse height.
+    // (It must not overlap a block handle inside a column, so moving the mouse to the handle still points at the columns.
+    //  Hide it in another column's empty space — the gap left of it is the column-width resize zone.)
     if (boxAtX(boxes, at.clientX) !== boxes[0]) return hideGutter()
     if (gutterId === b.id && !ui.gutter.hidden && ui.gutter.dataset.at === b.id) return
     gutterId = b.id
@@ -69,9 +69,9 @@ function showGutter(row, at = null) {
   gutterId = b.id
   const scale = getViewerZoom() / 100
   let mid = row.getBoundingClientRect().top + 14 * scale
-  // 첫 줄 글자의 가운데에 맞춘다(제목은 글자가 크고 콜아웃은 안쪽 여백이 있다)
+  // Align to the center of the first line's text (headings have larger text; callouts have inner padding)
   const t = b.type !== 'code' && b.type !== 'image' && row.querySelector(':scope > .txt, :scope > .body > .txt')
-  if (b.type === 'synced') mid = row.getBoundingClientRect().top + row.getBoundingClientRect().height / 2 // 동기화 블록 전체의 손잡이: 테두리 윗변에
+  if (b.type === 'synced') mid = row.getBoundingClientRect().top + row.getBoundingClientRect().height / 2 // handle for the whole synced block: at the top border edge
   else if (t) { const cs = getComputedStyle(t); mid = t.getBoundingClientRect().top + (parseFloat(cs.paddingTop) + (parseFloat(cs.lineHeight) || 24) / 2) * scale }
   const left = row.getBoundingClientRect().left + (parseFloat(row.style.getPropertyValue('--indent')) || 0) * 26 * scale - 48
   if (left < sc.left + 2) return hideGutter()
@@ -85,7 +85,7 @@ function hideGutter() {
   ui.gutter.hidden = true
   gutterId = null
 }
-/** ＋: 아래(Alt+클릭이면 위)에 새 블록을 만들고 블록 고르기 메뉴를 연다. */
+/** ＋: create a new block below (above with Alt+click) and open the block picker menu. */
 function onGutterAdd(e) {
   const b = gutterId && blockById(gutterId)
   if (!b) return

@@ -1,14 +1,14 @@
-// 노션 API 가져오기: 가져오기 대화상자 › 노션에서… . api.notion.com과 노션 첨부 파일 저장소(S3)를 가로채 가짜 서버로 돌린다(네트워크를 쓰지 않는다).
-// 가짜 서버는 Notion-Version 2026-03-11의 모양을 따른다: 검색(페이지 + 데이터 소스, 커서), 블록 자식(작은 page_size로 커서), 블록 · 페이지 조회,
-// 데이터베이스 → data_sources, 데이터 소스 스키마 · 조회, 25개를 넘는 관계형(페이지 속성 항목), 429 + Retry-After, 401.
-// 확인하는 것: 시크릿 오류 → 다시 입력, 맨 위 항목 고르기(블록 아래 페이지 · 행 · 인라인 DB는 빠진다), 블록 · 서식 · 멘션 변환, 다단 너비, 동기화 블록,
-// 파일 내려받기(자산) · 실패한 파일, 데이터베이스 속성 유형 · 상태 그룹 · 관계형 짝 · 롤업 · ID · 수식 값(날짜 글자 → 날짜), 요청 머리글, 한도 초과 뒤 다시 보내기,
-// 보기(GET /views → /views/{id}: 종류 · 정렬 · 필터(상대 날짜, 또는) · 보이는 속성 · 너비 · 순서 · 그룹 · 캘린더 · 타임라인),
-// 링크된 보기(빈 "New database" 데이터 소스는 빼고 원본마다 링크된 블록 · 공유하지 않은 원본은 건너뜀), 다른 데이터베이스를 비추는 보기,
-// 구성원(GET /users · 값에 딸린 사용자 · 멘션 글자 → 문서의 구성원, 작성자 · 고친 사람 · 사람 속성 · 멘션 · 필터가 같은 구성원을 가리킨다),
-// 댓글(GET /comments: 페이지 토론과 답글 · 블록 댓글 · 첨부만 있는 댓글 · 행의 댓글, 쓴 사람),
-// 실행 취소 한 번, 시크릿 기억(문서에는 없음), 스크립트 API(only · parent), 중간 중단(문서 그대로) → 이어서 가져오기(IndexedDB에 쌓은 응답 · 파일을 다시 써서
-// 요청이 줄고 결과는 처음부터 한 것과 같다, 고르기 화면이 지난번 고른 것을 되살린다, 끝나면 지운다), 남은 시간 · 끝날 시각 글.
+// Notion API import: import dialog › From Notion… . Intercept api.notion.com and the Notion attachment store (S3) and run a fake server (no network).
+// The fake server follows the Notion-Version 2026-03-11 shape: search (pages + data sources, cursor), block children (small page_size with cursor), block and page retrieval,
+// databases → data_sources, data-source schema and query, relations over 25 (page property items), 429 + Retry-After, 401.
+// Checks: bad secret → re-enter, picking top-level items (pages, rows, and inline DBs under blocks are omitted), block, formatting, and mention conversion, column widths, synced blocks,
+// file downloads (assets) and failed files, database property types · status groups · relation pairs · rollups · IDs · formula values (date text → date), request headers, retry after rate limiting,
+// views (GET /views → /views/{id}: kind · sorts · filters (relative dates, or) · visible properties · widths · order · groups · calendar · timeline),
+// linked views (excluding the empty "New database" data source; a linked block per source · unshared sources are skipped), views mirroring another database,
+// members (GET /users · users attached to values · mention text → document members; author, last editor, person properties, mentions, and filters point to the same members),
+// comments (GET /comments: page discussion and replies · block comments · attachment-only comments · row comments, with authors),
+// one Undo, secret remembered (not in the document), script API (only · parent), stop midway (document unchanged) → resume import (rewriting responses and files stored in IndexedDB
+// reduces requests and the result matches importing from scratch, picker screen restores the previous selection, deleted when finished), remaining-time and finish-time text.
 const H = require('./lib/harness'), { ok, eq } = H
 const TOKEN = 'ntn_test_secret_123'
 const IGNORE = /ERR_NAME_NOT_RESOLVED|ERR_INTERNET_DISCONNECTED|ERR_FILE_NOT_FOUND|status of (401|403|404|429)/
@@ -20,9 +20,9 @@ const T0 = '2026-01-02T03:04:05.000Z', T1E = '2026-02-03T04:05:06.000Z'
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const U = (n) => `${String(n).padStart(8, '0')}-0000-4000-8000-${String(n).padStart(12, '0')}`
 const dl = (id) => String(id).replace(/-/g, '')
-const KIM = U(900), LEE = U(901), GUEST = U(902), H1 = U(50) // Members: Kim · Lee는 Task 공간 Members(GET /users), Guest는 손님(멘션 Text · Comment Show Name으로만 Name을 안다)
+const KIM = U(900), LEE = U(901), GUEST = U(902), H1 = U(50) // Members: Kim · Lee are Task workspace members (GET /users), Guest is a guest (name known only from mention text and comment display name)
 
-// ---- 가짜 노션 작업 공간 ----
+// ---- Fake Notion workspace ----
 const HOME = U(1), CHILD = U(2), COLPAGE = U(3), LOOSE = U(4)
 const DB_TASKS = U(10), DS_TASKS = U(11), DB_PROJ = U(12), DS_PROJ = U(13), DS_HIDDEN = U(14)
 const RT1 = U(20), RT2 = U(21), RT3 = U(22), RP1 = U(30), RP2 = U(31)
@@ -88,19 +88,19 @@ setKids(HOME, [
   B('unsupported', { block_type: 'form' }),
   B('file', { caption: [], name: 'expired.bin', ...hosted('expired.bin') }),
 ], 'page_id')
-// Child에는 링크된 보기 둘: Tasks · Projects를 탭으로 보여 주는 것, 공유하지 않은 데이터 소스를 보여 주는 것
+// Child has two linked views: one showing Tasks and Projects as tabs, one showing an unshared data source
 setKids(CHILD, [B('synced_block', { synced_from: { type: 'block_id', block_id: syncOrig.id } }, [para('Synced text')]), para([rt('Child body '), men({ type: 'user', user: { object: 'user', id: GUEST } }, '@Guest')]),
   B('child_database', { title: '' }, null, { id: DB_LINK }), B('child_database', { title: '' }, null, { id: DB_LINK2 })], 'page_id')
-// 전체 페이지 데이터베이스(is_inline: false): 부모 페이지에는 링크만 남는다
+// Full-page database (is_inline: false): only a link remains on the parent page
 setKids(COLPAGE, [para('In column'), B('child_database', { title: 'Notes' }, null, { id: DB_NOTES })], 'page_id')
 setKids(LOOSE, [para('Loose body')], 'page_id')
 pageObj(HOME, { type: 'workspace', workspace: true }, 'Home', { icon: { type: 'emoji', emoji: '🏠' }, cover: { type: 'external', external: { url: 'https://example.com/home-cover.jpg' } } })
 pageObj(CHILD, { type: 'page_id', page_id: HOME }, 'Child', { icon: hosted('icon.png'), cover: { type: 'external', external: { url: 'https://example.com/cover.jpg' } }, last_edited_by: { object: 'user', id: GUEST } })
-// 노션 기본 아이콘: 지금 모양({type:'icon'}), 예전 모양(notion.so/icons 주소), 비슷한 것이 없는 이름
+// Notion default icons: current shape ({type:'icon'}), old shape (notion.so/icons URL), a name with no match
 pageObj(COLPAGE, { type: 'block_id', block_id: col2.id }, 'Column Page', { icon: { type: 'icon', icon: { name: 'graduate', color: 'lightgray' } } })
 pageObj(LOOSE, { type: 'workspace', workspace: true }, 'Loose', { icon: { type: 'external', external: { url: 'https://www.notion.so/icons/document_blue.svg?mode=light' } } })
 const ODD_ICON = { type: 'icon', icon: { name: 'qqzx-blorp', color: 'red' } }
-// 데이터베이스
+// Databases
 const DSPROPS_TASKS = {
   Name: { id: 'title', name: 'Name', type: 'title', title: {} },
   Status: { id: 'st%3A', name: 'Status', type: 'status', status: { options: [{ id: 's1', name: 'Not started', color: 'default' }, { id: 's2', name: 'In progress', color: 'blue' }, { id: 's3', name: 'Done', color: 'green' }],
@@ -157,7 +157,7 @@ const DBS = {
     created_time: T0, last_edited_time: T1E, data_sources: [{ id: DS_TASKS, name: 'Tasks' }] },
   [dl(DB_PROJ)]: { object: 'database', id: DB_PROJ, title: [rt('Projects')], parent: { type: 'workspace', workspace: true }, is_inline: false, in_trash: false, icon: ODD_ICON, cover: null,
     created_time: T0, last_edited_time: T1E, data_sources: [{ id: DS_PROJ, name: 'Projects' }] },
-  // 링크된 보기의 컨테이너: 노션이 만들어 둔 빈 데이터 소스("New database")만 data_sources에 있다
+  // Linked-view container: only the empty data source Notion created ("New database") is in data_sources
   [dl(DB_NOTES)]: { object: 'database', id: DB_NOTES, title: [rt('Notes')], parent: { type: 'page_id', page_id: COLPAGE }, is_inline: false, in_trash: false, icon: null, cover: null,
     created_time: T0, last_edited_time: T1E, data_sources: [{ id: DS_NOTES, name: 'Notes' }] },
   [dl(DB_LINK)]: { object: 'database', id: DB_LINK, title: [], parent: { type: 'page_id', page_id: CHILD }, is_inline: true, in_trash: false, icon: null, cover: null,
@@ -178,7 +178,7 @@ DSS[dl(DS_GHOST2)] = GHOST(DS_GHOST2, DB_LINK2)
 DSS[dl(DS_NOTES)] = { object: 'data_source', id: DS_NOTES, title: [rt('Notes')], parent: { type: 'database_id', database_id: DB_NOTES }, database_parent: { type: 'page_id', page_id: COLPAGE },
   properties: { Name: { id: 'title', name: 'Name', type: 'title', title: {} } }, in_trash: false, icon: null }
 const QUERY = { [dl(DS_TASKS)]: ROWS_TASKS, [dl(DS_PROJ)]: ROWS_PROJ, [dl(DS_GHOST)]: [], [dl(DS_GHOST2)]: [], [dl(DS_NOTES)]: [] }
-// 보기(GET /views?database_id → { object: 'view', id } 목록, GET /views/{id} → 보기). 필터 · 정렬은 속성 이름이나 id로 가리킨다
+// Views (GET /views?database_id → { object: 'view', id } list, GET /views/{id} → view). Filters and sorts refer to properties by name or id
 const VIEWS = {}, DBVIEWS = {}
 function V(db, ds, name, type, cfg = {}, more = {}) {
   const id = U(2000 + Object.keys(VIEWS).length)
@@ -196,17 +196,17 @@ V(DB_TASKS, DS_TASKS, 'By project', 'table', { group_by: { type: 'relation', pro
 V(DB_TASKS, DS_TASKS, 'Places', 'map', {})
 V(DB_TASKS, DS_TASKS, 'Plan', 'timeline', { date_property_id: 'du', preference: { zoom_level: 'week' }, show_table: true, table_properties: [{ property_id: 'st%3A', visible: true }, { property_id: 'title', visible: true }] })
 V(DB_PROJ, DS_PROJ, 'Projects', 'table', {})
-V(DB_PROJ, DS_TASKS, 'Tasks of projects', 'table', {}) // 다른 Databases(Tasks)를 비추는 Views
+V(DB_PROJ, DS_TASKS, 'Tasks of projects', 'table', {}) // Views mirroring another database (Tasks)
 V(DB_LINK, DS_TASKS, 'Open tasks', 'table', {}, { filter: { property: 'Status', status: { does_not_equal: 'Done' } }, sorts: [{ property: 'Name', direction: 'ascending' }] })
 V(DB_LINK, DS_PROJ, 'Project list', 'list', { properties: [{ property_id: 'tk', visible: true }] })
 V(DB_LINK2, DS_HIDDEN, 'Secret', 'table', {})
 V(DB_NOTES, DS_NOTES, 'All notes', 'table', {})
 const SEARCH = [PAGES[dl(HOME)], PAGES[dl(CHILD)], DSS[dl(DS_TASKS)], PAGES[dl(COLPAGE)], PAGES[dl(LOOSE)], ...ROWS_TASKS, DSS[dl(DS_PROJ)], ...ROWS_PROJ, DSS[dl(DS_GHOST)]]
 const ME = { object: 'user', id: U(800), type: 'bot', name: 'offidia import', bot: { owner: { type: 'workspace', workspace: true }, workspace_name: 'Test WS' } }
-const USERS = [ // 손님(GUEST)은 List에 없다
+const USERS = [ // Guest (GUEST) is not in the list
   { object: 'user', id: KIM, type: 'person', name: 'Kim', avatar_url: 'https://example.com/kim.png', person: { email: 'kim@example.com' } },
   { object: 'user', id: LEE, type: 'person', name: 'Lee', avatar_url: null, person: { email: 'lee@example.com' } }, ME]
-// 댓글(GET /comments?block_id): 페이지 토론(답글 하나), 제목 블록의 토론(손님 · 첨부만 있는 답글), 행의 댓글. 블록 id로 물어야 블록 댓글이 온다
+// Comments (GET /comments?block_id): page discussion (one reply), heading-block discussion (guest · attachment-only reply), row comments. Block comments only come when queried by block id
 const cmt = (n, parent, disc, by, text, at, extra = {}) => ({ object: 'comment', id: U(3000 + n), parent, discussion_id: U(3100 + disc), created_time: at, last_edited_time: at,
   created_by: { object: 'user', id: by }, rich_text: text ? [rt(text)] : [], attachments: [], display_name: { type: 'user', resolved_name: '' }, ...extra })
 const COMMENTS = {
@@ -269,7 +269,7 @@ function fakeNotion() {
   const N = fakeNotion()
   const T = await H.open({ kind: 'empty+hook', edit: true, ignore: IGNORE, timeout: 15000 })
   const { page, ctx } = T
-  // 그 밖의 바깥 주소(그림 · 커버 · 임베드)는 네트워크 없이 빈 응답으로. 경로는 나중에 건 것이 먼저 걸린다
+  // Other external URLs (images, covers, embeds) get an empty response with no network. Routes registered later match first
   await ctx.route(/^https?:\/\//, (route) => route.fulfill({ status: 200, headers: { 'content-type': /\.(png|jpe?g)(\?|$)/.test(route.request().url()) ? 'image/png' : 'text/html' }, body: /\.(png|jpe?g)(\?|$)/.test(route.request().url()) ? PNG : '' }))
   await ctx.route(/^https:\/\/api\.notion\.com\//, N.handle)
   await ctx.route(/^https:\/\/prod-files-secure\.s3\.us-west-2\.amazonaws\.com\//, N.files)
@@ -281,7 +281,7 @@ function fakeNotion() {
   const n0 = (await doc()).pages.length
   N.once429.add(`POST /v1/data_sources/${dl(DS_TASKS)}/query`)
 
-  // ---- 대화상자: 가져오기 › 노션에서… › 시크릿(틀림 → 다시) › 고르기 ----
+  // ---- Dialog: Import › From Notion… › secret (wrong → retry) › picker ----
   await ev('openImportDialog()')
   await btn('From Notion').click()
   await page.waitForSelector('.modal .ni-token')
@@ -311,14 +311,14 @@ function fakeNotion() {
   ok(/Child › Linked view — couldn't read the source database/.test(summary), 'summary: linked view whose source is not shared', summary)
   await btn('OK').click()
 
-  // ---- 요청 ----
+  // ---- Requests ----
   const api = N.log.filter((x) => !x.key.startsWith('S3 '))
   ok(api.filter((x) => x.auth === 'Bearer ' + TOKEN).every((x) => x.ver === '2026-03-11') && api.some((x) => x.auth === 'Bearer ' + TOKEN), 'requests: Notion-Version 2026-03-11 with the bearer secret', [...new Set(api.map((x) => x.ver))])
   const q = N.log.filter((x) => x.key === `POST /v1/data_sources/${dl(DS_TASKS)}/query`)
   ok(q.length >= 3 && q[1].at - q[0].at >= 900, 'rate limit: 429 → waits Retry-After and sends again (then pages through)', q.map((x) => x.at - q[0].at))
   ok(N.log.filter((x) => x.key === 'POST /v1/search').length === Math.ceil(SEARCH.length / 4), 'search: follows next_cursor to the end')
 
-  // ---- 문서: 페이지 나무 ----
+  // ---- Document: page tree ----
   const d = await doc()
   const byTitle = (t) => d.pages.filter((p) => p.title === t)
   const one = (t) => byTitle(t)[0]
@@ -332,7 +332,7 @@ function fakeNotion() {
   ok(/^asset:img-/.test(child.icon) && d.assets[child.icon.slice(6)] && /^data:image\/png/.test(d.assets[child.icon.slice(6)]), 'look: hosted icon is downloaded into an asset', child.icon)
   eq('look: created / edited time from Notion', [home.created, home.updated], [T0, T1E])
 
-  // ---- 블록 ----
+  // ---- Blocks ----
   const hb = home.blocks
   const find = (fn) => hb.find(fn)
   const h1 = find((b) => b.type === 'h1')
@@ -378,7 +378,7 @@ function fakeNotion() {
   ok(find((b) => b.type === 'p' && b.html === `<a href="#p/${child.id}" data-page="${child.id}">Child</a>`), 'block: link_to_page → page mention')
   ok(!hb.some((b) => b.type === 'file'), 'block: file that failed to download is left out')
 
-  // ---- 데이터베이스 ----
+  // ---- Databases ----
   const props = Object.fromEntries(tasks.db.props.map((p) => [p.name, p]))
   const pprops = Object.fromEntries(projects.db.props.map((p) => [p.name, p]))
   eq('db: property types', ['Name', 'Status', 'Tags', 'Due', 'Done', 'Est', 'Link', 'Owner', 'Attach', 'Score', 'Project', 'Proj count', 'ID', 'Note', 'Created', 'Kind', 'Author'].map((n) => props[n] && props[n].type),
@@ -410,7 +410,7 @@ function fakeNotion() {
   eq('db: icon', tasks.icon, '✅')
   eq('formula: date text → date property', [props.When.type, r1.props[props.When.id], r2.props[props.When.id]], ['date', '2026-04-01', '2026-04-02T15:30'])
 
-  // ---- 보기 ----
+  // ---- Views ----
   const tv = tasks.db.views, vb = (name) => tv.find((v) => v.name === name)
   eq('views: names and types in Notion order (map → table)', tv.map((v) => [v.name, v.type]), [['All', 'table'], ['Board', 'board'], ['Cal', 'calendar'], ['By project', 'table'], ['Places', 'table'], ['Plan', 'timeline']])
   const all = vb('All')
@@ -427,7 +427,7 @@ function fakeNotion() {
   eq('view: timeline date · zoom · table columns', [pl.date, pl.timeline.unit, pl.timeline.cols], [props.Due.id, 'week', [props.Status.id]])
   eq('views: other database keeps only its own views', projects.db.views.map((v) => v.name), ['Projects'])
 
-  // ---- 구성원 · 작성자 · 멘션 · 댓글 ----
+  // ---- Members · authorship · mentions · comments ----
   eq('people: only the members the import points at, linked by Notion id (guest named by the mention)', ppl.map((x) => [x.name, x.notion, x.email || '']).sort(),
     [['Guest', dl(GUEST), ''], ['Kim', dl(KIM), 'kim@example.com'], ['Lee', dl(LEE), 'lee@example.com']])
   ok(/^(asset:img-|https:\/\/example\.com\/kim\.png$)/.test(who('Kim').avatar || '') && !who('Lee').avatar, 'people: avatar (downloaded, else its address) · none when Notion has none', ppl)
@@ -441,7 +441,7 @@ function fakeNotion() {
   eq('comments: on a database row', thr(r1), [['', [['Row note', who('Lee').id, '2026-01-07T00:00:00.000Z']]]])
   ok(N.log.some((x) => x.key === 'GET /v1/comments') && !thr(child).length, 'comments: asked per page and block · none where Notion has none')
 
-  // ---- 링크된 보기 ----
+  // ---- Linked views ----
   ok(!d.pages.some((p) => p.title === 'New database'), 'linked view: the empty "New database" source is not imported', d.pages.map((p) => p.title))
   const lks = child.blocks.filter((b) => b.type === 'database')
   eq('linked view: one linked block whose tabs show different sources, in tab order', lks.map((b) => [b.db, b.views.map((v) => [v.name, v.type, v.db || null])]),
@@ -449,7 +449,7 @@ function fakeNotion() {
   eq('linked view: its own filter and sort', [lks[0].views[0].filters, lks[0].views[0].sorts], [[{ prop: props.Status.id, op: 'is_not', value: opt(props.Status, 'Done') }], [{ prop: 'title', desc: false }]])
   ok(new Set([...tv, ...lks.flatMap((b) => b.views)].map((v) => v.id)).size === tv.length + 2, 'linked view: view ids are unique in the document')
 
-  // ---- 화면 ----
+  // ---- Screen ----
   ok(await page.evaluate(() => location.hash), 'opens the first imported page')
   await page.waitForSelector('.blk')
   ok(await page.evaluate(() => document.querySelectorAll('.blocks .blk').length > 20), 'render: Home page draws its blocks')
@@ -484,7 +484,7 @@ function fakeNotion() {
   await page.waitForTimeout(200)
   eq('render: back to the first tab', (await lkState())[0].slice(0, 3), [tasks.id, 'Tasks', ['*Open tasks', 'Project list']])
 
-  // ---- 시크릿: 기억은 이 브라우저에만 ----
+  // ---- Secret: remembered only in this browser ----
   eq('secret: remembered in localStorage when asked', await page.evaluate(() => JSON.parse(localStorage.getItem('offidia:notion') || 'null')), { token: TOKEN })
   ok(!(await page.evaluate(() => window.offidia.serialize())).includes(TOKEN), 'secret: never in the saved file')
   await ev('void notionImportFlow()')
@@ -492,14 +492,14 @@ function fakeNotion() {
   eq('secret: next time the dialog is filled in', await page.evaluate(() => [document.querySelector('.ni-token').value, document.querySelector('.ni-keep').checked]), [TOKEN, true])
   await btn('Cancel').click()
 
-  // ---- 실행 취소 한 번 ----
+  // ---- One Undo ----
   await page.evaluate(() => document.activeElement && document.activeElement.blur())
   await page.keyboard.press('Control+z'); await page.waitForTimeout(250)
   eq('undo: one step removes the whole import', (await doc()).pages.length, n0)
   await page.keyboard.press('Control+Shift+z'); await page.waitForTimeout(250)
   eq('redo: brings it back', (await doc()).pages.length, n0 + 12)
 
-  // ---- 스크립트 API: only · parent ----
+  // ---- Script API: only · parent ----
   const homeId = home.id
   const pApi = page.evaluate(({ tok, id, parent }) => window.offidia.importNotion({ token: tok, only: [id], parent }), { tok: TOKEN, id: LOOSE, parent: homeId })
   await page.evaluate((id) => { location.hash = '#p/' + id }, homeId)
@@ -513,13 +513,13 @@ function fakeNotion() {
   const hb2 = d2.pages.find((p) => p.id === homeId).blocks
   ok(sub && hb2[hb2.length - 1].type === 'page' && hb2[hb2.length - 1].page === sub.id, 'api: parent page gets a link block to it')
 
-  // ---- 남은 시간 글 ----
-  // 남은 시간: 페이지(10초씩) · 행(1초씩) 따로 잰 평균 × 남은 수. 끝날 시각은 천천히 따라가고 글은 3초마다
+  // ---- Remaining-time text ----
+  // Remaining time: average measured separately for pages (10s each) and rows (1s each) × remaining count. Finish time follows slowly; text updates every 3s
   const TC = await page.evaluate(() => new Date(2026, 0, 1, 15, 0).getTime())
   await ev(`window.__eta = { n: 20, est: 70, estK: { page: 30, row: 40 }, nK: { page: 10, row: 10 }, rate: { page: [100000, 10], row: [10000, 10] }, replayed: 0, eta: { end: 0, at: 0, shown: 0, text: '' } }`)
   const clock = (ms) => page.evaluate((t) => new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }), ms)
   eq('eta: pages and rows are timed apart → time left and clock time', await ev(`notionEta(window.__eta, ${TC})`), `20 / 70 · About 4 min left · done around ${await clock(TC + 230000)}`)
-  await ev('window.__eta.rate.row = [100000, 10]') // 행이 갑자기 열 배 느려짐 → 목표는 20 × 10초 + 30 × 10초 ≈ 8분
+  await ev('window.__eta.rate.row = [100000, 10]') // rows suddenly 10× slower → target is 20 × 10s + 30 × 10s ≈ 8 min
   eq('eta: the text holds for 3 seconds', await ev(`notionEta(window.__eta, ${TC + 1000})`), `20 / 70 · About 4 min left · done around ${await clock(TC + 230000)}`)
   ok(/About 4 min left · /.test(await ev(`notionEta(window.__eta, ${TC + 3000})`)), 'eta: a sudden change does not jump the estimate at once', await ev('window.__eta.eta.text'))
   ok(/About 8 min left · /.test(await ev(`notionEta(window.__eta, ${TC + 300000})`)), 'eta: it settles on the new pace', await ev('window.__eta.eta.text'))
@@ -530,7 +530,7 @@ function fakeNotion() {
   const staleCase = (exp, files) => ev(`notionStale({ results: [{ image: { file: { url: 'https://s3.example/x.png?sig=1', expiry_time: '${exp}' } } }] }, new Set(${JSON.stringify(files)}))`)
   eq('resume: a saved response with an expired file link is asked again unless that file was saved', [await staleCase('2000-01-01T00:00:00Z', []), await staleCase('2000-01-01T00:00:00Z', ['https://s3.example/x.png']), await staleCase('2999-01-01T00:00:00Z', [])], [true, false, false])
 
-  // ---- 중간 중단: 문서는 그대로, 읽은 것은 남는다 ----
+  // ---- Stop midway: document unchanged, what was read remains ----
   const idbCount = () => page.evaluate(() => new Promise((resolve) => {
     const r = indexedDB.open('offidia-notion')
     r.onsuccess = () => {
@@ -564,7 +564,7 @@ function fakeNotion() {
   const firstRun = apiSince(mark)
   N.delay.delete(QKEY)
 
-  // ---- 고르기 화면: 지난번 가져오기를 되살린다(시작하지 않고 닫아도 남는다) ----
+  // ---- Picker screen: restores the previous import (remains even if closed without starting) ----
   await ev('openImportDialog()')
   await btn('From Notion').click()
   await page.waitForSelector('.modal .ni-token')
@@ -577,19 +577,19 @@ function fakeNotion() {
   await btn('Cancel').click()
   eq('pick: closing it keeps what was read', (await idbCount()).run, 1)
 
-  // ---- 이어서 가져오기 ----
+  // ---- Resume import ----
   mark = N.log.length
   const pRes = page.evaluate(({ tok, id }) => window.offidia.importNotion({ token: tok, only: [id] }), { tok: TOKEN, id: HOME })
   await modalTitle('Notion import complete')
   await btn('OK').click()
   const resumed = await pRes, resumedApi = apiSince(mark)
-  const viewKeys = firstRun.filter((k) => /^GET \/v1\/views\/\w/.test(k)) // Views 하나씩(List은 로그 키에 Databases id가 없어 뺀다)
+  const viewKeys = firstRun.filter((k) => /^GET \/v1\/views\/\w/.test(k)) // Views one by one (list excluded: log keys carry no database id)
   ok(viewKeys.length >= 7 && viewKeys.every((k) => !resumedApi.includes(k)), 'resume: what was read before the stop is not asked again', viewKeys.filter((k) => resumedApi.includes(k)))
   ok(resumedApi.includes(QKEY), 'resume: goes on from where it stopped')
   for (let i = 0; i < 40 && (await idbCount()).res; i++) await sleep(50)
   eq('resume: cleared after it finishes', await idbCount(), { res: 0, file: 0, run: 0 })
 
-  // ---- 처음부터 다시: 결과가 같다 ----
+  // ---- From scratch again: same result ----
   mark = N.log.length
   const pFresh = page.evaluate(({ tok, id }) => window.offidia.importNotion({ token: tok, only: [id] }), { tok: TOKEN, id: HOME })
   await modalTitle('Notion import complete')
@@ -602,7 +602,7 @@ function fakeNotion() {
   const shape = (pg) => pg.blocks.map((b) => b.type + (b.src ? ':' + b.src : '') + (b.type === 'database' ? ':' + d3.pages.filter((x) => x.parent === b.db).map((x) => x.title).join('|') : ''))
   ok(homes.length === 2 && JSON.stringify(shape(homes[0])) === JSON.stringify(shape(homes[1])), 'resume: the resumed page is block for block the same (files too)', homes.map(shape))
 
-  // ---- 접어 두고 편집하기 · 가져오는 중 미리 보기 ----
+  // ---- Collapse and edit · preview while importing ----
   await page.evaluate((id) => { location.hash = '#p/' + id }, homeId)
   await page.waitForTimeout(200)
   const nBefore = (await doc()).pages.length

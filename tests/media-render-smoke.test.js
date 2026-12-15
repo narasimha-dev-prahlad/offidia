@@ -1,5 +1,5 @@
-// 미디어 블록 연기 시험: /파일 → 파일 고르기로 파일 블록 만들기, 그리고 북마크·임베드·오디오·파일·동영상·PDF 블록이
-// 밝은/어두운 화면에서 모두 그려지는지. 바깥 주소로 나가는 요청은 막는다(오프라인에서도 같은 결과).
+// Media block smoke test: /File → file picker to create a file block, and bookmark · embed · audio · file · video · PDF blocks
+// all render in light and dark screens. Outgoing requests are blocked (same result offline).
 const H = require('./lib/harness'), { ok } = H
 const fs = require('fs'), path = require('path')
 ;(async () => {
@@ -22,7 +22,7 @@ const fs = require('fs'), path = require('path')
     return { ctx, page }
   }
 
-  // /파일 → 올리기 → 파일 블록
+  // /File → Upload → File block
   {
     const { ctx, page } = await newPage({ viewport: { width: 1100, height: 900 } })
     await page.evaluate(() => window.offidia.loadDoc({ format: 'offidia/notes', pages: [{ id: 'p1', title: 't', blocks: [{ id: 'a', type: 'p', html: '' }] }] }))
@@ -42,7 +42,7 @@ const fs = require('fs'), path = require('path')
     await ctx.close()
   }
 
-  // 모든 미디어 블록이 그려진다(밝게/어둡게)
+  // All media blocks render (light/dark)
   const BLOCKS = [
     { id: 'b1', type: 'bookmark', url: 'https://www.youtube.com/watch?v=jNQXAC9IVRw' },
     { id: 'b2', type: 'bookmark', url: 'https://en.wikipedia.org/wiki/Notion_(productivity_software)' },

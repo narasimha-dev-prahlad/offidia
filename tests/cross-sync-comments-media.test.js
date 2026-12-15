@@ -1,4 +1,4 @@
-// 머지 교차 점검: 동기화 블록 × 댓글, 미디어 × 블록 링크/검색, 버튼
+// Merge cross-check: synced blocks × comments, media × block links/search, buttons
 const H = require('./lib/harness'), { chromium, ok } = H
 H.prep({'test-w08.html':'empty'})
 const fs = require('fs'), path = require('path'), os = require('os')
@@ -41,21 +41,21 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-doc', title: 'T'
   await page.click('[data-edit="a1"]'); await page.keyboard.type('z'); await page.waitForTimeout(700)
   A = await pg('pA')
   ok(A.blocks.find((b) => b.id === 's1k').html.includes('data-comment="cmI"') && A.comments.length === 2, 'threads survive edit on original page', A.comments)
-  // 스레드를 지우면 사본의 표시도 사라진다
+  // Deleting the thread also removes the mark in the copy
   await page.click('.txt span[data-comment="cmI"]'); await page.waitForTimeout(200)
   ok(await ev(() => !!document.querySelector('.cm-pop .cm-thread')), 'inline thread opens in synced block')
   await page.click('.cm-pop .cm-btn.danger'); await page.waitForTimeout(300)
   A = await pg('pA'); B = await pg('pB')
   ok(A.comments.length === 1 && !A.blocks.find((b) => b.id === 's1k').html.includes('data-comment') && !B.blocks.find((b) => b.id.startsWith('s1k')).html.includes('data-comment'), 'deleting thread clears marks in all copies', [A.comments, B.blocks])
   await page.keyboard.press('Escape')
-  // 검색: 미디어·버튼 글
+  // Search: media · button text
   for (const [q, what] of [['walrusbookmark', 'bookmark'], ['pressme', 'button']]) {
     await page.keyboard.press('Control+p'); await page.keyboard.type(q); await page.waitForTimeout(120)
     const r = await ev(() => [...document.querySelectorAll('.search .res')].map((e) => e.textContent))
     ok(r.length === 1 && r[0].includes('Alpha'), 'search finds ' + what + ' text', r)
     await page.keyboard.press('Escape'); await page.waitForTimeout(80)
   }
-  // 블록 메뉴에 양쪽 항목
+  // Menu items on both sides in the block menu
   { const box = await page.locator('.blk[data-id="bm"]').boundingBox(); await page.mouse.move(box.x + 30, box.y + 8); await page.mouse.move(box.x + 20, box.y + 10)
     const g = await page.locator('.gutter .g-handle').boundingBox(); await page.mouse.click(g.x + g.width / 2, g.y + g.height / 2); await page.waitForTimeout(150) }
   const labels = await ev(() => [...document.querySelectorAll('.menu .item .lb')].map((e) => e.firstChild.textContent))

@@ -1,6 +1,6 @@
-// 펼친 팝업의 여는 단추를 다시 누르면 닫히기만 한다(ui-menu.js popRepress).
-// 예전에는 문서의 mousedown이 팝업을 닫은 뒤 단추의 click(손잡이는 pointerup)이 곧바로 다시 열어 펼침 움직임만 되풀이됐다.
-// 메뉴 · DB 팝오버 · 아이콘 고르기 · 수식 창 · 날짜 칩 · 손잡이 메뉴 · 서식 막대의 색, 그리고 세 번째 누름은 다시 여는지.
+// Pressing the button that opened an expanded popup again only closes it (ui-menu.js popRepress).
+// Previously the document mousedown closed the popup, then the button click (pointerup for handles) reopened it at once, replaying only the opening motion.
+// Menus · DB popovers · icon picker · equation window · date chips · handle menus · format-bar color, and whether a third press reopens.
 const H = require('./lib/harness'), { ok } = H
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const DOC = {
@@ -21,7 +21,7 @@ const DOC = {
   const { browser, page, errs } = await H.open({ edit: true })
   await page.evaluate((d) => { window.offidia.loadDoc(d); location.hash = '#p/a' }, DOC)
   await sleep(400)
-  // 메뉴 · 팝오버 · 수식 창이 body에 붙는 횟수(다시 열리면 는다)
+  // How often menus, popovers, and equation windows attach to body (increases on reopen)
   await page.evaluate(() => {
     window.__adds = 0
     new MutationObserver((rs) => { for (const r of rs) for (const n of r.addedNodes) if (n.nodeType === 1 && n.matches('.menu, .dbpop, .texpop')) window.__adds++ }).observe(document.body, { childList: true })
@@ -37,76 +37,76 @@ const DOC = {
     await zero()
     await press(sel, before)
     const second = await open(), n = await adds()
-    ok(first && !second && n === 0, `${name}: 펼친 채 다시 누르면 닫히기만(다시 열리지 않음)`, { first, second, adds: n })
+    ok(first && !second && n === 0, `${name}: pressing again while open only closes it (does not reopen)`, { first, second, adds: n })
     await press(sel, before)
-    ok(await open(), `${name}: 그Next 누름은 다시 연다`)
+    ok(await open(), `${name}: the next press reopens it`)
     await reset()
   }
 
-  await twice('위 막대 More', 'button[title="More"]')
-  await twice('사이드바 Document 메뉴', '.ws-name')
-  await twice('사이드바 Page menu', '.tnode[data-id="a"] button[title="Note menu"]', () => page.hover('.tnode[data-id="a"]'))
-  await twice('Blocks 손잡이(pointerup에서 연다)', '.gutter .g-handle', () => page.hover('.blk[data-id="p1"]'))
-  await twice('Page Icons 고르기', '.page-icon')
-  await twice('Inline equation 창', '.imath')
-  await twice('Date 칩', '.blk[data-id="p1"] time')
-  await twice('DB Select 칸', '.db-tr[data-row="r1"] [data-prop="st"]')
-  await twice('DB Date 칸', '.db-tr[data-row="r1"] [data-prop="dt"]')
-  await twice('DB 열 머리', '.db-th[data-prop="st"] .pn')
+  await twice('Top bar More', 'button[title="More"]')
+  await twice('Sidebar document menu', '.ws-name')
+  await twice('Sidebar page menu', '.tnode[data-id="a"] button[title="Note menu"]', () => page.hover('.tnode[data-id="a"]'))
+  await twice('Block handle (opens on pointerup)', '.gutter .g-handle', () => page.hover('.blk[data-id="p1"]'))
+  await twice('Page icon picker', '.page-icon')
+  await twice('Inline equation window', '.imath')
+  await twice('Date chip', '.blk[data-id="p1"] time')
+  await twice('DB select field', '.db-tr[data-row="r1"] [data-prop="st"]')
+  await twice('DB date field', '.db-tr[data-row="r1"] [data-prop="dt"]')
+  await twice('DB column header', '.db-th[data-prop="st"] .pn')
   await twice('DB Filter', '.db-filter')
   await press('.db-sort')
-  await twice('DB Sort 배지', '.db-sort-add')
+  await twice('DB sort badge', '.db-sort-add')
   await press('.db-sort')
   await twice('DB View settings', '.db-more')
   await twice('DB Add view', '.db-tab.add')
-  await twice('DB Now Views 탭', '.db-tab.on')
+  await twice('DB current view tab', '.db-tab.on')
   await twice('DB Templates', '.db-new-more')
 
-  // 메뉴 항목이 같은 자리에 메뉴를 다시 열어도(켜고 끄는 항목) 여는 단추는 그 메뉴를 닫는다
+  // Even when a menu item reopens a menu in place (a toggle item), the opening button closes that menu
   await press('button[title="More"]')
   await page.click('.menu .item:has-text("Small text")'); await sleep(60)
   const reopened = await open()
   await zero()
   await press('button[title="More"]')
-  ok(reopened && !(await open()) && (await adds()) === 0, 'More: 항목을 켜고 끈 뒤에도 단추를 다시 누르면 닫히기만', { reopened })
+  ok(reopened && !(await open()) && (await adds()) === 0, 'More: pressing the button again only closes it even after toggling an item', { reopened })
   await reset()
 
-  // 팝업 안 단추가 연 메뉴: 서식 막대의 색
+  // Menu opened by a button inside a popup: format-bar color
   await page.evaluate(() => {
     const t = document.querySelector('.blk[data-id="p2"] [data-edit]').firstChild, r = document.createRange()
     r.setStart(t, 0); r.setEnd(t, 5); getSelection().removeAllRanges(); getSelection().addRange(r)
   })
   await page.waitForSelector('.fmtbar')
   const found = await page.evaluate(() => { const b = [...document.querySelectorAll('.fmtbar button')].find((x) => /color/i.test(x.title || '')); if (b) b.dataset.t = 'color'; return !!b })
-  ok(found, '서식 막대에 색 단Add 있다')
+  ok(found, 'Format bar has a color button')
   if (found) {
     await press('.fmtbar button[data-t="color"]')
     const f1 = await open()
     await zero()
     await press('.fmtbar button[data-t="color"]')
-    ok(f1 && !(await open()) && (await adds()) === 0, '서식 막대 색: 펼친 채 다시 누르면 닫히기만', { f1 })
-    ok(await page.evaluate(() => !!document.querySelector('.fmtbar')), '서식 막대 색: 서식 막대는 그대로')
+    ok(f1 && !(await open()) && (await adds()) === 0, 'Format bar color: pressing again while open only closes it', { f1 })
+    ok(await page.evaluate(() => !!document.querySelector('.fmtbar')), 'Format bar color: format bar stays as is')
     await press('.fmtbar button[data-t="color"]')
-    ok(await open(), '서식 막대 색: 그Next 누름은 다시 연다')
+    ok(await open(), 'Format bar color: the next press reopens it')
   }
   await reset()
 
-  // 키보드로 연 메뉴도 마우스로 여는 단추를 누르면 닫힌다
+  // A menu opened by keyboard also closes when the opening button is pressed with the mouse
   await page.focus('button[title="More"]')
   await page.keyboard.press('Enter'); await sleep(60)
   const kb = await open()
   await zero()
   await press('button[title="More"]')
-  ok(kb && !(await open()) && (await adds()) === 0, '키Board로 연 More: 단추를 누르면 닫히기만', { kb })
+  ok(kb && !(await open()) && (await adds()) === 0, 'More opened by keyboard: pressing the button only closes it', { kb })
   await reset()
 
-  // 다른 단추를 누르면 그 단추의 팝업으로 바뀐다(막지 않는다)
+  // Pressing another button switches to that button's popup (not blocked)
   await press('.db-filter')
   await press('.db-more')
-  ok(await page.evaluate(() => !!document.querySelector('body > .dbpop')), '열린 팝업이 있어도 다른 단추는 제 팝업을 연다')
+  ok(await page.evaluate(() => !!document.querySelector('body > .dbpop')), 'Another button opens its own popup even when one is open')
   await reset()
 
-  ok(!errs.length, 'Page 오류 None', errs)
+  ok(!errs.length, 'No page errors', errs)
   await browser.close()
   process.exit(H.fails() ? 1 : 0)
-})().catch((e) => { console.log('FAIL 예외: ' + (e && e.stack || e)); process.exit(1) })
+})().catch((e) => { console.log('FAIL exception: ' + (e && e.stack || e)); process.exit(1) })

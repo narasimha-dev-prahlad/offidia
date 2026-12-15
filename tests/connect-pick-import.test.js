@@ -1,11 +1,11 @@
-// 연결 안내의 "Choose file…"에서 offidia 문서가 아닌 파일을 골랐을 때(GitHub 이슈 #2: Markdown을 열려고 편집 단추의 선택 창에서 .md를 고른다)
-// - 쓰기 권한을 묻지 않는다(문서가 아닌 파일에 쓰기를 허락받지 않는다)
-// - Markdown · 보통 HTML이면 "Import as notes"를 권하고, 고르면 연결 없이 편집으로 들어가 페이지로 가져온다
-// - 취소하면 아무것도 바뀌지 않는다(보기 모드 그대로) · 가져올 수 없는 파일은 이 HTML 파일을 고르라고만 알린다
-// - Ctrl+S에서 골라 가져와도 사본을 내려받지 않는다 · 이 HTML 파일을 고르면 예전처럼 연결한다
-// - 보기 모드에서 .md · 폴더 · 보통 HTML을 끌어다 놓으면 알림만 띄우지 않고 가져오기로 이어진다(연결 안내 → 연결 없이 편집)
-// - 헷갈리지 않게: 연결 안내 끝줄 "다른 파일을 열려면 [가져오기…]" → 선택 창 없이 연결 없이 편집 + 가져오기 대화상자(Ctrl+S에서도 내려받지 않는다)
-// - 진짜 FileSystemFileHandle(끌어다 놓기로 받은 핸들)로도 같다: .md는 권한을 묻지 않고, 이 HTML 파일은 예전처럼 쓰기 권한을 묻는다
+// When a file that is not an offidia document is picked in "Choose file..." of the connect guide (GitHub issue #2: picking .md in the edit button picker to open Markdown)
+// - Does not ask for write permission (permission to write a non-document file is never granted)
+// - For Markdown · plain HTML, suggests "Import as notes"; picking it enters editing without connecting and imports the page
+// - Cancelling changes nothing (view mode stays) · for a file that cannot be imported, only says to pick this HTML file
+// - Picking and importing from Ctrl+S also downloads no copy · picking this HTML file connects as before
+// - Dropping .md · a folder · plain HTML in view mode continues to import instead of only showing a notice (connect guide → edit without connecting)
+// - To avoid confusion: the last line of the connect guide "다른 파일을 열려면 [가져오기…]" → edit without connecting + import dialog, with no file picker (no download from Ctrl+S either)
+// - The same with a real FileSystemFileHandle (a handle received by dropping): .md asks no permission, and this HTML file asks for write permission as before
 const H = require('./lib/harness'), { ok, eq } = H
 const fs = require('fs'), path = require('path')
 
@@ -17,7 +17,7 @@ put('笔记/子目录/子页面.md', '# 子页面\n\n返回 [上级](../创新�
 const MDFILE = put('单个.md', '# 单个文件\n\n正文\n')
 const WEB = put('web.html', '<html><head><title>Web page</title></head><body><p>web body</p></body></html>')
 
-// 선택 창 대신: window.__pick = { name, text }를 고른 것으로 돌려준다(없으면 취소). 권한 요청은 __perm에 남긴다
+// Instead of a file picker: returns window.__pick = { name, text } as the pick (nothing = cancel). Permission requests are left in __perm
 const PICK = () => {
   window.__perm = []
   window.__pick = null
@@ -70,7 +70,7 @@ const PICK = () => {
   ok(await page.evaluate(() => typeof window.showOpenFilePicker === 'function'), 'setup: file access is available')
   eq('setup: view mode', await ev('S.mode'), 'view')
 
-  // ---- 0. 연결 안내의 끝줄: 다른 파일을 열려면 [가져오기…] → 연결 없이 편집 + 가져오기 대화상자 → 파일 선택… → .md ----
+  // ---- 0. Last line of the connect guide: "다른 파일을 열려면 [가져오기…]" → edit without connecting + import dialog → Choose file... → .md ----
   await page.click('.mode-btn')
   await title('Save to this file in real time')
   ok(/To open other files such as Markdown or Word, use Import…/.test(await page.textContent('.modal .sc-import')), 'guide: says how to open other files (import)', await page.textContent('.modal'))
@@ -82,7 +82,7 @@ const PICK = () => {
   await chooser.setFiles(MDFILE)
   await done()
   ok((await titles()).includes('单个文件'), 'guide → import → Choose file…: the Markdown file came in as a page', await titles())
-  // Ctrl+S의 안내에서도: 가져오기로 가고 사본을 내려받지 않는다
+  // From the Ctrl+S guide too: goes to import and downloads no copy
   await reset()
   await page.keyboard.press('Control+s')
   await title('Save to this file in real time')
@@ -93,7 +93,7 @@ const PICK = () => {
   eq('ctrl+s guide → import: no download, edit mode, not connected', [downloads, (await state()).mode, (await state()).connected], [0, 'edit', false])
   await reset()
 
-  // ---- 1. 편집 → 파일 선택… → .md: 쓰기 권한을 묻지 않고 가져오기를 권한다 ----
+  // ---- 1. Edit → Choose file... → .md: suggests importing without asking for write permission ----
   await page.click('.mode-btn')
   await title('Save to this file in real time')
   await pick({ name: '创新平台设计.md', text: MD })
@@ -109,7 +109,7 @@ const PICK = () => {
   ok(pg && pg.blocks.filter((b) => b.type === 'bullet').length === 2, 'md: the page has the Markdown content', pg && pg.blocks)
   eq('md: edit mode without connecting, still no write permission', await state(), { mode: 'edit', connected: false, perm: [], modal: false })
 
-  // ---- 2. 취소: 아무것도 바뀌지 않는다 ----
+  // ---- 2. Cancel: nothing changes ----
   await reset()
   const n0 = (await titles()).length
   await page.click('.mode-btn'); await title('Save to this file in real time')
@@ -119,7 +119,7 @@ const PICK = () => {
   await page.waitForFunction(() => !document.querySelector('.modal-back'))
   eq('cancel: still view mode, nothing imported, no permission asked', [await state(), (await titles()).length], [{ mode: 'view', connected: false, perm: [], modal: false }, n0])
 
-  // ---- 3. 보통 HTML: 가져오기를 권한다 ----
+  // ---- 3. Plain HTML: suggests importing ----
   await page.click('.mode-btn'); await title('Save to this file in real time')
   await pick({ name: 'web.html', text: fs.readFileSync(WEB, 'utf8') })
   await press('Choose file…'); await title('Not an offidia document')
@@ -127,7 +127,7 @@ const PICK = () => {
   await press('Import as notes'); await done()
   ok((await titles()).includes('Web page') && (await state()).perm.length === 0, 'plain html: imported as a page without asking for write permission')
 
-  // ---- 4. 가져올 수 없는 파일: 이 HTML 파일을 고르라고만 알린다 ----
+  // ---- 4. A file that cannot be imported: only says to pick this HTML file ----
   await reset()
   await page.click('.mode-btn'); await title('Save to this file in real time')
   await pick({ name: 'report.pdf', text: '%PDF-1.4' })
@@ -137,7 +137,7 @@ const PICK = () => {
   await page.waitForFunction(() => !document.querySelector('.modal-back'))
   eq('pdf: stays in view mode', (await state()).mode, 'view')
 
-  // ---- 5. Ctrl+S → 파일 선택… → .md: 가져오고, 사본을 내려받지 않는다 ----
+  // ---- 5. Ctrl+S → Choose file... → .md: imports and downloads no copy ----
   await page.keyboard.press('Control+s')
   await title('Save to this file in real time')
   await pick({ name: 'save.md', text: '# save 대신\n\n내용\n' })
@@ -146,7 +146,7 @@ const PICK = () => {
   await page.waitForTimeout(300)
   eq('ctrl+s: imported, edit mode, no download', [(await titles()).includes('save 대신'), (await state()).mode, downloads], [true, 'edit', 0])
 
-  // ---- 6. 이 HTML 파일을 고르면 예전처럼 연결한다 ----
+  // ---- 6. Picking this HTML file connects as before ----
   await reset()
   await page.click('.mode-btn'); await title('Save to this file in real time')
   await pick({ name: 'pick.html', text: shellText })
@@ -154,8 +154,8 @@ const PICK = () => {
   await page.waitForFunction(() => window.offidia.status().connected)
   eq('own html: connects (write permission asked as before)', await state(), { mode: 'edit', connected: true, perm: ['readwrite'], modal: false })
 
-  // ---- 6b. 진짜 FileSystemFileHandle: 끌어다 놓기로 진짜 핸들을 받아(앱의 drop 처리는 막는다) 선택 창이 그것을 돌려주게 한다 ----
-  // 헤드리스는 쓰기 권한 요청을 늘 거절한다 — 예전 코드는 .md에도 권한부터 물어 여기서 "쓰기 권한이 없어…"로 끝났다
+  // ---- 6b. A real FileSystemFileHandle: receive a real handle by dropping (the app's own drop handling is blocked) and have the picker return it ----
+  // Headless always rejects write-permission requests — the old code asked for permission first even for .md and ended here with "쓰기 권한이 없어…"
   const realPick = async (p) => {
     await page.evaluate(() => {
       window.__cap = (e) => { e.preventDefault(); e.stopImmediatePropagation(); if (e.type === 'drop') window.__hp = e.dataTransfer.items[0].getAsFileSystemHandle() }
@@ -186,7 +186,7 @@ const PICK = () => {
   await page.waitForFunction(() => window.__perm.length > 0)
   eq('real handle .html: goes on to connect and asks for write permission as before', (await state()).perm, ['readwrite'])
 
-  // ---- 7. 보기 모드에서 끌어다 놓기: 가져오기로 이어진다 ----
+  // ---- 7. Dropping in view mode: continues to import ----
   const viaGuide = async () => { await title('Save to this file in real time'); await press('Edit without connecting') }
   for (const [what, target, expect] of [['md file', MDFILE, ['单个文件']], ['folder', path.join(SRC, '笔记'), ['笔记', '子页面', '创新平台设计']], ['plain html', WEB, ['Web page']]]) {
     await reset()

@@ -1,4 +1,4 @@
-// 사이드바: 테마, 이동 기록 · 최근, 즐겨찾기, 복제, 옮기기, 보기 모드 문맥 메뉴
+// Sidebar: theme, navigation history · recents, favorites, duplicate, move, view-mode context menu
 const H = require('./lib/harness'), { chromium, ok } = H
 H.prep({'test-w08.html':'empty'})
 const URL = H.url('test-w08.html')
@@ -17,7 +17,7 @@ const errs = []
   ok((await doc()).pages.length === 6, 'starter doc loaded')
   // --- theme
   const bg = () => ev(() => getComputedStyle(document.body).backgroundColor)
-  // 움직임을 켜면 테마는 화면 전환(view transition) 안에서 한두 프레임 뒤에 칠해진다. 전환이 끝나기를 기다린다.
+  // With motion on, the theme paints a frame or two later inside a view transition. Wait for the transition to finish.
   const settle = () => page.waitForFunction(() => !document.documentElement.classList.contains('mo-turn'))
   ok(await bg() === 'rgb(255, 255, 255)', 'light by default', await bg())
   await page.keyboard.press('Control+Shift+L'); await settle()

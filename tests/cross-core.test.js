@@ -1,4 +1,4 @@
-// 머지 교차 점검: 댓글 × Ctrl+/ 명령 메뉴 × 단축키 도움말 × 블록 링크
+// Merge cross-check: comments × Ctrl+/ command menu × shortcut help × block links
 const H = require('./lib/harness'), { chromium, ok } = H
 H.prep({'test-w08.html':'empty'})
 const fs = require('fs'), path = require('path'), os = require('os')
@@ -99,7 +99,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-doc', title: 'T'
   ok(await ev(() => document.querySelector('.blk.blk-flash')?.dataset.id) === 'b3', 'block link hash jump')
   // theme + back/forward
   await page.keyboard.press('Control+Shift+L')
-  // 움직임을 켜면 테마는 화면 전환(startViewTransition)의 콜백에서 바뀐다(비동기) — 바뀔 때까지 잠깐 기다린다
+  // With motion on, the theme changes in the startViewTransition callback (async) — wait briefly until it changes
   await page.waitForFunction(() => getComputedStyle(document.body).backgroundColor === 'rgb(25, 25, 25)', null, { timeout: 2000 }).catch(() => {})
   ok(await ev(() => getComputedStyle(document.body).backgroundColor) === 'rgb(25, 25, 25)', 'theme toggle')
   // round trip

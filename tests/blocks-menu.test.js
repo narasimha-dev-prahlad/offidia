@@ -1,4 +1,4 @@
-// 블록 메뉴(⋮⋮): 종류 바꾸기 · 색 · 복제 · 옮기기 · 링크 복사 · 댓글 등 메뉴 항목과 여러 블록 선택
+// Block menu (⋮⋮): change type · color · duplicate · move · copy link · comments and other menu items, and selecting several blocks
 const H = require('./lib/harness'), { chromium, ok } = H
 const path = require('path'), fs = require('fs'), os = require('os')
 const SRC = H.TARGET
@@ -47,25 +47,25 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-doc', title: 'T'
   const menuPick = async (label) => { await page.locator('.menu .item', { has: page.locator(`text="${label}"`) }).first().click() }
   const menuLabels = () => page.$$eval('.menu .item .lb', (els) => els.map((e) => e.firstChild.textContent))
 
-  // ---- 블록 메뉴 항목 ----
+  // ---- Block menu items ----
   await hoverHandle('b1')
   const labels = await menuLabels()
   ok(['Comment', 'Copy link to block', 'Move to', 'Turn into note', 'Note'].every((l) => labels.includes(l)), 'block menu has new items', labels)
 
-  // ---- 블록 링크 복사 ----
+  // ---- Copy block link ----
   await menuPick('Copy link to block')
   await page.waitForTimeout(50)
   const link = await page.evaluate(() => window.__clip())
   ok(link === url.split('#')[0].replace(/ /g, '%20') + '#p/pA/b/b1' || link.endsWith('#p/pA/b/b1'), 'block link copied', link)
 
-  // 링크로 이동: 다른 페이지에서 → pA의 b3(닫힌 토글 안)
+  // Jump via link: from another page → b3 of pA (inside a closed toggle)
   await page.evaluate(() => { location.hash = '#p/pB' })
   await page.waitForTimeout(100)
   await page.evaluate(() => { location.hash = '#p/pA/b/b3' })
   await page.waitForTimeout(200)
   ok(await page.evaluate(() => location.hash) === '#p/pA', 'hash normalized after jump', await page.evaluate(() => location.hash))
   ok(await page.locator('.blk[data-id="b3"].blk-flash').count() === 1, 'block b3 shown (toggle opened) and flashed')
-  // 새로 열 때도
+  // Also when reopened
   const p2 = await ctx.newPage()
   await p2.addInitScript(() => { delete window.showOpenFilePicker })
   await p2.goto(url + '#p/p-demo/b/b-1g7j4a71')
@@ -73,7 +73,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-doc', title: 'T'
   ok(await p2.locator('.blk.blk-flash').count() === 1, 'boot with block link flashes')
   await p2.close()
 
-  // 붙여넣기 → 멘션
+  // Paste → mention
   await page.evaluate(() => { location.hash = '#p/pB' })
   await page.waitForTimeout(100)
   await page.locator('.blk[data-id="c1"] .txt').click()
@@ -87,19 +87,19 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-doc', title: 'T'
   let c1 = (await pg('pB')).blocks[0].html
   ok(/<a href="#p\/pA\/b\/b1" data-page="pA" data-block="b1">hello world foo<\/a>/.test(c1), 'pasted block link becomes mention', c1)
   ok(await page.locator('.blk[data-id="c1"] a.mention.blockref').count() === 1, 'mention decorated')
-  // 직렬화 왕복
+  // Serialization round-trip
   const rt = await page.evaluate(() => { const t = window.offidia.docText(); const d = JSON.parse(t); return d.pages.find((p) => p.id === 'pB').blocks[0].html })
   ok(rt.includes('data-block="b1"'), 'mention survives docText')
-  // 멘션 클릭 → 이동
+  // Click mention → jump
   await page.locator('.blk[data-id="c1"] a.mention.blockref').click()
   await page.waitForTimeout(200)
   ok(await page.evaluate(() => location.hash) === '#p/pA' && await page.locator('.blk[data-id="b1"].blk-flash').count() === 1, 'mention click jumps to block')
-  // 백링크
+  // Backlinks
   await page.locator('.topbar button[title="More"]').click()
   ok(await page.locator('.menu .item', { hasText: '1 backlink' }).count() === 1, 'backlink from block mention')
   await page.keyboard.press('Escape')
 
-  // ---- 옮기기 ----
+  // ---- Move ----
   await hoverHandle('b8')
   await menuPick('Move to')
   await page.waitForTimeout(50)
@@ -117,7 +117,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-doc', title: 'T'
   A = await pg('pA'); B = await pg('pB')
   ok(A.blocks.some((b) => b.id === 'b8') && !B.blocks.some((b) => b.id === 'b8'), 'move undone')
 
-  // ---- 댓글: 블록 ----
+  // ---- Comments: blocks ----
   await hoverHandle('b7')
   await menuPick('Comment')
   await page.waitForTimeout(50)
@@ -137,7 +137,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-doc', title: 'T'
   A = await pg('pA')
   ok(A.comments[0].items.length === 2 && A.comments[0].items[1].text === 'reply two\nline2', 'reply added', A.comments[0].items)
   ok((await page.locator('.blk[data-id="b7"] .cm-badge').innerText()).includes('2'), 'badge shows 2')
-  // 편집
+  // Edit
   await page.locator('.cm-pop .cm-item').nth(1).hover()
   await page.locator('.cm-pop .cm-item').nth(1).locator('text=Edit').click()
   await page.waitForTimeout(50)
@@ -147,26 +147,26 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-doc', title: 'T'
   await page.waitForTimeout(100)
   A = await pg('pA')
   ok(A.comments[0].items[1].text === 'edited' && A.comments[0].items[1].edited, 'comment edited', A.comments[0].items)
-  // 삭제
+  // Delete
   await page.locator('.cm-pop .cm-item').nth(1).hover()
   await page.locator('.cm-pop .cm-item').nth(1).locator('text=Delete').click()
   await page.waitForTimeout(100)
   A = await pg('pA')
   ok(A.comments[0].items.length === 1, 'comment deleted')
-  // 닫고 말풍선으로 다시 열기
+  // Close and reopen as a bubble
   await page.keyboard.press('Escape')
   await page.waitForTimeout(50)
   ok(await page.locator('.cm-pop').count() === 0, 'pop closed by Esc')
   await page.locator('.blk[data-id="b7"] .cm-badge').click()
   await page.waitForTimeout(50)
   ok(await page.locator('.cm-pop .cm-text').count() === 1, 'badge opens thread')
-  // 해결
+  // Resolve
   await page.locator('.cm-pop button:has-text("Resolve")').click()
   await page.waitForTimeout(100)
   A = await pg('pA')
   ok(!!A.comments[0].resolved && await page.locator('.cm-badge').count() === 0 && await page.locator('.cm-pop').count() === 0, 'resolved hides badge and closes pop')
 
-  // ---- Ctrl+Shift+M (블록) ----
+  // ---- Ctrl+Shift+M (block) ----
   await page.locator('.blk[data-id="b4"] .txt').click()
   await page.keyboard.press('Control+Shift+M')
   await page.waitForTimeout(50)
@@ -176,7 +176,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-doc', title: 'T'
   await page.waitForTimeout(100)
   await page.keyboard.press('Escape')
 
-  // ---- 글 일부 댓글 ----
+  // ---- Comment on part of the text ----
   await page.locator('.blk[data-id="b1"] .txt').click()
   await page.evaluate(() => {
     const el = document.querySelector('.blk[data-id="b1"] .txt')
@@ -197,13 +197,13 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-doc', title: 'T'
   ok(it && b1.html === `hel<span data-comment="${it.id}">lo </span><b><span data-comment="${it.id}">world</span></b><span data-comment="${it.id}"> f</span>oo`, 'inline marks in html', b1.html)
   await page.keyboard.press('Escape')
   await page.waitForTimeout(50)
-  // 표시 클릭 → 스레드
+  // Click the mark → thread
   await page.locator('.blk[data-id="b1"] span[data-comment]').nth(1).click()
   await page.waitForTimeout(80)
   ok(await page.locator('.cm-pop .cm-text').innerText() === 'inline note', 'click mark opens thread')
   await page.keyboard.press('Escape')
   await page.mouse.click(700, 850)
-  // 글 입력해도 표시 유지
+  // Mark stays while typing text
   await page.locator('.blk[data-id="b1"] .txt').click()
   await page.keyboard.press('End')
   await page.keyboard.type('!!')
@@ -211,7 +211,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-doc', title: 'T'
   A = await pg('pA')
   ok(A.blocks[0].html.includes('data-comment') && A.blocks[0].html.endsWith('oo!!') && A.comments.some((t) => t.inline), 'typing keeps marks', A.blocks[0].html)
 
-  // ---- 페이지 토론: ⋯ 메뉴 "Add comment" → 제목 아래 칸이 열리고 초점이 간다 ----
+  // ---- Page discussion: ⋯ menu "Add comment" → a box under the title opens and takes focus ----
   ok(await page.locator('.cm-page').count() === 0, 'page discussion: no composer until asked')
   await page.locator('.topbar button[title="More"]').click()
   await page.locator('.menu .item', { hasText: 'Add comment' }).click()
@@ -222,7 +222,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-doc', title: 'T'
   A = await pg('pA')
   ok(A.comments.some((t) => !t.block && t.items[0].text === 'page talk'), 'page discussion added', A.comments)
   ok(await page.locator('.cm-page .cm-thread').count() === 1, 'page discussion rendered')
-  // Ctrl+Z in doc → 댓글 취소
+  // Ctrl+Z in doc → undo comment
   await page.locator('.blk[data-id="b7"] .txt').click()
   await page.keyboard.press('Control+z')
   await page.waitForTimeout(100)
@@ -233,7 +233,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-doc', title: 'T'
   A = await pg('pA')
   ok(A.comments.some((t) => !t.block), 'redo restores page comment')
 
-  // ---- 패널 ----
+  // ---- Panel ----
   await page.locator('.topbar button[title="More"]').click()
   await menuPick('View comments')
   await page.waitForTimeout(80)
@@ -255,7 +255,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-doc', title: 'T'
   await page.waitForTimeout(100)
   ok(await page.locator('.cm-panel').count() === 0 && await page.locator('.blk[data-id="b7"].blk-flash').count() === 1, 'panel jump to block')
 
-  // 인라인 해결 → 밑줄 숨김
+  // Inline resolve → hide underline
   await page.locator('.blk[data-id="b1"] span[data-comment]').first().click()
   await page.waitForTimeout(80)
   await page.locator('.cm-pop button:has-text("Resolve")').click()
@@ -265,21 +265,21 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-doc', title: 'T'
   const bg = await page.locator('.blk[data-id="b1"] span[data-comment]').first().evaluate((e) => getComputedStyle(e).borderBottomWidth)
   ok(bg === '0px', 'resolved mark not underlined', bg)
 
-  // ---- 검색에 댓글 ----
+  // ---- Comments in search ----
   await page.keyboard.press('Control+p')
   await page.keyboard.type('first note')
   await page.waitForTimeout(80)
   ok((await page.locator('.search .res').first().innerText()).includes('Alpha'), 'search finds comment text')
   await page.keyboard.press('Escape')
 
-  // ---- Markdown 제외 ----
+  // ---- Excluded from Markdown ----
   await page.locator('.topbar button[title="More"]').click()
   await menuPick('Copy note as Markdown')
   await page.waitForTimeout(50)
   const md = await page.evaluate(() => window.__clip())
   ok(md.includes('hello **world** foo!!') && !md.includes('note') && !md.includes('data-comment'), 'markdown excludes comments', md)
 
-  // ---- 복제: 댓글 안 따라감 ----
+  // ---- Duplicate: comments do not follow ----
   await page.locator('.blk[data-id="b1"] .txt').click()
   await page.keyboard.press('Control+d')
   await page.waitForTimeout(100)
@@ -288,7 +288,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-doc', title: 'T'
   await page.keyboard.press('Control+z')
   await page.waitForTimeout(80)
 
-  // ---- 옮기기: 댓글 따라감 ----
+  // ---- Move: comments follow ----
   await hoverHandle('b7')
   await menuPick('Move to')
   await page.keyboard.type('Beta')
@@ -302,7 +302,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-doc', title: 'T'
   A = await pg('pA'); B = await pg('pB')
   ok(A.comments.some((t) => t.block === 'b7') && !B.comments, 'undo move restores comments')
 
-  // ---- 삭제: 댓글도 삭제, 실행 취소 ----
+  // ---- Delete: comments deleted too, undo ----
   await hoverHandle('b7')
   await menuPick('Delete')
   await page.waitForTimeout(100)
@@ -313,7 +313,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-doc', title: 'T'
   A = await pg('pA')
   ok(A.comments.some((t) => t.block === 'b7'), 'undo delete restores thread')
 
-  // ---- 페이지로 전환 ----
+  // ---- Turn into a page ----
   const nPages = (await doc()).pages.length
   await hoverHandle('b4')
   await menuPick('Turn into note')
@@ -327,7 +327,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-doc', title: 'T'
   await page.waitForTimeout(100)
   d = await doc()
   ok(d.pages.length === nPages && d.pages[0].blocks.find((b) => b.id === 'b4').type === 'bullet', 'turn into page undone')
-  // 전환 메뉴의 "Pages"
+  // Turn menu Pages
   await hoverHandle('b7')
   await page.locator('.menu .item:has(.lb:text-is("Note"))').first().click()
   await page.waitForTimeout(100)
@@ -336,7 +336,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-doc', title: 'T'
   await page.keyboard.press('Control+z')
   await page.waitForTimeout(100)
 
-  // ---- 직렬화 왕복 ----
+  // ---- Serialization round-trip ----
   const round = await page.evaluate(() => {
     const T = () => window.offidia.docText().replace(/"(updated|modified)": ?"[^"]*",? ?/g, '')
     const before = T()
@@ -347,16 +347,16 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-doc', title: 'T'
   })
   ok(round.ok1 && round.same && round.hasCm, 'serialize round trip keeps comments', round)
 
-  // ---- 보기 모드 ----
+  // ---- View mode ----
   await page.evaluate(() => window.offidia.setMode('view'))
-  await page.waitForTimeout(400) // 움직임을 켜면 머리가 줄어든 만큼 Blocks이 미끄러진다. 움직이는 중에 누르면 스크롤이 생겨 팝오버가 닫힌다
+  await page.waitForTimeout(400) // With motion on, blocks slide up as the head shrinks. Clicking mid-motion scrolls and closes the popover
   ok(await page.locator('.cm-badge').count() >= 1 && await page.locator('.cm-page .cm-compose').count() === 0, 'view mode shows badges, no composer')
   await page.locator('.cm-badge').first().click()
   await page.waitForTimeout(80)
   ok(await page.locator('.cm-pop .cm-text').count() >= 1 && await page.locator('.cm-pop .cm-input').count() === 0, 'view mode thread read-only')
   await page.screenshot({ path: path.join(H.dir, 'shot-view.png') })
 
-  // ---- 하위 호환: comments 없는 문서, 이상한 comments ----
+  // ---- Backward compatibility: a document without comments, a broken comments value ----
   const norm = await page.evaluate(() => {
     window.offidia.loadDoc({ format: 'offidia/notes', pages: [{ id: 'x', title: 'X', blocks: [{ id: 'y', type: 'p', html: 'a<span data-comment="zz">b</span><span data-comment="bad id!">c</span>' }], comments: [{ id: 'zz', inline: true, items: [{ text: 'hi' }] }, { id: 'bad', items: [] }, 'junk'] }, { id: 'w', title: 'W', blocks: [] }] })
     return window.offidia.doc().pages

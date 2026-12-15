@@ -1,17 +1,17 @@
-// ---- 이모지 그림 (Twemoji) ----------------------------------------------------------
-// 이모지 아이콘(페이지 · 콜아웃 · 고르기 창 · 멘션 · 메뉴 · 탭 아이콘)은 OS 글꼴 대신 Twemoji 그림으로 그려 어느 OS에서나
-// 같은 모양이다. 그림은 twemoji-data.js 에 압축되어 있고(tools/twemoji.mjs), 처음 쓸 때 한 번 푼다(DecompressionStream).
-//  - emojiNode(s)  묶음에 있는 이모지면 <img class="emo" alt="이모지">, 아니면 s 그대로.
-//                  푸는 중에는 자리표시(.emo-wait, 안 보임)를 두었다가 다 풀리면 그림으로 바꾼다(upgradeEmoji).
-//  - emojiSrc(s)   이모지 그림의 data: URL. 묶음에 없거나 아직 못 풀었으면 ''
-//  - lazyEmoji(root)  칸이 많은 곳(고르기 창)용 emojiNode: 스크롤해서 보이게 될 칸만 그림으로 바꾼다
-// 묶음에 없는 이모지, 압축을 풀 수 없는 브라우저, 글 본문 속 이모지는 글자 그대로(OS 글꼴) 그린다.
-// data: URL을 쓰므로 그림이 저장되는 글에 섞여 들어가도 파일 밖을 가리키지 않는다(멘션의 그림 속성은 정화로 빠진다).
+// ---- Emoji images (Twemoji) ----------------------------------------------------------
+// Emoji icons (pages, callouts, pickers, mentions, menus, tab icons) are drawn with Twemoji images instead of OS fonts, so they look the same on every OS
+// The images are compressed in twemoji-data.js (tools/twemoji.mjs) and decompressed once on first use (DecompressionStream).
+//  - emojiNode(s)  If s is an emoji in the pack, <img class="emo" alt="이모지">, otherwise s unchanged.
+//                  While decompressing, place a placeholder (.emo-wait, invisible), then swap in the image once done (upgradeEmoji).
+//  - emojiSrc(s)   The data: URL of the emoji image. '' if not in the pack or not yet decompressed
+//  - lazyEmoji(root)  emojiNode for places with many cells (pickers): only cells scrolled into view become images
+// Emoji not in the pack, browsers that cannot decompress, and emoji in body text are drawn as literal characters (OS font).
+// Because data: URLs are used, images mixed into saved text never point outside the file (mention image attributes are stripped by sanitization).
 const EMOJI_SET = new Set(EMOJI_KEYS.split(/\s+/).filter(Boolean))
-/** 이모지 → 묶음의 키(코드포인트 16진수를 '-'로 이음, FE0F는 뺌). tools/twemoji.mjs 와 같은 규칙 */
+/** Emoji → pack key (code points in hex joined by '-', FE0F omitted). Same rule as tools/twemoji.mjs */
 const emojiKey = (s) => [...s.replace(/️/g, '')].map((c) => c.codePointAt(0).toString(16)).join('-')
 const emojiArt = { svg: null, url: new Map(), state: 'idle' } // state: idle → loading → ready | off
-/** 묶음에 있는 이모지의 키(아니면 '') */
+/** Key of an emoji in the pack (or '') */
 function emojiHit(s) {
   if (typeof s !== 'string' || !s || s.length > 40) return ''
   const k = emojiKey(s.trim())
@@ -23,18 +23,18 @@ function loadEmojiArt() {
   emojiArt.state = 'loading'
   document.documentElement.classList.add('emo-loading')
   ;(async () => {
-    const b64 = atob(EMOJI_PACK) // 줄바꿈은 atob이 건너뛴다
+    const b64 = atob(EMOJI_PACK) // atob skips newlines
     const bin = new Uint8Array(b64.length)
     for (let i = 0; i < b64.length; i++) bin[i] = b64.charCodeAt(i)
     const parts = new TextDecoder().decode(await pipeBytes(bin, new DecompressionStream('deflate-raw'))).split('\n')
-    if (parts.length !== EMOJI_SET.size) throw new Error(`그림 ${parts.length}개, 키 ${EMOJI_SET.size}개`) // i18n-ignore — 개발자용(콘솔에만 남는다)
+    if (parts.length !== EMOJI_SET.size) throw new Error(`images ${parts.length}, keys ${EMOJI_SET.size}`) // i18n-ignore — for developers (console only)
     let i = 0
     emojiArt.svg = new Map()
     for (const k of EMOJI_SET) emojiArt.svg.set(k, parts[i++])
     emojiArt.state = 'ready'
   })().catch((e) => {
     emojiArt.state = 'off'
-    console.warn('offidia: 이모지 그림을 풀지 못해 글꼴로 그립니다', e)
+    console.warn('offidia: could not decompress emoji images; drawing with font instead', e)
   }).finally(() => {
     document.documentElement.classList.remove('emo-loading')
     upgradeEmoji()
@@ -57,8 +57,8 @@ function emojiNode(s) {
   if (emojiArt.state === 'loading' && emojiHit(s)) return h('span', { class: 'emo-wait', dataset: { emo: s } }, s)
   return s
 }
-/** 칸이 많은 곳(이모지 고르기 창)용 emojiNode: root 안에서 보이게 될 때 그림으로 바꾼다.
- *  천 개 넘는 SVG 그림을 한꺼번에 넣으면 그림마다 문서를 읽느라 창이 늦게 뜬다. 그 전에는 글자 자리표시(.emo-wait) */
+/** emojiNode for places with many cells (emoji picker): swap in the image when it becomes visible inside root.
+ *  Inserting over a thousand SVG images at once makes the window open late, reading the document per image. Before that, a text placeholder (.emo-wait) */
 function lazyEmoji(root) {
   if (typeof IntersectionObserver !== 'function') return emojiNode
   const io = new IntersectionObserver((ents) => {
@@ -75,14 +75,14 @@ function lazyEmoji(root) {
     return el
   }
 }
-/** 다 풀린 뒤(또는 못 풀었을 때): 자리표시를 그림(또는 글자)으로, 멘션과 탭 아이콘도 다시 */
+/** After decompression finishes (or fails): placeholders become images (or text), and mention/tab icons are redone too */
 function upgradeEmoji() {
   for (const el of document.querySelectorAll('.emo-wait')) el.replaceWith(emojiNode(el.dataset.emo))
   if (emojiArt.state !== 'ready') return
   for (const a of document.querySelectorAll('a.mention[data-icon]:not(.img-icon)')) mentionEmoji(a, a.dataset.icon)
   if (S.doc) updateFavicon(pageById(S.pageId))
 }
-/** 멘션 앞 아이콘을 이모지 그림으로(::before 배경). 그림이 없으면 false */
+/** Mention leading icon as an emoji image (::before background). false if there is no image */
 function mentionEmoji(a, s) {
   const src = emojiSrc(s)
   if (!src) return false

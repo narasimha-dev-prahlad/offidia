@@ -1,4 +1,4 @@
-// ---- 값 ---------------------------------------------------------------------
+// ---- Values ---------------------------------------------------------------------
 function propVal(row, p) {
   if (p.type === 'title') return row.title || ''
   if (p.type === 'created_time') return row.created || ''
@@ -34,7 +34,7 @@ function toggleStatusDefault(dbp, p, optionId) {
 }
 function setPropVal(row, p, v) {
   if (READONLY_TYPES.has(p.type)) return
-  const before = AUTO.busy ? '' : JSON.stringify(propVal(row, p) ?? null) // 자동화: 값이 정말 바뀌었는지 볼 때 쓴다
+  const before = AUTO.busy ? '' : JSON.stringify(propVal(row, p) ?? null) // Automations: used to check whether a value really changed
   if (p.type === 'title') row.title = str(v).replace(/\n/g, ' ')
   else if (p.type === 'relation') setRelation(row, p, v)
   else {
@@ -49,7 +49,7 @@ function setPropVal(row, p, v) {
 }
 const pad2 = (n) => String(n).padStart(2, '0')
 const ymd = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
-/** 날짜 값의 날짜 부분(로컬). ISO 시각(…Z)은 로컬 날짜로 바꾼다. */
+/** Date part of a date value (local). An ISO time (...Z) becomes the local date. */
 function datePart(v) {
   const s = str(v)
   if (/Z$|[+-]\d\d:\d\d$/.test(s)) { const d = new Date(s); return Number.isNaN(+d) ? '' : ymd(d) }
@@ -71,7 +71,7 @@ function fmtNumber(v, f) {
   }
 }
 function parseNum(s) { const n = parseFloat(String(s).replace(/[,₩$%\s]/g, '')); return Number.isFinite(n) ? n : null }
-/** 여러 모양의 날짜 글자 → 'YYYY-MM-DD'. 못 읽으면 ''. (2026-12-11, 2026.12.11, 2026년 12월 11일, December 11, 2026) */
+/** Date text in several shapes -> 'YYYY-MM-DD'. '' when unreadable. (2026-12-11, 2026.12.11, 2026년 12월 11일, December 11, 2026) */
 function parseDateLoose(s) {
   s = str(s).trim()
   let m = s.match(/^(\d{4})[-./](\d{1,2})[-./](\d{1,2})(?:[T ](\d{1,2}):(\d{2}))?/)
@@ -81,10 +81,10 @@ function parseDateLoose(s) {
   if (/[a-z]/i.test(s) && /\d{4}/.test(s)) { const d = new Date(s); if (!Number.isNaN(+d)) return ymd(d) }
   return ''
 }
-/** 화면·검색·CSV에 쓰는 글자 */
+/** Text used on screen . in search . in CSV */
 function valText(row, p) {
   const v = propVal(row, p)
-  // 수식의 결과 유형은 첫 값으로 정하므로, 행마다 유형이 다른 식(if(…, 1, "없음"))은 어긋난 값을 글자 그대로 보여 준다
+  // A formula's result type is fixed by its first value, so an expression with per-row differing types (if(..., 1, "none")) shows the mismatched value as its literal text
   if (p.type === 'formula' && v != null && { number: 'number', checkbox: 'boolean', text: 'string', date: 'string' }[formulaKind(p)] !== typeof v) return typeof v === 'boolean' ? (v ? '✓' : '') : typeof v === 'number' ? String(v) : dateRange(v) && /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?(\/|$)/.test(v) && formulaRaw(row, p) instanceof Date ? fmtDateRange(v) : str(v)
   switch (effType(p)) {
     case 'number': return p.type === 'rollup' && str(p.calc).startsWith('percent') ? (v == null ? '' : fmtNumber(v, 'number') + '%') : fmtNumber(v, p.format)
@@ -101,26 +101,26 @@ function valText(row, p) {
     default: return typeof v === 'number' ? String(v) : str(v)
   }
 }
-/** 계산되는 속성(수식·롤업)의 결과 유형까지 푼 유형: 표시·정렬·필터는 이 값으로 갈라진다.
- *  수식 → 'number' | 'text' | 'date' | 'checkbox', 롤업 → 'number' | 'date' | 'text', 나머지는 p.type 그대로. */
+/** Type resolved through a computed property's (formula . rollup) result type: display . sort . filter branch on this.
+ *  Formula -> 'number' | 'text' | 'date' | 'checkbox', rollup -> 'number' | 'date' | 'text', else p.type as-is. */
 function effType(p) {
   if (p.type === 'formula') return formulaKind(p)
   if (p.type === 'rollup') return rollupKind(p)
   return p.type
 }
-/** 숫자로 읽기(숫자·숫자 결과의 수식/롤업·ID). 아니면 null. 열 계산·차트용. (유형을 가리지 않고 읽으려면 numOf) */
+/** Read as a number (number . numeric-result formula/rollup . ID). Else null. For column calculations and charts. (Use numOf to read regardless of type) */
 function valNum(row, p) {
   const t = effType(p)
   return t === 'number' || t === 'unique_id' ? numOf(row, p) : null
 }
-/** 날짜로 읽기 → { start, end } ('YYYY-MM-DD' 또는 'YYYY-MM-DDTHH:mm', end는 없으면 ''). 날짜가 아니거나 비었으면 null. 타임라인·캘린더용. */
+/** Read as a date -> { start, end } ('YYYY-MM-DD' or 'YYYY-MM-DDTHH:mm', end '' when absent). null when not a date or empty. For timelines and calendars. */
 function valDate(row, p) {
   const t = effType(p), v = propVal(row, p)
   if (t === 'date') return dateRange(v)
   if ((t === 'created_time' || t === 'last_edited_time') && v) { const d = new Date(v); return Number.isNaN(+d) ? null : { start: dateStr(d, true), end: '' } }
   return null
 }
-/** 값을 글자 항목 여럿으로(다중 선택·관계형·파일은 항목마다, 나머지는 하나, 비었으면 []). 그룹화·롤업용. */
+/** Value as several text items (multi-select . relation . file give one per item, the rest one, [] when empty). For grouping and rollups. */
 function valItems(row, p) {
   const v = propVal(row, p)
   switch (p.type) {
@@ -133,7 +133,7 @@ function valItems(row, p) {
   const t = valText(row, p)
   return t === '' ? [] : [t]
 }
-/** 다른 속성 유형으로 바꿀 때 값 옮기기 */
+/** Carry a value over when changing to another property type */
 function convertProp(dbp, p, type) {
   if (p.type === type || type === 'title' || p.type === 'title') return
   const rows = dbRows(dbp)
@@ -173,7 +173,7 @@ function optionByName(p, name, create) {
   if (!o && create && name) { o = { id: uid('o'), name, color: nextOptColor(p) }; if (p.type === 'status') o.group = 'todo'; (p.options || (p.options = [])).push(o) }
   return o
 }
-/** 글자 → 속성 값(선택 옵션은 없으면 만든다) */
+/** Text -> property value (select options created when missing) */
 function fromText(p, raw) {
   raw = str(raw).trim()
   if (!raw) return null
@@ -183,11 +183,11 @@ function fromText(p, raw) {
     case 'date': return parseDateRangeLoose(raw) || null
     case 'select': case 'status': return optionByName(p, raw, true).id
     case 'multi_select': return raw.split(/\s*,\s*/).filter(Boolean).map((n) => optionByName(p, n, true).id)
-    case 'person': return [...new Set(raw.split(/\s*,\s*/).map((n) => (personByName(n, true) || {}).id).filter(Boolean))] // 이름 → 구성원(없으면 더한다)
+    case 'person': return [...new Set(raw.split(/\s*,\s*/).map((n) => (personByName(n, true) || {}).id).filter(Boolean))] // Name -> member (add when missing)
     case 'created_time': case 'last_edited_time': case 'created_by': case 'last_edited_by': case 'formula': case 'rollup': case 'button': case 'unique_id': return null
-    case 'relation': { // 대상 DB에서 같은 제목의 행을 찾아 잇는다(없는 제목은 버린다)
+    case 'relation': { // Find rows with the same title in the target DB and link them (unknown titles discarded)
       const t = dbPageOf(p.db), rows = t ? dbRows(t) : []
-      const untitled = (n) => n === tt('Untitled') || n === '제목 없음' // 제목 없는 행은 어느 언어로 적힌 "제목 없음"으로도 찾는다 // i18n-ignore
+      const untitled = (n) => n === tt('Untitled') || n === '제목 없음' // rows with no title are also found by a "제목 없음" written in any language // i18n-ignore
       return raw.split(/\s*,\s*/).map((n) => (rows.find((r) => (r.title ? r.title === n : untitled(n))) || {}).id).filter(Boolean)
     }
     case 'files': return normFiles(raw.split(/\s*,\s*|\s+/).filter((s) => /^(https?:|file:)|[\\/.]/i.test(s)).map((src) => ({ src })))

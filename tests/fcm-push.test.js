@@ -1,4 +1,4 @@
-// FCM 푸시: 설정이 실려 있고, 권한이 없으면 조용히 꺼지며, 서비스 워커 파일이 루트에 있다.
+// FCM push: the config is embedded, quietly off without permission, and the service-worker file is at the root.
 const H = require('./lib/harness'), { ok, fails } = H
 const fs = require('fs'), path = require('path')
 ;(async () => {
@@ -13,7 +13,7 @@ const fs = require('fs'), path = require('path')
     const cfg = await iev('FCM_CONFIG')
     ok(cfg && cfg.projectId === 'offidia-notes' && cfg.messagingSenderId && cfg.vapidKey && cfg.vapidKey.length >= 80, 'firebase config present (project, sender, vapid)', cfg && cfg.projectId)
     ok(await ev(() => typeof window.offidia.pushToken === 'function' && window.offidia.pushToken() === null), 'pushToken() starts null')
-    // 권한 거부 상태에서는 네트워크·SW 없이 null로 끝난다 (file:// 환경)
+    // With permission denied it ends with null, no network or SW (file:// environment)
     await ev(() => { window.Notification = { permission: 'denied', requestPermission: async () => 'denied' } })
     ok((await iev('fcmInit()')) === null, 'fcmInit with denied permission returns null')
     ok(await ev(() => window.offidia.pushToken() === null), 'no token stored when denied')

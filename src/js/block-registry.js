@@ -1,23 +1,23 @@
-// ---- 블록 종류 등록부 ---------------------------------------------------------
-// 기본 블록(글·코드·이미지…)은 아래 함수들에 직접 들어 있고, 그 밖의 블록 종류는 defineBlock으로 등록한다(E4 참고).
-// 등록한 종류는 모델 기본값·정화·종류 전환·렌더링·검색·내보내기·슬래시 메뉴·블록 메뉴에 자동으로 걸린다.
-//   init(b)            새 블록의 기본 필드를 채운다
-//   fields             이 종류만 쓰는 필드 이름(다른 종류로 바꿀 때 지운다)
-//   normalize(b, out)  신뢰하지 않는 입력 b를 정화해 out에 채운다
-//   render(b, el, ctx) .blk 요소 el 안을 채운다. ctx = { edit, text(html, 편집키, 자리표시, 태그) }
-//                      블록 안에 편집 영역을 여럿 두려면 편집키를 "블록id:부분…"으로 주고 sync·keydown을 함께 정의한다(표의 칸)
-//   sync(b, key, el)   그런 편집 영역의 DOM → 모델
-//   keydown(e, el, b, key)  그런 편집 영역의 키 처리
-//   plain(b)           검색용 평문
-//   md(b, pad, list)   Markdown 한 덩어리(null이면 건너뜀). list: 함께 내보내는 블록들
-//   html(b, list)      다른 앱에 붙여 넣을 HTML
-//   live, sig(b)       live가 true면 문서가 바뀔 때 sig(b)가 달라진 줄만 다시 그린다(목차·이동 경로처럼 다른 내용을 비추는 블록).
-//                      render에서 el.dataset.sig에 같은 값을 적어 둔다
-//   container, renderKids(b, el, blocks, i, end, edit)  container가 true면 자식(더 깊이 들여쓴 블록)을 스스로 배치한다(다단)
-//   menu(b)            블록 메뉴(⋮⋮)에 덧붙일 항목들
-//   slash              슬래시 메뉴 항목 [{ t, label, hint, icon, kw, 그리고 다음 중 하나:
-//                        make(지금 블록) → 새 블록(들) [+ after(만든 블록들)] | convert(블록) 그 블록을 바꾼다 | run(블록, 편집 영역) 직접 처리 }]
-// 마우스로 블록 안을 누를 때 사각형 선택이 시작되지 않게 하려면 그 요소에 data-norubber 속성을 준다.
+// ---- Block type registry ---------------------------------------------------------
+// Basic blocks (text · code · image…) live directly in functions below; other block types register via defineBlock (see E4).
+// Registered types hook automatically into model defaults · sanitizing · type conversion · rendering · search · export · slash menu · block menu.
+//   init(b)            fill default fields of new block
+//   fields             field names only this type uses (deleted on type change)
+//   normalize(b, out)  sanitize untrusted input b into out
+//   render(b, el, ctx) .blk element el filled. ctx = { edit, text(html, edit keys, placeholders, tags) }
+//                      for multiple edit areas in block, give edit keys as "blockId:part…" and define sync·keydown together (table cells)
+//   sync(b, key, el)   DOM of such edit areas → model
+//   keydown(e, el, b, key)  key handling in such edit areas
+//   plain(b)           plain text for search
+//   md(b, pad, list)   one Markdown chunk (null skips). list: blocks exported together
+//   html(b, list)      HTML to paste into other apps
+//   live, sig(b)       if live true, redraw only lines whose sig(b) changed when document changes (blocks reflecting other contents, like TOC · breadcrumb).
+//                      write same value to el.dataset.sig in render
+//   container, renderKids(b, el, blocks, i, end, edit)  if container true, place children (deeper-indented blocks) itself (columns)
+//   menu(b)            items to add to block menu (⋮⋮)
+//   slash              slash-menu items [{ t, label, hint, icon, kw, and one of:
+//                        make (current block) → new block(s) [+ after (made blocks)] | convert (block) replaces that block | run (block, edit area) handles directly }]
+// To prevent rubber-band selection starting when block is clicked with mouse, give element data-norubber attribute.
 const BLOCK_DEFS = {}
 const MORE_SLASH = []
 function defineBlock(type, def) {
@@ -26,7 +26,7 @@ function defineBlock(type, def) {
   for (const it of def.slash || []) MORE_SLASH.push(it)
 }
 const isHeading = (t) => t === 'h1' || t === 'h2' || t === 'h3'
-/** 접고 펼 수 있는 블록인가: 토글 목록, 토글 제목(제목 블록 + toggle:true). 자식은 더 깊이 들여쓴 뒤따르는 블록. */
+/** Foldable block?: toggle lists, toggle headings (heading block + toggle:true). Children are following deeper-indented blocks. */
 const isToggle = (b) => !!b && (b.type === 'toggle' || (!!b.toggle && isHeading(b.type)))
 
 function newBlock(type = 'p', extra = {}) {
@@ -62,7 +62,7 @@ function normalizeBlock(b, id) {
   else if (type !== 'divider') out.html = sanitizeInline(b.html)
   if (type === 'code' || type === 'image') normalizeMediaProps(out, b)
   if (type === 'todo') { if (b.checked) out.checked = true; else delete out.checked }
-  // 할 일 알림(todo-remind.js): todo 블록만 {date, rm}을 갖는다. 다른 타입은 지운다.
+  // Todo reminders (todo-remind.js): only todo blocks get {date, rm}. Other types deleted.
   if (type === 'todo') { const rm = typeof cleanRemind === 'function' ? cleanRemind(b.remind) : null; if (rm) out.remind = rm; else delete out.remind }
   else delete out.remind
   if (type === 'toggle') { if (b.open) out.open = true; else delete out.open }
@@ -73,7 +73,7 @@ function normalizeBlock(b, id) {
   return out
 }
 
-/** 블록이 가진 인라인 html 조각들: 글, 캡션, 표의 칸. (댓글 표시·멘션·링크를 찾을 때 쓴다) */
+/** Inline html fragments of a block: text, captions, table cells. (Used to find comment marks · mentions · links) */
 function blockHtmls(b) {
   const out = []
   if (typeof b.html === 'string') out.push(b.html)
@@ -81,7 +81,7 @@ function blockHtmls(b) {
   if (b.type === 'table' && Array.isArray(b.rows)) for (const r of b.rows) if (Array.isArray(r)) for (const c of r) if (typeof c === 'string' && c) out.push(c)
   return out
 }
-/** 그 조각들을 fn(html)의 결과로 바꾼다(문자열이 아닌 결과는 무시). */
+/** Replace those fragments with fn(html) results (non-string results ignored). */
 function mapBlockHtml(b, fn) {
   const put = (o, k) => { if (typeof o[k] === 'string' && o[k]) { const v = fn(o[k]); if (typeof v === 'string' && v !== o[k]) o[k] = v } }
   put(b, 'html'); put(b, 'caption')
@@ -89,19 +89,19 @@ function mapBlockHtml(b, fn) {
   return b
 }
 const DOC_ICON_DEFAULT = '📒'
-/** 신뢰하지 않는 JSON → 문서. 모르는 필드는 보존한다(형식은 덧붙이기만). 문서가 아니면 null. */
+/** Untrusted JSON → document. Unknown fields preserved (format only appended to). null if not document. */
 function normalizeDoc(raw) {
   if (!isObj(raw) || !Array.isArray(raw.pages)) return null
   if (raw.format && raw.format !== FORMAT) return null
   const doc = { ...raw, format: FORMAT, version: Number.isInteger(raw.version) ? raw.version : 1 }
   doc.docId = str(raw.docId) || uuid()
   doc.title = str(raw.title) || tt('My notes')
-  // 문서 아이콘: 페이지 아이콘과 같은 형식(이모지 | 'asset:키' | 주소). 필드가 없으면(새 문서 · 예전 문서) 기본 아이콘, ""이면 아이콘 없음
+  // Document icon: same format as page icons (emoji | 'asset:key' | address). No field (new · old documents) → default icon, "" → no icon
   doc.icon = typeof raw.icon === 'string' ? raw.icon : DOC_ICON_DEFAULT
   doc.assets = {}
-  // 자산: 이미지·미디어, 그리고 데이터베이스의 파일 속성에 담은 파일(data: 주소)
+  // Assets: images · media, and files in database file properties (data: addresses)
   if (isObj(raw.assets)) for (const [k, v] of Object.entries(raw.assets)) if (validAssetData(str(v))) doc.assets[k] = v
-  // id는 페이지와 블록을 통틀어 유일하다. 중복은 바이트로부터 결정적으로 고친다.
+  // ids unique across pages and blocks. Duplicates fixed deterministically from bytes.
   const seen = new Set()
   const fixId = (id, fallback) => {
     let v = str(id) || fallback
@@ -117,31 +117,31 @@ function normalizeDoc(raw) {
     if ('props' in p) { if (isObj(p.props)) page.props = { ...p.props }; else delete page.props }
     if ('comments' in p) { const cm = normalizeComments(p.comments); if (cm) page.comments = cm; else delete page.comments }
     normalizePageLook(page)
-    const prm = typeof cleanRemind === 'function' ? cleanRemind(page.remind) : null; if (prm) page.remind = prm; else delete page.remind // 페이지 알림(todo-remind.js)
+    const prm = typeof cleanRemind === 'function' ? cleanRemind(page.remind) : null; if (prm) page.remind = prm; else delete page.remind // Page remind (todo)    
     return page
   })
   const byId = new Map(doc.pages.map((p) => [p.id, p]))
   for (const p of doc.pages) if (p.parent && (!byId.has(p.parent) || p.parent === p.id)) p.parent = null
-  for (const p of doc.pages) { // 부모 순환 끊기
+  for (const p of doc.pages) { // Uncycle 
     const chain = new Set([p.id])
     for (let q = byId.get(p.parent); q; q = byId.get(q.parent)) {
       if (chain.has(q.id)) { p.parent = null; break }
       chain.add(q.id)
     }
   }
-  normalizeExtras(doc, raw, fixId) // 휴지통 · 페이지 템플릿 · 버전 기록
-  normalizeEmojis(doc) // 사용자 이모지
-  normalizePeople(doc) // 구성원(가져온 작성자 · 멘션 · 사람 속성 · 댓글 작성자가 가리킨다)
-  normalizeDbExtras(doc, byId) // 링크된 보기(블록의 views), 새 행 템플릿
+  normalizeExtras(doc, raw, fixId) // Trash·tpl·history    
+  normalizeEmojis(doc) // Emoji  
+  normalizePeople(doc) // People (authors·mentions·commenters)    
+  normalizeDbExtras(doc, byId) // Linked views, new row tpl 
   if (!doc.pages.length) doc.pages.push(newPage(tt('New note')))
-  syncEnforce(doc, syncState(doc)) // 동기화 블록: 사본에 원본 내용을 펼친다
-  linkedFix(doc) // 링크된 보기: 빈 보기 묶음·겹친 보기 id
+  syncEnforce(doc, syncState(doc)) // Synced: orig→copies   
+  linkedFix(doc) // Linked views:fix dup ids
   if (!byId.has(doc.home)) doc.home = doc.pages[0].id
   normalizeDbRows(doc)
   return doc
 }
-/** 문서 JSON 글 → 문서. 시작 문서는 English(doc.json)라 따로 옮기지 않는다.
- *  assets: 문서 블록 밖의 자산 블록에서 읽은 자산(큰 문서 — core-fileformat.js). 문서 JSON에 같은 키가 있으면 그쪽이 앞선다. */
+/** Document JSON text → document. The starter document is English (doc.json), so no separate migration.
+ *  assets: assets read from asset blocks outside the document block (large documents — core-fileformat.js). A same key in the document JSON wins. */
 function parseDocText(text, assets) {
   try {
     const raw = JSON.parse(text)
@@ -149,11 +149,11 @@ function parseDocText(text, assets) {
     return normalizeDoc(raw)
   } catch { return null }
 }
-/** 이 HTML 파일이 열릴 때 담고 있던 문서(문서 블록 + 자산 블록). 블록이 비었거나 읽을 수 없으면 null */
+/** Doc held by this HTML on open (doc+assets); null if empty/bad   */
 const bootDoc = () => (BOOT_BLOCK ? parseDocText(BOOT_BLOCK, BOOT_ASSETS) : null)
 
-/** docId를 주지 않으면 새로 만든다. 빈 셸은 파일 위치에서 얻은 id를 줘서, 저장 전 새로고침해도
- *  같은 문서로 인식되게 한다(임시본, 기억한 파일 핸들이 docId로 찾아지므로). */
+/** Creates a fresh one when no docId is given. The empty shell gets an id from the file location so a refresh before saving
+ *  still recognizes the same document (temporary copy; the remembered file handle is found by docId). */
 function starterDoc(docId = uuid()) {
   const home = 'p-start', demo = 'p-demo'
   const B = (type, html, extra) => Object.assign(newBlock(type), type === 'code' ? { text: html } : type === 'page' ? { page: html } : { html }, extra)

@@ -1,4 +1,4 @@
-// 다단(열) 블록: 손잡이 · 블록 메뉴 · 선택 복제 · 열 사이 합치기 · 끌어 옮기기
+// Column blocks: handle · block menu · select and duplicate · merge between columns · drag to move
 const { open, check, fails } = require('./lib/blocks-env')
 ;(async () => {
   const { browser, page, errors, blocks, load } = await open()

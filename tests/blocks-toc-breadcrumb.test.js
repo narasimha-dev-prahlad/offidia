@@ -1,4 +1,4 @@
-// 목차 · 이동 경로 블록, 열 안 끌어 옮기기, 시작 문서로 부팅 회귀
+// Table-of-contents · breadcrumb blocks, dragging inside a column, boot regression with the start document
 const { H, open, check, fails } = require('./lib/blocks-env')
 ;(async () => {
   const { browser, page, errors, blocks, load } = await open()
@@ -26,7 +26,7 @@ const { H, open, check, fails } = require('./lib/blocks-env')
     await page.keyboard.press('Escape'); await page.click('[data-edit="end"]'); await page.keyboard.press('End'); await page.keyboard.press('Enter')
     await page.evaluate((d) => { const dt = new DataTransfer(); for (const [k, v] of Object.entries(d)) dt.setData(k, v); document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })) }, c)
     bl = await blocks(); check('paste from column at top level', bl[1].html === 'y2' && !bl[1].indent, types(bl))
-    // slash 2열 on non-empty block
+    // slash into 2 columns on a non-empty block
     await load([{ id: 'a', type: 'p', html: 'keep' }])
     await page.click('[data-edit="a"]'); await page.keyboard.press('End'); await page.keyboard.type(' /2 columns'); await page.keyboard.press('Enter')
     bl = await blocks(); check('slash cols on non-empty', types(bl) === 'p columns column:1 p:2 column:1 p:2' && bl[0].html.trim() === 'keep', types(bl) + JSON.stringify(bl[0]))
@@ -41,7 +41,7 @@ const { H, open, check, fails } = require('./lib/blocks-env')
   } catch (e) { console.log('EXC', e.stack); check('no exception', false) }
   check('no console errors', errors.length === 0, errors)
   await browser.close()
-  // 실제 문서(원본 사본)로 부팅: 회귀
+  // Boot with the real document (a copy of the original): regression
   const b2 = await H.chromium.launch()
   const p2 = await b2.newPage(); const errs = []
   p2.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()) }); p2.on('pageerror', (e) => errs.push(e.message))

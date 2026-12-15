@@ -1,4 +1,4 @@
-// 내보내기 → 가져오기 왕복: 블록마다 무엇이 남고 무엇을 잃는가 (md / html)
+// Export → import round-trip: what each block keeps and loses (md / html)
 const { open } = require('./lib/core-env')
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
 const DOC = [
@@ -36,7 +36,7 @@ const DOC = [
     await load(DOC, [{ id: 'p2', title: '둘', icon: '', parent: null, blocks: [] }], { assets: { a1: PNG } })
     const src = await blocks()
     const res = await page.evaluate(async (fmt) => {
-      // 결과 창만 닫는다(진행 창의 단추는 미리 보기 · 접기 · 취소라 누르면 안 된다)
+      // Close only the result window (the progress window's buttons are Preview · Collapse · Cancel — do not press)
       if (!window.__clk) window.__clk = setInterval(() => { const m = [...document.querySelectorAll('.modal-back .modal')].find((x) => !x.querySelector('.x-bar')); const bs = m ? m.querySelectorAll('button') : []; if (bs.length) bs[bs.length - 1].click() }, 40)
       const fs = window.offidia.exportFiles({ format: fmt, scope: 'page' })
       const dec = (d) => (typeof d === 'string' ? d : new TextDecoder().decode(d))
@@ -46,7 +46,7 @@ const DOC = [
       const before = new Set(window.offidia.doc().pages.map((p) => p.id))
       const one = await window.offidia.importFiles([new File([main.data], main.name)])
       const pg = window.offidia.doc().pages.filter((p) => !before.has(p.id))
-      // CRLF 입력
+      // CRLF input
       const before2 = new Set(window.offidia.doc().pages.map((p) => p.id))
       await window.offidia.importFiles([new File([text.replace(/\n/g, '\r\n')], 'crlf-' + main.name)])
       const pg2 = window.offidia.doc().pages.filter((p) => !before2.has(p.id))

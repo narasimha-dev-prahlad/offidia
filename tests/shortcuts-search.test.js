@@ -1,4 +1,4 @@
-// 검색(종류 · 날짜 · 페이지 안) · Ctrl+/ 명령 · 단축키 · 글 입력/실행 취소/왕복 회귀
+// Search (kind · date · within page) · Ctrl+/ commands · shortcuts · typing/undo/round-trip regression
 const H = require('./lib/harness'), { chromium, ok } = H
 H.prep({'test-w08.html':'empty'})
 const URL = H.url('test-w08.html')
@@ -33,7 +33,7 @@ const errs = []
   ok(await ev(() => { const f = document.querySelector('.blk.blk-flash'); return !!f && f.textContent.includes('highlight') }), 'scrolled to block + flash')
   // hidden-in-toggle block gets revealed
   await ev(() => location.hash = '#p/p-start'); await page.waitForTimeout(100)
-  ok(!(await ev(() => [...document.querySelectorAll('.blk')].some((b) => b.textContent.includes('File System Access')))), 'toggle child hidden initially') // 닫힌 Toggle의 자식은 그려지지 않는다(body Total 글에는 앱 Code가 섞여 있어 볼 수 없다)
+  ok(!(await ev(() => [...document.querySelectorAll('.blk')].some((b) => b.textContent.includes('File System Access')))), 'toggle child hidden initially') // Children of a closed toggle are not rendered (the body text mixes in app code, so it cannot be checked that way)
   await page.keyboard.press('Control+p')
   await page.keyboard.type('system access')
   await page.keyboard.press('Enter')

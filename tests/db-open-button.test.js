@@ -1,12 +1,12 @@
-// 표 · 타임라인 제목 칸의 [열기] 단추: 행에 올리면 보이고, 제목 글 위에 겹치지 않는다(제목이 단추 앞에서 말줄임으로 줄어든다).
-// 줄바꿈 칸에서는 올려도 행 높이가 흔들리지 않는다(단추 자리를 늘 비워 둔다).
+// The [Open] button in table · timeline title cells: shows on hover over a row and does not overlap the title text (a long title ellipsizes before the button).
+// In wrapping cells, hovering does not wobble the row height (the button's space is always kept).
 const H = require('./lib/harness'), { ok, eq } = H
 
 ;(async () => {
   const T = await H.open({ kind: 'full', hash: '#p/p-dm-tasks' })
   const { page } = T
   await page.waitForSelector('.db-table .db-tr[data-row] .db-td.title')
-  // 사용자가 좁혀 둔 제목 열처럼: 긴 제목이 칸을 넘친다
+  // Like a title column the user narrowed: a long title overflows the cell
   const narrow = (sel, w) => page.evaluate(([s, px]) => { for (const el of document.querySelectorAll(s)) el.style.width = px + 'px' }, [sel, w])
   const measure = (cellSel) => page.evaluate((s) => {
     const td = document.querySelector(s), tv = td.querySelector('.tv'), btn = td.querySelector('.db-open')
@@ -48,7 +48,7 @@ const H = require('./lib/harness'), { ok, eq } = H
   await page.waitForFunction((id) => location.hash.includes(id) || !!document.querySelector('.peek'), first)
   await page.goto(H.url(T.file) + '#p/p-dm-tasks'); await page.waitForSelector(cell)
 
-  // 줄바꿈 칸: 단추 자리를 늘 비워 두어, 올려도 다시 줄바꿈되지 않는다
+  // Wrapping cell: the button's space is always kept, so hovering does not rewrap
   await page.evaluate(() => { const d = window.offidia.doc(), p = d.pages.find((x) => x.id === 'p-dm-tasks'), v = p.db.views.find((x) => x.type === 'table'); v.wrapCols = ['title']; return window.offidia.loadDoc(d) })
   await page.waitForSelector('.db-table .db-td.title.wrapped')
   await narrow('.db-table .db-tr > :nth-child(2)', 200)
@@ -59,7 +59,7 @@ const H = require('./lib/harness'), { ok, eq } = H
   ok(wHover.shown && wHover.gap >= 4, 'wrapped: the button shows beside the title, not over it', wHover)
   eq('wrapped: hovering does not re-wrap the title (row height stays)', wHover.h, wIdle.h)
 
-  // 타임라인의 제목 칸도 같다
+  // The same for a timeline title cell
   const tlView = await page.evaluate(() => window.offidia.doc().pages.find((x) => x.id === 'p-dm-tasks').db.views.find((v) => v.type === 'timeline').id)
   await page.click(`.db-tab[data-view="${tlView}"]`)
   await page.waitForSelector('.tl-row .tl-c.title .db-open', { state: 'attached' })

@@ -1,15 +1,15 @@
-// ---- 날짜·시간 칸: 브라우저의 달력·시간 창 대신 앱의 창으로 펼친다 ---------------------------
-// <input type=date|time> 은 그대로 둔다: 값, 글자로 고치기(연·월·일·시·분 칸), input/change 이벤트, 자동화의 fill.
-// 바뀌는 것은 펼치는 창뿐이다. 브라우저 창(파란 칸, 굵은 테두리의 시간 목록)은 앱의 메뉴·팝오버와 모양이 달랐다.
-// 날짜는 달력(달 넘기기 · 오늘 · 지우기), 시간은 15분 간격 목록(오전/오후 표기, 지금 값에 ✓)을 메뉴 자리에 띄운다.
-// 메뉴 자리를 쓰므로 바깥을 누르면 닫히고, 그 안을 눌러도 아래의 팝오버(.dbpop)는 닫히지 않는다.
-// 칸을 누르거나 Alt+↓ · F4 를 누르면 열린다(브라우저의 달력 아이콘은 숨기고 같은 자리에 앱 아이콘을 그린다).
-let dtMenu = null // { inp, m, view: 보고 있는 달의 1일, at: 키보드로 가리킨 날 'YYYY-MM-DD' } 달력이 열려 있을 때
-let dtSkip = false // 열린 칸을 다시 눌렀다: 닫기만 한다
+// ---- Date/time fields: expand in the app's window instead of the browser's calendar/time window ---------------------------
+// <input type=date|time> stays as is: value, editing as text (year/month/day/hour/minute fields), input/change events, automation fill.
+// Only the expanded window changes. The browser window (blue field, bold-bordered time list) looked different from the app's menus and popovers.
+// Dates use a calendar (month navigation · Today · Clear); times use a 15-minute list (AM/PM, ✓ on the current value) shown at the menu spot.
+// It uses the menu spot, so an outside press closes it, and a press inside does not close the popover below (.dbpop).
+// Pressing the field or Alt+↓ · F4 opens it (hide the browser calendar icon and draw the app icon in the same spot).
+let dtMenu = null // { inp, m, view: 1st of the viewed month, at: keyboard-pointed day 'YYYY-MM-DD' } while the calendar is open
+let dtSkip = false // pressed the open field again: only close
 const dtKind = (el) => (el instanceof HTMLInputElement && (el.type === 'date' || el.type === 'time') && !el.disabled && !el.readOnly && !el.classList.contains('native') ? el.type : null)
 const dtOpenFor = (inp) => !!(menu && ((dtMenu && dtMenu.m === menu && dtMenu.inp === inp) || (selMenu && selMenu.m === menu && selMenu.s === inp)))
 function dtInit() {
-  // 크롬 계열에서만: 다른 브라우저는 칸을 누르면 제 창을 열어 둘이 겹친다
+  // Chromium only: other browsers open their own window when the field is pressed, overlapping this one
   if (!(window.CSS && CSS.supports && CSS.supports('selector(::-webkit-calendar-picker-indicator)'))) return
   document.documentElement.classList.add('dt-app')
   const root = document.documentElement.style
@@ -17,7 +17,7 @@ function dtInit() {
   root.setProperty('--ic-clock', svgIconUrl('clock', '#8f8e8a'))
   document.addEventListener('mousedown', (e) => {
     if (e.button !== 0 || !dtKind(e.target)) return
-    dtSkip = dtOpenFor(e.target) // 바깥 누름 처리(events.js)가 이미 닫는다
+    dtSkip = dtOpenFor(e.target) // outside-press handling (events.js) already closes it
   }, true)
   document.addEventListener('click', (e) => {
     const inp = e.target
@@ -29,11 +29,11 @@ function dtInit() {
     if (dtMenu && menu && dtMenu.m === menu) { calKeydown(e); return }
     const inp = e.target
     if (!dtKind(inp) || dtOpenFor(inp)) return
-    if (e.key === 'F4' || (e.altKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp'))) { // 브라우저 창을 여는 키
+    if (e.key === 'F4' || (e.altKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp'))) { // key that opens the browser window
       e.preventDefault(); e.stopImmediatePropagation(); openDtPicker(inp)
     }
   }, true)
-  // 칸에서 글자로 고치면 펼친 창은 낡았다
+  // if edited as text in the field, the expanded window is stale
   document.addEventListener('input', (e) => { if (e.isTrusted && dtKind(e.target) && dtOpenFor(e.target)) closeMenu() }, true)
 }
 function openDtPicker(inp) {
@@ -46,7 +46,7 @@ function dtSet(inp, v) {
   inp.dispatchEvent(new Event('change', { bubbles: true }))
 }
 
-// ---- 시간: 15분 간격 목록(지금 값이 간격 밖이면 그 자리에 끼운다) ----
+// ---- Time: 15-minute list (insert the current value in place if it is off-interval) ----
 function openTimeMenu(inp) {
   const cur = /^\d{2}:\d{2}/.test(inp.value) ? inp.value.slice(0, 5) : ''
   const times = []
@@ -55,8 +55,8 @@ function openTimeMenu(inp) {
   const items = times.map((t) => ({ label: timeLabel(t), checked: t === cur, action: () => dtSet(inp, t) }))
   const m = openMenu(inp.getBoundingClientRect(), items, { keyboard: true, cls: 'menu-sel menu-time', minWidth: inp.offsetWidth,
     onClose: () => { if (selMenu && selMenu.m === m) selMenu = null } })
-  selMenu = { s: inp, m } // 키보드(↑↓ · Enter · Esc)와 바깥에서 값이 바뀌면 닫기는 고르기 칸과 같이(ui-select.js)
-  // 지금 값(없으면 9시 가까이)을 가운데에
+  selMenu = { s: inp, m } // if the value changes by keyboard (↑↓ · Enter · Esc) or from outside, closing follows the select field (ui-select.js)
+  // current value (or near 9:00 if none) in the middle
   let at = m.items.findIndex((it) => it.checked)
   if (at < 0) { const now = new Date(), q = pad2(now.getHours()) + ':' + pad2(Math.floor(now.getMinutes() / 15) * 15); at = Math.max(0, times.indexOf(q)) }
   setActive(at)
@@ -64,12 +64,12 @@ function openTimeMenu(inp) {
   if (row) m.el.scrollTop = row.offsetTop - (m.el.clientHeight - row.offsetHeight) / 2
 }
 
-// ---- 날짜: 달력 ----
+// ---- Date: calendar ----
 function openCalendar(inp) {
   closeMenu()
   const v = /^\d{4}-\d{2}-\d{2}$/.test(inp.value) ? inp.value : ''
   const base = v ? isoToDate(v) : new Date()
-  const el = h('div', { class: 'menu menu-cal', role: 'dialog', 'aria-label': tt('Pick a date'), onmousedown: (e) => e.preventDefault() }) // 캐럿은 칸에 둔다
+  const el = h('div', { class: 'menu menu-cal', role: 'dialog', 'aria-label': tt('Pick a date'), onmousedown: (e) => e.preventDefault() }) // keep the caret in the field
   const m = { el, items: [], active: 0, keyboard: false, onClose: () => { if (dtMenu && dtMenu.m === m) dtMenu = null } }
   menu = m
   dtMenu = { inp, m, view: new Date(base.getFullYear(), base.getMonth(), 1), at: v || ymd(new Date()) }
@@ -106,7 +106,7 @@ function calPick(k) {
   closeMenu()
   dtSet(inp, k)
 }
-/** 달력이 열려 있을 때: ←→ 하루, ↑↓ 한 주, PageUp/Down 한 달, Home/End 주의 처음·끝, Enter 고르기, Esc 닫기 */
+/** While the calendar is open: ←→ one day, ↑↓ one week, PageUp/Down one month, Home/End week start/end, Enter pick, Esc close */
 function calKeydown(e) {
   const st = dtMenu, step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key]
   const stop = () => { e.preventDefault(); e.stopImmediatePropagation() }

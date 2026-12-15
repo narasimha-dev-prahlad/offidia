@@ -1,5 +1,5 @@
-// AI 에이전트의 데이터베이스 도구: 만들기(인라인) · 읽기 · 행 추가/고치기/삭제 · 속성 추가/변환/삭제 · 보기 · 페이지 옮기기.
-// 프로바이더는 가로채 미리 적어 둔 도구 호출을 차례로 돌려준다(네트워크를 쓰지 않는다).
+// AI agent database tools: create (inline) · read · add/edit/delete rows · add/convert/delete properties · views · move pages.
+// The provider is intercepted and returns pre-scripted tool calls in turn (no network).
 const H = require('./lib/harness'), { ok, eq } = H
 const { routeOpenAI } = require('./lib/openai-route')
 const KEY = 'sk-test-openai-1234567890abcd'
@@ -25,9 +25,9 @@ const KEY = 'sk-test-openai-1234567890abcd'
   })
   const idle = () => page.waitForFunction(() => !document.querySelector('.ai-a.busy'))
   const send = async (text) => { await page.fill('.ai-input', text); await page.press('.ai-input', 'Enter') }
-  /** 도구 호출들을 한 단계씩 돌리고 끝낸 뒤, 그 호출들의 결과를 돌려준다 */
+  /** Runs the tool calls one step at a time to the end, then returns their results */
   const run = async (steps, text = '해 줘') => {
-    const s0 = seq // 이번에 만든 호출 id(call_<s0+1>…)의 결과만 고른다(긴 대화는 앞 기록이 잘린다)
+    const s0 = seq // picks only the results of the call ids just created (call_<s0+1>…) (in long conversations earlier records are cut)
     queue = [...steps.map((calls) => ({ calls })), { text: '했습니다.' }]
     await send(text)
     await idle()
@@ -42,7 +42,7 @@ const KEY = 'sk-test-openai-1234567890abcd'
   await page.click('.ai-perm-btn')
   await page.click('.menu.ai-perm-menu .item:has-text("Ask before editing")')
 
-  // ---- 1. 만들기: 인라인 DB · 속성 · 보기 · 첫 행 (허용 카드) ----
+  // ---- 1. Create: inline DB · properties · view · first rows (allow card) ----
   queue = [{ calls: [['create_database', {
     title: 'Tasks', parent_id: 'p-start', inline: true, icon: '✅',
     properties: [
@@ -86,7 +86,7 @@ const KEY = 'sk-test-openai-1234567890abcd'
   ok(/Databases 만듦 · “Task” · 행 2개/.test(await page.locator('.ai-a:last-child .ai-step').last().textContent()), 'create: step summary')
   ok(await page.evaluate((id) => !!document.querySelector(`.db[data-db="${id}"]`), db.id), 'create: inline database rendered on the page')
 
-  // ---- 2. 읽기: 속성 · 보기 · 행 값(이름으로) ----
+  // ---- 2. Read: properties · views · row values (by name) ----
   const [read] = await run([[['read_page', { page_id: db.id }]]])
   eq('read: rows with readable values', read.rows.map((r) => [r.title, r.values]), [
     ['기획', { Status: 'In progress', 우선순위: '높음', Due: '2026-12-20', Owner: '김', 점수: 3, Tags: ['A', 'B'], 두배: '6' }],
@@ -96,7 +96,7 @@ const KEY = 'sk-test-openai-1234567890abcd'
   const [rowRead] = await run([[['read_page', { page_id: rows1[0].id }]]])
   ok(rowRead.kind === 'row' && rowRead.database_id === db.id && rowRead.values.우선순위 === '높음', 'read: a row page shows its values', rowRead)
 
-  // ---- 3. 행 고치기: 잘못된 값은 묻지 않고 실패 · 바른 값은 바뀐다 ----
+  // ---- 3. Edit rows: a bad value fails without asking · a good value changes ----
   const r3 = await run([
     [['update_database_rows', { database_id: db.id, rows: [{ row_id: rows1[1].id, values: { Status: '없는 Status' } }] }]],
     [['update_database_rows', { database_id: db.id, rows: [{ row_id: rows1[1].id, title: 'Programming하기', values: { Status: 'Done', 점수: '5', Due: '2026-12-01/2026-12-05', Done: null } }] }]],
@@ -105,7 +105,7 @@ const KEY = 'sk-test-openai-1234567890abcd'
   const dev = await pageOf(rows1[1].id)
   ok(dev.title === 'Programming하기' && optName('Status', val(dev, 'Status')) === 'Done' && val(dev, '점수') === 5 && val(dev, 'Due') === '2026-12-01/2026-12-05' && val(dev, 'Done') === undefined, 'update rows: title and values changed, null clears', dev.props)
 
-  // ---- 4. 속성: 추가(양방향 관계형 · ID) · 이름 · 유형 변환 · 옵션 목록 · 형식 · 삭제 ----
+  // ---- 4. Properties: add (two-way relation · ID) · rename · change type · option list · format · delete ----
   const r4 = await run([[['update_database_properties', { database_id: db.id,
     add: [{ name: '관련', type: 'relation', relation_database_id: 'self', two_way: true }, { name: '번호', type: 'unique_id', prefix: 'T' }],
     update: [{ property: 'Owner', name: 'Owner자', type: 'select', options: ['김', '이'] }, { property: '우선순위', options: ['높음', '낮음', '긴급'] }, { property: '점수', number_format: 'comma' }],
@@ -120,7 +120,7 @@ const KEY = 'sk-test-openai-1234567890abcd'
   eq('properties: options list replaced (unused one removed)', P4('우선순위').options.map((o) => o.name), ['높음', '낮음', '긴급'])
   ok(P4('점수').format === 'comma' && !P4('Done') && !rows4.some((r) => P('Done').id in r.props), 'properties: format set, deleted property and its values gone')
 
-  // ---- 5. 행 추가: 관계형은 제목으로 · 양방향으로 맞춰진다 · 본문 ----
+  // ---- 5. Add rows: relation by title · matched both ways · body ----
   const r5 = await run([[['add_database_rows', { database_id: db.id, rows: [{ title: '테스트', values: { 관련: ['Programming하기'], Tags: 'B, C' }, markdown: '## 메모\n\n- OK' }] }]]])
   const added = await pageOf(r5[0].row_ids[0])
   const dev5 = await pageOf(rows1[1].id)
@@ -129,7 +129,7 @@ const KEY = 'sk-test-openai-1234567890abcd'
   const tags5 = (await pageOf(db.id)).db.props.find((p) => p.name === 'Tags')
   eq('add rows: multi_select from a comma list (new option made)', added.props[tags5.id].map((id) => (tags5.options.find((o) => o.id === id) || {}).name), ['B', 'C'])
 
-  // ---- 6. 보기: 추가(캘린더) · 필터 · 정렬 · 숨기기 · 삭제 ----
+  // ---- 6. Views: add (calendar) · filter · sort · hide · delete ----
   const r6 = await run([[['update_database_views', { database_id: db.id,
     add: [{ name: '달력', type: 'calendar', date_property: 'Due' }],
     update: [{ view: 'Total', filters: [{ property: 'Status', operator: 'is', value: 'done' }, { group: 'or', filters: [{ property: '점수', operator: 'ge', value: 5 }, { property: '우선순위', operator: 'is', value: '높음' }] }], sorts: [{ property: '점수', direction: 'desc' }], hidden_properties: ['Tags'] }],
@@ -144,14 +144,14 @@ const KEY = 'sk-test-openai-1234567890abcd'
   const [rv] = await run([[['read_page', { page_id: db.id }]]])
   eq('views: read back by names', rv.views[0].filters[1], { group: 'or', filters: [{ property: '점수', operator: 'ge', value: 5 }, { property: '우선순위', operator: 'is', value: '높음' }] })
 
-  // ---- 7. 행 삭제 → 휴지통 · 실행 취소 한 번 ----
+  // ---- 7. Delete row → trash · one undo ----
   const r7 = await run([[['delete_database_rows', { database_id: db.id, row_ids: [rows1[0].id] }]]])
   ok(r7[0].ok && r7[0].deleted === 1 && !(await pageOf(rows1[0].id)) && await ev(`isTrashed(${JSON.stringify(rows1[0].id)})`), 'delete rows: moved to the trash')
   await page.evaluate(() => document.querySelector('.page-title').focus())
   await page.keyboard.press('Control+z')
   ok(!!(await pageOf(rows1[0].id)), 'delete rows: one undo brings it back')
 
-  // ---- 8. 잠긴 DB: 구조는 못 바꾸고 행은 바꾼다 ----
+  // ---- 8. Locked DB: structure cannot change, rows can ----
   await ev(`pageById(${JSON.stringify(db.id)}).locked = true`)
   const r8 = await run([
     [['update_database_views', { database_id: db.id, delete: ['달력'] }]],
@@ -160,7 +160,7 @@ const KEY = 'sk-test-openai-1234567890abcd'
   ok(r8[0].ok === false && /locked/.test(r8[0].error) && r8[1].ok, 'locked database: structure refused, rows still editable', r8)
   await ev(`pageById(${JSON.stringify(db.id)}).locked = false`)
 
-  // ---- 9. 도중에 실패하면 되돌린다(반쯤 바뀐 문서를 남기지 않는다) ----
+  // ---- 9. A failure midway rolls back (no half-changed document left behind) ----
   await ev('window.__renameProp = renameProp; renameProp = () => { throw new Error("ai-rollback-test") }')
   const before9 = JSON.stringify((await pageOf(db.id)).db.props)
   const rev9 = await page.evaluate(() => window.offidia.status().rev)
@@ -170,7 +170,7 @@ const KEY = 'sk-test-openai-1234567890abcd'
   eq('rollback: properties untouched', JSON.stringify((await pageOf(db.id)).db.props), before9)
   ok(await page.evaluate((r) => window.offidia.status().rev >= r, rev9), 'rollback: app still consistent')
 
-  // ---- 10. 페이지 옮기기: 다른 페이지 아래 · 데이터베이스 안(행이 된다) · 맨 위 ----
+  // ---- 10. Move page: under another page · into a database (becomes a row) · to the top ----
   const r10 = await run([
     [['move_page', { page_id: 'p-start', parent_id: 'p-demo' }]],
     [['move_page', { page_id: 'p-demo', parent_id: 'p-start' }]],

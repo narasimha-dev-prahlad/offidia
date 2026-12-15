@@ -1,7 +1,7 @@
-// ---- 서식 도구 ---------------------------------------------------------------
+// ---- Format toolbar ---------------------------------------------------------------
 let fmtEl = null, fmtLink = null, suppressInput = false
 function hideFmt() { if (fmtEl) { fmtEl.remove(); fmtEl = null } fmtLink = null }
-/** 입력 이벤트 없이(또는 이벤트를 무시하고) DOM을 바꾸는 서식 조작: 실행 취소 한 번. */
+/** Formatting operation that changes the DOM without (or ignoring) input events: one undo step. */
 function domEdit(el, fn) {
   endRun()
   checkpoint()
@@ -53,8 +53,8 @@ function updateFmt() {
     fmtEl = h('div', { class: 'fmtbar', onmousedown: (e) => { if (e.target.tagName !== 'INPUT') e.preventDefault() } })
     document.body.append(fmtEl)
   }
-  // mousedown은 막아 선택을 지키고, 동작은 click에서 한다(메뉴를 여는 버튼이 문서의 mousedown에 바로 닫히지 않게)
-  // 글 단추(B · I · U · S)는 글자로, 기호는 아이콘으로, 끝의 ' ▾'는 펼침 화살표 아이콘으로
+  // Block mousedown to preserve the selection; act on click (so a menu-opening button is not closed immediately by the document mousedown)
+  // Text buttons (B · I · U · S) as letters, symbols as icons, trailing ' ▾' as an expand-arrow icon
   const face = (label) => {
     const dd = / ▾$/.test(label), l = dd ? label.slice(0, -2) : label
     const body = iconName(l) && !/^[A-Z]$/.test(l) ? svgIcon(iconName(l)) : ico(l)

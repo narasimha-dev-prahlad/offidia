@@ -40,31 +40,31 @@
     ok('ids on load', ['r1', 'r2', 'r3', 'r4'].map((r) => pg(r).props.uid), [1, 2, 3, 4])
     ok('next after load', prop('uid').next, 5)
     const rows = (view) => E(`viewRows(dbPageOf('T'), ${JSON.stringify({ sorts: [], filters: [], ...view })}).map((r) => r.id).join(',')`)
-    // ---- 결과 유형
+    // ---- Result types
     ok('effType', E(`['fN','fD','fB','fT','ru','uid'].map((id) => effType(propById(dbPageOf('T'), id))).join(',')`), 'number,date,checkbox,text,number,unique_id')
     ok('opKind', E(`['fN','fD','fB','fT','ru','uid','rel','fl'].map((id) => opKind(propById(dbPageOf('T'), id))).join(',')`), 'number,date,checkbox,text,number,text,text,text')
     ok('fT text', E(`valText(pageById('r1'), propById(dbPageOf('T'), 'fT'))`), 'BBNANA-3.3')
     ok('fN fmt', E(`valText(pageById('r2'), propById(dbPageOf('T'), 'fN'))`), '600')
     ok('fD', E(`propVal(pageById('r3'), propById(dbPageOf('T'), 'fD'))`), '2026-12-03T18:00')
     ok('ru', E(`['r1','r2','r3','r4'].map((r) => propVal(pageById(r), propById(dbPageOf('T'), 'ru')))`), [null, 110, 10, null])
-    // ---- 정렬
+    // ---- Sorts
     ok('sort fN desc', rows({ sorts: [{ prop: 'fN', desc: true }] }), 'r2,r3,r1,r4')
     ok('sort fD asc', rows({ sorts: [{ prop: 'fD', desc: false }] }), 'r3,r1,r2,r4')
     ok('sort fB desc', rows({ sorts: [{ prop: 'fB', desc: true }] }), 'r2,r3,r1,r4')
     ok('sort fT', rows({ sorts: [{ prop: 'fT', desc: false }] }), 'r1,r2,r3,r4')
     ok('sort uid desc', rows({ sorts: [{ prop: 'uid', desc: true }] }), 'r4,r3,r2,r1')
     ok('sort date range', rows({ sorts: [{ prop: 'd', desc: false }] }), 'r3,r1,r2,r4')
-    ok('sort status (그룹 → 옵션 순)', rows({ sorts: [{ prop: 'st', desc: false }] }), 'r1,r4,r3,r2')
+    ok('sort status (group → option order)', rows({ sorts: [{ prop: 'st', desc: false }] }), 'r1,r4,r3,r2')
     ok('sort ru', rows({ sorts: [{ prop: 'ru', desc: true }] }), 'r2,r3,r1,r4')
-    ok('sort rel(글)', rows({ sorts: [{ prop: 'rel', desc: false }] }), 'r3,r2,r1,r4')
-    // ---- 필터
+    ok('sort rel (text)', rows({ sorts: [{ prop: 'rel', desc: false }] }), 'r3,r2,r1,r4')
+    // ---- Filters
     ok('filter fN > 150', rows({ filters: [{ prop: 'fN', op: 'gt', value: 150 }] }), 'r2,r3')
     ok('filter fB checked', rows({ filters: [{ prop: 'fB', op: 'checked' }] }), 'r2,r3')
     ok('filter fB unchecked', rows({ filters: [{ prop: 'fB', op: 'unchecked' }] }), 'r1,r4')
     ok('filter fD before', rows({ filters: [{ prop: 'fD', op: 'before', value: '2026-12-05' }] }), 'r3')
     ok('filter fD empty', rows({ filters: [{ prop: 'fD', op: 'empty' }] }), 'r4')
     ok('filter fT contains', rows({ filters: [{ prop: 'fT', op: 'contains', value: 'bpp' }] }), 'r2')
-    ok('filter range is (기간 안의 날)', rows({ filters: [{ prop: 'd', op: 'is', value: '2026-12-02' }] }), 'r1,r3')
+    ok('filter range is (a day inside the period)', rows({ filters: [{ prop: 'd', op: 'is', value: '2026-12-02' }] }), 'r1,r3')
     ok('filter range after', rows({ filters: [{ prop: 'd', op: 'after', value: '2026-12-04' }] }), 'r1,r2')
     ok('filter range before', rows({ filters: [{ prop: 'd', op: 'before', value: '2026-12-01' }] }), 'r3')
     ok('filter group doing', rows({ filters: [{ prop: 'st', op: 'is', value: 'g:doing' }] }), 'r3')
@@ -75,7 +75,7 @@
     ok('filter uid contains', rows({ filters: [{ prop: 'uid', op: 'contains', value: 'T-3' }] }), 'r3')
     ok('filter files not_empty', rows({ filters: [{ prop: 'fl', op: 'not_empty' }] }), 'r1')
     ok('search finds formula text', E(`viewRows(dbPageOf('T'), activeView(dbPageOf('T')), 'bpple').map((r) => r.id).join(',')`), 'r2')
-    // ---- 필터 UI: 수식(숫자) 속성의 연산 목록
+    // ---- Filter UI: operator list of an equation (number) property
     E(`commit(() => { viewOf('T', 'v1').filters.push({ prop: 'fN', op: 'gt', value: 150 }) })`); await sleep(30)
     click($('.db-filter-rules .db-chip', T())); await sleep(30)
     ok('filter ui ops for number formula', $$('.dbpop .fcond select')[1] && $$('option', $$('.dbpop .fcond select')[1]).map((o) => o.value).join(','), 'eq,ne,gt,lt,ge,le,empty,not_empty')
@@ -85,13 +85,13 @@
     ok('filter ui → checkbox formula', [$$('option', $$('.dbpop .fcond select')[1]).map((o) => o.value).join(','), $$('.db-tr[data-row]', T()).length], ['checked,unchecked', 2])
     E('closePop(); undo(); undo()'); await sleep(40)
     ok('filters undone', pg('T').db.views[0].filters.length, 0)
-    // ---- 표 칸
+    // ---- Table cells
     const cellOf = (row, p) => $(`.db[data-db="T"] [data-row="${row}"][data-prop="${p}"]`)
     ok('cells', [cellOf('r2', 'fN').textContent, cellOf('r2', 'fB').querySelector('input').checked, cellOf('r1', 'fB').querySelector('input').checked, cellOf('r3', 'fD').textContent, cellOf('r2', 'uid').textContent, cellOf('r2', 'rel').querySelectorAll('a.db-rel').length, cellOf('r1', 'bt').querySelector('.db-btn').textContent],
       ['600', true, false, 'Dec 3, 2026 18:00', 'T-2', 2, '+1'])
     ok('readonly cells not editable', ['fN', 'ru', 'uid', 'bt'].map((p) => cellOf('r1', p).classList.contains('ed')), [false, false, false, false])
     ok('range cell', cellOf('r3', 'd').textContent, 'Nov 28, 2026 09:00 → Dec 2, 2026 18:00')
-    // ---- 보기마다 그리기
+    // ---- Render per view
     const tab = async (v) => { click($(`.db-tab[data-view="${v}"]`, T())); await sleep(50) }
     await tab('v2')
     ok('board cols by group', $$('.db-col', T()).map((c) => c.dataset.col + ':' + $$('.db-card', c).length).join(' '), ':0 g:todo:2 g:doing:1 g:done:1')
@@ -114,7 +114,7 @@
     const evs = (d) => $$(`.db-cal .day[data-date="${d}"] .ev`, T()).map((e) => e.dataset.row + (e.classList.contains('span') ? '~' : '')).join(',')
     ok('calendar spans', [evs('2026-11-30'), evs('2026-12-01'), evs('2026-12-02'), evs('2026-12-03'), evs('2026-12-05'), evs('2026-12-06'), evs('2026-12-10')], ['r3~', 'r3~,r1~', 'r3~,r1~', 'r1~', 'r1~', '', 'r2'])
     await tab('v1')
-    // ---- 자기 DB와 양방향
+    // ---- Own DB and two-way
     click($('.db-th[data-prop="rel"]', T())); await sleep(40)
     const pairCk = $$('.dbpop label.ptog input')[0]
     pairCk.checked = true; pairCk.dispatchEvent(new Event('change', { bubbles: true })); await sleep(40)
@@ -130,7 +130,7 @@
     ok('row delete → trash: raw relation kept on both sides, hidden from relIds', [pg('r2').props.rel, pg('r1').props[rev.id], E(`relIds(pageById('r2'), propById(dbPageOf('T'), 'rel'))`), E(`relIds(pageById('r1'), propById(dbPageOf('T'), '${rev.id}'))`), !!E(`isTrashed('r3')`)], [['r3'], ['r3'], [], [], true])
     E('undo(); undo(); undo(); undo()'); await sleep(40)
     ok('undo all → no pair', [prop('rel').pair, pg('T').db.props.length, pg('r2').props.rel], [undefined, 14, ['r1', 'r3']])
-    // ---- 속성 이름 바꾸기 → 식이 따라간다
+    // ---- Renaming a property → the expression follows
     click($('.db-th[data-prop="n"]', T())); await sleep(40)
     setInp($('.dbpop .pname'), '단가'); await sleep(40)
     E('closePop()')
@@ -139,21 +139,21 @@
     E('undo()'); await sleep(30)
     ok('rename undo', [prop('n').name, prop('fB').expr], ['가격', '가격 >= 100'])
     ok('fxRenameProp edge', [E(`fxRenameProp('prop("a") + a + a(1) + "a" + x.a', 'a', 'b "q"')`), E(`fxRenameProp('"unclosed', 'a', 'b')`)], ['prop("b \\"q\\"") + prop("b \\"q\\"") + a(1) + "a" + x.a', '"unclosed'])
-    // ---- 사이드바에서 페이지를 DB 안으로 → ID
+    // ---- A sidebar page into a DB → ID
     E(`movePageTo('x', 'T', 'in')`); await sleep(40)
     ok('moved page becomes row with id', [pg('x').parent, pg('x').props.uid, prop('uid').next], ['T', 5, 6])
     E('undo()'); await sleep(30)
     ok('move undo', [pg('x').parent, prop('uid').next], [null, 5])
-    // ---- 수식 함수(요구 목록) 점검
+    // ---- Check equation functions (required list)
     const fx = (expr, row = 'r1') => E(`(() => { const dbp = dbPageOf('T'); const f = fxCompile(${JSON.stringify(expr)}); if (f.err) return 'ERR ' + f.err; try { return fxOut(fxEval(f.ast, { row: pageById('${row}'), dbp })) } catch (e) { return 'ERR ' + e.message } })()`)
     ok('fx list', [fx('floor(2.7) + ceil(2.1) + abs(-3) + min(4, 2, 9) + max(1, 7) + sum(1, 2, 3)'), fx('toNumber("12.5") + length(format(12))'), fx('formatDate(dateAdd(prop("기간"), 1, "months"), "YYYY/MM/DD")'), fx('dateBetween(dateEnd(prop("기간")), prop("기간"), "days")'),
       fx('empty(prop("선행")) and not empty(prop("이름"))'), fx('contains(prop("이름"), "nan") or false'), fx('dateBetween(now(), today(), "days")'), fx('if(empty(prop("없는")), 1, 2)').slice(0, 3), fx('1 +').slice(0, 3), fx('eval("1")').slice(0, 3), fx('constructor').slice(0, 3), fx('prop("이름").constructor').slice(0, 3)],
       [23, 14.5, '2027/01/01', 4, true, true, 0, 'ERR', 'ERR', 'ERR', 'ERR', 'ERR'])
-    // ---- 행마다 결과 유형이 다른 수식
+    // ---- Equations whose result type differs per row
     E(`commit(() => { propById(dbPageOf('T'), 'fT').expr = 'if(prop("가격") > 50, prop("가격"), if(prop("가격") > 5, "쌈", if(empty(prop("상태")), today(), true)))' })`); await sleep(30)
     ok('mixed formula texts', ['r2', 'r1', 'r4'].map((r) => E(`valText(pageById('${r}'), propById(dbPageOf('T'), 'fT'))`)), ['300', '쌈', '✓'])
     E('undo()'); await sleep(30)
-    // ---- 저장 왕복
+    // ---- Save round-trip
     const canon = 'const canon = (v) => Array.isArray(v) ? v.map(canon) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])])) : v;'
     const before = E('(() => {' + canon + ' return JSON.stringify(canon(S.doc.pages)) })()')
     const html = window.offidia.serialize()

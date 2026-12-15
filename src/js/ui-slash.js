@@ -1,4 +1,4 @@
-// ---- 슬래시 명령 -------------------------------------------------------------
+// ---- Slash commands -------------------------------------------------------------
 const SLASH_ITEMS = [
   { t: 'p', label: tt('Text'), hint: tt('Plain paragraph'), icon: 'T', kw: 'text paragraph 텍스트 문단 본문' },
   { t: 'h1', label: tt('Heading 1'), hint: tt('Large section heading'), icon: 'H1', kw: 'h1 heading title 제목 헤딩' },
@@ -45,7 +45,7 @@ function openSlash(el, id, start, fromPlus = false) {
   const ctx = { el, id, start, miss: 0 }
   openMenu(caretRect() || el.getBoundingClientRect(), slashItems('', ctx), { keyboard: true, cls: 'menu-slash', onClose: () => {
     if (slash === ctx) slash = null
-    // ＋로 연 메뉴를 고르지 않고 닫으면 임시로 넣은 "/"를 지운다
+    // If a menu opened with ＋ is closed without picking, remove the temporary "/"
     if (fromPlus && document.contains(el) && el.textContent === '/') {
       el.textContent = ''
       syncEditable(el)
@@ -62,7 +62,7 @@ function slashItems(q, ctx) {
     .map((it) => ({ label: it.label, hint: it.hint, icon: it.icon, action: () => applySlash(it.t, ctx) }))
   const list = pick(SLASH_ITEMS), more = pick(MORE_SLASH), dbs = pick(DB_SLASH)
   if (q) return withColorSlash(q, ctx, [...list, ...more, ...dbs])
-  // 걸러 찾지 않을 때는 구획으로 나눈다: 기본 블록 · 미디어 · 고급 블록(표·다단·수식·버튼·동기화…) · 데이터베이스
+  // When not filtering, split into sections: basic blocks · media · advanced blocks (table · columns · equation · button · synced…) · database
   const part = (set) => pick(SLASH_ITEMS.filter((it) => set.has(it.t)))
   return withColorSlash(q, ctx, [{ section: tt('Basic blocks') }, ...pick(SLASH_ITEMS.filter((it) => !SLASH_MEDIA.has(it.t) && !SLASH_ADV.has(it.t))),
     { section: tt('Media') }, ...part(SLASH_MEDIA), { section: tt('Advanced blocks') }, ...more, ...part(SLASH_ADV), { section: tt('Database') }, ...dbs])

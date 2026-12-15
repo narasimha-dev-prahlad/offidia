@@ -1,6 +1,6 @@
-// ---- 대화상자와 알림 -----------------------------------------------------------
-/** actions: [{label, value, primary, danger, run}] — run은 클릭(사용자 제스처) 안에서 바로 실행된다.
- *  onOpen({ el, close }): 띄운 뒤 한 번 불린다. close(v)로 단추 없이 닫을 수 있다(기다리던 일이 끝났을 때 등). */
+// ---- Dialogs and toasts -----------------------------------------------------------
+/** actions: [{label, value, primary, danger, run}] — run executes immediately inside the click (user gesture).
+ *  onOpen({ el, close }): called once after showing. close(v) closes without a button (e.g. when pending work finishes). */
 function modal({ title, body, actions = [{ label: tt('OK'), value: true, primary: true }], onOpen }) {
   closeMenu(); hideFmt()
   return new Promise((resolve) => {
@@ -24,7 +24,7 @@ function toast(msg, ms = 2800) {
   if (!toastEl) { toastEl = h('div', { class: 'toast', role: 'status' }); document.body.append(toastEl) }
   toastEl.textContent = msg
   toastEl.classList.remove('mo-leaving')
-  if (!toastEl.hidden) moBump(toastEl) // 떠 있는 알림에 새 글: 살짝 다시 튄다
+  if (!toastEl.hidden) moBump(toastEl) // new text on a visible toast: bump it again slightly
   toastEl.hidden = false
   clearTimeout(toastTimer)
   toastTimer = setTimeout(() => moHide(toastEl), ms)
@@ -42,8 +42,8 @@ function copyText(text, msg) {
 }
 
 
-// ---- 안내 말풍선(노션처럼 어두운 두어 줄): 마우스를 올려 두면 잠시 뒤 그 아래에 뜬다 ------------------------------
-// html은 코드에 적은 고정 문구만 넘긴다(<b>로 강조). 누르거나 끌기 시작하면 바로 걷는다.
+// ---- Hint tooltip (dark, a couple of lines, Notion-like): appears below shortly after hovering ------------------------------
+// Pass only fixed strings written in code as html (emphasis with <b>). Hides immediately on press or drag start.
 let tipEl = null, tipTimer = 0
 function hoverTip(el, html) {
   el.addEventListener('pointerenter', (e) => {

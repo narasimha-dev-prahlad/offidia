@@ -1,8 +1,8 @@
-// 디스크의 파일 · 폴더를 창에 끌어다 놓기(CDP Input.dispatchDragEvent — 탐색기에서 끌어 놓는 것과 같은 진짜 항목).
-// 페이지는 파일(file://)로 연다: Chrome은 여기서 폴더의 옛 읽기(readEntries)를 EncodingError로 막으므로 폴더 핸들(getAsFileSystemHandle)로 읽어야 한다.
-// - 폴더: "Choose folder…"과 같이 폴더 나무 · 링크 · 그림까지 가져온다
-// - offidia 문서(.html): 통째로 합치지 않고 고르기 창을 띄운다 — 파일에 직접 쓸 수 없는 브라우저(아래 앞쪽)와 쓸 수 있는 브라우저(뒤쪽, 편집 중) 모두
-// - 쓸 수 있는 브라우저에서 보통 HTML은 연결 대신 페이지로 가져온다
+// Dragging files and folders from disk into the window (CDP Input.dispatchDragEvent — real items, as in a file-explorer drag-and-drop).
+// Open the page as a file (file://): Chrome blocks the legacy folder read (readEntries) here with EncodingError, so folders must be read via folder handles (getAsFileSystemHandle).
+// - Folder: imports the folder tree, links, and images, like "Choose folder…"
+// - Offidia document (.html): does not merge whole; shows the picker — in browsers that cannot write files directly (front part below) and browsers that can (back part, while editing)
+// - In a writable browser, ordinary HTML imports as pages instead of links
 const H = require('./lib/harness'), { ok, eq } = H
 const fs = require('fs'), path = require('path')
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
@@ -12,7 +12,7 @@ const OTHER = { format: 'offidia/notes', version: 1, docId: 'dropped-doc', title
 ] }
 const shell = (d) => `<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>${d.title}</title>\n<script type="application/json" id="offidia-doc">\n${JSON.stringify(d).replace(/</g, '\\u003c')}\n</script></head><body></body></html>\n`
 
-// 디스크에 놓을 것
+// What to put on disk
 const ROOT = H.tmp('drop-src')
 const put = (rel, data) => { const p = path.join(ROOT, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, data); return p }
 put('Notes/One.md', '# One\n\nsee [Two](Sub/Two.md)\n\n![dot](pic.png)\n')
@@ -32,7 +32,7 @@ const WEB = put('web.html', '<html><head><title>Web page</title></head><body><p>
   }
   const doc = (page) => page.evaluate(() => window.offidia.doc())
 
-  // ---- 파일에 직접 쓸 수 없는 브라우저(하네스가 파일 선택 창을 지운다) ----
+  // ---- Browser that cannot write files directly (harness dismisses the file picker) ----
   const T = await H.open({ kind: 'empty+hook', edit: true })
   const { page } = T
   ok(await page.evaluate(() => location.protocol === 'file:'), 'setup: the page is a local file')
@@ -54,7 +54,7 @@ const WEB = put('web.html', '<html><head><title>Web page</title></head><body><p>
   ok(!T.errs.length, 'no console errors (no file access)', T.errs.slice(0, 5))
   await T.browser.close()
 
-  // ---- 파일에 직접 쓸 수 있는 브라우저(showOpenFilePicker가 있다), 편집 중 ----
+  // ---- Browser that can write files directly (showOpenFilePicker exists), while editing ----
   const B = await H.chromium.launch()
   const ctx = await B.newContext({ viewport: { width: 1300, height: 900 } })
   const pg = await ctx.newPage(); pg.setDefaultTimeout(8000)
@@ -62,7 +62,7 @@ const WEB = put('web.html', '<html><head><title>Web page</title></head><body><p>
   await pg.goto(H.url(H.copy('fsa.html', 'empty+hook')))
   await pg.waitForFunction(() => !!window.offidia)
   ok(await pg.evaluate(() => typeof window.showOpenFilePicker === 'function'), 'setup: file access is available')
-  await pg.evaluate(() => window.__ev("setMode('edit')")) // File Select 창 없이 Edit 모드로(save은 하지 않는다)
+  await pg.evaluate(() => window.__ev("setMode('edit')")) // Edit mode without a File Select dialog (does not save)
   await pg.waitForSelector('body.editing')
   await drop(pg, [DOCFILE])
   await title(pg, 'Notes to import from an offidia document')

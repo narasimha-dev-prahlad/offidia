@@ -1,4 +1,4 @@
-// 머지 교차 점검: 내보내기 × 새 블록 종류, 가져오기(offidia 문서 합치기) × 댓글·블록 링크·자산·동기화·버튼
+// Merge cross-check: export × new block types, import (merging offidia documents) × comments·block links·assets·sync·buttons
 const H = require('./lib/harness'), { chromium, ok } = H
 H.prep({'test-w08.html':'empty'})
 const fs = require('fs'), path = require('path'), os = require('os')
@@ -53,7 +53,7 @@ const mk = (png) => ({ format: 'offidia/notes', version: 1, docId: 'test-doc', t
   const md = fl.find((f) => f.name === 'Alpha.md')
   ok(md && fl.some((f) => /^Alpha\/snd\.wav$/.test(f.name) && f.size > 20) && /\[tone\.wav\]\(Alpha\/snd\.wav\)/.test(md.text), 'md: media asset written to zip and linked', fl.map((f) => f.name).concat(md && md.text))
   ok(md && md.text.includes('Whale site') && md.text.includes('shared words') && md.text.includes('pressme') && !md.text.includes('[object'), 'md: bookmark, synced, button', md && md.text)
-  // 가져오기: 같은 문서를 다시(다른 이미지로 → 자산 키 충돌, 모든 id 충돌)
+  // Import: the same document again (different image → asset-key clash, every id clash)
   const r = await ev(async (d) => { const f = new File([JSON.stringify(d)], 'other.json', { type: 'application/json' }); const p = offidia.importFiles([f]); const t = setInterval(() => { const b = [...document.querySelectorAll('.modal .acts button')].find((x) => x.textContent === 'OK'); if (b) b.click() }, 50); try { return await p } finally { clearInterval(t) } }, mk(PNG2))
   await page.waitForTimeout(300)
   const d = await ev(() => offidia.doc())

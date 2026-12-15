@@ -1,4 +1,4 @@
-// DB 그룹 · 계산(합계 등) · 필터 묶음 · 끌어 옮기기
+// DB groups · calcs (sums etc.) · filter groups · dragging to move
 const H = require('./lib/harness'), { chromium, ok } = H
 const fs = require('fs'), path = require('path')
 const SRC = H.TARGET
@@ -53,20 +53,20 @@ const doc = {
   await page.waitForTimeout(300)
   ok((await page.evaluate(() => window.offidia.status().mode)) === 'edit', 'edit mode')
   const rowCount = () => page.locator('.db-tr[data-row]').count()
-  // --- 1. 필터 하위 호환
+  // --- 1. Filter backward compatibility
   ok(await rowCount() === 5, 'flat filter n>0 → 5 rows: ' + await rowCount())
-  // 필터 UI
+  // Filter UI
   const filter = page.locator('.db-filter')
   await filter.click()
   await page.locator('.db-filter-rules').waitFor({ state: 'hidden' })
-  ok(await filter.getAttribute('aria-expanded') === 'false' && await page.locator('.db-filter-rules').isHidden() && await rowCount() === 5, '접어도 Filter Apply 유지')
+  ok(await filter.getAttribute('aria-expanded') === 'false' && await page.locator('.db-filter-rules').isHidden() && await rowCount() === 5, 'filter still applied when collapsed')
   await filter.click()
-  ok(await filter.getAttribute('aria-expanded') === 'true' && await page.locator('.db-filter-rules').isVisible(), 'Filter 규칙 다시 Expand')
+  ok(await filter.getAttribute('aria-expanded') === 'true' && await page.locator('.db-filter-rules').isVisible(), 'filter rules expanded again')
   await page.click('.db-filter-add')
   await page.click('.dbpop .pb:has-text("Add filter group")')
   let v = await view('v1')
   ok(v.filters.length === 2 && v.filters[1].group === 'or' && v.filters[1].items.length === 1, 'group added ' + JSON.stringify(v.filters))
-  // 그룹 안 조건: 속성=메모, 값 apple
+  // Condition inside a group: property=Memo, value apple
   const g = page.locator('.dbpop .fgrp').first()
   await g.locator('.fcond select').first().selectOption('c-t')
   await g.locator('.fcond select').nth(1).selectOption('is')
@@ -79,27 +79,27 @@ const doc = {
   await g2.locator('.fcond select').nth(2).selectOption('s3')
   await page.waitForTimeout(50)
   ok(await rowCount() === 3, 'n>0 AND (apple OR Done) → 3: ' + await rowCount())
-  // 묶음 안을 그리고로
+  // Draw inside a group as and
   await g2.locator('.fj select').selectOption('and')
   ok(await rowCount() === 0, 'n>0 AND (apple AND Done) → 0: ' + await rowCount())
   await page.locator('.dbpop .fgrp').first().locator('.fnode').nth(1).locator('.fj select').selectOption('or')
-  // 맨 위를 또는으로
+  // Top to or
   await page.locator('.dbpop .flist').first().locator(':scope > .fnode').nth(1).locator(':scope > .fj select').selectOption('or')
   v = await view('v1')
   ok(v.filterOp === 'or', 'root or')
   ok(await rowCount() === 5, 'n>0 OR (apple OR Done) → 5: ' + await rowCount())
   await page.screenshot({ path: H.tmp('f1.png') })
-  // 중첩 3단: 그룹 안에 그룹 추가
+  // Three nest levels: add a group inside a group
   await page.locator('.dbpop .fgrp').first().locator('.pb:has-text("Add filter group")').click()
   v = await view('v1')
   ok(v.filters[1].items.length === 3 && v.filters[1].items[2].items, 'nested depth 3')
   ok(await page.locator('.dbpop .fgrp .fgrp .pb:has-text("Add filter group")').count() === 0, 'no deeper group button')
   ok(await rowCount() === 5, 'incomplete cond ignored: ' + await rowCount())
-  // 풀기
+  // Ungroup
   await page.locator('.dbpop .fgrp .fgrp').locator('xpath=..').locator(':scope > .pb:has-text("Ungroup")').click()
   v = await view('v1')
   ok(v.filters[1].items.length === 3 && v.filters[1].items[2].prop === 'title', 'ungroup nested ' + JSON.stringify(v.filters[1].items))
-  // 조건 → 그룹으로
+  // Condition → group
   await page.locator('.dbpop .flist').first().locator(':scope > .fnode').first().locator('.pb[title="Turn into filter group"]').click()
   v = await view('v1')
   ok(v.filters[0].items && v.filters[0].items[0].prop === 'c-n', 'wrap to group')
@@ -108,20 +108,20 @@ const doc = {
   ok(await page.locator('.db-chip.grp').count() === 1, 'group chip: ' + await page.locator('.db-chips').innerText())
   await page.keyboard.press('Escape')
   await page.click('.db-chip.grp')
-  ok(await page.locator('.dbpop .fgrp').isVisible(), '규칙 칩에서 중첩 Filter Edit기 Open')
+  ok(await page.locator('.dbpop .fgrp').isVisible(), 'open nested filter editing from a rule chip')
   await page.keyboard.press('Escape')
   // undo
   await page.keyboard.press('Control+z'); v = await view('v1'); ok(v.filters[0].items, 'undo works')
   await page.keyboard.press('Control+Shift+z')
-  // 새 행 자동 채우기: 루트 and + cond
+  // Auto-fill a new row: root and + cond
   await page.evaluate(() => { const d = window.offidia.doc(); const v = d.pages.find((p) => p.id === 'db1').db.views[0]; delete v.filterOp; v.filters = [{ prop: 'c-st', op: 'is', value: 's2' }, { group: 'or', items: [{ prop: 'c-ck', op: 'checked', value: '' }, { prop: 'c-t', op: 'is', value: 'zzz' }] }, { group: 'and', items: [{ prop: 'c-t', op: 'contains', value: 'app' }] }]; window.offidia.loadDoc(d) })
   await page.waitForTimeout(100)
-  ok(await rowCount() === 1, 'st=진행 AND (ck OR zzz) AND (contains app) → 1: ' + await rowCount())
+  ok(await rowCount() === 1, 'st=in progress AND (ck OR zzz) AND (contains app) → 1: ' + await rowCount())
   await page.click('.db-new'); await page.waitForTimeout(100)
   let d = await D(); let nr = d.pages.filter((p) => p.parent === 'db1').find((p) => !/^r\d$/.test(p.id))
   ok(nr && nr.props['c-st'] === 's2' && nr.props['c-t'] === 'app' && !nr.props['c-ck'], 'prefill only AND conds ' + JSON.stringify(nr && nr.props))
   await page.keyboard.press('Escape')
-  // --- 2. 그룹화 (표)
+  // --- 2. Grouping (table)
   await page.evaluate(() => { const d = window.offidia.doc(); d.pages = d.pages.filter((p) => p.parent !== 'db1' || /^r\d$/.test(p.id)); d.pages.find((p) => p.id === 'db1').db.views[0].filters = []; window.offidia.loadDoc(d); location.hash = '#p/db1' })
   await page.waitForTimeout(200)
   await page.click('.db-more')
@@ -133,18 +133,18 @@ const doc = {
   const heads = () => page.$$eval('.db-gh', (els) => els.map((e) => e.innerText.replace(/\s+/g, ' ').trim()))
   console.log(await heads())
   ok((await heads()).length === 4, 'four groups incl. none')
-  // 접기
+  // Collapse
   await page.locator('.db-grp[data-g="s2"] > .db-gh .tg').click(); await page.waitForTimeout(50)
   v = await view('v1'); ok(v.groupCfg.collapsed.includes('s2') && await page.locator('.db-grp[data-g="s2"] .db-tr').count() === 0, 'collapse saved')
   await page.locator('.db-grp[data-g="s2"] > .db-gh .tg').click(); await page.waitForTimeout(50)
   v = await view('v1'); ok(!v.groupCfg, 'expand → cfg removed')
-  // 그룹에 새 행
+  // New row in a group
   await page.locator('.db-grp[data-g="s3"] > .db-gh').hover()
   await page.locator('.db-grp[data-g="s3"] > .db-gh .ga').click(); await page.waitForTimeout(100)
   await page.keyboard.type('새행'); await page.keyboard.press('Enter'); await page.waitForTimeout(100)
   d = await D(); nr = d.pages.find((p) => p.title === '새행')
   ok(nr && nr.props['c-st'] === 's3', 'new row in group preset')
-  // 끌어 옮기기 r1(s1) → s3 그룹
+  // Drag r1 (s1) → the s3 group
   const dragTo = async (fromSel, toSel, dy = 0) => {
     const a = await page.locator(fromSel).first().boundingBox(), b = await page.locator(toSel).first().boundingBox()
     await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2); await page.mouse.down()
@@ -157,7 +157,7 @@ const doc = {
   await dragTo('.db-tr[data-row="r1"] .db-rh', '.db-grp[data-g="s3"] .db-tr[data-row="r4"]', -4)
   d = await D(); ok(d.pages.find((p) => p.id === 'r1').props['c-st'] === 's3', 'drag table row to group → status changed')
   ok(d.pages.findIndex((p) => p.id === 'r1') < d.pages.findIndex((p) => p.id === 'r4'), 'and reordered before r4')
-  // --- 3. 계산
+  // --- 3. Calcs
   await page.locator('.db-calc:not(.grp) .db-tf[data-prop="c-n"]').click()
   console.log('menu?', await page.locator('.menu').count(), await page.locator('.menu .item').allInnerTexts())
   await page.locator('.menu .item:has-text("Sum")').click(); await page.waitForTimeout(50)
@@ -173,13 +173,13 @@ const doc = {
   ok(await calc('sum', 'c-t') === undefined, 'invalid calc dropped by normalize')
   ok(await calc('count_values', 'c-tag') === '4', 'multi count values'); ok(await calc('unique', 'c-tag') === '2', 'multi unique')
   await page.screenshot({ path: H.tmp('g1.png') })
-  // --- 4. 하위 그룹 + 날짜 단위 등
+  // --- 4. Sub-groups + date units etc.
   const setv = (i, patch) => page.evaluate(([i, patch]) => { const d = window.offidia.doc(); Object.assign(d.pages.find((p) => p.id === 'db1').db.views[i], patch); return window.offidia.loadDoc(d) }, [i, patch])
   await setv(0, { subGroup: 'c-ck', calc: { 'c-n': 'sum' } })
   console.log(await heads())
   ok(await page.locator('.db-grp.sub').count() >= 4, 'subgroups rendered')
   await page.screenshot({ path: H.tmp('g2.png') })
-  // 하위 그룹으로 끌기: r6 (s1, unchecked) → s2 / checked
+  // Drag into a sub-group: r6 (s1, unchecked) → s2 / checked
   await page.locator('.db-tr[data-row="r6"]').hover()
   await dragTo('.db-tr[data-row="r6"] .db-rh', '.db-grp.sub[data-g="s2"][data-s="1"] .db-tr[data-row="r3"]', 6)
   d = await D(); let r6 = d.pages.find((p) => p.id === 'r6'); ok(r6.props['c-st'] === 's2' && r6.props['c-ck'] === true, 'drag into subgroup sets both ' + JSON.stringify(r6.props))
@@ -191,11 +191,11 @@ const doc = {
   await setv(0, { group: 'c-t', groupCfg: { by: 'alpha', sort: 'desc' } }); console.log('alpha', await heads())
   await setv(0, { group: 'c-tag', groupCfg: { hideEmpty: true } }); console.log('multi', await heads())
   ok(await page.locator('.db-tr[data-row="r2"]').count() === 2, 'multi-select row in two groups')
-  // multi 끌기: r2를 빨강 → 파랑 (이미 파랑 있음 → 빨강만 빠짐)
+  // Multi-drag: r2 red → blue (blue already there → only red leaves)
   await page.locator('.db-grp[data-g="t1"] .db-tr[data-row="r2"]').hover()
   await dragTo('.db-grp[data-g="t1"] .db-tr[data-row="r2"] .db-rh', '.db-grp[data-g="t2"] .db-tr[data-row="r4"]')
   d = await D(); ok(JSON.stringify(d.pages.find((p) => p.id === 'r2').props['c-tag']) === '["t2"]', 'multi drag ' + JSON.stringify(d.pages.find((p) => p.id === 'r2').props['c-tag']))
-  // --- 5. 목록·갤러리
+  // --- 5. List · gallery
   await setv(2, { group: 'c-st', subGroup: 'c-ck' }); await setv(3, { group: 'c-st', colCalc: { prop: 'c-n', fn: 'sum' } })
   await tab('v3'); console.log('list', await heads()); await page.screenshot({ path: H.tmp('l1.png') })
   await dragTo('.db-li[data-row="r5"]', '.db-grp[data-g="s3"] .db-li[data-row="r4"]')
@@ -203,7 +203,7 @@ const doc = {
   await tab('v4'); console.log('gallery', await heads()); await page.screenshot({ path: H.tmp('ga1.png') })
   await dragTo('.db-gcard[data-row="r5"]', '.db-grp[data-g="s1"] .db-gcard[data-row="r1"], .db-grp[data-g="s1"] .db-gh')
   d = await D(); ok(d.pages.find((p) => p.id === 'r5').props['c-st'] === 's1', 'gallery drag → group ' + d.pages.find((p) => p.id === 'r5').props['c-st']); ok(page.url().endsWith('#p/db1'), 'no nav')
-  // --- 6. 보드 + 가로 줄
+  // --- 6. Board + lanes
   await tab('v2'); console.log('board cols', await page.$$eval('.db-col-h', (els) => els.map((e) => e.innerText.replace(/\s+/g, ' '))))
   await dragTo('.db-card[data-row="r4"]', '.db-col[data-col="s1"]')
   d = await D(); ok(d.pages.find((p) => p.id === 'r4').props['c-st'] === 's1', 'board drag (no lanes)')
@@ -217,12 +217,12 @@ const doc = {
   await page.locator('.db-lane:not(.folded) .db-col[data-col="s2"] .db-add-row').first().click(); await page.waitForTimeout(200)
   console.log('url after board add', page.url())
   await page.goBack(); await page.waitForTimeout(100)
-  // 그룹 팝오버(보드)
+  // Group popover (board)
   await page.click('.db-more'); await page.click('.dbpop [data-setting="group"]'); await page.screenshot({ path: H.tmp('gp.png') })
   await page.locator('.dbpop .glist').first().locator('input').nth(1).uncheck(); await page.waitForTimeout(50)
   v = await view('v2'); ok(v.groupCfg && v.groupCfg.hidden.length === 1, 'hide group ' + JSON.stringify(v.groupCfg))
   await page.keyboard.press('Escape')
-  // --- 7. 저장 왕복·속성 삭제 정리·보기 모드
+  // --- 7. Save round-trip · property-deletion cleanup · view mode
   const ser = await page.evaluate(() => window.offidia.serialize())
   ok(ser.includes('"subGroup"') && ser.includes('"colCalc"'), 'serialize has fields')
   const before = JSON.stringify((await D()).pages.find((p) => p.id === 'db1').db)

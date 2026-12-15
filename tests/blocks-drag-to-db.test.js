@@ -1,4 +1,4 @@
-// 블록을 손잡이로 끌어 데이터베이스에 놓기: 인라인 DB의 표·보드·필터 보기, 사이드바의 DB, 하위 페이지, 여러 블록, 실행 취소, 고리 막기
+// Dragging a block by its handle onto a database: an inline DB's table/board/filtered views, a DB in the sidebar, a subpage, several blocks, undo, blocking cycles
 const { ok, boot } = require('./lib/db-env')
 const ST = [{ id: 'o1', name: 'To-do', color: 'default', group: 'todo' }, { id: 'o2', name: '진행', color: 'blue', group: 'doing' }, { id: 'o3', name: 'Done', color: 'green', group: 'done' }]
 const mkDoc = () => ({ format: 'offidia/notes', version: 1, docId: 'drag-db', title: 'T', home: 'pH', pages: [
@@ -18,7 +18,7 @@ const mkDoc = () => ({ format: 'offidia/notes', version: 1, docId: 'drag-db', ti
 
 ;(async () => {
   const { page, ev, load, doc, view, drag, done } = await boot()
-  await page.setViewportSize({ width: 1500, height: 1300 }) // DB에 행을 더한 뒤에도 맨 아래 Blocks의 손잡이에 닿을 수 있게 한다.
+  await page.setViewportSize({ width: 1500, height: 1300 }) // so the bottom block's handle stays reachable after adding rows to the DB.
   const host = async () => (await doc()).pages.find((p) => p.id === 'pH').blocks.map((b) => b.id)
   const rows = async () => (await doc()).pages.filter((p) => p.parent === 'pD')
   const handleOf = async (id) => {
@@ -32,7 +32,7 @@ const mkDoc = () => ({ format: 'offidia/notes', version: 1, docId: 'drag-db', ti
     await load(mkDoc(), '#p/pH')
     await page.mouse.move(5, 5)
 
-    // 1) 머리글 블록(하위 블록 포함)을 표의 A와 B 사이에: 글이 제목, 하위 블록이 본문(들여쓰기 한 단계 줄어듦)
+    // 1) A heading block (with child blocks) between A and B of the table: text becomes the title, child blocks become the body (indent reduced by one)
     let r2 = await rowBox('r2')
     await drag(await handleOf('a'), { x: r2.x + r2.width / 2, y: r2.y + 4 })
     let rs = await rows(), nw = rs.find((p) => !['r1', 'r2', 'r3'].includes(p.id))
@@ -42,11 +42,11 @@ const mkDoc = () => ({ format: 'offidia/notes', version: 1, docId: 'drag-db', ti
     ok(!(await host()).some((id) => id === 'a' || id === 'a1' || id === 'a2'), 'blocks removed from page', await host())
     ok(await page.locator('.toast').filter({ hasText: 'Tasks' }).count() > 0, 'toast names the database')
 
-    // 2) 실행 취소 한 번이면 원래대로
+    // 2) One undo and it is back as it was
     await ev(() => undo()); await page.waitForTimeout(150)
     ok((await host()).slice(0, 3).join() === 'a,a1,a2' && (await rows()).length === 3, 'undo restores blocks and rows')
 
-    // 3) 사이드바의 데이터베이스에 놓기: 맨 끝 행으로
+    // 3) Drop onto a database in the sidebar: as the last row
     await ev(() => { S.expanded.add('pH'); renderTree() }); await page.waitForTimeout(80)
     const node = await page.locator('.tnode[data-id="pD"]').boundingBox()
     await drag(await handleOf('b'), { x: node.x + node.width / 2, y: node.y + node.height / 2 })
@@ -54,7 +54,7 @@ const mkDoc = () => ({ format: 'offidia/notes', version: 1, docId: 'drag-db', ti
     ok(rs.length === 4 && rs[3].title === 'Beta', 'sidebar DB node: block becomes last row', rs.map((p) => p.title))
     ok(!(await doc()).pages.find((p) => p.id === 'pD').blocks.length, 'DB page keeps no hidden blocks')
 
-    // 4) 하위 페이지 블록: 그 페이지가 그대로 행이 된다
+    // 4) A subpage block: that page itself becomes a row
     let r3 = await rowBox('r3')
     await drag(await handleOf('sp'), { x: r3.x + r3.width / 2, y: r3.y + r3.height - 3 })
     const pS = (await doc()).pages.find((p) => p.id === 'pS')
@@ -63,20 +63,20 @@ const mkDoc = () => ({ format: 'offidia/notes', version: 1, docId: 'drag-db', ti
     ok(rs.map((p) => p.id).indexOf('pS') === rs.map((p) => p.id).indexOf('r3') + 1, 'sub page placed after drop row', rs.map((p) => p.id))
     ok(!(await host()).includes('sp'), 'page link block removed')
 
-    // 5) 글이 없는 블록(구분선): 제목 없는 행의 본문으로
+    // 5) A block with no text (a divider): as the body of a titleless row
     r3 = await rowBox('r1')
     await drag(await handleOf('hr'), { x: r3.x + r3.width / 2, y: r3.y + 4 })
     rs = await rows()
     ok(rs[0].title === '' && rs[0].blocks.length === 1 && rs[0].blocks[0].id === 'hr', 'non-text block goes into untitled row body', rs[0])
 
-    // 6) 보드: 놓은 칸의 상태가 된다
+    // 6) Board: takes the dropped lane's status
     await view('v3')
     const col = await page.locator('.blk[data-id="b2"] .db-col[data-col="o1"]').boundingBox()
     await drag(await handleOf('c'), { x: col.x + col.width / 2, y: col.y + col.height - 20 })
     const g = (await rows()).find((p) => p.title === 'Gamma')
     ok(g && g.props.st === 'o1', 'board column sets group value', g && g.props)
 
-    // 7) 필터가 있는 보기: 필터 값으로 채워 바로 보이게
+    // 7) A view with a filter: filled with the filter values so it shows at once
     await view('v5')
     let body = await page.locator('.blk[data-id="b2"] .db-body').boundingBox()
     await drag(await handleOf('e'), { x: body.x + body.width / 2, y: body.y + body.height / 2 })
@@ -84,7 +84,7 @@ const mkDoc = () => ({ format: 'offidia/notes', version: 1, docId: 'drag-db', ti
     ok(ep && ep.props.st === 'o2', 'filtered view fills filter value', ep && ep.props)
     ok(await page.locator('.blk[data-id="b2"] .db-tr').filter({ hasText: 'Epsilon' }).count() === 1, 'new row visible in filtered view')
 
-    // 8) 여러 블록: 블록마다 행 하나, 순서대로
+    // 8) Several blocks: one row per block, in order
     await view('v1')
     await ev(() => selectBlocks(['m1', 'm2'], { scroll: false })); await page.waitForTimeout(60)
     r2 = await rowBox('r2')
@@ -94,24 +94,24 @@ const mkDoc = () => ({ format: 'offidia/notes', version: 1, docId: 'drag-db', ti
     ok(i1 >= 0 && i2 === i1 + 1 && ib === i2 + 1, 'each selected block becomes its own row, in order', rs.map((p) => p.title))
     ok(!(await host()).some((id) => id === 'm1' || id === 'm2'), 'selected blocks removed')
 
-    // 9) DB의 머리(제목) 위는 DB 안이 아니라 DB 블록 앞자리
+    // 9) Above the DB's head (title) is not inside the DB but before the DB block
     const head = await page.locator('.blk[data-id="b2"] .db-head').boundingBox()
     const before = (await rows()).length
     await drag(await handleOf('z'), { x: head.x + 60, y: head.y + head.height / 2 })
     const hb = await host()
     ok(hb.indexOf('z') === hb.indexOf('b2') - 1 && (await rows()).length === before, 'drop on DB header reorders instead', hb)
 
-    // 10) DB 블록을 자기 DB(사이드바)에 놓으면 막는다
+    // 10) Blocks dropping a DB block onto its own DB (sidebar) is blocked
     const node2 = await page.locator('.tnode[data-id="pD"]').boundingBox()
     await drag(await handleOf('b2'), { x: node2.x + node2.width / 2, y: node2.y + node2.height / 2 })
     const d = await doc()
     ok(d.pages.find((p) => p.id === 'pH').blocks.some((b) => b.id === 'b2') && d.pages.find((p) => p.id === 'pD').parent === 'pH', 'DB cannot move into itself')
     ok(await page.locator('.toast').filter({ hasText: /자기 안|into itself/ }).count() > 0, 'cycle refused with toast')
 
-    // 11) 끌기가 끝나면 표시가 남지 않는다
+    // 11) No marker remains when the drag ends
     ok(await page.locator('.db.block-drop, .db .drop-on').count() === 0, 'drop highlight cleared')
 
-    // 12) DB 본문의 오른쪽 끝(40px)은 예전처럼 옆에 새 열을 만드는 자리
+    // 12) The right edge (40px) of the DB body is, as before, where a new column beside it is made
     const nRows = (await rows()).length, blk = await page.locator('.blk[data-id="b2"]').boundingBox()
     body = await page.locator('.blk[data-id="b2"] .db-body').boundingBox()
     await drag(await handleOf('a'), { x: blk.x + blk.width - 10, y: body.y + body.height / 2 })

@@ -14,9 +14,9 @@ const UI_LANGS = { en: 'English' } // English-only: the interface ships in Engli
 const I18N = {}
 const UI_LANG = (() => {
   let saved = null
-  try { saved = JSON.parse(localStorage.getItem(UI_LANG_KEY) || 'null') } catch { /* 저장소를 못 쓰는 환경 */ }
+  try { saved = JSON.parse(localStorage.getItem(UI_LANG_KEY) || 'null') } catch { /* Environment where storage cannot be written */ }
   if (saved && UI_LANGS[saved]) return saved
-  // 고르지 않았으면(“브라우저 설정 따르기”) 늘 브라우저 언어를 따른다. 호스팅 데모도 같다(페이지가 정한 기본 언어로 덮지 않는다)
+  // If not chosen (“follow browser setting”), always follow browser language. Same for hosted demo (not overridden by page default language)
   const prefs = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || '']).map((l) => String(l).toLowerCase())
   for (const l of prefs) { const base = l.split('-')[0]; if (UI_LANGS[base]) return base }
   return 'en'
@@ -43,16 +43,16 @@ function tt(src, vars, ctx) {
   return vars ? String(s).replace(/\{(\w+)\}/g, (m, k) => (Object.prototype.hasOwnProperty.call(vars, k) && vars[k] != null ? String(vars[k]) : m)) : s
 }
 
-/** 번역문 가운데에 요소를 끼운다(언어마다 자리가 다르다). nodes의 {이름} 자리에 그 값(요소 · 글자)이 들어간 배열 → h()의 자식으로 쓴다.
+/** Insert element mid-translation (position differs by language). Array with value (element · text) at {name} spot in nodes → used as child of h().
  *  ttParts('Type is {kind}', { kind: h('b', null, tt('inner')) }) → ['Type is ', <b>, ''] */
 function ttParts(src, nodes, ctx) {
-  return String(tt(src, null, ctx)) // i18n-ignore — 받은 원문(호출한 곳에서 검사된다)을 그대로 넘긴다
+  return String(tt(src, null, ctx)) // i18n-ignore — pass the received source text through unchanged (the caller checks it)
     .split(/(\{\w+\})/).filter((x) => x !== '')
     .map((x) => { const m = /^\{(\w+)\}$/.exec(x); return m && Object.prototype.hasOwnProperty.call(nodes, m[1]) ? nodes[m[1]] : x })
 }
 
-// ---- 날짜·시간 표기: English ----
-// 인자는 달력의 숫자(월은 1~12)다. 시간대 변환은 부르는 쪽이 이미 해 둔 값을 쓴다.
+// ---- Date · time display: English ----
+// Args are calendar numbers (month 1~12). Timezone conversion already done by caller; use its value.
 const uiPad2 = (n) => String(n).padStart(2, '0')
 const uiDtf = {}
 function uiFmt(opts, y, m, d) {
@@ -72,34 +72,34 @@ const fmtMonth = (m) => uiFmt({ month: 'short' }, 2000, m)
 const fmtYear = (y) => String(y)
 /** 3:00 PM */
 const fmtHM = (hh, mm) => `${hh % 12 || 12}:${uiPad2(mm)} ${hh < 12 ? 'AM' : 'PM'}`
-/** 요일 이름. i: 0(일)~6(토). form: 'short'(일 · Sun · 周日 · 日) | 'long'(일요일 · Sunday · 星期日 · 日曜日) */
+/** Weekday name. i: 0(Sun)~6(Sat). form: 'short'(일 · Sun · 周日 · 日) | 'long'(일요일 · Sunday · 星期日 · 日曜日) */
 const UI_DOW = {
   en: { short: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], long: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] },
 }
 const fmtDow = (i, form = 'short') => (UI_DOW[UI_LANG] || UI_DOW.en)[form][((i % 7) + 7) % 7]
-/** 글자 정렬: 지금 언어의 순서(숫자는 크기대로) */
+/** Text sorting: current language order (numbers naturally) */
 const uiCollator = typeof Intl !== 'undefined' && Intl.Collator ? new Intl.Collator(UI_LOCALE, { numeric: true }) : null
 const cmpText = (a, b) => (uiCollator ? uiCollator.compare(String(a), String(b)) : String(a).localeCompare(String(b)))
 
-// ---- 시작 문서 ----
-// 시작 문서(src/doc.json)는 English로 쓴다. 언어별 데모 번역은 없다(English-only).
+// ---- Starter document ----
+// Starter document (src/doc.json) written in English. No per-language demo translation (English-only).
 
-// ---- 언어 바꾸기: ⋯ 메뉴 → 언어 ----
-/** 고른 언어를 기억하고(null = 브라우저 설정 따르기) 저장을 마친 뒤 다시 연다. */
+// ---- Changing language: ⋯ menu → Language ----
+/** Remember chosen language (null = follow browser setting), then reopen after saving. */
 async function setUiLang(lang) {
   const next = lang && UI_LANGS[lang] ? lang : null
-  // 새 문서(문서 메뉴 "새 문서")는 이 HTML 파일에 없다: 다시 열면 이 파일의 문서로 돌아가므로, 저장하지 않았으면 먼저 묻는다
+  // New document (document menu "New document") is not in this HTML file: reopening returns to this file's document, so ask first if unsaved
   if (S.detached && !F.handle && dirty() && !(await modal({ title: tt('Unsaved new document'),
     body: tt('Changing the language reopens this window with this HTML file’s document. The unsaved new document will be lost. Press Ctrl+S to save it first.'),
     actions: [{ label: tt('Cancel'), value: false }, { label: tt('Change without saving'), value: true, danger: true }] }))) return
-  try { if (next) localStorage.setItem(UI_LANG_KEY, JSON.stringify(next)); else localStorage.removeItem(UI_LANG_KEY) } catch { /* 저장소를 못 쓰는 환경 */ }
+  try { if (next) localStorage.setItem(UI_LANG_KEY, JSON.stringify(next)); else localStorage.removeItem(UI_LANG_KEY) } catch { /* Environment where storage cannot be written */ }
   await window.offidiaMobile?.rememberSetting(UI_LANG_KEY, next)
   try {
     endRun()
     if (F.handle && dirty()) await flush()
-    if (dirty()) draftPut() // 파일에 못 쓴 변경은 임시본으로: 다시 열면 복구를 묻는다
-  } catch { /* 저장은 다시 연 뒤 임시본·파일 감시가 맡는다 */ }
-  S.reloading = true // 떠나기 확인(beforeunload)을 건너뛴다: 변경은 위에서 파일이나 임시본에 남겼다
+    if (dirty()) draftPut() // Changes that could not be written to file go to draft: ask to restore on reopen
+  } catch { /* Saving after reopen is handled by draft · file watching */ }
+  S.reloading = true // Skip leave confirmation (beforeunload): changes already left in file or draft above
   location.reload()
 }
 function openUiLangMenu(rect) {

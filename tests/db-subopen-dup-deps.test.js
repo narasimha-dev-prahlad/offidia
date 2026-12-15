@@ -1,4 +1,4 @@
-// 데이터베이스 점검: 하위 항목 펼침 상태(실행 취소 단계 아님 · 휴지통 복원 뒤 유지), 부모 행 복제(자식·손자 포함), 관계 칩으로 이은 종속성의 날짜 이동, 막대를 끄는 동안의 화살표
+// Database check: sub-item expansion state (not an undo step · kept after trash restore), duplicating a parent row (children · grandchildren included), date moves in dependencies linked by relation chips, arrows while bars are off
 const { ok, info, boot, full } = require('./lib/db-full-env')
 ;(async () => {
   const t = await boot()
@@ -6,7 +6,7 @@ const { ok, info, boot, full } = require('./lib/db-full-env')
   await t.load(full(), '#p/D')
   const setView = async (v, key = 'D') => { await E(`DBUI.view.set('${key}', '${v}'); renderAll()`); await w8(200) }
   const open = (v = 'v1') => J(`viewOf('D','${v}').subOpen || []`)
-  // ---- 9b. 토글은 실행 취소 단계가 아니다. 그래도 저장된다(rev 증가)
+  // ---- 9b. Toggling is not an undo step. It is still saved (rev increases)
   await setView('v1')
   ok((await open()).includes('r1'), 'r1 open initially')
   const u0 = await J('S.undo.length'), rev0 = await J('S.rev')
@@ -17,12 +17,12 @@ const { ok, info, boot, full } = require('./lib/db-full-env')
   ok(await J(`document.querySelectorAll('.db-tr[data-row="r2"]').length`) === 0, 'children hidden')
   await page.locator('.db-tr[data-row="r1"] .db-sub-tg').click(); await w8(150)
   ok((await open()).includes('r1') && await J(`document.querySelectorAll('.db-tr[data-row="r2"]').length`) === 1, 'toggle reopens')
-  // 값 바꾸기 → 토글 → Ctrl+Z: 값 변경이 되돌려진다(토글이 실행 취소를 먹지 않는다)
+  // Change a value → toggle → Ctrl+Z: the value change is reverted (the toggle does not eat the undo)
   await E(`commit(() => setPropVal(pageById('r2'), propById(dbPageOf('D'),'num'), 222))`)
   await page.locator('.db-tr[data-row="r1"] .db-sub-tg').click(); await w8(150)
   await E('undo()'); await w8(150)
   ok(await J(`pageById('r2').props.num`) === 2, 'undo after toggle reverts the value change, not the toggle')
-  // ---- 6. 휴지통 → 다른 토글 → 복원: 펼침 유지
+  // ---- 6. Trash → another toggle → restore: expansion kept
   await E(`(() => { const v = viewOf('D','v1'); v.subOpen = ['r1']; touched(); renderAll() })()`); await w8(100)
   await E(`commit(() => { setRelation(pageById('r5'), propById(dbPageOf('D'),'pp'), ['r4']) })`); await w8(100) // r4 > r5
   await page.locator('.db-tr[data-row="r4"] .db-sub-tg').click(); await w8(150)
@@ -30,23 +30,23 @@ const { ok, info, boot, full } = require('./lib/db-full-env')
   const ents = await J(`trashRows(['r1']).map((e) => e.id)`); await w8(200)
   ok(await J(`!pageById('r1') && isTrashed('r1')`), 'r1 trashed')
   ok((await open()).includes('r1'), 'trashed id stays in subOpen right after trash')
-  await page.locator('.db-tr[data-row="r4"] .db-sub-tg').click(); await w8(150) // 다른 Toggle
+  await page.locator('.db-tr[data-row="r4"] .db-sub-tg').click(); await w8(150) // another Toggle
   await page.locator('.db-tr[data-row="r4"] .db-sub-tg').click(); await w8(150)
   ok((await open()).includes('r1'), 'other toggles keep the trashed row id', await open())
-  // 모두 펼치기도 휴지통 id를 지우지 않는다
+  // Expanding all does not clear trash ids either
   await E(`commit(() => subOpenWrite(viewOf('D','v1'), (set) => { for (const id of subTree(dbPageOf('D')).kids.keys()) set.add(id) }))`)
   ok((await open()).includes('r1'), 'expand-all keeps trashed id')
   await E(`restoreTrash(${JSON.stringify(ents)})`); await w8(300)
   ok(await J(`!!pageById('r1')`), 'r1 restored')
   ok(await J(`document.querySelectorAll('.db-tr[data-row="r2"], .db-tr[data-row="r3"]').length`) === 2, 'restored parent is still expanded (children visible)', await open())
   ok(await J(`document.querySelector('.db-tr[data-row="r1"] .db-sub-tg').getAttribute('aria-expanded')`) === 'true', 'restored parent toggle shows expanded')
-  // 링크된 보기도
+  // Linked views too
   ok((await J(`linkedView('D','lv1').subOpen || []`)).includes('r1'), 'linked view subOpen keeps r1')
-  // 영구 삭제된 id는 다음 토글에서 정리
+  // Permanently deleted ids are cleaned at the next toggle
   await E(`(() => { const v = viewOf('D','v1'); v.subOpen = [...v.subOpen, 'ghost-id']; touched() })()`)
   await page.locator('.db-tr[data-row="r4"] .db-sub-tg').click(); await w8(150)
   ok(!(await open()).includes('ghost-id'), 'dead ids pruned on toggle')
-  // ---- 9c. 부모 복제 → 자식도
+  // ---- 9c. Duplicate a parent → children too
   await E(`commit(() => { setRelation(pageById('r5'), propById(dbPageOf('D'),'pp'), []) })`)
   const n0 = await J(`dbRows(dbPageOf('D')).length`), u1 = await J('S.undo.length')
   await E(`duplicateRow('r1')`); await w8(250)
@@ -67,19 +67,19 @@ const { ok, info, boot, full } = require('./lib/db-full-env')
   ok(await J(`document.querySelectorAll('.db-tr[data-row="${kids[0].id}"]').length`) === 1, 'copied children visible under copy')
   await E('undo()'); await w8(200)
   ok(await J(`dbRows(dbPageOf('D')).length`) === n0, 'undo removes all copies')
-  // 손자까지 + 일괄 복제(부모와 자식을 함께 골라도 한 번만)
+  // Through grandchildren + batch duplicate (picking parent and child together duplicates only once)
   await E(`commit(() => { setRelation(pageById('r6'), propById(dbPageOf('D'),'pp'), ['r2']) })`)
   await E(`(() => { DBSEL.db = 'D'; DBSEL.ids = new Set(['r1', 'r2', 'r5']); duplicateSelRows() })()`); await w8(250)
   ok(await J(`dbRows(dbPageOf('D')).length`) === n0 + 5, 'bulk duplicate: r1 tree(4) + r5, r2 not duplicated twice', await J(`dbRows(dbPageOf('D')).length`) - n0)
   ok(await J(`(() => { const d = dbPageOf('D'), t = subTree(d); const c = dbRows(d).find((r) => r.title === 'A 부모' && r.id !== 'r1'); const k = (t.kids.get(c.id) || []).find((x) => x.title === 'B 자식'); return !!k && (t.kids.get(k.id) || []).length === 1 })()`), 'grandchild copied under copied child')
   await E('undo()'); await E('undo()'); await w8(200)
-  // 하위 항목이 없는 행 복제는 예전 그대로
+  // Duplicating a row with no sub-items is as before
   await E(`duplicateRow('r5')`); await w8(200)
   ok(await J(`dbRows(dbPageOf('D')).length`) === n0 + 1, 'leaf duplicate = 1 row')
   await E('undo()'); await w8(100)
-  // ---- 9a. 관계 칩으로 종속성 추가 → 날짜 이동
-  // r2(12/4~5) 를 r3(12/7)의 선행으로? 겹치지 않음 → 그대로. r4(12/8~9)를 r2의 후행으로: r2 끝 12/5 < r4 시작 → 그대로.
-  // r5(12/10)를 r2의 선행으로 넣으면 r2(12/4~5)는 r5 다음(12/11~12)로 옮겨져야 한다.
+  // ---- 9a. Add a dependency via a relation chip → date move
+  // Make r2 (12/4~5) a predecessor of r3 (12/7)? No overlap → unchanged. Make r4 (12/8~9) a successor of r2: r2 end 12/5 < r4 start → unchanged.
+  // Putting r5 (12/10) as a predecessor of r2 must move r2 (12/4~5) after r5 (12/11~12).
   await setView('v1')
   await E(`commit(() => { const v = viewOf('D','v1'); v.hidden = v.hidden.filter((x) => x !== 'bp'); v.order = ['title','bp','sp'] })`); await w8(150)
   await page.locator('.db-tr[data-row="r2"] [data-prop="bp"]').click(); await w8(200)
@@ -90,31 +90,31 @@ const { ok, info, boot, full } = require('./lib/db-full-env')
   ok(await J(`pageById('r5').props.dt`) === '2026-12-10', 'predecessor untouched')
   await E('undo()'); await w8(150)
   ok(await J(`pageById('r2').props.dt`) === '2026-12-04/2026-12-05' && !(await J(`pageById('r2').props.bp`)), 'one undo reverts link + shift')
-  // 후행 칩(반대쪽)으로 추가: r5의 후행에 r3(12/7) → r3이 12/11로. 이미 있던 r4→r5 등은 그대로
+  // Add via the successor chip (the other side): r3 (12/7) as a successor of r5 → r3 becomes 12/11. Existing r4→r5 etc. unchanged
   await E(`commit(() => { const d = dbPageOf('D'); setPropVal(pageById('r5'), propById(d,'sp'), ['r3']) })`); await w8(200)
   ok(await J(`pageById('r3').props.dt`) === '2026-12-11', 'adding via successor chip shifts the successor', await J(`pageById('r3').props.dt`))
   await E('undo()'); await w8(100)
-  // 이미 겹치던 다른 후행은 건드리지 않는다: r1(12/1~3) → r4. r4를 12/2로 겹치게 만든 뒤(직접 바꾼 것), r1에 새 후행 r3(12/2)를 잇는다 → r3만 옮겨진다
+  // An already-overlapping other successor is untouched: r1 (12/1~3) → r4. After making r4 overlap 12/2 (changed directly), connect a new successor r3 (12/2) to r1 → only r3 moves
   await E(`commit(() => { const d = dbPageOf('D'); setPropVal(pageById('r3'), propById(d,'dt'), '2026-12-02') })`)
   await E(`(() => { depHold = true; try { commit(() => { pageById('r4').props.dt = '2026-12-02/2026-12-03' }) } finally { depHold = false } })()`)
   await E(`commit(() => { const d = dbPageOf('D'); setPropVal(pageById('r1'), propById(d,'sp'), ['r4', 'r3']) })`); await w8(200)
   ok(await J(`pageById('r3').props.dt`) === '2026-12-04', 'new successor moved after pred', await J(`pageById('r3').props.dt`))
   ok(await J(`pageById('r4').props.dt`) === '2026-12-02/2026-12-03', 'existing overlapping successor left alone', await J(`pageById('r4').props.dt`))
   await E('undo()'); await E('undo()'); await E('undo()'); await w8(150)
-  // shift = none 이면 옮기지 않는다
+  // With shift = none, nothing moves
   await E(`commit(() => { dbPageOf('D').db.deps.shift = 'none' })`)
   await E(`commit(() => { const d = dbPageOf('D'); setPropVal(pageById('r2'), propById(d,'bp'), ['r5']) })`)
   ok(await J(`pageById('r2').props.dt`) === '2026-12-04/2026-12-05', 'shift none: no move')
   await E('undo()'); await E('undo()'); await w8(100)
-  // 타임라인 점 끌기(depLink)도 그대로 동작
+  // Dragging a timeline dot (depLink) works as before
   await E(`depLink('D', 'r5', 'r2')`); await w8(200)
   ok(await J(`pageById('r2').props.dt`) === '2026-12-11/2026-12-12', 'depLink still shifts', await J(`pageById('r2').props.dt`))
   await E('undo()'); await w8(100)
-  // 복제된 행은 "새로 이어진 종속성"으로 치지 않는다
+  // A duplicated row does not count as a "newly connected dependency"
   await E(`duplicateRow('r4')`); await w8(150)
   ok(await J(`dbRows(dbPageOf('D')).filter((r) => r.title === 'D').every((r) => r.props.dt === '2026-12-08/2026-12-09')`), 'duplicate of dependent row keeps dates')
   await E('undo()'); await w8(100)
-  // ---- 9d. 막대를 끄는 동안 화살표가 따라온다
+  // ---- 9d. Arrows follow while bars are off
   await E(`commit(() => { const v = viewOf('D','v6'); v.timeline.cols = []; v.subOpen = ['r1'] })`)
   await setView('v6'); await w8(500)
   await E(`document.querySelector('.tl-barx[data-row="r4"]').scrollIntoView({ inline: 'center', block: 'nearest' })`); await w8(300)

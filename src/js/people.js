@@ -1,14 +1,14 @@
-// ---- 구성원(사람) ---------------------------------------------------------------
-// 문서의 구성원 목록: S.doc.people = [{ id: 'u…', name, avatar?, email?, notion? }] (없으면 필드도 없다 — 예전 문서와 호환).
-//   · 다른 앱에서 가져온 사람(작성자 · 멘션 · 사람 속성 · 댓글 작성자)이 모두 이 목록을 id로 가리킨다. 이름이 바뀌어도 가리키는 곳은 그대로다.
-//   · avatar: 'asset:키' | https 주소 | 없음(이름 첫 글자). notion: 노션 사용자 id(다시 가져올 때 같은 사람으로 잇는다).
-//   · 목록은 바꿀 때마다 새 배열로 바꾼다(실행 취소 스냅샷이 참조를 담는다 — extraSnap).
-// 가리키는 곳
-//   · 글 안 멘션: <span data-person="u…">@이름</span>. 그릴 때 지금 이름으로 바꿔 보여 준다(decoratePeople).
-//   · 페이지: by(만든 사람), editor { id, at }(마지막으로 고친 사람). editor는 at이 페이지의 고친 시각과 같을 때만 유효하다 —
-//     이 앱에서 고치면 고친 시각이 바뀌어 저절로 빠진다(누가 고쳤는지 이 앱은 모른다).
-//   · 데이터베이스: 사람 속성(person — 값은 구성원 id 배열), 만든 사람(created_by) · 최종 편집자(last_edited_by)는 위의 페이지 필드를 읽는다.
-//   · 댓글: items[].by
+// ---- Members (people) ---------------------------------------------------------------
+// The document's member list: S.doc.people = [{ id: 'u…', name, avatar?, email?, notion? }] (fields absent when empty — compatible with older documents).
+//   · People imported from other apps (authors · mentions · person properties · comment authors) all reference this list by id. A name change does not move the references.
+//   · avatar: 'asset:key' | https URL | none (first letter of the name). notion: Notion user id (links to the same person on re-import).
+//   · Replace the list with a new array on every change (undo snapshots hold the reference — extraSnap).
+// References
+//   · In-text mention: <span data-person="u…">@이름</span>. Redrawn showing the current name (decoratePeople).
+//   · Page: by (creator), editor { id, at } (last editor). editor is valid only when at equals the page's edited time —
+//     editing in this app changes the edited time, so it drops out on its own (this app does not know who edited it).
+//   · Database: person property (person — value is an array of member ids); creator (created_by) · last editor (last_edited_by) read the page fields above.
+//   · Comments: items[].by
 const PERSON_TYPES = new Set(['person', 'created_by', 'last_edited_by'])
 const PERSON_ID = /^[\w~.-]{1,80}$/
 const peopleOf = (doc = S.doc) => (doc && Array.isArray(doc.people) ? doc.people : [])
@@ -18,14 +18,14 @@ function personById(id) {
   if (PIDX.src !== list) PIDX = { src: list, map: new Map(list.map((p) => [p.id, p])), nameless: new Map(list.filter((p) => !p.name).map((p, i) => [p.id, i + 1])) }
   return (typeof id === 'string' && PIDX.map.get(id)) || null
 }
-/** 보이는 이름. 이름을 모르는 사람(노션의 손님 · 작업 공간을 나간 사람 — 노션 API가 이름을 감춘다)은 "이름 없는 사용자 N":
- *  구성원 목록에서 이름 없는 사람 중 N번째라 서로 구분된다. 이름은 문서 메뉴 › 구성원…에서 채운다(openPeopleDialog) */
+/** Display name. For a person whose name is unknown (a Notion guest · someone who left the workspace — the Notion API hides names): "이름 없는 사용자 N":
+ *  the Nth nameless person in the member list, so they remain distinguishable. Fill in names via Document menu › Members… (openPeopleDialog) */
 function personLabel(p) {
   if (p.name) return p.name
-  personById(p.id) // PIDX를 지금 목록에 맞춘다
+  personById(p.id) // Sync PIDX with the current list
   return tt('Unnamed user {n}', { n: PIDX.nameless.get(p.id) || 1 })
 }
-/** 신뢰하지 않는 문서의 구성원 목록 → 정리(이름 · 얼굴 · 이메일 · 노션 id만 검사, 모르는 필드는 보존) */
+/** Sanitize a member list from an untrusted document (checks only name · avatar · email · Notion id; unknown fields are preserved) */
 function normalizePeople(doc) {
   if (!('people' in doc)) return
   const seen = new Set(), out = []
@@ -41,7 +41,7 @@ function normalizePeople(doc) {
   }
   if (out.length) doc.people = out; else delete doc.people
 }
-/** 구성원을 더하거나 고친다(새 배열 · 새 객체로). list: [{ id, … }] — 같은 id는 덮어쓴다 */
+/** Add or edit members (as a new array · new objects). list: [{ id, … }] — the same id overwrites */
 function putPeople(list) {
   if (!list.length) return
   const byId = new Map(peopleOf().map((p) => [p.id, p]))
@@ -51,7 +51,7 @@ function putPeople(list) {
 const personName = (id) => { const p = personById(id); return p ? personLabel(p) : tt('Unknown user') }
 const personColor = (id) => COLOR_NAMES[cyrb53(str(id)) % COLOR_NAMES.length]
 const personInitial = (name) => (Array.from(str(name).trim())[0] || '?').toUpperCase()
-/** 이름으로 찾기(대소문자 무시). create면 없을 때 새 구성원을 만든다 */
+/** Find by name (case-insensitive). With create, make a new member when absent */
 function personByName(name, create = false) {
   name = str(name).trim().replace(/^@/, '')
   if (!name) return null
@@ -62,32 +62,32 @@ function personByName(name, create = false) {
   putPeople([p])
   return p
 }
-/** 데이터베이스 코드가 옵션처럼 다루게 하는 모양 { id, name, color } */
+/** Shape { id, name, color } so database code treats a person like an option */
 function personOpt(id) { const p = personById(id); return p ? { id: p.id, name: personLabel(p), color: personColor(p.id), person: true } : null }
-/** 속성의 고를 수 있는 값: 사람 속성은 문서의 구성원, 나머지는 옵션 */
+/** Selectable values for a property: person properties use the document's members, others use options */
 const propOpts = (p) => (p && PERSON_TYPES.has(p.type) ? peopleOf().map((x) => personOpt(x.id)) : (p && p.options) || [])
-/** 페이지를 만든 사람 · 마지막으로 고친 사람(유효할 때만)의 구성원 id. 없으면 '' */
+/** Member id of the page's creator · last editor (only when valid). '' if none */
 const pageCreator = (p) => (p && typeof p.by === 'string' && PERSON_ID.test(p.by) ? p.by : '')
 function pageEditor(p) {
   const e = p && isObj(p.editor) ? p.editor : null
   return e && typeof e.id === 'string' && PERSON_ID.test(e.id) && e.at && e.at === (p.updated || p.created) ? e.id : ''
 }
-/** 얼굴(동그라미): 그림이 있으면 그림, 없으면 이름 첫 글자 */
+/** Avatar (circle): the image if there is one, otherwise the first letter of the name */
 function personFace(id, cls = '') {
   const p = personById(id), name = p ? p.name : '', src = p && p.avatar ? safeSrc(resolveSrc(p.avatar)) : ''
   const el = h('span', { class: 'pf' + (cls ? ' ' + cls : '') + (src ? ' img' : ''), 'aria-hidden': 'true', dataset: { c: personColor(id) } }, src ? '' : personInitial(name || '?'))
   if (src) el.style.backgroundImage = `url("${src.replace(/["\\\s]/g, (c) => encodeURIComponent(c))}")`
   return el
 }
-/** 얼굴 + 이름 */
+/** Avatar + name */
 function personChip(id, cls = '') {
   const p = personById(id)
   return h('span', { class: 'person' + (p ? '' : ' missing') + (cls ? ' ' + cls : ''), title: p && p.email ? `${personName(id)} <${p.email}>` : personName(id), dataset: { person: id } },
     personFace(id), h('span', { class: 'pn' }, personName(id)))
 }
 
-// ---- 글 안 멘션 ----
-/** 정화: 믿을 수 없는 <span data-person> → 깨끗한 멘션(속성은 id만, 글자는 "@이름"). id가 아니면 null */
+// ---- In-text mentions ----
+/** Sanitize: an untrusted <span data-person> → a clean mention (id-only attribute, text "@이름"). null if not an id */
 function cleanPersonChip(src) {
   const id = str(src.getAttribute('data-person'))
   if (!PERSON_ID.test(id)) return null
@@ -97,7 +97,7 @@ function cleanPersonChip(src) {
   el.textContent = t ? (t.startsWith('@') ? t : '@' + t) : '@'
   return el
 }
-/** 멘션을 지금 이름으로 꾸민다. 편집 모드에서는 한 덩어리 */
+/** Decorate a mention with the current name. A single unit in edit mode */
 function decoratePeople(root, edit = S.mode === 'edit') {
   for (const s of root.querySelectorAll('span[data-person]')) {
     const id = s.getAttribute('data-person'), p = personById(id)
@@ -109,7 +109,7 @@ function decoratePeople(root, edit = S.mode === 'edit') {
     if (edit && s.contentEditable !== 'false') s.contentEditable = 'false'
   }
 }
-/** "@" 메뉴의 사람 항목 */
+/** Person item in the "@" menu */
 function personLinkItems(q, ctx) {
   const list = peopleOf()
   if (!list.length) return []
@@ -141,7 +141,7 @@ function pickPerson(ctx, id) {
   })
 }
 
-// ---- 사람 속성 고르기 ----
+// ---- Picking a person property ----
 function openPersonPop(dbId, rowId, propId, anchor) {
   let q = '', active = 0, items = []
   const ctx = () => { const dbp = dbPageOf(dbId), row = pageById(rowId), p = dbp && propById(dbp, propId); return dbp && row && p ? { dbp, row, p } : null }
@@ -182,15 +182,15 @@ function openPersonPop(dbId, rowId, propId, anchor) {
   }, { focus: '.oq', cls: 'wide' })
 }
 
-// ---- 다른 문서와 합치기 ----
-/** 페이지들이 가리키는 구성원만(다른 문서에서 일부를 가져올 때) */
+// ---- Merging with another document ----
+/** Only members referenced by the pages (when importing part of another document) */
 function peopleUsed(list, pages) {
   if (!list.length) return []
   const s = JSON.stringify(pages)
   return list.filter((p) => s.includes('"' + p.id + '"') || s.includes('\\"' + p.id + '\\"'))
 }
-/** 들어오는 구성원을 이 문서의 구성원에 합친다 → Map(들어온 id → 이 문서의 id)(바뀌는 것만).
- *  같은 사람: 노션 id가 같거나, id와 이름이 같다. 비어 있는 이름 · 얼굴 · 이메일은 들어온 것으로 채운다 */
+/** Merge incoming members into this document's members → Map(incoming id → this document's id) (only what changes).
+ *  Same person: same Notion id, or same id and name. Empty name · avatar · email are filled from the incoming member */
 function mergePeople(list) {
   const umap = new Map(), put = []
   const byId = new Map(peopleOf().map((p) => [p.id, p])), byNotion = new Map()
@@ -215,7 +215,7 @@ function mergePeople(list) {
   putPeople(put)
   return umap
 }
-/** 글 안 사람 멘션의 id를 바꾼다 */
+/** Change the id of person mentions in text */
 function remapPersonHtml(html, umap) {
   if (!umap.size || !str(html).includes('data-person')) return html
   const d = INERT.createElement('div')
@@ -223,7 +223,7 @@ function remapPersonHtml(html, umap) {
   for (const s of d.querySelectorAll('span[data-person]')) { const id = umap.get(s.getAttribute('data-person')); if (id) s.setAttribute('data-person', id) }
   return d.innerHTML
 }
-/** 페이지 하나의 구성원 참조(만든 사람 · 고친 사람 · 사람 속성 값 · 댓글 쓴 사람)를 바꾼다. personProps: 이 페이지(행)의 사람 속성 id들 */
+/** Change one page's member references (creator · last editor · person property values · comment authors). personProps: this page(row)'s person property ids */
 function remapPersonRefs(q, umap, personProps) {
   if (!umap.size) return q
   const m = (id) => umap.get(id) || id
@@ -234,15 +234,15 @@ function remapPersonRefs(q, umap, personProps) {
   return q
 }
 
-// ---- 구성원 고치기(문서 메뉴 › 구성원…) ----
-// 다른 앱에서 가져온 사람 중에는 이름을 모르는 사람이 있다: 노션 API는 손님 · 작업 공간을 나간 사람의 이름을 감춘다(사람 속성 · 작성자에는 id만,
-// 멘션 글자는 "@Anonymous", GET /users/{id}는 404). 여기서 이름을 채운다. 노션 id가 같으면 다시 가져와도 같은 구성원으로 이어지고,
-// 노션이 이름을 주지 않는 사람은 채운 이름이 남는다(notionPeople · mergePeople). 누구인지 알아보도록 그 사람이 만든 · 고친 페이지와
-// 멘션 · 사람 속성 수, 최근 페이지 제목 몇 개를 함께 보인다.
-/** 구성원마다 이 문서에서 가리키는 곳 → Map(id → { made, edited, mentions, props, recent: [[시각, 제목]] }) */
+// ---- Editing members (Document menu › Members…) ----
+// Some people imported from other apps have unknown names: the Notion API hides the names of guests · people who left the workspace (person properties · authors get only the id,
+// mention text is "@Anonymous", GET /users/{id} returns 404). Names are filled in here; when the Notion id matches, re-importing still links to the same member, and
+// for people Notion gives no name to, the filled-in name remains (notionPeople · mergePeople). To help recognize who they are, also show the pages they created · edited and
+// counts of mentions · person properties, plus a few recent page titles.
+/** Where each member is referenced in this document → Map(id → { made, edited, mentions, props, recent: [[time, title]] }) */
 function personUses() {
   const out = new Map(), get = (id) => { if (!out.has(id)) out.set(id, { made: 0, edited: 0, mentions: 0, props: 0, recent: [] }); return out.get(id) }
-  const personProps = new Map() // 데이터베이스 페이지 id → 사람 속성 id들
+  const personProps = new Map() // Database page id → person property ids
   for (const p of S.doc.pages) if (p.db && Array.isArray(p.db.props)) personProps.set(p.id, p.db.props.filter((x) => x.type === 'person').map((x) => x.id))
   for (const p of S.doc.pages) {
     const by = pageCreator(p), ed = pageEditor(p), at = p.updated || p.created || ''
@@ -280,9 +280,9 @@ async function openPeopleDialog() {
   for (const r of rows) { const name = r.input.value.trim().slice(0, 200); if (name !== (r.p.name || '')) put.push({ ...r.p, name }) }
   if (!put.length) return
   endRun()
-  checkpoint() // 실행 취소 한 번(구성원 목록은 extraSnap에 담긴다)
+  checkpoint() // One undo step (the member list is held in extraSnap)
   putPeople(put)
-  quietTouch() // 페이지의 고친 시각은 그대로(마지막으로 고친 사람 표시가 빠지지 않게 — pageEditor)
+  quietTouch() // Leave the page's edited time as-is (so the last-editor display is not dropped — pageEditor)
   renderAll()
   toast(tt('Renamed {n} members', { n: put.length }))
 }

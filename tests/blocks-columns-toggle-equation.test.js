@@ -1,4 +1,4 @@
-// 다단 · 토글 제목 · 수식(블록/인라인): 만들기, 열 정리, 복제, 옮기기, 다시 열기 왕복
+// Columns · toggle headings · equations (block/inline): create, tidy columns, duplicate, move, reopen round-trip
 const { open, check, fails } = require('./lib/blocks-env')
 ;(async () => {
   const { browser, page, errors, blocks, load } = await open()
@@ -14,7 +14,7 @@ const { open, check, fails } = require('./lib/blocks-env')
     await page.waitForTimeout(50)
   }
   try {
-    // --- 다단
+    // --- Columns
     await load([{ id: 'a', type: 'p', html: '' }, { id: 'z', type: 'p', html: 'after' }])
     await page.click('[data-edit="a"]')
     await slash('3 columns', '3 columns')
@@ -37,23 +37,23 @@ const { open, check, fails } = require('./lib/blocks-env')
     // Tab on block after columns must not get sucked in
     await page.click('[data-edit="z"]'); await page.keyboard.press('Tab')
     bl = await blocks(); check('tab after columns no-op', !bl[bl.length - 1].indent, types(bl))
-    // 3번째 열 비우기 → 열 정리
+    // Empty the 3rd column → tidy columns
     await page.click('.cols > .col:nth-child(5) [data-edit]')
     await page.keyboard.press('Control+a'); await page.keyboard.press('Backspace'); await page.keyboard.press('Backspace') // bullet→p
     await page.keyboard.press('Backspace') // merge into previous column's last block → column removed
     bl = await blocks(); check('empty column removed', bl.filter((b) => b.type === 'column').length === 2, types(bl))
     await page.keyboard.press('Control+z')
     bl = await blocks(); check('undo restores column', bl.filter((b) => b.type === 'column').length === 3, types(bl))
-    // 열 너비 조절
+    // Adjust column width
     const rz = await (await page.$('.col-rz')).boundingBox()
     await page.mouse.move(rz.x + rz.width / 2, rz.y + rz.height - 3); await page.mouse.down(); await page.mouse.move(rz.x + rz.width / 2 + 80, rz.y + 5, { steps: 5 }); await page.mouse.up()
     bl = await blocks(); const cols = bl.filter((b) => b.type === 'column')
     check('resize widths', cols[0].w > 1 && cols[1].w < 1 && Math.abs(cols[0].w + cols[1].w - 2) < 0.01, cols)
-    // 블록 선택으로 다단 전체 삭제: 모두 선택 후 삭제
-    // 다단 복제(Ctrl+D는 블록) — 내부 블록 복제
+    // Delete the whole column block by selecting blocks: select all, then delete
+    // Duplicate a column block (Ctrl+D is per-block) — duplicate inner blocks
     await page.click('.cols > .col:nth-child(1) [data-edit]'); await page.keyboard.press('Control+d')
     bl = await blocks(); check('dup in column', bl[1].type === 'column' && bl[2].indent === 2 && bl[3].indent === 2 && bl[3].html === bl[2].html, types(bl))
-    // 끌어서 열 만들기: 맨 아래 p 'after'를 첫 블록 오른쪽으로
+    // Drag to make a column: the bottom p 'after' to the right of the first block
     await load([{ id: 'a', type: 'p', html: 'AAA' }, { id: 'b', type: 'p', html: 'BBB' }, { id: 'c', type: 'p', html: 'CCC' }])
     const dragTo = async (fromSel, x, y) => {
       const fb = await (await page.$(fromSel)).boundingBox()
@@ -63,28 +63,28 @@ const { open, check, fails } = require('./lib/blocks-env')
       await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2); await page.mouse.down()
       await page.mouse.move(g.x + 20, g.y + 20, { steps: 3 }); await page.mouse.move(x, y, { steps: 8 }); await page.mouse.up()
       await page.waitForTimeout(60)
-      // 움직임을 켜고 돌리면(OFFIDIA_MOTION=full) 놓은 뒤 블록이 새 자리로 미끄러진다. 다음 자리를 재기 전에 끝나기를 기다린다.
+      // With motion on (OFFIDIA_MOTION=full), after dropping the block slides into its new place. Wait for that to finish before measuring the next place.
       await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect && a.effect.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))))
     }
     let ab = await (await page.$('.blk[data-id="a"]')).boundingBox()
     await dragTo('.blk[data-id="c"]', ab.x + ab.width - 10, ab.y + ab.height / 2)
     bl = await blocks(); check('drag beside → columns', types(bl) === 'columns column:1 p:2 column:1 p:2 p' && bl[2].id === 'a' && bl[4].id === 'c', types(bl))
-    // B를 다단의 오른쪽 끝으로 → 3열
+    // B to the right end of the column block → 3 columns
     let cb = await (await page.$('.blk[data-type=columns]')).boundingBox()
     await dragTo('.blk[data-id="b"]', cb.x + cb.width - 4, cb.y + cb.height / 2)
     bl = await blocks(); check('drag to right edge → 3 cols', types(bl) === 'columns column:1 p:2 column:1 p:2 column:1 p:2', types(bl))
-    // B를 첫 열 A 아래로
+    // B below A in the first column
     ab = await (await page.$('.blk[data-id="a"]')).boundingBox()
     await dragTo('.blk[data-id="b"]', ab.x + 60, ab.y + ab.height - 3)
     bl = await blocks(); check('drag into column; source column tidied', types(bl) === 'columns column:1 p:2 p:2 column:1 p:2' && bl[3].id === 'b', types(bl))
-    // B를 다단 밖 아래로
+    // B below the column block, outside it
     cb = await (await page.$('.blk[data-type=columns]')).boundingBox()
     await dragTo('.blk[data-id="b"]', cb.x + 60, cb.y + cb.height + 30)
     bl = await blocks(); check('drag out of column', types(bl) === 'columns column:1 p:2 column:1 p:2 p' && bl[5].id === 'b', types(bl))
-    // C를 밖으로 → 열 하나 → 다단 풀림
+    // C outside → one column → column block dissolves
     await dragTo('.blk[data-id="c"]', cb.x + 60, cb.y + cb.height + 60)
     bl = await blocks(); check('unwrap single column', types(bl) === 'p p p', types(bl))
-    // 블록 안쪽 위 절반에서도 자식으로 놓을 수 있고, 위쪽 가장자리에서는 앞으로 옮긴다.
+    // You can also drop as a child on the upper half inside a block, and move before it at the top edge.
     for (const target of [{ type: 'code', text: '' }, { type: 'table', rows: [['one'], ['two']] }, { type: 'toggle', html: 'closed' }]) {
       await load([{ id: 'target', ...target }, { id: 'move', type: 'p', html: 'move' }])
       const rect = await page.locator('.blk[data-id="target"]').boundingBox()
@@ -104,7 +104,7 @@ const { open, check, fails } = require('./lib/blocks-env')
     const frameRect = await frame.boundingBox()
     await dragTo('.blk[data-id="move"]', frameRect.x + 55, frameRect.y + 30)
     bl = await blocks(); check('drag inside embedded frame reaches block drop handler', bl[0].id === 'target' && bl[1].indent === 1, bl)
-    // --- 토글 제목
+    // --- Toggle headings
     await load([{ id: 'a', type: 'p', html: '' }])
     await page.click('[data-edit="a"]'); await slash('toggle heading', 'Toggle heading 2')
     await page.keyboard.type('Sec'); await page.keyboard.press('Enter'); await page.keyboard.type('child')
@@ -112,7 +112,7 @@ const { open, check, fails } = require('./lib/blocks-env')
     await page.click('.blk[data-toggle] .marker')
     bl = await blocks(); check('collapsed', !bl[0].open && await page.$$eval('.blk', (e) => e.length) === 1, bl)
     await page.click('.blk[data-toggle] .marker')
-    // --- 목차 + 이동경로
+    // --- Table of contents + breadcrumb
     await load([{ id: 't', type: 'toc' }, { id: 'bc', type: 'breadcrumb' }, { id: 'h1', type: 'h1', html: 'One' }, { id: 'p', type: 'p', html: 'x' }, { id: 'h2', type: 'h2', html: 'Two', toggle: true }, { id: 'h3', type: 'h3', html: 'Deep', indent: 1 }],
       [{ id: 'p2', title: '자식', icon: '', parent: 'p1', blocks: [{ id: 'q1', type: 'breadcrumb' }] }])
     let toc = await page.$$eval('.toc-i', (e) => e.map((x) => x.textContent))
@@ -127,7 +127,7 @@ const { open, check, fails } = require('./lib/blocks-env')
     const bc = await page.$$eval('.bcrumb a', (e) => e.map((x) => x.textContent)); check('breadcrumb trail', bc.length === 2 && /테스트/.test(bc[0]) && /자식/.test(bc[1]), bc)
     await page.click('.bcrumb a:first-of-type'); await page.waitForTimeout(100)
     check('breadcrumb nav', await page.evaluate(() => location.hash) === '#p/p1')
-    // --- 수식
+    // --- Equations
     await load([{ id: 'a', type: 'p', html: '' }])
     await page.click('[data-edit="a"]'); await slash('Equation', 'Block equation')
     await page.waitForSelector('.texpop textarea')
@@ -154,7 +154,7 @@ const { open, check, fails } = require('./lib/blocks-env')
     // reload roundtrip keeps tex & renders
     await page.evaluate(() => window.offidia.loadDoc(window.offidia.docText())); await page.waitForTimeout(50)
     check('math rendered after reload', await page.$$eval('.imath math', (e) => e.length) === 1)
-    // TeX 변환기 샘플
+    // TeX converter sample
     const samples = ['\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}', '\\int_0^\\infty e^{-x^2}\\,dx = \\frac{\\sqrt{\\pi}}{2}', '\\alpha\\beta\\Gamma \\leq \\sqrt[3]{x}', 'f(x)=\\begin{cases} 1 & x>0 \\\\ 0 & \\text{otherwise} \\end{cases}', '\\left( \\frac{a}{b} \\right)^2 \\vec{v} \\hat{x} \\mathbb{R} \\lim_{x\\to0}', '\\unknowncmd {', 'x_', '}}^^', '\\frac', '\\begin{matrix}', '\\left(']
     const res = await page.evaluate((list) => { const d = document.createElement('div'); return list.map((t) => { d.innerHTML = '<span data-tex="' + t.replace(/&/g, '&amp;').replace(/"/g, '&quot;') + '"></span>'; return 0 }) }, samples)
     await load(samples.map((tex, i) => ({ id: 'e' + i, type: 'equation', tex })))

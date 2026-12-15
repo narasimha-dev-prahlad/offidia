@@ -1,6 +1,6 @@
-// 페이지 아이콘(Lucide 선 아이콘): 'icon:이름:색' 값. 묶음 풀기 · 풀기 전 자리표시, 검색(영어 · 한국어 · 예전 이름), 다른 앱 이름 대응,
-// 고르기 창의 아이콘 탭(색 · 검색 · Enter · 최근 사용 · 다음에 열 때 같은 탭), 페이지 머리 · 사이드바 · 탭 아이콘 · 멘션 · 콜아웃 · 타임라인 아닌 곳의 글자 대체,
-// HTML 내보내기(<svg data-icon>)와 다시 가져오기, 노션 아이콘 이름표가 모두 있는 이름을 가리키는지.
+// Page icons (Lucide line icons): 'icon:이름:색' values. Bundled resolution · pre-resolution placeholders, search (English · Korean · old names), other-app name mapping,
+// picker icon tab (color · search · Enter · recent · same tab next open), character fallbacks in page head · sidebar · tab icons · mentions · callouts (not timelines),
+// HTML export (<svg data-icon>) and re-import, and whether every Notion icon name entry points to an existing name.
 const H = require('./lib/harness'), { ok, eq } = H
 const ev = (page, code) => page.evaluate((c) => window.__ev(c), code)
 
@@ -9,7 +9,7 @@ const ev = (page, code) => page.evaluate((c) => window.__ev(c), code)
   const { page } = T
   await page.waitForSelector('.page-icon')
 
-  // ---- 풀기 전: 화면 아이콘에 있는 이름은 바로, 없는 이름은 자리표시 → 다 풀리면 그림 ----
+  // ---- Before resolution: names in the screen icon set resolve immediately, others show a placeholder → image once resolved ----
   eq('before load: pack is not unpacked until needed', await ev(page, 'piArt.state'), 'idle')
   const pre = await ev(page, `(() => {
     const a = iconNode('icon:house:red'), b = iconNode('icon:rocket')
@@ -21,7 +21,7 @@ const ev = (page, code) => page.evaluate((c) => window.__ev(c), code)
   eq('after load: placeholder becomes the icon', await ev(page, `[...document.querySelectorAll('#pi-pre > *')].map((e) => e.tagName + ':' + (e.getAttribute('class') || ''))`), ['svg:pgi', 'svg:pgi'])
   await ev(page, `document.getElementById('pi-pre').remove()`)
 
-  // ---- 묶음 · 값 ----
+  // ---- Bundle · values ----
   const data = await ev(page, `({ n: PI_NAMES.length, bodies: piArt.body.filter(Boolean).length, tagged: piArt.words.filter((w) => w.length).length,
     alias: [pageIconName('home'), pageIconName('alert-triangle'), pageIconName('no-such-icon')],
     parse: [pageIconOf('icon:house:red'), pageIconOf('icon:house:nope'), pageIconOf('icon:home'), pageIconOf('icon:Bad'), pageIconOf('🏠')],
@@ -38,14 +38,14 @@ const ev = (page, code) => page.evaluate((c) => window.__ev(c), code)
   eq('text-only places fall back for line icons', data.text, ['📄', '🌟'])
   eq('notion icon table: every target is a real icon', data.notion, [])
 
-  // ---- 검색 · 다른 앱 이름 ----
+  // ---- Search · other-app names ----
   const s = await ev(page, `['home', 'arrow right', '집', '하트', '달력', 'Check', 'Person', 'zzzzq'].map((q) => searchPageIcons(q)[0] || '')`)
   eq('search: English · old name · Korean (via emoji words and PI_KO)', s, ['house', 'arrow-right', 'house', 'heart', 'calendar', 'check', 'person', ''])
   const f = await ev(page, `['light-bulb', 'map-pin-alternate', 'chart_line', 'Shopping Cart', 'arrow-redirect-heavy', '', 'qqzx-blorp'].map(pageIconFor)`)
   eq('pageIconFor: same name · shape words dropped · spaces · nothing', f, ['lightbulb', 'map-pin', 'chart-line', 'shopping-cart', f[4], '', ''])
   ok(f[4], 'pageIconFor: a multi-word name still finds something', f[4])
 
-  // ---- 고르기 창: 아이콘 탭 ----
+  // ---- Picker: icon tab ----
   await page.click('.page-icon')
   await page.waitForSelector('.menu.epick')
   eq('picker: opens on the emoji tab the first time', await page.textContent('.menu.epick .ep-tab.on'), 'Emoji')
@@ -76,7 +76,7 @@ const ev = (page, code) => page.evaluate((c) => window.__ev(c), code)
   ok(look.side, 'render: sidebar draws it too', look)
   ok(look.fav === 'data:image/svg+xml,%3Csvg%20' && look.favColor, 'render: tab icon is the line icon in the light blue', look)
 
-  // 다음에 열면 아이콘 탭 · 최근 사용 · 기본 색 + Enter
+  // Next open: icon tab · recents · default color + Enter
   await page.click('.page-icon')
   await page.waitForSelector('.menu.epick .pi-grid button')
   eq('picker: reopens on the icon tab', await page.textContent('.menu.epick .ep-tab.on'), 'Icons')
@@ -91,7 +91,7 @@ const ev = (page, code) => page.evaluate((c) => window.__ev(c), code)
   await page.keyboard.press('Control+z'); await page.waitForTimeout(200)
   eq('undo: back to the previous icon', (await cur()).icon, 'icon:rocket:blue')
 
-  // ---- 멘션 · 콜아웃 · 메뉴 아이콘 · 타임라인 ----
+  // ---- Mentions · callouts · menu icons · timelines ----
   const r2 = await ev(page, `(async () => {
     const p = curPage(), other = S.doc.pages.find((q) => q.id !== p.id && !q.db)
     commit(() => {
@@ -110,7 +110,7 @@ const ev = (page, code) => page.evaluate((c) => window.__ev(c), code)
   eq('callout: line icon with its color', r2.callout, 'orange')
   eq('menus: uiIcon draws line icon values', r2.ui, ['svg', 'red'])
 
-  // ---- HTML 내보내기 → 다시 가져오기 ----
+  // ---- HTML export → re-import ----
   const x = await ev(page, `(() => {
     const files = window.offidia.exportFiles({ format: 'html', scope: 'page' })
     const html = files[0].data

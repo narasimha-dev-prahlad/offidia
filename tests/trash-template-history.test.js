@@ -1,4 +1,4 @@
-// 휴지통(삭제 · 복원 · 영구 삭제) · 페이지 템플릿 · 버전 기록
+// Trash (delete · restore · permanent delete) · page templates · version history
 const H = require('./lib/harness'), { chromium, ok } = H
 H.prep({'empty.html':'empty','copy.html':'full'})
 const fs = require('fs'), path = require('path'), os = require('os')
@@ -48,7 +48,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-w06', title: 'T'
     await ev(() => offidia.setMode('edit')); await w()
     await goto('pA')
 
-    // ---------- 휴지통: 사이드바 메뉴로 삭제 ----------
+    // ---------- Trash: delete via the sidebar menu ----------
     if (!(await page.$('.tree .tnode[data-id="pC"]'))) { await page.click('.tree .tnode[data-id="pA"] .tw'); await w() }
     await page.hover('.tree .tnode[data-id="pC"]'); await page.click('.tree .tnode[data-id="pC"] .ta button[title="Note menu"]'); await w()
     ok(await page.$$eval('.menu .mi, .menu [role=menuitem], .menu div', (els) => els.some((e) => e.textContent.trim().startsWith('🧩') || e.textContent.includes('Save as note template'))), 'page menu has Saved as template')
@@ -100,12 +100,12 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-w06', title: 'T'
     await page.keyboard.press('Control+Shift+z'); await w(300)
     d = await doc(); ok(!d.trash && d.pages.some((p) => p.id === 'pC'), 'redo restore')
 
-    // ---------- 되돌리기 토스트 ----------
+    // ---------- Undo toast ----------
     await goto('pA')
     await ev(() => offidia.trash.add('pC')); await w(200)
     await page.click('.toast .toast-act'); await w(300)
     d = await doc(); ok(!d.trash && d.pages.some((p) => p.id === 'pD'), 'toast Undo restores')
-    // ---------- 부모가 없으면 최상위 ----------
+    // ---------- No parent → top level ----------
     await ev(() => offidia.trash.add('pD')); await ev(() => offidia.trash.add('pC')); await w(200)
     d = await doc(); const eD = d.trash.find((t) => t.root === 'pD')
     await ev((id) => offidia.trash.restore(id), eD.id); await w(200)
@@ -131,7 +131,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-w06', title: 'T'
     await ev(() => offidia.trash.add('pD')); await w(100)
     d = await doc(); await ev((id) => offidia.trash.restore(id), d.trash[0].id); await w(200)
 
-    // ---------- DB 행 ----------
+    // ---------- DB rows ----------
     await goto('pA')
     const sum = () => ev(() => { const el = document.querySelector('.db[data-db="db1"]'); return el ? el.textContent : '' })
     ok(/7/.test(await sum()), 'calc sum 7 before', (await sum()).slice(-80))
@@ -153,7 +153,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-w06', title: 'T'
     await goto('db1'); ok(await ev(() => !!document.querySelector('.x-banner') && document.querySelector('.page').textContent.includes('row2')), 'trashed db view lists rows')
     await ev((id) => offidia.trash.restore(id), d.trash[0].id); await w(200)
 
-    // ---------- 템플릿 ----------
+    // ---------- Templates ----------
     await goto('pA')
     const tplId = await ev(() => offidia.templates.saveFrom('pA')); await w(200)
     d = await doc()
@@ -196,7 +196,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-w06', title: 'T'
     await page.click('.side-new'); await page.click('.side-new-menu .item:has-text("New note")'); await w(300)
     await page.keyboard.press('Enter'); await page.keyboard.type('hello'); await w(200)
     ok(!(await page.$('.page .tpl-hint')), 'hint goes away when typing')
-    // slash /템플릿
+    // slash /template
     await page.keyboard.press('Enter'); await page.keyboard.type('/Templates'); await w(300)
     await page.keyboard.press('Enter'); await w(300)
     ok(await ev(() => !!document.querySelector('.modal.xp') && document.querySelector('.modal.xp').textContent.includes('Insert here')), 'slash Templates opens picker')
@@ -219,7 +219,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-w06', title: 'T'
     await page.keyboard.press('Control+z'); await w(200)
     ok(((await doc()).templates || []).length === 1, 'undo template removal')
 
-    // ---------- 버전 기록 ----------
+    // ---------- Version history ----------
     await goto('pB')
     const s1 = await ev(() => offidia.history.save('pB')); await w(100)
     ok(!!s1 && (await ev(() => offidia.history.list('pB').length)) === 1, 'manual snapshot')
@@ -263,7 +263,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-w06', title: 'T'
     ok(hA2.length === hA1.length + 1 && hA2[hA2.length - 1].blocks.find((b) => b.id === 'a4').html === 'tail edited' && hA2[hA2.length - 1].kind === 'auto', 'leaving the page records an auto snapshot', hA2.map((s) => s.kind))
     await goto('pA'); await goto('pB'); await w(200)
     ok((await ev(() => offidia.history.list('pA').length)) === hA2.length, 'no snapshot when nothing changed')
-    // 한 번도 고친 적 없는 페이지: 처음 고칠 때 고치기 전 모습이 남는다
+    // A page never edited: the pre-edit state remains from the first edit
     await goto('pD'); ok((await ev(() => offidia.history.list('pD').length)) === 0, 'pD has no history yet')
     await page.click('[data-edit="d1"]'); await page.keyboard.press('End'); await page.keyboard.type('!'); await w(1200)
     const hD = await ev(() => offidia.history.list('pD'))
@@ -303,7 +303,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-w06', title: 'T'
     ok(await ev(() => !!document.querySelector('.modal-back') && document.querySelector('.modal').textContent.includes('locked note')), 'locked page delete asks first')
     await page.click('.modal .acts button.danger'); await w(300)
     d = await doc(); ok(d.trash.some((t) => t.root === 'pB') && d.trash.find((t) => t.root === 'pB').pages[0].locked, 'locked page trashed keeping lock')
-    // view mode: trash view has no action buttons except 휴지통
+    // view mode: trash view has no action buttons except Trash
     await ev(() => offidia.setMode('view')); await w(200)
     await goto('pB')
     ok(await ev(() => !!document.querySelector('.x-banner') && !document.querySelector('.x-banner button.primary')), 'view mode trash banner without restore')

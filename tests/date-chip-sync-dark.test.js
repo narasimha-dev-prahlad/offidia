@@ -1,4 +1,4 @@
-// 날짜 칩: 날짜 고르기 창, 동기화 블록 안의 칩, 어두운 화면 · 라이트박스
+// Date chips: the date picker window, chips inside synced blocks, dark screen · lightbox
 const H = require('./lib/harness'), { chromium, ok } = H
 H.prep({'test.html':'empty'})
 const fs = require('fs'), path = require('path'), os = require('os')
@@ -41,7 +41,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-w03b-3', title: 
   ok((await blk('b1')).html.includes('x^2'), 'unknown inline kept as text at least')
   await page.hover('.blk[data-id=c1] .body'); await w(250); await shot('shot-code.png')
   await page.hover('.blk[data-id=i1] img'); await w(250); await shot('shot-image.png')
-  // 동기화 블록 안에서 날짜 칩 넣기 → 사본에도
+  // Insert a date chip inside a synced block → also in the copy
   await page.click('[data-edit="s1k"]'); await w(150); await page.keyboard.press('End'); await page.keyboard.type(' @yesterday'); await w(150); await page.keyboard.press('Enter'); await w(200)
   await page.click('.blk[data-id=s1k] time'); await w(150); await page.selectOption('.datepop select', '0'); await w(200); await shot('shot-datepop.png'); await page.keyboard.press('Escape'); await w(900)
   const cp = (await pg('pB')).blocks.find((b) => b.html && b.html.includes('synced child'))
@@ -49,7 +49,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-w03b-3', title: 
   let r = await ev(() => document.querySelector('.remind-btn').textContent); ok(/1/.test(r) && !/2/.test(r), 'synced copies count once', r)
   ok(await ev(() => window.__notes.length === 1 && window.__notes[0][0].includes('Yesterday')), 'Notification fired once', await ev(() => window.__notes))
   await shot('shot-remind.png')
-  // 댓글 인라인 마크: 칩을 낀 글을 골라 댓글
+  // Inline comment mark: comment on text carrying a chip
   await ev(() => { const el = document.querySelector('[data-edit="b1"]'); el.focus(); const r = document.createRange(); r.selectNodeContents(el); getSelection().removeAllRanges(); getSelection().addRange(r) }); await w(200)
   await page.keyboard.press('Control+Shift+m'); await w(250)
   if (await page.$('.cm-input')) { await page.keyboard.type('note on chip'); await page.keyboard.press('Enter'); await w(300) }
@@ -59,9 +59,9 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-w03b-3', title: 
   await page.click('.blk[data-id=b1] time[data-date="2026-12-25"]'); await w(200)
   ok(!!(await page.$('.datepop')), 'chip inside comment mark still opens pop', await ev(() => document.querySelector('.dbpop') ? document.querySelector('.dbpop').className : 'none'))
   await page.keyboard.press('Escape'); await w(100)
-  // 날이 바뀌면 갱신: 표기를 망가뜨려 두면 주기 확인이 고친다
+  // Day-change refresh: breaking the display text lets the periodic check fix it
   await ev(() => { document.querySelector('.blk[data-id=b1] time[data-date="2026-12-25"]').textContent = '낡은 표기' })
-  // 다크 모드 + 라이트박스
+  // Dark mode + lightbox
   await page.keyboard.press('Control+Shift+l'); await w(200)
   await page.hover('.blk[data-id=c2] .body'); await w(250); await shot('shot-dark.png')
   await page.hover('.blk[data-id=i1] img'); await w(250)
@@ -69,7 +69,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-w03b-3', title: 
   r = await ev(() => { const s = document.querySelector('.lb-stage'); return [s.scrollWidth > s.clientWidth || s.scrollHeight > s.clientHeight, document.querySelector('.lb-pct').textContent] }); ok(r[1] === '200%', 'zoomed', r)
   await page.keyboard.press('Escape'); await w(21500)
   ok(await ev(() => /Dec 25/.test(document.querySelector('.blk[data-id=b1] time[data-date="2026-12-25"]').textContent)), 'periodic refresh re-labels chips')
-  // 복사·붙여넣기 대신: 블록 나누기(Enter)에서 칩 유지
+  // Instead of copy·paste: chips survive splitting a block (Enter)
   await page.click('[data-edit="b9"]'); await w(100); await page.keyboard.press('Home'); await page.keyboard.type('@today'); await w(150); await page.keyboard.press('Enter'); await w(150); await page.keyboard.press('Enter'); await w(200)
   const bl = (await pg('pA')).blocks; const i9 = bl.findIndex((x) => x.id === 'b9')
   ok(bl[i9].html.includes(`<time data-date="${today}">`) && bl[i9 + 1] && bl[i9 + 1].html === 'tail', 'split keeps chip', bl.slice(i9, i9 + 2))

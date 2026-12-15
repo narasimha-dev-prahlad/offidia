@@ -1,4 +1,4 @@
-// 실제 마우스·키보드로: 속성 추가 → 유형 바꾸기 → 수식 입력 → 날짜 기간 → 관계 고르기 → 실행 취소
+// With a real mouse and keyboard: add a property → change type → enter an equation → date period → pick a relation → undo
 const H = require('./lib/harness'), { chromium } = H
 H.prep({'test.html':'empty+hook'})
 const fs = require('fs'), path = require('path'), os = require('os')
@@ -26,7 +26,7 @@ const ok = H.eq
     const T = async () => (await doc()).pages.find((p) => p.id === 'T')
     if (!dark) {
       ok('1.3.0 status groups inferred', (await T()).db.props[3].options.map((o) => o.group), ['todo', 'doing', 'done'])
-      // 속성 추가 → 수식
+      // Add a property → equation
       await page.click('.db-th.add')
       await page.waitForSelector('.dbpop .pname')
       await page.keyboard.type('Sum')
@@ -42,12 +42,12 @@ const ok = H.eq
       await page.click('.dbpop .fx-chip >> text=가격')
       ok('chip inserted', await page.$eval('.dbpop .fx-in', (e) => e.value), 'prop("가격") * 1.1 + 1prop("가격")')
       for (let i = 0; i < 10; i++) await page.keyboard.press('Backspace')
-      await page.mouse.click(700, 700) // 바깥을 눌러 Close → 식 save
+      await page.mouse.click(700, 700) // click outside to close → save the expression
       await page.waitForTimeout(80)
       const fp = (await T()).db.props.find((p) => p.name === 'Sum')
       ok('formula saved', [fp.type, fp.expr], ['formula', 'prop("가격") * 1.1 + 1'])
       ok('formula cells', await page.$$eval(`.db-td[data-prop="${fp.id}"]`, (c) => c.map((x) => x.textContent)), ['12', '28.5'])
-      // 날짜 기간: 칸 → 팝오버 → 종료일 → 끝 날짜
+      // Date period: cell → popover → end date → end-date toggle
       await page.click('.db-tr[data-row="r1"] .db-td[data-prop="d"]')
       await page.waitForSelector('.dbpop .dpop')
       await page.click('.dbpop label.row >> text=End date')
@@ -58,7 +58,7 @@ const ok = H.eq
       await page.click('.dbpop label.row >> text=Include time')
       ok('range + time', (await doc()).pages.find((p) => p.id === 'r1').props.d, '2026-12-08T09:00/2026-12-11T09:00')
       await page.keyboard.press('Escape')
-      // 속성 추가 → 관계형(자기 DB) → 행 고르기
+      // Add a property → relation (own DB) → pick rows
       await page.click('.db-th.add')
       await page.waitForSelector('.dbpop .pname')
       await page.click('.dbpop .property-type-change')
@@ -77,7 +77,7 @@ const ok = H.eq
       ok('chip click → row in side peek', await page.evaluate(() => [location.hash, !!document.querySelector('.peek .db-props')]), ['#p/h', true])
       ok('row page props', await page.$$eval('.db-props .db-prop .pn', (e) => e.map((x) => x.textContent)), ['가격', 'Date', 'Status', 'attachment', 'Sum', 'Relation'])
       await page.evaluate(() => { location.hash = '#p/h' }); await page.waitForSelector('.db-table')
-      // 실행 취소: 관계 → 속성 추가까지
+      // Undo: relation → back to adding the property
       for (let i = 0; i < 3; i++) { await page.keyboard.press('Control+z'); await page.waitForTimeout(40) }
       ok('undo → relation prop gone', (await T()).db.props.some((p) => p.type === 'relation'), false)
     }

@@ -1,5 +1,5 @@
-// 할 일·페이지 알림: 새 할 일 페이지, 페이지 알림(page.remind), 할 일 알림(block.remind),
-// 체크한 할 일은 알림 없음 + 취소선, 잘못된 알림은 정규화에서 버려짐.
+// To-do and page reminders: new to-do page, page reminder (page.remind), to-do reminder (block.remind),
+// Checked to-dos have no reminder + strikethrough; invalid reminders are dropped in normalization.
 const H = require('./lib/harness'), { ok, fails } = H
 const fs = require('fs'), path = require('path')
 const pad = (n) => String(n).padStart(2, '0')
@@ -38,7 +38,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-todo-remind', ti
     ok(!p2.remind, 'bad page date dropped', p2.remind)
     ok(!('remind' in p2.blocks[0]), 'bad todo date dropped')
     ok(p2.blocks[1].remind && p2.blocks[1].remind.rm === '0', 'bad offset -> 0', p2.blocks[1].remind)
-    // 수집: 페이지 알림 + 안 끝난 할 일만 (체크한 t2 제외, 페이지 p2의 t8은 미래라 포함)
+    // Collection: page reminders + unfinished to-dos only (checked t2 excluded; t8 on page p2 is in the future, so included)
     const rmList = await iev("collectReminders().map((r) => [r.pageId, r.blockId, r.iso])")
     ok(rmList.some((r) => r[0] === 'p1' && r[1] === null), 'page reminder collected', rmList)
     ok(rmList.some((r) => r[1] === 't1'), 'open todo reminder collected', rmList)
@@ -49,7 +49,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-todo-remind', ti
     ok(await ev(() => getComputedStyle(document.querySelector('.blk[data-id=t2] time[data-date]'), '::after').content === 'none'), 'checked todo: chip has no reminder bell')
     ok(await ev(() => !document.querySelector('.page-tools')), 'tools row hidden from head')
     ok(await ev(() => { const b = document.querySelector('.topbar .remind-btn'); return !!b && b.previousElementSibling?.classList.contains('fav-btn') }), 'bell button in topbar beside star')
-    // 체크 → 취소선(done) + 배지 사라짐 + 알림 제외
+    // Check → strikethrough (done) + badge gone + excluded from reminders
     await ev(() => { const cb = document.querySelector('.blk[data-id=t1] input[type=checkbox]'); cb.click() }); await w(300)
     const t1 = (await pg('p1')).blocks.find((b) => b.id === 't1')
     ok(t1.checked === true, 'checkbox checks todo')
@@ -57,7 +57,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-todo-remind', ti
     ok(await ev(() => !document.querySelector('.blk[data-id=t1] .todo-remind-badge')), 'badge gone after check')
     ok(!(await iev("collectReminders().map((r) => r.blockId)")).includes('t1'), 'reminder gone after check')
     ok(await ev(() => getComputedStyle(document.querySelector('.blk[data-id=t1] .txt')).textDecorationLine.includes('line-through')), 'line-through applied')
-    // 블록 메뉴에서 할 일 알림 설정 (t3)
+    // Set a to-do reminder from the block menu (t3)
     await iev("selectBlocks(['t3'])")
     await iev("openBlockMenu(document.querySelector('.blk[data-id=t3]'))"); await w(300)
     const menuText = await ev(() => [...document.querySelectorAll('.menu *')].map((e) => e.textContent).join(' '))
@@ -70,7 +70,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-todo-remind', ti
     await ev(() => { const b = [...document.querySelectorAll('.remindpop button')].find((x) => /Apply|Apply/i.test(x.textContent)); b.click() }); await w(300)
     const t3 = (await pg('p1')).blocks.find((b) => b.id === 't3')
     ok(t3.remind && t3.remind.date === '2026-12-25', 'todo reminder set from block menu', t3.remind)
-    // 페이지 알림 팝오버로 바꾸기 (⋯ 메뉴 → 알림 항목)
+    // Switch to the page-reminder popover (⋯ menu → reminder item)
     await page.locator('.topbar button[title="More"]').click(); await w(250)
     ok(await ev(() => [...document.querySelectorAll('.menu .item')].some((e) => /Reminder:/.test(e.textContent))), 'page reminder item in more menu')
     await page.locator('.menu .item', { hasText: 'Reminder:' }).click(); await w(250)
@@ -78,24 +78,24 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-todo-remind', ti
     await page.fill('.remindpop .remind-date', '2026-12-26'); await w(120)
     await ev(() => { const b = [...document.querySelectorAll('.remindpop button')].find((x) => /Apply|Apply/i.test(x.textContent)); b.click() }); await w(300)
     ok((await pg('p1')).remind.date === '2026-12-26', 'page reminder changed', (await pg('p1')).remind)
-    // 보기 모드: ⋯ 메뉴의 페이지 알림 항목은 날짜만 보이고 고칠 수 없다(off)
+    // View mode: the page-reminder item in the ⋯ menu shows only the date and cannot be edited (off)
     await ev(() => window.offidia.setMode('view')); await w(250)
     await page.locator('.topbar button[title="More"]').click(); await w(250)
     ok(await ev(() => { const it = [...document.querySelectorAll('.menu .item')].find((e) => /Reminder:/.test(e.textContent)); return !!it && it.className.includes('off') }), 'view mode: reminder item read-only in more menu')
     await page.keyboard.press('Escape')
     await ev(() => window.offidia.setMode('edit')); await w(250)
-    // 사이드바 + 메뉴 → 새 할 일 페이지
+    // Sidebar + menu → new to-do page
     await ev(() => document.querySelector('.side-new').click()); await w(300)
     const item = await ev(() => { const it = [...document.querySelectorAll('.menu *')].find((e) => e.children.length === 0 && /to-do|To-do/i.test(e.textContent)); if (it) { it.closest('[class*=mi], button, [role=menuitem]').click(); return true } return false })
     ok(item, 'New to-do menu item exists'); await w(400)
     const pagesNow = await doc(), curHash = await ev(() => location.hash), cur = pagesNow.pages.find((p) => p.id === decodeURIComponent(curHash.slice(3)))
     ok(cur && !cur.db && cur.blocks.length >= 1 && cur.blocks.every((b) => b.type === 'todo'), 'new todo page: only todo blocks', cur && cur.blocks.map((b) => b.type))
-    // Enter로 다음 할 일 추가
+    // Enter adds the next to-do
     await page.click(`.blk[data-id="${cur.blocks[0].id}"] .txt`); await w(150)
     await page.keyboard.type('First task'); await page.keyboard.press('Enter'); await w(300)
     const after = (await pg(cur.id)).blocks
     ok(after.length === cur.blocks.length + 1 && after[1].type === 'todo', 'Enter adds next todo', after.map((b) => b.type))
-    // AI 도구: set_reminder + create_page remind (prep/apply 직접)
+    // AI tools: set_reminder + create_page remind (prep/apply directly)
     const ai = await iev("!!AI_TOOLS.find((x) => x.name === 'set_reminder')")
     ok(ai, 'AI set_reminder tool exists')
     const aiRes = await iev("(() => AI_TOOLS.find((x) => x.name === 'set_reminder').prep({ page_id: 'p1', block_id: 't3', date: '2027-01-01', rm: '1h' }).apply())()")
@@ -105,19 +105,19 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-todo-remind', ti
     const made = await iev("(() => AI_TOOLS.find((x) => x.name === 'create_page').prep({ title: 'AI todos', remind: { date: '2027-02-01', rm: '1d' }, blocks: [{ type: 'todo', html: 'AI task', remind: { date: '2027-01-15', rm: '0' } }] }).apply())()")
     const mp = (await doc()).pages.find((p) => p.id === made.page_id)
     ok(mp && mp.remind.date === '2027-02-01' && mp.blocks[0].remind.date === '2027-01-15', 'AI create_page: page+todo reminders', mp && [mp.remind, mp.blocks[0].remind])
-    // AI 회귀: 잘못된 remind는 성공으로 삼키지 않는다
+    // AI regression: an invalid remind is not swallowed as success
     const aiIns = await iev("(() => { try { AI_TOOLS.find((x) => x.name === 'insert_blocks').prep({ page_id: 'p1', blocks: [{ type: 'todo', html: 'x', remind: { date: 'not-a-date', rm: '0' } }] }); return 'no-throw' } catch (e) { return e.message } })()")
     ok(/remind/.test(aiIns), 'AI insert: bad remind date rejected', aiIns)
     const aiRm = await iev("(() => { try { AI_TOOLS.find((x) => x.name === 'set_reminder').prep({ page_id: 'p1', date: '2027-01-01', rm: '9x' }); return 'no-throw' } catch (e) { return e.message } })()")
     ok(/rm/.test(aiRm), 'AI set_reminder: bad rm rejected', aiRm)
-    // 구조화 알림 + 같은 날짜 칩이 한 할 일에 있으면 알림은 하나
+    // Structured reminder + a date chip for the same date on one to-do = one reminder
     const dupMade = await iev("(() => AI_TOOLS.find((x) => x.name === 'insert_blocks').prep({ page_id: 'p1', blocks: [{ type: 'todo', html: 'Dup task <time data-date=\"2027-01-10\" data-remind=\"0\">x</time>', remind: { date: '2027-01-10', rm: '0' } }] }).apply())()")
     const dupCount = await iev(`collectReminders().filter((r) => r.blockId === '${dupMade.block_ids[0]}').length`)
     ok(dupCount === 1, 'structured + chip same date: one reminder', dupCount)
-    // 내보내기에도 구조화 알림이 남는다
+    // Structured reminders survive export too
     ok(await iev("blocksToMarkdown([{ id: 'x', type: 'todo', html: 'x', remind: { date: '2027-01-10', rm: '0' } }]).includes('2027-01-10')"), 'markdown export keeps todo reminder date')
     ok(await iev("exportBlocksHtml([{ id: 'x', type: 'todo', html: 'x', remind: { date: '2027-01-10', rm: '0' } }], { link: (id) => '#p/' + id }).includes('data-date=\"2027-01-10\"')"), 'html export keeps todo reminder chip')
-    // prep 뒤 문서가 바뀌면(set_reminder) 오래된 객체에 쓰지 않고 실패한다 (마지막: 문서를 갈아끼운다)
+    // If the document changed after prep (set_reminder), fail without writing to the stale object (last: swap the document)
     const stale = await iev("(() => { const t = AI_TOOLS.find((x) => x.name === 'set_reminder'); const w2 = t.prep({ page_id: 'p1', date: '2027-03-01' }); window.offidia.loadDoc(JSON.stringify({ format: 'offidia/notes', version: 1, docId: 'stale1', title: 'T', home: 'p1', pages: [{ id: 'p1', title: 'Fresh', parent: null, blocks: [] }] })); try { return w2.apply() } catch (e) { return e.message } })()")
     const fresh = (await doc()).pages.find((p) => p.id === 'p1')
     ok(fresh.remind && fresh.remind.date === '2027-03-01', 'AI set_reminder: applies to reloaded page object', [stale, fresh.remind])

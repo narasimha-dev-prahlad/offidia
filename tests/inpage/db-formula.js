@@ -2,7 +2,7 @@
   const E = window.__ev
   const out = []
   const ok = (name, got, want) => { const g = JSON.stringify(got), w = JSON.stringify(want); out.push((g === w ? 'ok   ' : 'FAIL ') + name + (g === w ? '' : ` got ${g} want ${w}`)) }
-  // 테스트 문서
+  // Test document
   const today = new Date(), ymd = (d) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`
   const doc = { format: 'offidia/notes', version: 1, title: 't', home: 'h', pages: [
     { id: 'h', title: 'home', blocks: [{ id: 'b1', type: 'database', db: 'T' }, { id: 'b2', type: 'database', db: 'P' }] },
@@ -71,7 +71,7 @@
   ok('no proto call', String(fx('toString()')).startsWith('ERR'), true)
   ok('no proto call2', String(fx('__proto__(1)')).startsWith('ERR'), true)
   ok('div0', fx('1/0'), null)
-  // 값 계층
+  // Value tiers
   const V = (rid, pid, fn = 'valText') => E(`${fn}(pageById('${rid}'), propById(dbPageOf('T'), '${pid}'))`)
   ok('f1', V('r1', 'f1'), '50')
   ok('f1 kind', E(`effType(propById(dbPageOf('T'), 'f1'))`), 'number')
@@ -87,9 +87,9 @@
   ok('valDate', V('r1', 'd', 'valDate'), { start: '2026-12-01', end: '2026-12-05' })
   ok('valNum', V('r1', 'f1', 'valNum'), 50)
   ok('valItems', V('r1', 'tg', 'valItems'), ['A', 'B'])
-  // 상태 그룹 (1.3.0 문서 → 자리로 추론)
+  // Status groups (a 1.3.0 document → inferred into place)
   ok('groups', E(`propById(dbPageOf('T'), 'st').options.map((o) => o.group)`), ['todo', 'doing', 'doing', 'done'])
-  // 필터·정렬
+  // Filters · sorts
   const rowsOf = (filters, sorts = []) => E(`viewRows(dbPageOf('T'), { filters: ${JSON.stringify(filters)}, sorts: ${JSON.stringify(sorts)}, hidden: [] }).map((r) => r.id)`)
   ok('filter group', rowsOf([{ prop: 'st', op: 'is', value: 'g:doing' }]), ['r3'])
   ok('filter group not', rowsOf([{ prop: 'st', op: 'is_not', value: 'g:done' }]), ['r1', 'r3'])

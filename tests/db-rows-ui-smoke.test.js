@@ -1,4 +1,4 @@
-// DB 행 UI 연기 시험: 행 선택 → 옆 창 → 가운데 창 → 템플릿 → 보기 설정 → CSV 합치기 창 → 어두운 화면. 단계마다 화면이 떴는지 본다.
+// DB row UI smoke test: row selection → side peek → center window → templates → view settings → CSV merge window → dark screen. Checks the screen appears at each step.
 const H = require('./lib/harness'), { chromium, ok } = H
 H.prep({'test.html':'full'})
 const path = require('path')

@@ -1,9 +1,9 @@
 // ===================================================================
-// E3. 코드 문법 색칠, 페이지 링크([[ · @ · /페이지 링크), 백링크
+// E3. Code syntax coloring, page links ([[ · @ · /page link), backlinks
 // ===================================================================
-// ---- 코드 문법 색칠 ----------------------------------------------------------------
-// 정규식 토크나이저. 규칙은 [끈끈한(y) 정규식, 분류] — 분류는 이름(tk-이름), null(색 없음),
-// 또는 (일치, 글, 끝, 상태) → 이름 | null | { html } 함수. 위치마다 규칙을 차례로 시도한다.
+// ---- Code syntax coloring ----------------------------------------------------------------
+// Regex tokenizer. Rules are [sticky (y) regex, category] — category is name (tk-name), null (no color),
+// or (match, text, end, state) → name | null | { html } function. Try rules in order at each position.
 const HL_ALIAS = { js: 'javascript', jsx: 'javascript', mjs: 'javascript', cjs: 'javascript', node: 'javascript', ts: 'typescript', tsx: 'typescript',
   py: 'python', python3: 'python', sh: 'bash', shell: 'bash', zsh: 'bash', console: 'bash', shellscript: 'bash', ps: 'powershell', ps1: 'powershell', pwsh: 'powershell',
   'c#': 'csharp', cs: 'csharp', 'c++': 'cpp', cc: 'cpp', hpp: 'cpp', h: 'c', kt: 'kotlin', kts: 'kotlin', rs: 'rust', golang: 'go', yml: 'yaml', md: 'markdown',
@@ -16,7 +16,7 @@ const CALL_AFTER = /\s*\(/y
 const C_COMMENT = [[/\/\/.*/y, 'comment'], [/\/\*[\s\S]*?(?:\*\/|$)/y, 'comment']]
 const DQ = [/"(?:\\.|[^"\\\n])*"?/y, 'string'], SQ = [/'(?:\\.|[^'\\\n])*'?/y, 'string'], BT = [/`(?:\\[\s\S]|[^`\\])*`?/y, 'string']
 const NUM = [/(?:0[xX][\da-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|(?:\d[\d_]*(?:\.[\d_]+)?|\.\d[\d_]*)(?:[eE][+-]?\d+)?)[a-zA-Z]*/y, 'number']
-/** 식별자: 키워드·리터럴·내장 이름·함수 호출·(대문자로 시작하는) 타입 */
+/** Identifier: keywords · literals · builtin names · function calls · (capital-start) types */
 function identRule({ kw, lit = '', bi = '', types = false, ci = false }) {
   const K = words(ci ? kw.toLowerCase() : kw), L = words(ci ? lit.toLowerCase() : lit), B = words(ci ? bi.toLowerCase() : bi)
   return [IDENT, (w, text, end) => {
@@ -101,14 +101,14 @@ function tokenize(text, rules) {
   }
   return out + escapeHtml(plain)
 }
-/** 코드 블록의 HTML. 끝이 줄바꿈이면 마지막 빈 줄이 보이게 <br>을 붙인다(readCodeText가 걷어 낸다). */
+/** Code block HTML. Trailing newline gets <br> so last empty line shows (readCodeText strips it). */
 function hlHtml(text, lang) {
   text = str(text)
   const rules = HL[hlLang(lang)]
   const out = rules && text.length < 200000 ? tokenize(text, rules) : escapeHtml(text)
   return text.endsWith('\n') ? out + '<br>' : out
 }
-/** readCodeText와 같은 규칙으로 (node, offset)까지의 글자 수 */
+/** Character count to (node, offset) by same rules as readCodeText */
 function codeOffsetAt(el, node, offset) {
   const r = document.createRange()
   r.selectNodeContents(el)
@@ -126,7 +126,7 @@ function codeOffsetAt(el, node, offset) {
   walk(d)
   return out.length
 }
-/** 입력 중인 코드 블록을 다시 색칠하고 캐럿·선택을 되돌린다(한글 조합 중에는 부르지 않는다). */
+/** Recolor code block being typed in and restore caret·selection (not called during Hangul composition). */
 let composing = false
 function highlightLive(el, b) {
   if (!HL[hlLang(b.lang)]) return
@@ -139,8 +139,8 @@ function highlightLive(el, b) {
   if (has) { const [n1, o1] = pointAt(el, a), [n2, o2] = pointAt(el, f); sel.setBaseAndExtent(n1, o1, n2, o2) }
 }
 /**
- * 코드 블록에 글자를 넣는다(Enter · Tab · 붙여넣기). 브라우저에 맡기면 줄이 <div>로 나뉘어 줄바꿈이 잘못 읽히므로
- * 모델 글자를 직접 바꾸고 다시 그린 뒤 캐럿을 놓는다. indent: 지금 줄의 앞 공백을 새 줄에도.
+ * Insert text into a code block (Enter · Tab · paste). Leaving it to the browser splits lines into <div>s and misreads line breaks, so
+ * edit the model text directly, redraw, then place the caret. indent: carry the current line's leading whitespace to the new line too.
  */
 function codeInsert(el, b, s, { indent = false } = {}) {
   const sel = getSelection(), text = readCodeText(el), max = text.length

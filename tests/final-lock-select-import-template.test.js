@@ -1,5 +1,5 @@
-// 마무리 점검: 잠긴 페이지에서 고른 블록의 키(바꾸는 키는 막고 복사는 허용), 잠긴 페이지에 파일을 끌어다 놓기(수정 시각 그대로),
-// 잠긴 페이지로 만든 템플릿(편집용 페이지·새 페이지는 잠기지 않는다), Ctrl+D는 자식까지 복제
+// Final check: keys on blocks picked on a locked page (change keys blocked, copy allowed), dropping a file onto a locked page (modified time kept),
+// templates made from a locked page (edit pages · new pages are not locked), Ctrl+D duplicates children too
 const { open } = require('./lib/core-env')
 const OLD = '2020-01-01T00:00:00.000Z'
 const DOC = { format: 'offidia/notes', version: 1, docId: 'qa7', title: 'T', home: 'pL', pages: [
@@ -18,7 +18,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'qa7', title: 'T', hom
   ok(await page.evaluate((d) => window.offidia.loadDoc(JSON.stringify(d)), DOC), 'loadDoc')
   await go('pL')
 
-  // ---- 잠긴 페이지에서 고른 블록 ----
+  // ---- Picked blocks on a locked page ----
   const before = JSON.stringify((await pg('pL')).blocks)
   const sel = async () => { await ev(`selectBlocks(['b', 'c'])`); await w8(60) }
   for (const key of ['Delete', 'Backspace', 'Tab', 'Shift+Tab', 'Control+d', 'Control+Shift+ArrowUp', 'Control+Shift+ArrowDown', 'Control+Alt+1', 'Control+x', 'Control+v', 'x']) {
@@ -37,7 +37,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'qa7', title: 'T', hom
   ok((await ev(`BS.ids.length`)) === 0, 'locked: Escape clears the selection')
   ok((await pg('pL')).updated === OLD, 'locked: updated untouched so far', (await pg('pL')).updated)
 
-  // ---- 잠긴 페이지에 .txt 끌어다 놓기 ----
+  // ---- Drop a .txt file onto a locked page ----
   const n0 = (await doc()).pages.length
   await page.evaluate(() => {
     const dt = new DataTransfer()
@@ -54,7 +54,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'qa7', title: 'T', hom
   ok(JSON.stringify(L1.blocks) === before && L1.locked === true, 'drop on locked page: locked page content unchanged')
   await page.keyboard.press('Escape'); await w8(100)
   await page.evaluate(() => { const b = document.querySelector('.modal-back'); if (b) b.remove() })
-  // 잠그기·풀기 자체는 계속 된다, 풀고 나면 수정 시각이 다시 움직인다
+  // Locking · unlocking itself keeps working; after unlocking, the modified time moves again
   await go('pL')
   await ev(`commit(() => { delete pageById('pL').locked })`); await w8(100)
   await ev(`selectBlocks(['d'])`); await page.keyboard.press('Delete'); await w8(100)
@@ -62,7 +62,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'qa7', title: 'T', hom
   ok(L2.blocks.length === 3 && L2.updated !== OLD, 'unlocked: Delete on selection works and updated moves', L2)
   await ev(`undo()`); await ev(`commit(() => { pageById('pL').locked = true })`); await w8(100)
 
-  // ---- 잠긴 페이지로 만든 템플릿 ----
+  // ---- Templates made from a locked page ----
   const tplId = await page.evaluate(() => window.offidia.templates.saveFrom('pL')); await w8(150)
   ok(!!tplId, 'template saved from locked page')
   const tp = (await doc()).templates.find((t) => t.id === tplId)
@@ -81,12 +81,12 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'qa7', title: 'T', hom
   await ev(`closeTplEdit(${JSON.stringify(edId)}, true)`); await w8(200)
   const tp2 = (await doc()).templates.find((t) => t.id === tplId)
   ok(/!!/.test(JSON.stringify(tp2.pages)) && tp2.pages.every((p) => !p.locked), 'edited template saved, still without lock')
-  // 예전에 잠금이 든 채 저장된 템플릿: 새 페이지·편집용 페이지에서 풀린다
+  // A template saved with a lock long ago: unlocks on a new page · edit page
   await ev(`commit(() => setExtra('templates', templatesOf().map((t) => ({ ...t, pages: t.pages.map((p) => ({ ...p, locked: true })) }))), { render: false })`)
   const newId2 = await page.evaluate((t) => window.offidia.templates.create(t), tplId); await w8(200)
   ok(!(await pg(newId2)).locked, 'old template with a stored lock: new page is not locked')
 
-  // ---- Ctrl+D: 자식이 있는 블록은 자식까지 ----
+  // ---- Ctrl+D: a block with children duplicates them too ----
   await go('pU')
   await page.click('.blk[data-id="t1"] [contenteditable="true"]'); await page.keyboard.press('Control+d'); await w8(200)
   const ub = (await pg('pU')).blocks

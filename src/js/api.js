@@ -1,16 +1,16 @@
-// ---- 스크립트 API: 에이전트와 도구용 ------------------------------------------------
-// doc()이 돌려주는 문서: { format, version, docId, title, home, modified, pages, assets, trash?, trashDays?, templates?, history? }
+// ---- Script API: for agents and tools ------------------------------------------------
+// Document returned by doc(): { format, version, docId, title, home, modified, pages, assets, trash?, trashDays?, templates?, history? }
 //  - pages[]: { id, title, icon, parent, blocks, created?, updated?, cover?, coverPos?, font?, smallText?, fullWidth?, locked?, fav?, comments?, db?, props?, tpl?, tplEdit? }
-//  - trash · templates · history는 살아 있는 pages와 따로 담긴다(휴지통·템플릿의 페이지는 pages에 없다). 모양은 "휴지통 · 페이지 템플릿 · 버전 기록: 공통"의 머리 주석 참고.
-//  - 덧붙는 API(xApi): isTrashed(id) · livePages() · trash.{list, add, restore, purge, empty, days} ·
+//  - trash · templates · history are stored separately from live pages (trash/template pages are not in pages). See header comment of "Trash · Page templates · Version history: shared".
+//  - Added API (xApi): isTrashed(id) · livePages() · trash.{list, add, restore, purge, empty, days} ·
 //    templates.{list, saveFrom, create, apply, rename, remove} · history.{list, save, restore, remove, clear, bytes}
 window.offidia = Object.freeze({
   version: APP_VERSION,
   doc: () => JSON.parse(JSON.stringify(S.doc)),
   docText: () => docText(S.doc),
-  // 저장하면 쓰일 HTML 전체를 글 하나로. 큰 문서(자산 블록)도 같은 모양이지만, 글 하나의 상한(약 5억 3천만 자)을 넘으면 RangeError
+  // Saving gives whole HTML to be written as one text. Large documents (asset blocks) same shape, but exceeding one-text limit (about 530 million chars) throws RangeError
   serialize: () => docOutText(docOut(F.shell || pristineShell(), S.doc)),
-  /** 문서 전체를 바꾼다(실행 취소 가능). docId가 없으면 지금 것을 유지한다. 실패하면 false. */
+  /** Replace whole document (undoable). Without docId keeps current. false on failure. */
   loadDoc(json) {
     let raw = json
     if (typeof raw === 'string') { try { raw = JSON.parse(raw) } catch { return false } }
@@ -24,26 +24,26 @@ window.offidia = Object.freeze({
     touched(); renderAll()
     return true
   },
-  /** 이미 쓰기 권한이 있는 파일 핸들에 연결한다(묻지 않음). */
+  /** Connect to file handle already granted write permission (no prompt). */
   attachHandle: (handle) => adopt(handle, false),
   flush: () => flush(),
-  /** 내보낼 파일 목록 [{name, data}] — o: { format: 'md'|'html', scope: 'page'|'subtree'|'all', images, csv } (내려받지 않는다) */
+  /** Export file list [{name, data}] — o: { format: 'md'|'html', scope: 'page'|'subtree'|'all', images, csv } (does not download) */
   exportFiles: (o) => exportBuild(exportOpts(o)),
-  /** 내보내기 실행(내려받기 · PDF는 인쇄 창) */
+  /** Run export (download · PDF opens print window) */
   export: (o) => runExport(o),
-  /** File 배열을 가져온다(실행 취소 한 번) → { pages, databases, rows, images, skipped } */
+  /** Import File array (one undo) → { pages, databases, rows, images, skipped } */
   importFiles: (files, opt) => importFiles(files, opt),
-  /** 노션 API로 가져온다(실행 취소 한 번) — opt: { token, parent?, bodies?, only?: [노션 id] } → { pages, databases, rows, files, skipped, requests } | null */
+  /** Import via Notion API (one undo) — opt: { token, parent?, bodies?, only?: [Notion ids] } → { pages, databases, rows, files, skipped, requests } | null */
   importNotion: (opt) => notionImportApi(opt),
-  /** 다른 offidia 문서에서 고른 페이지를 가져온다(실행 취소 한 번) — src: File | HTML · JSON 글 | 문서 객체,
-   *  opt: { parent?, only?: [페이지 id — 그 하위까지], templates?, emojis? } → { pages, databases, rows, templates, emojis, skipped } | null */
+  /** Fetch pages chosen in another offidia document (one undo) — src: File | HTML · JSON text | document object,
+   *  opt: { parent?, only?: [page ids — including their descendants], templates?, emojis? } → { pages, databases, rows, templates, emojis, skipped } | null */
   importOffidia: (src, opt) => offidiaImportApi(src, opt),
   zip: (files) => zipBuild(files),
   ...xApi(), // isTrashed · livePages · trash · templates · history
   setMode: (m) => (m === 'edit' ? enterEdit() : exitEdit()),
   status: () => ({ mode: S.mode, connected: !!F.handle, file: F.handle ? F.handle.name : null, cloud: F.handle && F.handle.cloud ? F.handle.cloud : null, dav: !!(F.handle && F.handle.dav), mongo: !!(F.handle && F.handle.mongo), dirty: dirty(),
     conflict: F.conflict ? F.conflict.kind : null, error: F.error ? String(F.error) : null, rev: S.rev, savedRev: S.savedRev, detached: S.detached }),
-  /** FCM 푸시 토큰(등록 전이면 null)과 등록 시작. 발송 서버는 이 토큰으로 보낸다. */
+  /** FCM push token (null before registration) and start registration. Sending server sends with this token. */
   pushToken: () => fcmToken(),
   pushRegister: () => fcmInit(),
 })

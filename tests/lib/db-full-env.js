@@ -1,5 +1,5 @@
-// db-prop-cleanup / db-subopen-dup-deps / db-lock-view-mode / db-peek-host / db-scroll-keep 공통:
-// 모든 속성 유형 × 모든 보기를 담은 문서(full), 행이 많은 문서(big), 앱 스코프에서 식을 돌리는 E()/J() 등 조작 도우미.
+// Shared by db-prop-cleanup / db-subopen-dup-deps / db-lock-view-mode / db-peek-host / db-scroll-keep:
+// document with all property types × all views (full), a document with many rows (big), helpers such as E()/J(), which run expressions in app scope.
 'use strict'
 const H = require('./harness')
 const ok = H.ok
@@ -8,7 +8,7 @@ const ST = [{ id: 'o1', name: '할 일', color: 'default', group: 'todo' }, { id
 const TAGS = [{ id: 't1', name: '빨강', color: 'red' }, { id: 't2', name: '파랑', color: 'blue' }, { id: 't3', name: '초록', color: 'green' }]
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mNk+M9Qz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC'
 const R = (id, title, props, extra = {}) => ({ id, title, icon: '', parent: 'D', blocks: [{ id: 'bb' + id, type: 'p', html: 'body of ' + title }], props, ...extra })
-// 시험 문서: 모든 속성 유형 × 모든 보기
+// Test document: all property types × all views
 const full = () => ({ format: 'offidia/notes', version: 1, docId: 'qa3', title: 'T', home: 'H', assets: { img1: PNG },
   pages: [
     { id: 'H', title: 'Host', icon: '', parent: null, blocks: [{ id: 'b1', type: 'p', html: 'hello' }, { id: 'b2', type: 'database', db: 'D' }, { id: 'b3', type: 'p', html: 'after' }] },
@@ -42,7 +42,7 @@ const full = () => ({ format: 'offidia/notes', version: 1, docId: 'qa3', title: 
       { id: 'lv4', name: '링크 양식', type: 'form', form: { title: 'F', fields: [{ prop: 'title', required: true }, { prop: 'num' }, { prop: 'st' }] } },
       { id: 'lv5', name: '링크 갤러리', type: 'gallery', cover: 'fl' }] }] },
   ] })
-// 행 N개: 10개마다 부모(자식 3), 20개 단위 종속성 사슬
+// N rows: a parent every 10 rows (3 children), dependency chains in units of 20
 const big = (N) => {
 const pages = [
   { id: 'H', title: 'Host', icon: '', parent: null, blocks: [{ id: 'b1', type: 'p', html: 'hello world' }, { id: 'b2', type: 'p', html: 'two' }] },
@@ -60,7 +60,7 @@ const d0 = Date.UTC(2026, 0, 1)
 const ds = (n) => new Date(d0 + n * 864e5).toISOString().slice(0, 10)
 for (let i = 0; i < N; i++) {
   const props = { st: ST[i % 3].id, dt: ds(i % 400) + '/' + ds(i % 400 + 2), num: i }
-  // 10개마다 부모, 나머지는 그 자식 일부. 종속성 사슬: i → i+1 (20개 단위)
+  // A parent every 10 rows, the rest are some of its children. Dependency chain: i → i+1 (in units of 20)
   if (i % 10 === 0) props.cp = [1, 2, 3].filter((k) => i + k < N).map((k) => 'r' + (i + k)); else if (i % 10 <= 3) props.pp = ['r' + (i - i % 10)]
   if (i % 20 >= 5 && i % 20 < 19 && i + 1 < N) props.sp = ['r' + (i + 1)]
   if (i % 20 > 5 && i % 20 <= 19) props.bp = ['r' + (i - 1)]

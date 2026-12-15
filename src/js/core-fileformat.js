@@ -1,5 +1,5 @@
-// ---- 파일 형식: 문서 블록 찾기 / 텍스트 splice --------------------------------
-// 정규식 대신 indexOf: 앞에 공백을 붙인 정확한 id 속성으로 찾아 data-id 같은 유사품과 헷갈리지 않는다.
+// ---- File format: find document block / text splice --------------------------------
+// indexOf instead of regex: find exact space-prefixed id attribute so lookalikes like data-id are not confused.
 const DOC_ATTR = ` id="${DOC_BLOCK_ID}"`
 function locateDocBlock(html) {
   const at = html.indexOf(DOC_ATTR)
@@ -10,24 +10,24 @@ function locateDocBlock(html) {
   if (end < 0) return null
   return { start: start + 1, end }
 }
-/** HTML 문자열에서 문서 블록 본문. 블록이 비었으면 '', 블록이 아예 없으면 null. */
+/** Doc-block body (HTML): empty→empty, none→null      */
 function extractDocBlock(html) {
   const l = locateDocBlock(html)
   return l ? html.slice(l.start, l.end).replace(/\r\n/g, '\n').trim() : null
 }
-/** 셸 텍스트의 문서 블록과 <title>만 바꾼다. 나머지 바이트(앱 코드)는 그대로. */
+/** Swap doc block+<title> in shell; rest untouched */
 function spliceDoc(html, body, title) {
   const l = locateDocBlock(html)
   if (!l) throw new Error(tt("Couldn't find the #{id} block", { id: DOC_BLOCK_ID }))
   return retitle(html.slice(0, l.start) + '\n' + body + '\n' + html.slice(l.end), title)
 }
-/** HTML의 <title>(문서 블록보다 앞의 첫 것 — 앱 코드 안의 내보내기용 <title>은 그 뒤에 있다)을 문서 제목으로 */
+/** First <title> in HTML (before doc block; app-code export <title> later) */
 function retitle(html, title) {
   const l = locateDocBlock(html), t0 = html.indexOf('<title>'), t1 = t0 < 0 ? -1 : html.indexOf('</title>', t0)
   return t0 >= 0 && t1 > t0 && (!l || t0 < l.start) ? html.slice(0, t0 + 7) + escapeHtml(title) + html.slice(t1) : html
 }
 let pristineHtml = ''
-/** 부팅 때 복제한 셸(PRISTINE)을 문서 블록이 빈 HTML 글로. 파일 핸들 없이 저장할 때 여기에 문서를 넣는다. 셸은 바뀌지 않으므로 한 번만 만든다 */
+/** PRISTINE shell cloned at boot as HTML text with empty document block. Document inserted here when saving without file handle. Shell never changes, made once */
 function pristineShell() {
   if (!pristineHtml) {
     const clone = PRISTINE.cloneNode(true)
@@ -37,28 +37,28 @@ function pristineShell() {
   }
   return pristineHtml
 }
-/** 핸들 없이 저장할 때: 부팅 시 복제한 셸에 문서를 넣은 HTML 글. 아주 큰 문서는 글 하나가 될 수 없다(RangeError): 쓰는 곳은 docOutData로 Blob을 받는다 */
+/** Saving without handle: HTML text with document in boot-cloned shell. Very large documents cannot be one text (RangeError): writers get Blob via docOutData */
 function serializeFromPristine(doc) { return docOutText(docOut(pristineShell(), doc)) }
 
-// ---- 큰 문서: 그림 · 파일은 문서 블록 밖의 자산 블록에 -------------------------------------------
-// 문서는 언제나 HTML 파일 하나다. 그런데 브라우저(V8)의 문자열은 536,870,888자를 넘을 수 없어서, 그림 · 파일까지 문서 JSON 하나(와 그것을 담은
-// HTML 글 하나)에 넣으면 그 크기에서 저장도 읽기도 막힌다. 그래서 쓰는 자산이 DOC_LIMIT.inline을 넘는 문서는 자산을 하나씩 문서 블록 바로 뒤의
-// 자산 블록에 담는다(작은 문서는 지금처럼 문서 JSON의 "assets"에 — 사람과 AI가 블록 하나만 보면 되게):
-//   [문서 블록]  script type="application/offidia+json" id=offidia-doc  { … "assets"가 없다 … }
-//   [자산 블록]  script type="application/offidia+asset" data-key="img-1"  data:image/webp;base64,…   ← 자산 하나에 블록 하나, 안에 빈칸 없이
-//   (태그는 ASSET_TAG · assetBlock이 쓰는 그대로다. 이 주석에 태그를 그대로 적으면 앱의 script가 거기서 닫힌다)
-// 블록 하나는 자산 하나 크기라 상한에 닿지 않는다. 저장은 조각을 Blob으로 이어 붙여 쓰고(docOutBlob — 문자열 하나로 합치지 않는다),
-// 파일에서 읽을 때도 큰 파일은 조각으로 읽는다(readDocFile). 부팅 때는 DOM에서 하나씩 읽는다(core-base.js의 BOOT_ASSETS).
-// 자산 블록은 문서 블록 바로 뒤에 이어 둔다(사이에는 빈칸 · 줄바꿈만): 읽는 쪽은 거기서만 찾는다. 자산 안의 "<"는 %3C로 적는다(데이터 URL에서 같은 뜻).
-// 그래서 문서 크기를 막는 것은 이제 메모리다(DOC_LIMIT.max).
+// ---- Large documents: images · files in asset blocks outside document block -------------------------------------------
+// Document is always one HTML file. But browser (V8) strings cannot exceed 536,870,888 chars, so images · files in one document JSON (and HTML text containing it)
+// would block saving and reading at that size. So documents whose written assets exceed DOC_LIMIT.inline put assets one by one right after document block in
+// asset blocks (small documents keep them in document JSON "assets" as now — so humans·AI see just one block):
+//   [document block]  script type="application/offidia+json" id=offidia-doc  { … no "assets" … }
+//   [asset block]  script type="application/offidia+asset" data-key="img-1"  data:image/webp;base64,…   ← one asset per block, no blanks inside
+//   (tags exactly as ASSET_TAG · assetBlock write them. Writing tag literally here would close app script there)
+// One block holds one asset, so never hits limit. Saving writes pieces joined as Blob (docOutBlob — never joined into one string),
+// and large files read in pieces too (readDocFile). At boot, read from DOM one by one (BOOT_ASSETS in core-base.js).
+// Asset blocks follow right after document block (only blanks · newlines between): readers look only there. "<" in assets written as %3C (same meaning in data URLs).
+// So document size is now memory-bound (DOC_LIMIT.max).
 const ASSET_TAG = '<scr' + 'ipt type="' + ASSET_TYPE + '"'
 const attrText = (s) => s.replace(/&(quot|lt|gt|amp);/g, (m, e) => ({ quot: '"', lt: '<', gt: '>', amp: '&' })[e])
 const assetKeyOf = (tag) => { const m = / data-key="([^"]*)"/.exec(tag); return m ? attrText(m[1]) : '' }
-/** 자산 블록 하나(앞에 줄바꿈). 자산 안의 "<"는 %3C로: 블록이 스스로 닫히거나 HTML 파서가 다른 상태로 빠지지 않게 */
+/** One asset block (leading newline). "<" in asset as %3C: so block does not close itself or HTML parser falls into other state */
 const assetBlock = (k, v) => '\n' + ASSET_TAG + ' data-key="' + escapeHtml(k) + '">' + (v.indexOf('<') < 0 ? v : v.replace(/</g, '%3C')) + SCRIPT_CLOSE
 /**
- * HTML 글 → { body, assets, shell }. body: 문서 블록의 글(블록이 없으면 null, 비었으면 ''), assets: 자산 블록들(키 → 데이터 URL),
- * shell: 문서 블록을 비우고 자산 블록을 뺀 HTML(저장할 때 여기에 문서를 다시 넣는다 — docOut). 블록이 없으면 shell은 받은 글 그대로.
+ * HTML text → { body, assets, shell }. body: the document block's text (null if no block, '' if empty), assets: asset blocks (key → data URL),
+ * shell: HTML with the document block emptied and asset blocks removed (the document goes back in here on save — docOut). With no block, shell is the received text unchanged.
  */
 function splitDocHtml(html) {
   const l = locateDocBlock(html)
@@ -77,11 +77,11 @@ function splitDocHtml(html) {
   }
   return { body: html.slice(l.start, l.end).replace(/\r\n/g, '\n').trim(), assets, shell: html.slice(0, l.start) + html.slice(l.end, after) + html.slice(i) }
 }
-// whole: 이보다 큰 파일은 글 하나로 읽지 않고 조각(chunk)으로 훑는다. 글 하나로 읽으면 파일 크기만큼의 글이 한꺼번에 생기고, 문자열 상한을 넘는 파일은 읽을 수조차 없다
+// whole: files larger than this not read as one text but scanned in chunks. One text would materialize file-sized string at once, and files over string limit unreadable at all
 const DOC_READ = { whole: 64e6, chunk: 16 << 20 }
 /**
- * 파일 → splitDocHtml과 같은 { body, assets, shell }. file: File · Blob, 클라우드 · 서버 핸들의 파일 정보(text() · blob()), 또는 글.
- * o.assets === false면 자산 블록은 건너뛴다(어느 문서인지만 볼 때). 큰 파일에서 문서 블록을 못 찾으면 shell은 null.
+ * File → same { body, assets, shell } as splitDocHtml. file: File · Blob, a cloud · server handle's file info (text() · blob()), or text.
+ * o.assets === false skips asset blocks (when only checking which document it is). If a large file has no document block, shell is null.
  */
 async function readDocFile(file, o = {}) {
   if (typeof file === 'string') return splitDocHtml(file)
@@ -92,16 +92,16 @@ async function readDocFile(file, o = {}) {
   }
   return blob.size <= DOC_READ.whole ? splitDocHtml(await blob.text()) : scanDocBlob(blob, o.assets !== false)
 }
-/** 큰 파일을 조각으로 훑어 문서 블록 · 자산 블록 · 셸을 찾는다. 찾는 표시는 모두 ASCII라 바이트로 찾고, 찾은 구간만 글로 바꾼다 */
+/** Scan large file in chunks for document block · asset blocks · shell. All markers ASCII, searched as bytes; found ranges only converted to text */
 async function scanDocBlob(blob, want) {
   const N = blob.size, dec = new TextDecoder()
   const bytes = (s) => Uint8Array.from(s, (c) => c.charCodeAt(0))
   const A = bytes(DOC_ATTR), GT = bytes('>'), CL = bytes(SCRIPT_CLOSE), TAG = bytes(ASSET_TAG)
-  let cs = 0, cu = new Uint8Array(0) // 읽어 둔 조각: 파일의 [cs, cs + cu.length)
+  let cs = 0, cu = new Uint8Array(0) // Buffered chunk: file range [cs, cs + cu.length)
   const load = async (pos) => { cs = pos; cu = new Uint8Array(await blob.slice(pos, Math.min(N, pos + DOC_READ.chunk)).arrayBuffer()) }
   const has = (pos, n) => pos >= cs && pos + n <= cs + cu.length
   const text = (a, b) => (has(a, b - a) ? dec.decode(cu.subarray(a - cs, b - cs)) : blob.slice(a, b).text())
-  /** pos부터 바이트열 P가 처음 나오는 파일 위치. 없으면 -1 */
+  /** First file position of byte string P from pos. -1 if none */
   async function find(P, pos) {
     if (pos >= N) return -1
     if (!has(pos, P.length)) await load(pos)
@@ -110,7 +110,7 @@ async function scanDocBlob(blob, want) {
       for (;;) {
         i = cu.indexOf(P[0], i)
         if (i < 0) break
-        if (i + P.length > cu.length) { next = cs + i; break } // 조각 끝에 걸쳤다: 거기서부터 다시 읽는다
+        if (i + P.length > cu.length) { next = cs + i; break } // Straddled chunk end: reread from there
         let t = 1
         while (t < P.length && cu[i + t] === P[t]) t++
         if (t === P.length) return cs + i
@@ -147,12 +147,12 @@ async function scanDocBlob(blob, want) {
   return { body, assets, shell: (await text(0, start)) + SCRIPT_CLOSE + (await text(i, N)) }
 }
 
-// ---- 저장할 HTML 만들기 ----
+// ---- Build HTML to save ----
 /**
- * 셸에 문서를 넣을 준비. shell: 이 문서를 담을 HTML(문서 블록이 비었거나, 받은 새 앱처럼 다른 문서가 들어 있어도 된다 — 비우고 쓴다).
- * 돌려주는 값: { big(자산을 자산 블록에), shell(문서 블록을 비우고 제목을 바꾼 셸 — F.shell), pre · post(문서 블록의 앞 · 닫는 태그 뒤),
- *   body(문서 블록의 글), keys · assets(자산 블록에 담을 것), lastAssets(파일과 견줄 자산 블록들), size(문서의 글자 수: 글 + 자산) }
- * 글로 합치기는 docOutText, 저장할 데이터(작으면 글, 크면 Blob)는 docOutData.
+ * Prepare to put the document into a shell. shell: HTML to hold this document (document block may be empty or hold another document, as in a received new app — emptied and reused).
+ * Returns: { big(assets in an asset block), shell(shell with document block emptied and title changed — F.shell), pre · post(before · after the document block's closing tag),
+ *   body(document block text), keys · assets(what to put in), lastAssets(asset blocks to compare with the file), size(character count: text + assets) }
+ * Joining into text is docOutText; data to save (text if small, Blob if large) is docOutData.
  */
 function docOut(shell, doc) {
   const sh = retitle(splitDocHtml(shell).shell, doc.title), l = locateDocBlock(sh)
@@ -164,16 +164,16 @@ function docOut(shell, doc) {
   if (big) for (const k of keys) lastAssets[k] = d.assets[k]
   return { big, shell: sh, pre: sh.slice(0, l.start), post: sh.slice(l.end + SCRIPT_CLOSE.length), body, keys: big ? keys : [], assets: d.assets, lastAssets, size: body.length + (big ? total : 0) }
 }
-/** docOut → HTML 글 하나. 아주 큰 문서는 글 하나가 될 수 없다(RangeError) */
+/** docOut → one HTML text. Very large documents cannot be one text (RangeError) */
 function docOutText(o) {
   let s = o.pre + '\n' + o.body + '\n' + SCRIPT_CLOSE
   for (const k of o.keys) s += assetBlock(k, o.assets[k])
   return s + o.post
 }
-/** docOut → 저장할 데이터: 작은 문서는 글(지금까지와 같다), 큰 문서는 Blob. 파일 쓰기 · 내려받기 · 올리기가 둘 다 받는다 */
+/** docOut → data to save: small documents text (as before), large documents Blob. File writes · downloads · uploads accept both */
 async function docOutData(o) { return o.big ? docOutBlob(o) : docOutText(o) }
-// 자산 키 → { v: 자산, b: 그 자산 블록의 Blob }. 큰 문서는 저장할 때마다 파일 전체를 다시 쓰는데, 바뀌지 않은 자산은 지난번 Blob을 다시 써서
-// 글을 바이트로 바꾸고 브라우저에 넘기는 일을 되풀이하지 않는다(파일에 쓰는 일은 브라우저가 Blob에서 바로 한다)
+// Asset key → { v: asset, b: that asset block Blob }. Large documents rewrite whole file each save, unchanged assets reuse last Blob so
+// byte conversion and browser handoff not repeated (browser writes file straight from Blob)
 const ASSET_BLOBS = new Map()
 async function docOutBlob(o) {
   const parts = [o.pre, '\n' + o.body + '\n' + SCRIPT_CLOSE], used = new Set()
@@ -182,11 +182,11 @@ async function docOutBlob(o) {
     for (const k of o.keys) {
       const v = o.assets[k]
       let c = ASSET_BLOBS.get(k)
-      if (c && c.v === v) c.v = v // 같은 내용(다시 읽어 새로 생긴 글일 수 있다): 새 글을 붙잡아 옛 글이 풀리게
+      if (c && c.v === v) c.v = v // Same content (text may be freshly re-read): keep new text, release old
       else {
         c = { v, b: new Blob([assetBlock(k, v)]) }
         ASSET_BLOBS.set(k, c)
-        // 새로 만든 것이 쌓이면 브라우저가 다 받아 갈 때까지 기다린다: 넘기려고 만든 바이트 사본이 한꺼번에 메모리에 쌓이지 않게
+        // New copies piling up: wait until browser drains them, so byte copies made for writing do not pile in memory all at once
         if ((fresh += v.length) >= 64e6) { fresh = 0; await c.b.slice(0, 1).arrayBuffer() }
       }
       parts.push(c.b); used.add(k)
@@ -196,21 +196,21 @@ async function docOutBlob(o) {
   parts.push(o.post)
   return new Blob(parts, { type: 'text/html' })
 }
-/** 저장할 데이터(글 · Blob)의 바이트 수 */
+/** Byte size of data to save (text · Blob) */
 const outBytes = (data) => (typeof data === 'string' ? new TextEncoder().encode(data).length : data.size)
 
-// 문서 하나에 담을 수 있는 크기(문서 JSON의 글과 그림 · 파일의 글자 수). 큰 문서는 자산을 따로 담아(위) 문자열 하나의 상한에 묶이지 않으므로 남는 한계는
-// 메모리다: 문서 전체가 이 탭의 메모리에 올라와 있어야 하고, 넣고 바꾸고 저장하는 동안 잠깐씩 사본이 생긴다. 그래서 탭의 자바스크립트 메모리 상한
-// (Chrome의 performance.memory.jsHeapSizeLimit, 64비트에서 약 4GB)의 절반, 알 수 없으면 1GB로 두고 2GB를 넘기지 않는다. 넘기 전에 나누기로 이끈다(doc-split.js).
-// part: 나눠 만든 새 문서를 이만큼까지만 채운다(뒤에 더 쓸 자리). warn: 편집 중 이만큼이 되면 알린다. inline: 쓰는 자산이 이보다 크면 자산 블록에 담는다(위)
+// Size fitting one document (document JSON text plus images · file characters). Large documents store assets separately (above), unbound by one-string limit, so remaining limit is
+// memory: whole document must sit in this tab memory, with brief copies while inserting · changing · saving. So tab JavaScript memory limit
+// (Chrome performance.memory.jsHeapSizeLimit, about 4GB on 64-bit) half, or 1GB if unknown, never over 2GB. Guide to split before exceeding (doc-split.js).
+// part: fill split-made new document only up to this much (room to write more later). warn: notify during editing at this size. inline: assets written larger than this go to asset blocks (above)
 const DOC_LIMIT = { max: (() => { const m = (performance.memory && performance.memory.jsHeapSizeLimit) || 0; return m ? Math.min(2e9, Math.max(5e8, Math.floor(m / 2))) : 1e9 })(),
   part: 0.8, warn: 0.85, inline: 64e6 }
-/** 문서 JSON 텍스트. 페이지 하나가 한 덩어리, 블록 하나가 한 줄 — 사람과 AI가 읽고 diff하기 쉽게. noAssets: 자산은 빼고(자산 블록에 담을 때 · 견줄 때) */
+/** Document JSON text. One page one chunk, one block one line — easy for humans·AI to read and diff. noAssets: omit assets (when putting in asset blocks · comparing) */
 function docText(doc, noAssets) {
-  const d = syncStripped(doc) // 동기화 블록의 내용은 원본 한 곳에만 쓴다
+  const d = syncStripped(doc) // Synced-block contents written only at original
   return docTextOf(d, noAssets ? [] : docAssetKeys(d))
 }
-/** 문서 JSON 텍스트(동기화 블록을 걷어 낸 문서 d, 담을 자산 keys) */
+/** Document JSON text (document d with synced blocks stripped, asset keys to embed) */
 function docTextOf(d, keys) {
   const { format: _f, version, pages, assets, ...rest } = d
   const head = { format: FORMAT, version: version || 1, ...rest }
@@ -229,33 +229,33 @@ function docTextOf(d, keys) {
     keys.forEach((k, i) => L.push(`    ${JSON.stringify(k)}: ${JSON.stringify(assets[k])}` + (i < keys.length - 1 ? ',' : '')))
     L.push('  }')
   }
-  docTextExtras(L, d) // 휴지통 · 템플릿 · 버전 기록
+  docTextExtras(L, d) // Trash·tpl·history
   L.push('}')
-  // "<" 이스케이프: 문서 블록 안에 닫는 script 태그가 절대 생길 수 없다.
+  // <: no closing script tag inside doc block    
   return L.join('\n').replace(/</g, '\\u003c')
 }
 function usedAssets(doc) {
   const used = new Set()
   const re = /"asset:([^"\\]+)"/g
-  const s = JSON.stringify(doc.pages) + extraAssetText(doc) + (doc.emojis ? JSON.stringify(doc.emojis) : '') // 사용자 이모지의 그림도 쓰는 자산
-    + (doc.icon ? JSON.stringify(doc.icon) : '') // 문서 아이콘으로 올린 그림
-    + (doc.people ? JSON.stringify(doc.people) : '') // 구성원 얼굴
+  const s = JSON.stringify(doc.pages) + extraAssetText(doc) + (doc.emojis ? JSON.stringify(doc.emojis) : '') // User emoji pics   
+    + (doc.icon ? JSON.stringify(doc.icon) : '') // Icon uploads  
+    + (doc.people ? JSON.stringify(doc.people) : '') // Faces 
   let m
   while ((m = re.exec(s))) used.add(m[1])
   return used
 }
-/** 저장할 자산의 키(쓰는 것만, 문서에 든 차례) */
+/** Keys to write,in-doc order */
 function docAssetKeys(doc) { const used = usedAssets(doc); return Object.keys(doc.assets || {}).filter((k) => used.has(k)) }
-/** 저장할 자산의 글자 수 합 */
+/** Asset char sum */
 function docAssetTotal(doc) { let n = 0; for (const k of docAssetKeys(doc)) n += doc.assets[k].length; return n }
-/** 저장하면 같은 문서인가: 문서 JSON의 글과 쓰는 자산. 큰 자산을 글 하나로 합치지 않고 하나씩 견준다(자산의 차례는 보지 않는다) */
+/** Same-doc check: JSON text + assets, compared singly (order-free)            */
 function docSame(a, b) {
   const x = syncStripped(a), y = syncStripped(b)
   if (docTextOf(x, []) !== docTextOf(y, [])) return false
   const kx = docAssetKeys(x), ky = docAssetKeys(y)
   return kx.length === ky.length && kx.every((k) => y.assets[k] === x.assets[k])
 }
-/** 두 자산 묶음(키 → 데이터)이 같은가 */
+/** Asset sets equal?     */
 function sameAssets(a, b) {
   a = a || {}; b = b || {}
   const ka = Object.keys(a)

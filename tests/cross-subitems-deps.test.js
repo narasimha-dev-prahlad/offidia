@@ -1,4 +1,4 @@
-// 머지 교차 점검(w12): 하위 항목 · 종속성 × 휴지통/복원/영구 삭제, 템플릿 복제, 페이지 복제, 가져오기, 링크된 보기, 옆 창, 내보내기
+// Merge cross-check (w12): sub-items · dependencies × trash/restore/permanent delete, template duplication, page duplication, import, linked views, side peek, export
 const H = require('./lib/harness'), { chromium, ok } = H
 H.prep({'test-ev.html':'empty+hook'})
 const fs = require('fs'), path = require('path'), os = require('os')
@@ -46,7 +46,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm10', title: 'T', hom
     await goTo('H')
     ok(await order() === 'A0 B1 C2 D0 E0 F0', 'nested table', await order())
 
-    // --- 하위 항목 × 휴지통 ---
+    // --- Sub-items × trash ---
     await trash('r1')
     ok(await order() === 'B0 C1 D0 E0 F0', 'parent trashed: child shown at top level', await order())
     ok(JSON.stringify((await row('r2')).props.pp) === '["r1"]' && (await ids('r2', 'pp')).length === 0, 'raw parent value kept, relIds hides it', (await row('r2')).props)
@@ -57,7 +57,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm10', title: 'T', hom
     ok((await ids('r1', 'cp')).join() === 'r2' && (await ids('r2', 'pp')).join() === 'r1', 'both sides after restore')
     await ev(() => offidia.undo ? offidia.undo() : null); await E('undo()'); await w()
     await E('redo()'); await E('redo()'); await w()
-    // 부모가 휴지통에 있는 사이 다른 상위를 얻은 행
+    // A row that gained another parent while its parent was in the trash
     await trash('r1')
     await E(`commit(() => subSetParent(dbPageOf('D'), pageById('r2'), 'r4'))`); await w()
     ok(JSON.stringify((await row('r2')).props.pp) === '["r4"]', 'new parent replaces trashed one (single value)', (await row('r2')).props)
@@ -65,26 +65,26 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm10', title: 'T', hom
     ok((await ids('r2', 'pp')).join() === 'r4' && (await ids('r4', 'cp')).join() === 'r2' && (await ids('r1', 'cp')).length === 0 && !(await row('r1')).props.cp, 'restored old parent does not steal the child', [(await row('r1')).props, (await row('r2')).props, (await row('r4')).props])
     await E(`commit(() => subSetParent(dbPageOf('D'), pageById('r2'), 'r1'))`); await w()
     ok(await order() === 'A0 B1 C2 D0 E0 F0', 'back under A', await order())
-    // 가운데 행을 지웠다 복원
+    // Delete then restore the middle row
     await trash('r2')
     ok(await order() === 'A0 C0 D0 E0 F0', 'middle trashed: grandchild at top', await order())
     ok(await ev(() => document.querySelectorAll('.db[data-db="D"] .db-tr[data-row="r1"] .db-sub-tg:not(.none)').length) === 0, 'parent without live kids shows no count toggle')
     await restoreTop()
     ok(await order() === 'A0 B1 C2 D0 E0 F0', 'middle restored: chain back', await order())
-    // 부모와 자식을 같이 지우고 자식만 복원 → 최상위, 부모 복원 → 다시 중첩
+    // Delete parent and child together, restore only the child → top level; restore the parent → nested again
     await trash('r2', 'r3')
     await ev(() => { const l = offidia.trash.list(); const e = l.find((t) => t.root === 'r3' || (t.pages && t.pages[0] && t.pages[0].id === 'r3')) || l[0]; offidia.trash.restore(e.id) }); await w(300)
     const o1 = await order()
     await ev(() => offidia.trash.restore(offidia.trash.list()[0].id)); await w(300)
     ok(/C0/.test(o1) && await order() === 'A0 B1 C2 D0 E0 F0', 'child restored first sits at top, then re-nests when parent returns', [o1, await order()])
-    // 영구 삭제: 관계 값 정리
+    // Permanent delete: relation values cleaned
     await trash('r3')
     await ev(() => offidia.trash.purge ? offidia.trash.purge(offidia.trash.list()[0].id) : null); await w()
     if ((await doc()).trash && (await doc()).trash.length) { await E(`purgeTrash([trashOf()[0].id])`); await w(); const b = page.locator('.modal button.danger, .modal .danger'); if (await b.count()) { await b.first().click(); await w() } }
     ok(!(await row('r2')).props.cp && !((await doc()).trash || []).length, 'purge clears child reference', [(await row('r2')).props, ((await doc()).trash || []).length])
     ok(await order() === 'A0 B1 D0 E0 F0', 'after purge', await order())
 
-    // --- 종속성 × 휴지통 ---
+    // --- Dependencies × trash ---
     await E(`commit(() => { dbPageOf('D').db.views.reverse() })`); await w(400)
     ok(await arrows() === 'r4>r5 r5>r6', 'timeline arrows', await arrows())
     await trash('r5')
@@ -106,7 +106,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm10', title: 'T', hom
     ok(await arrows() === 'r4>r5! r5>r6', 'pred restored', await arrows())
     await E(`commit(() => { dbPageOf('D').db.views.reverse(); pageById('r4').props.dt = '2026-12-07/2026-12-08' })`); await w(300)
 
-    // --- 옆 창 ---
+    // --- Side peek ---
     await E(`openRow('r1', 'peek')`); await w(400)
     const peekKids = () => ev(() => [...document.querySelectorAll('.db-hier.kids a.db-rel')].map((a) => a.textContent.replace(/[^A-Z]/g, '')).join(''))
     ok(await peekKids() === 'B', 'peek shows sub-items panel', await peekKids())
@@ -116,16 +116,16 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm10', title: 'T', hom
     ok(await peekKids() === 'B', 'peek panel after restore', await peekKids())
     await E(`closePeek()`); await w()
 
-    // --- 링크된 보기 ---
+    // --- Linked views ---
     await goTo('L')
     ok(await order() === 'A0 B1 D0 E0 F0', 'linked view nests with its own open state', await order())
     await page.click('.db-tr[data-row="r1"] .db-sub-tg'); await w(300)
     const lb = (await doc()).pages.find((p) => p.id === 'L').blocks[0]
     ok(await order() === 'A0 D0 E0 F0' && !lb.views[0].subOpen && ((await doc()).pages.find((p) => p.id === 'D').db.views[0].subOpen || []).includes('r1'), 'toggle in linked view is stored in the block view only', lb.views[0])
-    await page.click('.db-tr[data-row="r1"] .db-sub-tg'); await w(300) // 펼침 Toggle은 실행 Cancel 단계가 아니다: 다시 눌러 되돌린다
+    await page.click('.db-tr[data-row="r1"] .db-sub-tg'); await w(300) // Expanding Toggle is not an undo step: press again to revert
     ok(await order() === 'A0 B1 D0 E0 F0', 'toggle again re-expands the linked view', await order())
 
-    // --- 템플릿 복제 ---
+    // --- Duplicate a template ---
     const before = JSON.stringify((await doc()).pages)
     const tpl = await J(`saveAsTemplate('H')`); await w()
     { const now = (await doc()).pages, was = JSON.parse(before); const nu = (l) => JSON.stringify(l.map((p) => ({ ...p, updated: '' }))); ok(tpl && nu(now) === nu(was), 'saving a template leaves live pages untouched', [!!tpl, now.length, was.length, now.map((p, i) => JSON.stringify(p) === JSON.stringify(was[i]) ? null : [JSON.stringify(was[i]).slice(0, 300), JSON.stringify(p).slice(0, 300)]).filter(Boolean).slice(0, 2)]) }
@@ -138,13 +138,13 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm10', title: 'T', hom
     ok(await order(`.db[data-db="${nD.id}"]`) === 'A0 B1 D0 E0 F0', 'template copy renders nested', await order(`.db[data-db="${nD.id}"]`))
     ok(JSON.stringify(d.pages.filter((p) => p.parent === 'D').map((p) => p.props)) === JSON.stringify(JSON.parse(before).filter((p) => p.parent === 'D').map((p) => p.props)), 'originals untouched by template copy')
 
-    // --- 페이지 복제 ---
+    // --- Duplicate a page ---
     const dupId = await E(`(() => { const r = duplicatePage('H'); return typeof r === 'string' ? r : r && r.id })()`); await w(500)
     d = await doc()
     const hs = d.pages.filter((p) => p.title && /^Host/.test(p.title) && p.id !== 'H' && p.id !== nid)
     const dD = d.pages.find((p) => p.db && hs.some((x) => x.id === p.parent)), dr = dD ? d.pages.filter((p) => p.parent === dD.id) : [], dT = (t) => dr.find((r) => r.title === t)
     ok(dD && dr.length === 5 && JSON.stringify(dT('B').props.pp) === JSON.stringify([dT('A').id]) && dD.db.views.find((v) => v.type === 'table').subOpen.includes(dT('A').id) && dD.db.subitems.parent === 'pp', 'duplicate page: sub-items remapped', dD && [dD.db.views, dT('B') && dT('B').props])
-    // 행 복제: 하위 항목도 함께 복제되고(사본 아래로), 사본이 원본의 하위 항목을 빼앗지 않는다
+    // Duplicate a row: sub-items are duplicated too (under the copy), and the copy does not steal the original's sub-items
     await E(`duplicateRow('r1')`); await w(300)
     d = await doc()
     const a2 = d.pages.filter((p) => p.parent === 'D' && p.title.startsWith('A') && p.id !== 'r1')[0]
@@ -152,7 +152,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm10', title: 'T', hom
     ok(a2 && JSON.stringify(d.pages.find((p) => p.id === 'r2').props.pp) === '["r1"]' && JSON.stringify(d.pages.find((p) => p.id === 'r1').props.cp) === '["r2"]', 'duplicated parent row does not take children', a2 && a2.props)
     ok(a2 && (a2.props.cp || []).length === 1 && b2 && b2.id !== 'r2' && b2.title === 'B' && b2.parent === 'D' && JSON.stringify(b2.props.pp) === JSON.stringify([a2.id]), 'duplicated parent row gets its own copy of the child', [a2 && a2.props, b2 && b2.props])
 
-    // --- 가져오기(문서 합치기) ---
+    // --- Import (merge documents) ---
     const n0 = d.pages.length
     await ev((src) => { window.__src = src }, JSON.stringify(DOC))
     await E(`commit(() => { const l = importMergeDoc(normalizeDoc(JSON.parse(window.__src)), null); S.doc.pages.push(...l); window.__imp = l.map((p) => p.id) })`); await w(400)
@@ -164,7 +164,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm10', title: 'T', hom
     await goTo(iL.id)
     ok(await order(`.db[data-db="${iD.id}"]`) === 'A0 B1 D0 E0 F0', 'imported linked view renders nested', await order(`.db[data-db="${iD.id}"]`))
 
-    // --- 저장 왕복 · 전체 값 평가 ---
+    // --- Save round-trip · whole-value evaluation ---
     await trash('r1')
     const ser = await ev(() => offidia.serialize())
     ok(await ev((a) => { const st = (v) => Array.isArray(v) ? v.map(st) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, k === 'updated' ? '' : st(v[k])])) : v; const b = st(JSON.parse(JSON.stringify(offidia.doc()))); const m = a.match(/id="offidia-doc">([\s\S]*?)<\/script>/); offidia.loadDoc(m[1]); const x = st(JSON.parse(JSON.stringify(offidia.doc()))); const df = x.pages.map((p, i) => JSON.stringify(p) === JSON.stringify(b.pages[i]) ? null : [JSON.stringify(b.pages[i]).slice(0, 400), JSON.stringify(p).slice(0, 400)]).filter(Boolean).slice(0, 2); return JSON.stringify(x.pages) === JSON.stringify(b.pages) && JSON.stringify(x.trash) === JSON.stringify(b.trash) ? true : [x.pages.length, b.pages.length, df, JSON.stringify(x.trash) === JSON.stringify(b.trash)] }, ser).then((r) => { if (r !== true) console.log('DIFF ' + JSON.stringify(r).slice(0, 1500)); return r === true }), 'save/load roundtrip keeps pages and trash (with hidden parent refs)')

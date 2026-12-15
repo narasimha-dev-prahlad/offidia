@@ -1,9 +1,9 @@
-// 표 블록: 슬래시로 만들기, 셀 편집 · 실행 취소, 행/열 추가 · 삭제 · 색
+// Table blocks: create with slash, edit cells · undo, add/delete rows/columns · color
 const { open, check, fails } = require('./lib/blocks-env')
 ;(async () => {
   const { browser, page, errors, blocks, load } = await open()
   try {
-    // --- 기본 회귀
+    // --- Basic regression
     await load([{ id: 'a', type: 'p', html: '' }])
     await page.click('[data-edit="a"]')
     await page.keyboard.type('hello')
@@ -13,7 +13,7 @@ const { open, check, fails } = require('./lib/blocks-env')
     bl = await blocks(); check('enter new block', bl.length === 2 && bl[1].html === 'world', bl)
     await page.keyboard.press('Control+z'); await page.keyboard.press('Control+z')
     bl = await blocks(); check('undo', bl.length === 1, bl)
-    // --- 슬래시: 표
+    // --- Slash: table
     await load([{ id: 'a', type: 'p', html: '' }])
     await page.click('[data-edit="a"]')
     await page.keyboard.type('/Table')
@@ -32,13 +32,13 @@ const { open, check, fails } = require('./lib/blocks-env')
     bl = await blocks(); check('cell typing/tab/arrow/new row', JSON.stringify(bl[0].rows) === JSON.stringify([['A1', 'B1'], ['A2', ''], ['A3', 'B3'], ['A4', '']]), bl[0].rows)
     await page.keyboard.press('Shift+Tab'); await page.keyboard.type('!')
     bl = await blocks(); check('shift+tab', bl[0].rows[2][1] === 'B3!', bl[0].rows)
-    // 인라인 서식 in cell
+    // Inline formatting in cell
     await page.keyboard.press('Control+a'); await page.keyboard.press('Control+b')
     bl = await blocks(); check('bold in cell', /<b>B3!<\/b>/.test(bl[0].rows[2][1]), bl[0].rows[2][1])
     // undo typing in cell
     await page.keyboard.press('Control+z')
     bl = await blocks(); check('undo bold', bl[0].rows[2][1] === 'B3!', bl[0].rows[2][1])
-    // 행 메뉴: contextmenu
+    // Row menu: contextmenu
     await page.click('[data-edit$=":c:0:0"]', { button: 'right' })
     await page.waitForSelector('.menu')
     const ml = await page.$$eval('.menu .item .lb', (els) => els.map((e) => e.firstChild.textContent))
@@ -59,7 +59,7 @@ const { open, check, fails } = require('./lib/blocks-env')
     await page.click('[data-edit$=":c:0:0"]', { button: 'right' })
     await page.click('.menu .item:has-text("Move column right")')
     bl = await blocks(); check('move col carries bg', bl[0].rows[0][1] === 'A1' && bl[0].bg[0][1] === 'red_bg', bl[0])
-    // 행 손잡이 끌기: 마지막 행을 맨 위로
+    // Drag row handle: last row to the top
     await page.hover('[data-edit$=":c:2:1"]')
     const rh = await page.$('.tbl-rh'); const rb = await rh.boundingBox()
     const first = await (await page.$('.tbl tr')).boundingBox()
@@ -68,10 +68,10 @@ const { open, check, fails } = require('./lib/blocks-env')
     bl = await blocks(); check('drag row to top', bl[0].rows[0][1] === 'A4', bl[0].rows)
     await page.keyboard.press('Control+z')
     bl = await blocks(); check('undo drag row', bl[0].rows[0][1] === 'A1', bl[0].rows)
-    // + 열/행
+    // + column/row
     await page.hover('.tbl tr:first-child > :first-child', { position: { x: 12, y: 12 } }); await page.click('.tbl-add-col'); await page.hover('.tbl tr:first-child > :first-child', { position: { x: 12, y: 12 } }); await page.click('.tbl-add-row')
     bl = await blocks(); check('add col/row buttons', bl[0].rows.length === 4 && bl[0].rows[0].length === 4, bl[0].rows)
-    // ＋ 막대(노션처럼): 말풍선, 끌어서 여럿 더하기, 끝의 빈 열 · 행만 지우기, Esc로 취소, 모서리
+    // ＋ bar (like Notion): bubble, drag to add several, delete only the empty trailing column · row, Esc to cancel, corner
     await page.mouse.move(5, 5); await page.hover('.tbl tr:first-child > :first-child', { position: { x: 12, y: 12 } }); await page.hover('.tbl-add-col')
     await page.waitForSelector('.hint-tip', { timeout: 2000 })
     const tip = await page.textContent('.hint-tip')
@@ -102,7 +102,7 @@ const { open, check, fails } = require('./lib/blocks-env')
     bl = await blocks(); check('Esc cancels the drag', bl[0].rows.length === t0.length && bl[0].rows[0].length === t0[0].length && !(await page.$('.tbl .tbl-new')), [bl[0].rows.length, bl[0].rows[0].length])
     await page.hover('.tbl tr:first-child > :first-child', { position: { x: 12, y: 12 } }); await page.click('.tbl-add-both')
     bl = await blocks(); check('corner click: one row and one column', bl[0].rows.length === t0.length + 1 && bl[0].rows[0].length === t0[0].length + 1, [bl[0].rows.length, bl[0].rows[0].length])
-    // 열 너비(노션처럼): 칸 경계에 대면 선이 뜨고, 끌면 그 열만 넓어진다. 열을 끼워도 너비는 그 열을 따라간다.
+    // Column width (like Notion): hovering a cell boundary shows a line, dragging widens only that column. Widths follow their column when one is inserted.
     const c0 = await (await page.$('.tbl tr:first-child > :first-child')).boundingBox()
     await page.mouse.move(c0.x + c0.width / 2, c0.y + c0.height / 2); await page.mouse.move(c0.x + c0.width - 1, c0.y + c0.height / 2)
     check('border shows resize line', await page.$eval('.tbl-rz', (e) => !e.hidden))
@@ -117,7 +117,7 @@ const { open, check, fails } = require('./lib/blocks-env')
     bl = await blocks(); check('insert column keeps width with its column', bl[0].colW && bl[0].colW[0] === null && Math.abs(bl[0].colW[1] - want) <= 2, bl[0].colW)
     await page.keyboard.press('Control+z'); await page.keyboard.press('Control+z')
     bl = await blocks(); check('undo width', !bl[0].colW, bl[0].colW)
-    // 저장 왕복
+    // Save round-trip
     const round = await page.evaluate(() => { const t = window.offidia.docText(); const ok = window.offidia.loadDoc(t); return ok && window.offidia.docText() === t.replace(/"modified": "[^"]*"/, (m) => m) })
     const t1 = await page.evaluate(() => window.offidia.docText().replace(/"(modified|updated)":\s*"[^"]*",?/g, ''))
     await page.evaluate(() => window.offidia.loadDoc(window.offidia.docText()))

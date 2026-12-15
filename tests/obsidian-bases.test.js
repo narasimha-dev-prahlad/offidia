@@ -1,9 +1,9 @@
-// 옵시디언 베이스(.base) → offidia 데이터베이스.
-// 확인하는 것: YAML · 식 읽기, 같은 노트를 고르는 베이스들은 데이터베이스 하나(행 = 고른 노트, 원래 폴더에서는 빠지고 빈 폴더는 없어짐),
-// 주 베이스의 보기(열 순서 · 숨김 · 정렬 · 그룹 · 보기 필터), 다른 베이스 · 임베드 · ```base 블록은 링크된 보기(그 베이스의 필터: 선택 · 태그 · 폴더),
-// 속성 유형(types.json · 값으로 짐작 · 묶어 보면 선택), 노트를 소유하지 않는 베이스(시각 · this)는 노트를 옮기지 않고
-// 고른 노트가 모두 데이터베이스에 있으면 링크된 보기(this → 넣은 노트의 이름), 아니면 사본 행 데이터베이스(원본 링크 · 고친 시각 → 최종 편집 일시 필터),
-// 페이지 시각 = 파일의 고친 시각, 읽지 못한 베이스는 알림, 화면에 그려짐, 실행 취소 한 번.
+// Obsidian bases (.base) → offidia databases.
+// Checks: YAML and expression reading, bases selecting the same notes become one database (rows = selected notes, removed from their original folders, empty folders gone),
+// views of the main base (column order · hidden columns · sorts · groups · view filters), other bases, embeds, and ```base blocks become linked views (that base's filters: selection · tags · folders),
+// property types (types.json · inferred from values · grouped as select), bases that own no notes (time-based · this) do not move notes, and
+// if all selected notes are in the database, a linked view (this → the inserted note's name); otherwise a copy-row database (source links · modified time → last-edited filter),
+// page dates = file modified times, unreadable bases show a warning, rendering on screen, one Undo.
 const H = require('./lib/harness'), { ok, eq } = H
 const b64 = (s) => Buffer.from(s).toString('base64')
 const task = (status, due, pri, done, tags, body = '') => `---\nstatus: ${status}\ndue: ${due}\npriority: ${pri}\ndone: ${done}\ntags: [${tags.join(', ')}]\n---\n${body}\n`
@@ -64,7 +64,7 @@ const VAULT = {
   const ev = (s) => page.evaluate((x) => window.__ev(x), s)
   const doc = () => page.evaluate(() => window.offidia.doc())
 
-  // ---- 읽기: YAML · 식 ----
+  // ---- Reading: YAML · expressions ----
   const y = await ev(`obsYaml(${JSON.stringify(TASKS_BASE)})`)
   eq('yaml: nested maps · lists · quoted strings · comments', [y.filters.and, y.properties['note.status'].displayName, y.views.length, y.views[0].order, y.views[0].sort, y.views[1].groupBy, y.views[2].filters.and],
     [['file.inFolder("Tasks")'], 'Status', 3, ['file.name', 'status', 'due', 'priority'], [{ property: 'due', direction: 'ASC' }], { property: 'note.status', direction: 'DESC' }, ['status != "done"', 'due < today()']])
@@ -85,10 +85,10 @@ const VAULT = {
     return Math.abs(en.mtime - t0) <= 4000 })()`), true)
   eq('expr: file times unknown (no file) cannot be used', await ev('(() => { try { obsEval(obsParse("file.mtime > now()"), { me: { props: {} } }); return "no" } catch (e) { return e.obs ? "unsupported" : String(e) } })()'), 'unsupported')
 
-  // ---- 가져오기 ----
+  // ---- Import ----
   await page.evaluate(() => { window.__closer = setInterval(() => { const b = [...document.querySelectorAll('.modal .acts button')].find((x) => x.textContent === 'OK'); if (b) b.click() }, 50) })
   const n0 = (await doc()).pages.length
-  // 파일의 고친 시각: Home · Ideas는 이틀 전, 나머지는 2026-01-01
+  // File modified times: Home · Ideas are two days ago, the rest 2026-01-01
   const OLD = '2026-01-01T09:00:00.000Z', RECENT = await page.evaluate(() => new Date(Date.now() - 2 * 864e5).toISOString())
   const r = await page.evaluate(async ([vault, old, recent]) => {
     const files = Object.entries(vault).map(([path, data]) => {
@@ -105,7 +105,7 @@ const VAULT = {
   const d = await doc(), fresh = d.pages.slice(n0)
   const P = (t) => fresh.filter((p) => p.title === t)
   const isCopy = (p) => !!(p.blocks[0] && /^Original:/.test(p.blocks[0].html || ''))
-  const O = (t) => fresh.find((p) => p.title === t && !isCopy(p)) // 원래 Note(Copy 행이 아닌 것)
+  const O = (t) => fresh.find((p) => p.title === t && !isCopy(p)) // original note (not a copy row)
   const tasks = P('Tasks')[0], people = P('People')[0]
   eq('databases: one per group of bases, titled after the main base (the folders they emptied are gone)', [P('Tasks').length, !!(tasks && tasks.db), P('People').length, !!(people && people.db), P('Archive').length],
     [1, true, 1, true, 1])
@@ -115,7 +115,7 @@ const VAULT = {
   eq('rows: the notes the bases pick move in (body kept)', [rows.map((p) => p.title).sort(), prow.map((p) => p.title).sort(), P('Ann')[0].blocks[0].html], [['Fix bug', 'Old task', 'Write report'], ['Ann', 'Bob'], 'Ann body'])
   eq('times: pages take the file\'s modified time', [rows[0].created, rows[0].updated, ideas.updated], [OLD, OLD, RECENT])
 
-  // 속성
+  // Properties
   const props = Object.fromEntries(tasks.db.props.map((p) => [p.name, p]))
   eq('props: names · types (types.json, display name, grouped text → select, tags, folder for folder filters)', tasks.db.props.map((p) => [p.name, p.type]),
     [['Name', 'title'], ['Status', 'select'], ['due', 'date'], ['priority', 'number'], ['done', 'checkbox'], ['tags', 'multi_select'], ['Folder', 'text']])
@@ -126,7 +126,7 @@ const VAULT = {
   const pp = Object.fromEntries(people.db.props.map((p) => [p.name, p]))
   eq('props: guessed from values, wikilink value → its name', [pp.role.type, pp.age.type, pp.manager.type, P('Ann')[0].props[pp.manager.id], P('Bob')[0].props[pp.age.id]], ['text', 'number', 'text', 'Bob', 40])
 
-  // 주 베이스의 보기
+  // Main base views
   const V = Object.fromEntries(tasks.db.views.map((v) => [v.name, v]))
   eq('views: names and types', tasks.db.views.map((v) => [v.name, v.type]), [['All', 'table'], ['Board', 'table'], ['Open', 'gallery']])
   eq('views: columns · hidden · sort · width', [V.All.order, V.All.hidden.length, V.All.sorts, V.All.widths[props['Status'].id]],
@@ -137,7 +137,7 @@ const VAULT = {
     [{ prop: props['Status'].id, op: 'is_not', value: doneId }, { prop: props.due.id, op: 'before', value: 'today' }])
   eq('views: main base filter (all rows) adds nothing', [V.All.filters, V.Board.filters], [[], []])
 
-  // 다른 베이스 → 링크된 보기
+  // Other bases → linked views
   const linked = (t) => { const pg = P(t)[0]; return pg && pg.blocks.find((b) => b.type === 'database') }
   const act = linked('Active'), arc = linked('Archive'), work = linked('Work')
   const doingId = props['Status'].options.find((o) => o.name === 'doing').id, devId = props.tags.options.find((o) => o.name === 'dev').id
@@ -146,14 +146,14 @@ const VAULT = {
     [[['Doing', 'table', [{ prop: props['Status'].id, op: 'is', value: doingId }]]], 'list', 'or', [['is', 'Tasks/Archive'], ['starts', 'Tasks/Archive/']], [{ prop: props.tags.id, op: 'has', value: devId }]])
   ok(bases.blocks.filter((b) => b.type === 'page').length === 4, 'folder page lists the base pages and the database', bases.blocks)
 
-  // 노트 안: 임베드 · ```base
+  // Inside notes: embeds · ```base
   const hb = home.blocks.filter((b) => b.type === 'database')
   eq('embed: ![[Tasks.base#Open]] → linked view with that view first', hb[0] && [hb[0].db, hb[0].views.map((v) => v.name)], [tasks.id, ['Open', 'All', 'Board']])
   eq('code block base on notes of another base → linked view of that database', hb[1] && [hb[1].db, hb[1].views[0].name, hb[1].views[0].filters], [people.id, 'Devs', [{ prop: pp.role.id, op: 'is', value: 'dev' }]])
   eq('home keeps its own text in order', home.blocks.filter((b) => b.type === 'p').map((b) => b.html), ['Top', 'Backlinks:'])
   ok(ideas.parent === bv.id && !ideas.props && !isCopy(ideas), 'notes stay where they were when only bases that do not own notes pick them')
 
-  // 노트를 소유하지 않는 베이스 → 사본 행 데이터베이스
+  // Bases that own no notes → copy-row database
   const copyOf = (pg) => { const m = /data-page="([^"]+)"/.exec(pg.blocks[0].html); return m ? fresh.find((x) => x.id === m[1]) : null }
   const back = fresh.find((p) => p.db && p.parent === home.id)
   const backRows = back ? fresh.filter((p) => p.parent === back.id) : []
@@ -170,7 +170,7 @@ const VAULT = {
   const bob = P('Bob')[0], bl = bob.blocks.find((b) => b.type === 'database')
   eq('this-based base whose picks are all rows → linked view, this → the note it sits in', bl && [bl.db, bl.views[0].filters], [people.id, [{ prop: pp.manager.id, op: 'is', value: 'Bob' }]])
 
-  // 화면
+  // Screen
   await page.evaluate((id) => { location.hash = '#p/' + id }, P('Active')[0].id)
   await page.waitForTimeout(400)
   eq('render: linked view shows only its rows', await page.evaluate(() => [...document.querySelectorAll('.db .db-tr[data-row] .db-td.title')].map((x) => x.textContent.replace('Open', '').trim())), ['Write report'])
@@ -181,7 +181,7 @@ const VAULT = {
   await page.waitForTimeout(400)
   eq('render: copies edited within a week pass the last-edited filter', (await page.evaluate(() => [...document.querySelectorAll('.db .db-tr[data-row] .db-td.title')].map((x) => x.textContent.replace('Open', '').trim()))).sort(), ['Home', 'Ideas'])
 
-  // 실행 취소 한 번
+  // One Undo
   await page.evaluate(() => document.activeElement && document.activeElement.blur())
   await page.keyboard.press('Control+z'); await page.waitForTimeout(250)
   eq('undo: one step removes it all', (await doc()).pages.length, n0)

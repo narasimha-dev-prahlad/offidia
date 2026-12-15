@@ -1,11 +1,11 @@
-// 미디어 블록: 북마크 · 임베드 · 오디오 · 동영상 · 파일 · PDF (주소 변환, 파일 담기, 정화, 저장 왕복)
+// Media blocks: bookmark · embed · audio · video · file · PDF (URL conversion, file embedding, sanitization, save round-trip)
 const H = require('./lib/harness'), { chromium, ok } = H
 const fs = require('fs'), path = require('path')
 const SRC = H.TARGET, DIR = H.tmp('test')
 fs.mkdirSync(DIR, { recursive: true })
 ;(async () => {
   fs.copyFileSync(SRC, path.join(DIR, 'offidia.html'))
-  // 테스트 파일들
+  // Test files
   const wav = (sec) => { const n = 8000 * sec, b = Buffer.alloc(44 + n); b.write('RIFF', 0); b.writeUInt32LE(36 + n, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(8000, 24); b.writeUInt32LE(8000, 28); b.writeUInt16LE(1, 32); b.writeUInt16LE(8, 34); b.write('data', 36); b.writeUInt32LE(n, 40); for (let i = 0; i < n; i++) b[44 + i] = 128 + Math.round(60 * Math.sin(i / 5)); return b }
   fs.writeFileSync(path.join(DIR, 'small.wav'), wav(2))
   fs.writeFileSync(path.join(DIR, 'big sound.wav'), wav(800)) // 6.4MB
@@ -24,43 +24,43 @@ fs.mkdirSync(DIR, { recursive: true })
   const load = (blocks) => page.evaluate((d) => window.offidia.loadDoc(d), mk(blocks))
   const blocks = () => page.evaluate(() => window.offidia.doc().pages[0].blocks)
   await page.evaluate(() => window.offidia.setMode('edit'))
-  ok(await page.evaluate(() => window.offidia.status().mode) === 'edit', 'Edit 모드')
+  ok(await page.evaluate(() => window.offidia.status().mode) === 'edit', 'Edit mode')
 
-  // --- 슬래시 → 북마크 ---
+  // --- Slash → Bookmark ---
   await load([{ id: 'a', type: 'p', html: '' }])
   await page.click('[data-edit="a"]')
   await page.keyboard.type('/Bookmark')
   await page.waitForSelector('.menu .item')
-  ok((await page.textContent('.menu')).includes('Web bookmark'), '슬래시 메뉴에 Web bookmark')
+  ok((await page.textContent('.menu')).includes('Web bookmark'), 'Slash menu contains Web bookmark')
   await page.keyboard.press('Enter')
   await page.waitForSelector('.modal input')
   await page.keyboard.type('example.com/some/path')
   await page.keyboard.press('Enter')
   await page.waitForSelector('.bm')
   let bs = await blocks()
-  ok(bs[0].type === 'bookmark' && bs[0].url === 'https://example.com/some/path', '북마크 Blocks 생성', bs[0])
-  ok((await page.textContent('.bm-title')).length > 0 && (await page.textContent('.bm-url')).includes('example.com'), '북마크 카드(메타Data 없이도) Show', await page.textContent('.bm'))
+  ok(bs[0].type === 'bookmark' && bs[0].url === 'https://example.com/some/path', 'Bookmark block created', bs[0])
+  ok((await page.textContent('.bm-title')).length > 0 && (await page.textContent('.bm-url')).includes('example.com'), 'Bookmark card shows even without metadata', await page.textContent('.bm'))
   await page.waitForTimeout(1500)
   console.log('  fetched meta:', JSON.stringify((await blocks())[0]))
-  // 편집
+  // Editing
   await page.hover('.bm'); await page.click('.md-tools button')
   await page.waitForSelector('.modal .md-form')
   const inputs = await page.$$('.modal .md-form input')
   await inputs[1].fill('내 Title'); await page.fill('.modal textarea', '내 Description'); await inputs[2].fill('https://example.com/t.png')
   await page.click('.modal .acts .primary')
   bs = await blocks()
-  ok(bs[0].title === '내 Title' && bs[0].desc === '내 Description' && bs[0].thumb === 'https://example.com/t.png', '북마크 직접 Edit', bs[0])
-  ok(await page.textContent('.bm-title') === '내 Title', '카드에 Edit한 Title')
+  ok(bs[0].title === '내 Title' && bs[0].desc === '내 Description' && bs[0].thumb === 'https://example.com/t.png', 'Bookmark edited directly', bs[0])
+  ok(await page.textContent('.bm-title') === '내 Title', 'Card shows the edited Title')
   await page.keyboard.press('Control+z')
   bs = await blocks()
-  ok(bs[0].type === 'bookmark' && bs[0].title !== '내 Title', '실행 Cancel(Edit 되돌림)', bs[0])
+  ok(bs[0].type === 'bookmark' && bs[0].title !== '내 Title', 'Cancel reverts the edit', bs[0])
   await page.keyboard.press('Control+Shift+z')
-  ok((await blocks())[0].title === '내 Title', '다시 실행')
-  // 캡션
+  ok((await blocks())[0].title === '내 Title', 'Redo')
+  // Caption
   await page.click('.md figcaption'); await page.keyboard.type('Caption입니다')
-  ok((await blocks())[0].caption === 'Caption입니다', 'Caption 입력')
+  ok((await blocks())[0].caption === 'Caption입니다', 'Caption entered')
 
-  // --- URL 붙여넣기 메뉴 ---
+  // --- URL paste menu ---
   const paste = (sel, data) => page.evaluate(([sel, data]) => {
     const el = document.querySelector(sel); el.focus()
     const r = document.createRange(); r.selectNodeContents(el); r.collapse(false); const s = getSelection(); s.removeAllRanges(); s.addRange(r)
@@ -71,37 +71,37 @@ fs.mkdirSync(DIR, { recursive: true })
   await paste('[data-edit="a"]', { 'text/plain': 'https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=1m5s' })
   await page.waitForSelector('.menu .item')
   const items = await page.$$eval('.menu .item .lb', (els) => els.map((e) => e.firstChild.textContent))
-  ok(items.join('|') === 'Keep as link|Create bookmark|Embed', 'URL 붙여넣기 Select 메뉴', items)
+  ok(items.join('|') === 'Keep as link|Create bookmark|Embed', 'URL paste select menu', items)
   bs = await blocks()
-  ok(/<a href="https:\/\/www\.youtube\.com\/watch\?v=dQw4w9WgXcQ&amp;t=1m5s">/.test(bs[0].html), '붙여 넣은 URL는 Link로', bs[0].html)
+  ok(/<a href="https:\/\/www\.youtube\.com\/watch\?v=dQw4w9WgXcQ&amp;t=1m5s">/.test(bs[0].html), 'Pasted URL as link', bs[0].html)
   await page.click('.menu .item:nth-child(3)')
   await page.waitForSelector('.md-frame .md-poster')
   bs = await blocks()
-  ok(bs[0].type === 'embed' && bs[0].url.includes('dQw4w9WgXcQ') && bs[0].id === 'a', 'Embed로 변환(빈 Blocks 대체)', bs[0])
-  ok(await page.$eval('.md-poster', (a) => a.href.includes('youtube.com/watch') && a.target === '_blank') && !(await page.$('.md-frame iframe')), '로컬 File: YouTube는 Thumbnail 카드(새 탭)')
+  ok(bs[0].type === 'embed' && bs[0].url.includes('dQw4w9WgXcQ') && bs[0].id === 'a', 'Converted to embed (replaces empty block)', bs[0])
+  ok(await page.$eval('.md-poster', (a) => a.href.includes('youtube.com/watch') && a.target === '_blank') && !(await page.$('.md-frame iframe')), 'Local file: YouTube is a thumbnail card (new tab)')
   await paste('[data-edit="b"]', { 'text/plain': 'https://example.org/x', 'text/html': '<meta charset="utf-8"><a href="https://example.org/x">https://example.org/x</a>' })
   await page.waitForSelector('.menu .item')
   await page.click('.menu .item:nth-child(2)')
   await page.waitForSelector('.bm')
   bs = await blocks()
-  ok(bs[1].html === '앞 글 ' || bs[1].html === '앞 글' || bs[1].html === '앞 글&nbsp;', '글이 있는 Blocks: URL만 걷어냄', bs[1].html)
-  ok(bs[2].type === 'bookmark' && bs[2].url === 'https://example.org/x', '글 아래에 북마크 삽입', bs[2])
-  // 링크로 두기: Enter
+  ok(bs[1].html === '앞 글 ' || bs[1].html === '앞 글' || bs[1].html === '앞 글&nbsp;', 'Block with text: only the URL is removed', bs[1].html)
+  ok(bs[2].type === 'bookmark' && bs[2].url === 'https://example.org/x', 'Bookmark inserted below the text', bs[2])
+  // Keep as link: Enter
   await load([{ id: 'a', type: 'p', html: '' }])
   await paste('[data-edit="a"]', { 'text/plain': 'https://example.org/keep' })
   await page.waitForSelector('.menu .item')
   await page.keyboard.press('Enter')
   bs = await blocks()
   ok(bs.length === 1 && bs[0].type === 'p' && bs[0].html.includes('<a href="https://example.org/keep">'), 'Keep as link', bs)
-  ok(!(await page.$('.menu')), '메뉴 닫힘')
+  ok(!(await page.$('.menu')), 'Menu closed')
   await page.keyboard.type(' 뒤')
-  console.log('  link 뒤 입력:', (await blocks())[0].html)
-  // 여러 줄/일반 글 붙여넣기는 그대로
+  console.log('  typed after link:', (await blocks())[0].html)
+  // Multi-line / ordinary text paste stays as is
   await load([{ id: 'a', type: 'p', html: '' }])
   await paste('[data-edit="a"]', { 'text/plain': 'hello https://example.org' })
-  ok(!(await page.$('.menu')) && (await blocks())[0].html === 'hello https://example.org', 'URL가 아닌 글은 기존 Action', (await blocks())[0])
+  ok(!(await page.$('.menu')) && (await blocks())[0].html === 'hello https://example.org', 'Non-URL text keeps the existing action', (await blocks())[0])
 
-  // --- 임베드 변환표 ---
+  // --- Embed conversion table ---
   const cases = [
     ['https://youtu.be/dQw4w9WgXcQ', 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ'],
     ['https://www.youtube.com/shorts/abcdefghijk', 'https://www.youtube-nocookie.com/embed/abcdefghijk'],
@@ -120,15 +120,15 @@ fs.mkdirSync(DIR, { recursive: true })
     { id: 'x6', type: 'bookmark', url: 'https://ok.example', thumb: 'javascript:1', title: 5 }]))
   await page.waitForTimeout(100)
   const got = await page.evaluate(() => Array.from(document.querySelectorAll('.blk')).map((r) => ({ id: r.dataset.id, src: (r.querySelector('iframe') || { getAttribute: () => null }).getAttribute('src'), card: !!r.querySelector('.md-file'), add: !!r.querySelector('.md-add') })))
-  cases.forEach(([url, want], i) => { if (!/youtu/.test(url)) ok(got[i].src === want, 'Embed 변환 ' + url, got[i].src) })
+  cases.forEach(([url, want], i) => { if (!/youtu/.test(url)) ok(got[i].src === want, 'Embed conversion ' + url, got[i].src) })
   bs = await blocks()
   const by = Object.fromEntries(bs.map((b) => [b.id, b])), gby = Object.fromEntries(got.map((g) => [g.id, g]))
-  ok(by.x1.url === '' && by.x2.url === '' && gby.x1.add && !gby.x1.src, 'javascript:/data: Embed URL 차단', [by.x1, by.x2])
-  ok(gby.x3.card && !gby.x3.src, '짧은 지도 URL는 Link 카드')
-  ok(by.x4.src === '' && by.x5.src === '', 'File Blocks의 위험한 스킴 차단', [by.x4, by.x5])
-  ok(by.x6.thumb === '' && by.x6.title === '', '북마크 필드 정화', by.x6)
+  ok(by.x1.url === '' && by.x2.url === '' && gby.x1.add && !gby.x1.src, 'javascript:/data: embed URLs blocked', [by.x1, by.x2])
+  ok(gby.x3.card && !gby.x3.src, 'Short map URL becomes a link card')
+  ok(by.x4.src === '' && by.x5.src === '', 'Dangerous schemes in file blocks blocked', [by.x4, by.x5])
+  ok(by.x6.thumb === '' && by.x6.title === '', 'Bookmark fields sanitized', by.x6)
 
-  // --- 파일 고르기 ---
+  // --- File picker ---
   const pickInto = async (type, file, label) => {
     await load([{ id: 'a', type: 'p', html: '' }])
     await page.click('[data-edit="a"]'); await page.keyboard.type('/' + label)
@@ -140,71 +140,71 @@ fs.mkdirSync(DIR, { recursive: true })
   await pickInto('audio', 'small.wav', 'Audio')
   await page.waitForSelector('.md audio')
   bs = await blocks()
-  ok(bs[0].type === 'audio' && bs[0].src.startsWith('asset:file-') && bs[0].name === 'small.wav' && bs[0].size === 16044, 'Audio: File에 Embedded', { ...bs[0] })
+  ok(bs[0].type === 'audio' && bs[0].src.startsWith('asset:file-') && bs[0].name === 'small.wav' && bs[0].size === 16044, 'Audio: file embedded', { ...bs[0] })
   await page.waitForFunction(() => { const a = document.querySelector('.md audio'); return a && a.readyState >= 1 })
   const au = await page.$eval('.md audio', (a) => ({ src: a.src.slice(0, 5), dur: a.duration }))
-  ok(au.src === 'blob:' && Math.abs(au.dur - 2) < 0.1, 'Audio 플레이어가 재생 가능(blob)', au)
-  // 살아 있는 노드 유지: 재생 위치가 다시 그려도 남는다
+  ok(au.src === 'blob:' && Math.abs(au.dur - 2) < 0.1, 'Audio player can play (blob)', au)
+  // Keep the live node: playback position survives a redraw
   await page.$eval('.md audio', (a) => { a.currentTime = 1; a.__mark = 1 })
   await page.click('.md figcaption'); await page.keyboard.press('Enter'); await page.keyboard.type('Next 줄')
   await page.waitForTimeout(50)
   const kept = await page.$eval('.md audio', (a) => ({ mark: a.__mark === 1, t: a.currentTime }))
-  ok(kept.mark && kept.t >= 1, '다시 그려도 플레이어 유지(moveBefore)', kept)
+  ok(kept.mark && kept.t >= 1, 'Player kept across redraw (moveBefore)', kept)
   await page.keyboard.press('Control+z'); await page.keyboard.press('Control+z')
   await page.waitForTimeout(50)
-  console.log('  undo 후 Blocks:', JSON.stringify((await blocks()).map((b) => b.type)))
+  console.log('  blocks after undo:', JSON.stringify((await blocks()).map((b) => b.type)))
 
   await pickInto('pdf', 'doc.pdf', 'pdf')
   await page.waitForSelector('.md-frame iframe')
   await page.waitForFunction(() => (document.querySelector('.md-frame iframe').getAttribute('src') || '').startsWith('blob:'))
   bs = await blocks()
-  ok(bs[0].type === 'pdf' && bs[0].src.startsWith('asset:') && !!(await page.$('.md-t-pdf .md-file[download="doc.pdf"]')), 'PDF: 내장 뷰어 + Download 카드', bs[0].name)
+  ok(bs[0].type === 'pdf' && bs[0].src.startsWith('asset:') && !!(await page.$('.md-t-pdf .md-file[download="doc.pdf"]')), 'PDF: built-in viewer + download card', bs[0].name)
   const pdfType = await page.evaluate(async () => (await (await fetch(document.querySelector('.md-frame iframe').src)).blob()).type)
-  ok(pdfType === 'application/pdf', 'PDF blob Format 고정', pdfType)
-  // 높이 조절(아래 가장자리를 끈다. 화면 아래의 알림이 그 자리를 덮을 수 있으니 먼저 걷는다)
+  ok(pdfType === 'application/pdf', 'PDF blob type fixed', pdfType)
+  // Resize height (drag the bottom edge. A toast at the bottom of the screen may cover it, so dismiss it first)
   await page.evaluate(() => { const t = document.querySelector('.toast'); if (t) t.hidden = true })
   const box = await (await page.$('.md-frame')).boundingBox()
   await page.hover('.md-frame'); 
   await page.mouse.move(box.x + box.width / 2, box.y + box.height - 5); await page.mouse.down(); await page.mouse.move(box.x + box.width / 2, box.y + box.height - 205, { steps: 4 }); await page.mouse.up()
   bs = await blocks()
-  ok(bs[0].height === 400, 'PDF Height 조절(600→400)', bs[0].height)
+  ok(bs[0].height === 400, 'PDF height resized (600→400)', bs[0].height)
   await page.keyboard.press('Control+z')
   await page.waitForTimeout(50)
-  ok((await blocks())[0].height === undefined && (await page.$eval('.md-frame', (f) => f.style.height)) === '600px', 'Height 조절 실행 Cancel')
+  ok((await blocks())[0].height === undefined && (await page.$eval('.md-frame', (f) => f.style.height)) === '600px', 'Resize undone')
 
   await pickInto('file', 'memo.zip', 'File')
   await page.waitForSelector('.md-file')
   await page.waitForFunction(() => (document.querySelector('.md-file').getAttribute('href') || '').startsWith('blob:'))
   const card = await page.$eval('.md-file', (a) => ({ t: a.textContent, dl: a.getAttribute('download') }))
-  ok(card.dl === 'memo.zip' && card.t.includes('memo.zip') && card.t.includes('22 B'), 'File: Name·크기 카드와 Download', card)
+  ok(card.dl === 'memo.zip' && card.t.includes('memo.zip') && card.t.includes('22 B'), 'File: name/size card and download', card)
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('.md-file')])
   ok(dl.suggestedFilename() === 'memo.zip', 'Download Action', dl.suggestedFilename())
 
-  // 큰 파일 → 링크
-  // 크기는 넣기 전과 비교한다: serialize()에는 앱 코드도 들어 있어 절대 한도로 재면 앱이 커질 때마다 깨진다.
-  // 담겼다면 6.1 MB 파일이 base64로 8 MB 넘게 늘어나므로 1 MB 미만이면 링크로 둔 것이다.
+  // Large file → link
+  // Size is compared with before inserting: serialize() includes app code, so measuring against an absolute limit breaks as the app grows.
+  // If embedded, the 6.1 MB file would grow to over 8 MB in base64, so under 1 MB means it was kept as a link.
   const serBefore = await page.evaluate(() => window.offidia.serialize().length)
   await pickInto('audio', 'big sound.wav', 'Audio')
   await page.waitForSelector('.modal h2')
-  ok((await page.textContent('.modal')).includes('Large file') && (await page.textContent('.modal')).includes('6.1 MB'), 'Large file 경고', await page.textContent('.modal'))
+  ok((await page.textContent('.modal')).includes('Large file') && (await page.textContent('.modal')).includes('6.1 MB'), 'Large file warning', await page.textContent('.modal'))
   await page.click('.modal .acts .primary')
   await page.waitForSelector('.md audio')
   bs = await blocks()
-  ok(bs[0].src === 'big%20sound.wav' && bs[0].name === 'big sound.wav', 'Large file: Link(상대 Path)로', bs[0])
+  ok(bs[0].src === 'big%20sound.wav' && bs[0].name === 'big sound.wav', 'Large file: link (relative path)', bs[0])
   await page.waitForFunction(() => document.querySelector('.md audio') && document.querySelector('.md audio').readyState >= 1)
-  ok(!!(await page.$('.md-note')), 'Link File 안내(Edit 모드)')
+  ok(!!(await page.$('.md-note')), 'Link file note (edit mode)')
   const ser0 = await page.evaluate(() => window.offidia.serialize().length)
-  ok(ser0 - serBefore < 1e6, 'Link로 둔 File은 Document에 담기지 않음', { before: serBefore, after: ser0 })
-  // 큰 파일 → 담기
+  ok(ser0 - serBefore < 1e6, 'File kept as a link is not embedded in the document', { before: serBefore, after: ser0 })
+  // Large file → embed
   await pickInto('audio', 'big sound.wav', 'Audio')
   await page.waitForSelector('.modal h2')
   await page.click('.modal .acts button:nth-child(2)')
   await page.waitForFunction(() => window.offidia.doc().pages[0].blocks[0].src.startsWith('asset:'), null, { timeout: 20000 })
   ok(true, 'Large file: Embed in file')
   const ser1 = await page.evaluate(() => window.offidia.serialize().length)
-  ok(ser1 - serBefore > 1e6, '담은 File은 Document 크기에 들어감(위 Link 검사의 Group by이 맞는지)', { before: serBefore, after: ser1 })
+  ok(ser1 - serBefore > 1e6, 'Embedded file counts in document size (checks the grouping of the link test above)', { before: serBefore, after: ser1 })
 
-  // --- 끌어 놓기 ---
+  // --- Drag and drop ---
   await load([{ id: 'a', type: 'p', html: '글' }])
   await page.evaluate(() => {
     const dt = new DataTransfer()
@@ -214,9 +214,9 @@ fs.mkdirSync(DIR, { recursive: true })
   })
   await page.waitForFunction(() => window.offidia.doc().pages[0].blocks.length === 3)
   bs = await blocks()
-  ok(bs[1].type === 'file' && bs[1].name === 'note.bin' && bs[2].type === 'pdf', '끌어 놓기: File·PDF Blocks', bs.map((b) => b.type))
+  ok(bs[1].type === 'file' && bs[1].name === 'note.bin' && bs[2].type === 'pdf', 'Drag and drop: file and PDF blocks', bs.map((b) => b.type))
 
-  // --- 파일 붙여넣기(탐색기에서 복사한 파일) ---
+  // --- Pasting a file (copied in a file explorer) ---
   await load([{ id: 'a', type: 'p', html: '' }])
   await page.evaluate(() => {
     const el = document.querySelector('[data-edit="a"]'); el.focus()
@@ -224,13 +224,13 @@ fs.mkdirSync(DIR, { recursive: true })
     el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }))
   })
   await page.waitForFunction(() => window.offidia.doc().pages[0].blocks[0].type === 'file')
-  ok((await blocks())[0].name === 'paste.txt', 'File 붙여넣기 → File Blocks')
-  // --- offidia 블록 복사 → 다른 문서에 붙여넣기(자산 포함) ---
+  ok((await blocks())[0].name === 'paste.txt', 'Pasted file → file block')
+  // --- Copy an offidia block → paste into another document (with assets) ---
   await page.click('.md figcaption'); await page.keyboard.press('Escape')
   const clip = await page.evaluate(() => { const dt = new DataTransfer(); document.activeElement.dispatchEvent(new ClipboardEvent('copy', { clipboardData: dt, bubbles: true, cancelable: true })); return { own: dt.getData('application/x-offidia+json'), html: dt.getData('text/html'), text: dt.getData('text/plain') } })
   const own = JSON.parse(clip.own || '{}')
-  ok(own.blocks && own.blocks[0].type === 'file' && Object.keys(own.assets || {}).length === 1, 'Copy: 클립Board에 자산 Contains', clip)
-  ok(clip.text.includes('paste.txt') && clip.html.includes('paste.txt'), 'Copy: HTML·Markdown 표현', clip)
+  ok(own.blocks && own.blocks[0].type === 'file' && Object.keys(own.assets || {}).length === 1, 'Copy: clipboard contains the asset', clip)
+  ok(clip.text.includes('paste.txt') && clip.html.includes('paste.txt'), 'Copy: HTML and Markdown representations', clip)
   {
     const p3 = await ctx.newPage(); p3.on('pageerror', (e) => errors.push('p3: ' + e.message))
     await p3.addInitScript(() => { delete window.showOpenFilePicker })
@@ -241,12 +241,12 @@ fs.mkdirSync(DIR, { recursive: true })
     await p3.waitForSelector('a.md-file')
     await p3.waitForFunction(() => (document.querySelector('a.md-file').getAttribute('href') || '').startsWith('blob:'))
     const d3 = await p3.evaluate(() => window.offidia.doc())
-    // 시작 문서의 자산도 남아 있을 수 있으므로(loadDoc은 앞 문서의 자산을 지우지 않는다) 개수가 아니라 붙여 넣은 블록의 자산을 본다
+    // The starting document's assets may also remain (loadDoc does not clear the previous document's assets), so check the pasted block's asset, not the count
     const b3 = d3.pages[0].blocks[0], k3 = String(b3.src || '').replace(/^asset:/, '')
-    ok(b3.type === 'file' && String(b3.src).startsWith('asset:') && d3.assets[k3] === Object.values(own.assets)[0], 'Different document에 붙여넣기: 자산 따라옴', d3.pages[0].blocks)
+    ok(b3.type === 'file' && String(b3.src).startsWith('asset:') && d3.assets[k3] === Object.values(own.assets)[0], 'Paste into a different document: asset follows', d3.pages[0].blocks)
     await p3.close()
   }
-  // --- http로 열린 문서에서는 YouTube 플레이어 ---
+  // --- YouTube player in a document opened over http ---
   {
     const http = require('http')
     const srv = http.createServer((req, res) => { res.setHeader('content-type', 'text/html; charset=utf-8'); res.end(fs.readFileSync(path.join(DIR, 'offidia.html'))) })
@@ -262,11 +262,11 @@ fs.mkdirSync(DIR, { recursive: true })
     const yt = p4.frames().find((f) => /youtube/.test(f.url()))
     let txt = ''; try { txt = await yt.evaluate(() => document.body.innerText.slice(0, 100)) } catch (e) { txt = 'ERR ' + e.message }
     console.log('  YouTube frame(http):', JSON.stringify(txt))
-    ok(!/153/.test(txt), 'http Document: YouTube 플레이어 오류 None(온라인일 때)', txt)
+    ok(!/153/.test(txt), 'http document: no YouTube player errors (when online)', txt)
     await p4.close(); srv.close()
   }
 
-  // --- 저장 왕복 ---
+  // --- Save round-trip ---
   await load([{ id: 'a', type: 'p', html: 'Article' }])
   await page.evaluate(() => {
     const dt = new DataTransfer()
@@ -279,21 +279,21 @@ fs.mkdirSync(DIR, { recursive: true })
   const html = await page.evaluate(() => window.offidia.serialize())
   const m = html.match(/id="offidia-doc">([\s\S]*?)<\/script>/)
   const doc = JSON.parse(m[1])
-  ok(Object.keys(doc.assets || {}).length === 2 && Object.values(doc.assets).every((v) => v.startsWith('data:application/')), '직렬화에 자산 Contains', Object.keys(doc.assets || {}))
+  ok(Object.keys(doc.assets || {}).length === 2 && Object.values(doc.assets).every((v) => v.startsWith('data:application/')), 'Serialization contains assets', Object.keys(doc.assets || {}))
   await load([{ id: 'z', type: 'p', html: '' }])
-  ok(await page.evaluate((d) => window.offidia.loadDoc(d), doc), 'loadDoc 왕복')
-  ok(JSON.stringify(await blocks()) === JSON.stringify(before), '왕복 후 Blocks 동일')
+  ok(await page.evaluate((d) => window.offidia.loadDoc(d), doc), 'loadDoc round-trip')
+  ok(JSON.stringify(await blocks()) === JSON.stringify(before), 'Blocks identical after round-trip')
   await page.waitForSelector('.md-frame iframe')
-  // 새로 연 파일에서도(자산 불러오기)
+  // Also in the reopened file (asset loading)
   fs.writeFileSync(path.join(DIR, 'saved.html'), html)
   const p2 = await ctx.newPage(); p2.on('pageerror', (e) => errors.push('p2: ' + e.message))
   await p2.goto('file:///' + path.join(DIR, 'saved.html').replace(/\\/g, '/'))
   await p2.waitForSelector('.md-file')
-  ok(await p2.evaluate(() => window.offidia.doc().pages[0].blocks.length === 3 && Object.keys(window.offidia.doc().assets).length === 2), 'save한 File Reopen(Views 모드 렌더)')
-  ok(!(await p2.$('.md-tools')) && !(await p2.$('.md-resize')), 'Views 모드에는 Edit Tool None')
+  ok(await p2.evaluate(() => window.offidia.doc().pages[0].blocks.length === 3 && Object.keys(window.offidia.doc().assets).length === 2), 'Reopen saved file (view-mode rendering)')
+  ok(!(await p2.$('.md-tools')) && !(await p2.$('.md-resize')), 'No edit tools in view mode')
   await p2.close()
 
-  // --- 복제, 블록 메뉴, 오프라인, 검색, 마크다운 ---
+  // --- Duplicate, block menu, offline, search, Markdown ---
   await load([{ id: 'bm', type: 'bookmark', url: 'https://example.com/a', title: '고래 사전', desc: '바다 이야기', thumb: '', caption: '' },
     { id: 'em', type: 'embed', url: 'https://vimeo.com/76979871', caption: 'Video <b>Caption</b>' }, { id: 'au', type: 'audio', src: 'small.wav', name: 'small.wav', caption: '' },
     { id: 'p', type: 'p', html: '끝' }])
@@ -303,7 +303,7 @@ fs.mkdirSync(DIR, { recursive: true })
   ok((await page.textContent('.md-t-embed .md-file')).includes("You're offline"), 'offline: embed becomes a link card', await page.textContent('.md-t-embed .md-file'))
   await ctx.setOffline(false)
   await page.waitForSelector('.md-frame iframe')
-  ok(true, '온라인 복귀: Embed Restore')
+  ok(true, 'Back online: embed restored')
   await page.evaluate(() => { navigator.clipboard.writeText = (t) => { window.__copied = t; return Promise.resolve() } })
   await page.click('.more-btn, [title*="More"]').catch(() => {})
   const md = await page.evaluate(() => { const it = Array.from(document.querySelectorAll('.menu .item')).find((x) => x.textContent.includes('Markdown')); if (it) it.click(); return new Promise((r) => setTimeout(() => r(window.__copied), 200)) })
@@ -311,32 +311,32 @@ fs.mkdirSync(DIR, { recursive: true })
   ok(!!md && md.includes('[고래 사전](https://example.com/a)') && md.includes('[Video Caption](https://vimeo.com/76979871)') && md.includes('[small.wav](small.wav)'), 'Markdown Export')
   await page.keyboard.press('Control+p')
   await page.waitForSelector('.modal.search input'); await page.keyboard.type('고래')
-  ok((await page.textContent('.results')).includes('시험'), 'Search에 북마크 Title', await page.textContent('.results'))
+  ok((await page.textContent('.results')).includes('시험'), 'Search finds the bookmark Title', await page.textContent('.results'))
   await page.keyboard.press('Escape')
-  // 복제
+  // Duplicate
   await page.click('.md-t-bookmark figcaption'); await page.keyboard.press('Escape'); await page.keyboard.press('Control+d')
   bs = await blocks()
   ok(bs[1].type === 'bookmark' && bs[1].title === '고래 사전' && bs[1].id !== 'bm', 'Duplicate')
-  // 블록 메뉴: 임베드로 바꾸기
+  // Block menu: turn into embed
   await page.keyboard.press('Control+z')
   await page.hover('.md-t-bookmark'); await page.waitForSelector('.gutter:not([hidden])')
   await page.click('.gutter .g-handle, .gutter [class*=handle], .gutter > :last-child')
   await page.waitForSelector('.menu .item')
   const mi = await page.$$eval('.menu .item .lb', (els) => els.map((e) => e.firstChild.textContent))
-  ok(mi.includes('Edit bookmark') && mi.includes('Turn into embed') && mi.includes('Copy URL'), 'Blocks 메뉴 항목', mi)
+  ok(mi.includes('Edit bookmark') && mi.includes('Turn into embed') && mi.includes('Copy URL'), 'Block menu items', mi)
   await page.evaluate(() => Array.from(document.querySelectorAll('.menu .item')).find((x) => x.textContent.includes('Turn into embed')).click())
   bs = await blocks()
-  ok(bs[0].type === 'embed' && bs[0].url === 'https://example.com/a' && bs[0].title === undefined, '북마크 → Embed Turn into', bs[0])
-  // 기본 회귀: 글 입력 · 실행 취소
+  ok(bs[0].type === 'embed' && bs[0].url === 'https://example.com/a' && bs[0].title === undefined, 'Bookmark → Turn into embed', bs[0])
+  // Basic regression: text input · undo
   await load([{ id: 'a', type: 'p', html: '' }])
   await page.click('[data-edit="a"]'); await page.keyboard.type('안녕 '); await page.keyboard.type('# ')
   await page.keyboard.type('Title'); await page.keyboard.press('Enter'); await page.keyboard.type('Second')
   bs = await blocks()
-  ok(bs.length >= 2 && bs[bs.length - 1].html === 'Second', '회귀: 글 입력/Enter', bs)
+  ok(bs.length >= 2 && bs[bs.length - 1].html === 'Second', 'Regression: text input/Enter', bs)
   await page.keyboard.press('Control+z'); await page.keyboard.press('Control+z')
-  ok((await blocks()).length === 1, '회귀: 실행 Cancel')
+  ok((await blocks()).length === 1, 'Regression: undo')
   await page.screenshot({ path: path.join(H.dir, 'shot-last.png') })
-  ok(errors.length === 0, '콘솔 오류 None', errors)
+  ok(errors.length === 0, 'No console errors', errors)
   await browser.close()
   console.log(H.fails() ? `\n${H.fails()} FAILED` : '\nALL PASSED')
   process.exit(H.fails() ? 1 : 0)

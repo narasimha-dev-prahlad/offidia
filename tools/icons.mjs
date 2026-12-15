@@ -1,21 +1,21 @@
 #!/usr/bin/env node
-// 아이콘 묶음: src/js 가 쓰는 Lucide 아이콘만 골라 src/js/icons-data.js 를 만든다. Node 내장 모듈만 쓴다.
+// Icon bundle: pick only Lucide icons used by src/js, build src/js/icons-data.js. Node built-in modules only.
 //
 //   node tools/icons.mjs <icons.json> [<tags.json>]
-//                                       쓰는 아이콘만 뽑아 src/js/icons-data.js 를 다시 쓴다.
-//                                       tags.json 을 주면 페이지 아이콘 묶음 src/js/icon-pack-data.js 도 다시 쓴다
-//   node tools/icons.mjs --check        소스가 부르는 아이콘이 icons-data.js 에 다 있는지만 본다(빌드도 같은 검사를 한다)
+//                                       Extract only used icons and rewrite src/js/icons-data.js.
+//                                       With tags.json, also rewrite page icon bundle src/js/icon-pack-data.js.
+//   node tools/icons.mjs --check        Only check every icon called in source exists in icons-data.js (build does same check).
 //
-// <icons.json> 은 Iconify 의 Lucide 모음이다(icones 가 보여 주는 그 데이터).
-//   npm pack @iconify-json/lucide  →  풀면 package/icons.json
-// <tags.json> 은 Lucide 의 검색어 표다(아이콘 이름 → 낱말들). 페이지 아이콘 고르기 창의 검색과 노션 아이콘 대응에 쓴다.
-//   npm pack lucide-static  →  풀면 package/tags.json   (icons.json 과 같은 무렵의 판을 쓴다)
+// <icons.json> is Iconify's Lucide collection (data shown by icones).
+//   npm pack @iconify-json/lucide  →  when unpacked: package/icons.json
+// <tags.json> is Lucide search-term table (icon name → words). Used for page-icon picker search and Notion icon mapping.
+//   npm pack lucide-static  →  when unpacked: package/tags.json   (use version from about same time as icons.json)
 //
-// "쓰는 아이콘"은 소스에서 찾는다:
-//   - icons.js 의 기호 → 아이콘 표(GLYPH_ICON · TEXT_ICON)의 값
-//   - svgIcon('x') · uiIcon('x') · withIcon('x') 처럼 이름을 바로 넘긴 곳
-//   - icon: 'x' · ic: 'x' 처럼 소문자 이름을 적은 필드
-// 새 아이콘을 쓰려면 소스에 이름을 적고 이 도구를 다시 돌린다. 이름이 묶음에 없으면 빌드가 멈춘다.
+// "Used icons" are found in source:
+//   - symbols in icons.js → values in icon tables (GLYPH_ICON · TEXT_ICON)
+//   - places passing a name directly, like svgIcon('x') · uiIcon('x') · withIcon('x')
+//   - fields with lowercase name, like icon: 'x' · ic: 'x'
+// To use a new icon, write its name in source and rerun this tool. Build stops if name is missing from bundle.
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -26,7 +26,7 @@ const JS = path.join(ROOT, 'src', 'js')
 const OUT = path.join(JS, 'icons-data.js')
 const NAME = '[a-z][a-z0-9]*(?:-[a-z0-9]+)*'
 
-/** 소스가 부르는 아이콘 이름 → 부르는 곳 목록 */
+/** Icon names called in source → list of call sites */
 export function iconRefs(jsDir = JS) {
   const refs = new Map()
   const add = (name, where) => { if (!refs.has(name)) refs.set(name, []); refs.get(name).push(where) }
@@ -44,20 +44,20 @@ export function iconRefs(jsDir = JS) {
   return refs
 }
 
-/** icons-data.js 에 들어 있는 아이콘 이름 */
+/** Icon names in icons-data.js */
 export function builtIcons(jsDir = JS) {
   const file = path.join(jsDir, 'icons-data.js')
   if (!fs.existsSync(file)) return new Set()
   return new Set([...fs.readFileSync(file, 'utf8').matchAll(new RegExp(`^  '(${NAME})': `, 'gm'))].map((m) => m[1]))
 }
 
-/** 빠진 아이콘: [이름, 부르는 곳들] */
+/** Missing icons: [name, call sites] */
 export function missingIcons(jsDir = JS) {
   const have = builtIcons(jsDir)
   return [...iconRefs(jsDir)].filter(([name]) => !have.has(name))
 }
 
-// Lucide 아이콘의 선 속성은 모두 같다: <svg> 에 한 번만 달고 조각에서는 뺀다
+// Lucide icon stroke attributes are all same: attach once to <svg>, omit from fragments.
 const STROKE = ' fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"'
 function compact(body) {
   let b = body.split(STROKE).join('')
@@ -86,7 +86,7 @@ function generate(src) {
   }
   const names = [...iconRefs().keys()].sort()
   const missing = names.filter((n) => !resolve(n))
-  if (missing.length) { console.error('Lucide 에 없는 이름: ' + missing.join(', ')); process.exit(1) }
+  if (missing.length) { console.error('Names not in Lucide: ' + missing.join(', ')); process.exit(1) }
   const rows = names.map((n) => {
     const icon = resolve(n)
     if ((icon.width || set.width || 24) !== 24 || (icon.height || set.height || 24) !== 24) throw new Error('24×24 가 아닌 아이콘: ' + n)
@@ -104,13 +104,13 @@ ${rows.join('\n')}
 }
 `
   fs.writeFileSync(OUT, text)
-  console.log(`아이콘 ${names.length}개 → ${path.relative(ROOT, OUT)} (${Buffer.byteLength(text)}바이트)`)
+  console.log(`Icons ${names.length} → ${path.relative(ROOT, OUT)} (${Buffer.byteLength(text)} bytes)`)
 }
 
-// ---- 페이지 아이콘 묶음: Lucide 전체(숨긴 것 빼고)를 압축해 icon-pack-data.js 로 ----
+// ---- Page icon bundle: compress all Lucide icons (except hidden) into icon-pack-data.js ----
 const PACK_OUT = path.join(JS, 'icon-pack-data.js')
 const wrap = (s, n) => s.match(new RegExp(`.{1,${n}}`, 'g')).join('\n')
-/** 낱말을 자르지 않고 한 줄 n자 안쪽으로 */
+/** Wrap to within n chars per line without splitting words */
 function wrapWords(words, n) {
   const lines = []
   let cur = ''
@@ -158,7 +158,7 @@ ${wrap(packed, 120)}
 \`
 `
   fs.writeFileSync(PACK_OUT, text)
-  console.log(`페이지 아이콘 ${names.length}개(별칭 ${aliases.length}개) → ${path.relative(ROOT, PACK_OUT)} (${Buffer.byteLength(text)}바이트)`)
+  console.log(`Page icons ${names.length} (aliases ${aliases.length}) → ${path.relative(ROOT, PACK_OUT)} (${Buffer.byteLength(text)} bytes)`)
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -166,8 +166,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   if (!arg || arg === '--help') { console.log('node tools/icons.mjs <icons.json> [<tags.json>] | --check'); process.exit(arg ? 0 : 1) }
   if (arg === '--check') {
     const miss = missingIcons()
-    if (miss.length) { for (const [n, w] of miss) console.error(`없는 아이콘: ${n} (${w.join(', ')})`); process.exit(1) }
-    console.log(`아이콘 확인: ${builtIcons().size}개, 빠진 것 없음`)
+    if (miss.length) { for (const [n, w] of miss) console.error(`Missing icon: ${n} (${w.join(', ')})`); process.exit(1) }
+    console.log(`Icon check: ${builtIcons().size}, none missing`)
   } else {
     generate(arg)
     if (process.argv[3]) generatePack(arg, process.argv[3])

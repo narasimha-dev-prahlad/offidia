@@ -1,4 +1,4 @@
-// Markdown 변환기 단위 확인: 글자 그대로의 기호, 코드 안의 기호, 붙여넣기(줄마다 블록) 왕복
+// Markdown converter unit check: literal symbols, symbols in code, paste round-trip (a block per line)
 const { open } = require('./lib/core-env')
 ;(async () => {
   const { page, ok, ev, done } = await open()
@@ -11,19 +11,19 @@ const { open } = require('./lib/core-env')
   ]
   for (const join of [false, true]) for (const c of cases) {
     const r = await rt(c, join)
-    if (!join && c.includes('<br>')) continue // 붙여넣기는 줄마다 Blocks
+    if (!join && c.includes('<br>')) continue // paste creates blocks per line
     const want = 'p:' + c.replace(/\s+$/, '')
     ok(r.out.length === 1 && r.out[0] === want, `${join ? 'file' : 'paste'} roundtrip: ${c}`, r)
   }
-  // 흔한 글은 손대지 않는다
+  // Ordinary text is left untouched
   for (const c of ['plain text', 'snake_case_name and a*b', '2 * 3 * 4 = 24', 'costs $5 and $10', '#hashtag', 'a &lt; b']) {
     const r = await rt(c, false)
     ok(!r.md.includes('\\'), 'no needless escape: ' + c, r.md)
   }
-  // 목록 항목의 [ ] 표기
+  // [ ] notation in list items
   const l = await ev(`JSON.stringify(mdToBlocks(blocksToMarkdown([{ id: 'a', type: 'bullet', html: '[x] 글머리' }, { id: 'b', type: 'number', html: '[ ] 번호' }, { id: 'c', type: 'todo', html: 'To-do', checked: true }])).map((b) => b.type + ':' + b.html + ':' + !!b.checked))`).then(JSON.parse)
   ok(l.join('|') === 'bullet:[x] 글머리:false|number:[ ] 번호:false|todo:To-do:true', 'list items starting with [ ]', l)
-  // 가져오기 쪽: 기존 문법이 그대로인지
+  // Import side: existing syntax unchanged
   const imp = (md) => ev(`JSON.stringify(mdToBlocks(${JSON.stringify(md)}, { join: true }).map((b) => b.type + ':' + (b.html ?? b.text)))`).then(JSON.parse)
   ok((await imp('`C:\\dir\\` and `x`'))[0] === 'p:<code>C:\\dir\\</code> and <code>x</code>', 'code span ending in backslash', await imp('`C:\\dir\\` and `x`'))
   ok((await imp('\\\\`code`'))[0] === 'p:\\<code>code</code>', 'escaped backslash then code', await imp('\\\\`code`'))

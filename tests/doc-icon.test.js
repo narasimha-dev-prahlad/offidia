@@ -1,4 +1,4 @@
-// 문서 아이콘(doc.icon): 사이드바의 작업 공간 이름 앞. 기본 📒, 페이지 아이콘과 같은 고르기 창(이모지 · 이미지), 제거(""), 실행 취소, 탭 아이콘, 저장
+// Document icon (doc.icon): before the workspace name in the sidebar. Default 📒, the same picker as page icons (emoji · image), remove (""), undo, tab icon, save
 const H = require('./lib/harness'), { ok } = H
 const path = require('path'), fs = require('fs')
 
@@ -11,21 +11,21 @@ const path = require('path'), fs = require('fs')
   const wsIcon = () => ev(() => { const b = document.querySelector('.ws .ws-icon'); return b && { hidden: b.hidden, disabled: b.disabled, empty: b.classList.contains('empty'), img: (b.querySelector('img') || {}).className || '', src: (b.querySelector('img') || {}).src || '', alt: (b.querySelector('img') || {}).alt || '', opacity: getComputedStyle(b).opacity } })
   const newPage = async () => { await page.click('.side-new'); await page.click('.side-new-menu .item:has-text("New note")'); await page.waitForFunction(() => !document.querySelector('.page-icon')) }
 
-  // ---- 처음: 기본 📒, 사이드바에 앱 로고 없음 ----
-  ok((await doc()).icon === '📒', 'Starts with Document의 Workspace icon은 Default 📒', (await doc()).icon)
-  ok(await ev(() => !document.querySelector('.ws svg.logo, .ws .ws-logo')), '사이드바에 앱 로고는 없다')
+  // ---- First: default 📒, no app logo in the sidebar ----
+  ok((await doc()).icon === '📒', 'the start document workspace icon is the default 📒', (await doc()).icon)
+  ok(await ev(() => !document.querySelector('.ws svg.logo, .ws .ws-logo')), 'no app logo in the sidebar')
   let w = await wsIcon()
-  ok(!w.hidden && w.disabled && !w.empty && w.alt === '📒', 'Views 모드: 📒가 보이고 눌리지 않는다', w)
+  ok(!w.hidden && w.disabled && !w.empty && w.alt === '📒', 'view mode: 📒 shows and is not pressable', w)
   await page.click('.ws .ws-icon', { force: true })
-  ok(await page.locator('.menu.epick').count() === 0, 'Views 모드에서는 고르기 창이 열리지 않는다')
-  // 필드가 없거나 문자열이 아니면 기본, ""은 아이콘 없음 그대로
-  ok(await ev(() => { const x = window.offidia.doc(); delete x.icon; window.offidia.loadDoc(x); return window.offidia.doc().icon === '📒' }), 'Icons 필드가 없는 Document → 📒')
-  ok(await ev(() => { const x = window.offidia.doc(); x.icon = 42; window.offidia.loadDoc(x); return window.offidia.doc().icon === '📒' }), '문자열이 아닌 Icons → 📒')
+  ok(await page.locator('.menu.epick').count() === 0, 'view mode does not open the picker')
+  // No field or a non-string → default; "" stays no-icon
+  ok(await ev(() => { const x = window.offidia.doc(); delete x.icon; window.offidia.loadDoc(x); return window.offidia.doc().icon === '📒' }), 'document without an icon field → 📒')
+  ok(await ev(() => { const x = window.offidia.doc(); x.icon = 42; window.offidia.loadDoc(x); return window.offidia.doc().icon === '📒' }), 'non-string icon → 📒')
 
-  // ---- 편집 모드: 제거 → "" ----
+  // ---- Edit mode: remove → "" ----
   await ev(() => window.offidia.setMode('edit')); await page.waitForSelector('body.editing')
   await newPage()
-  ok(await fav() === (await wsIcon()).src, 'Icons 없는 Page → Workspace icon(📒)이 탭 Icons')
+  ok(await fav() === (await wsIcon()).src, 'page without an icon → workspace icon (📒) as the tab icon')
   const picker = page.locator('.menu.epick')
   const pickerPosition = () => picker.evaluate((el) => [el.style.left, el.style.top].join(','))
   await page.click('.ws .ws-icon')
@@ -33,74 +33,74 @@ const path = require('path'), fs = require('fs')
   await page.keyboard.press('Escape')
   await page.click('.ws-name')
   await page.getByRole('menuitem', { name: 'Change icon' }).click()
-  ok(await pickerPosition() === directPosition, 'Document 메뉴도 Icons Button 자리에 고르기 창을 연다')
+  ok(await pickerPosition() === directPosition, 'document menu also opens the picker at the icon button')
   await page.click('.menu.epick .ep-x')
   let d = await doc()
-  ok(d.icon === '', 'Remove → doc.icon은 ""', d.icon)
-  ok(isLogo(await fav()), 'Page Icons도 Workspace icon도 없으면 탭 Icons은 앱 로고')
-  ok((await ev(() => window.offidia.docText())).includes('"icon": ""'), 'Remove한 Status도 save된다')
-  ok(await ev(() => { window.offidia.loadDoc(window.offidia.doc()); return window.offidia.doc().icon === '' }), '다시 불러와도 📒로 돌아가지 않는다')
+  ok(d.icon === '', 'remove → doc.icon is ""', d.icon)
+  ok(isLogo(await fav()), 'no page icon and no workspace icon → tab icon is the app logo')
+  ok((await ev(() => window.offidia.docText())).includes('"icon": ""'), 'removed state is saved too')
+  ok(await ev(() => { window.offidia.loadDoc(window.offidia.doc()); return window.offidia.doc().icon === '' }), 'does not return to 📒 after reload')
   await page.mouse.move(900, 600)
-  await page.waitForFunction(() => getComputedStyle(document.querySelector('.ws .ws-icon')).opacity === '0') // 보이던 Icons이 사라지는 Turn into(.15s)
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('.ws .ws-icon')).opacity === '0') // the Turn into (.15s) while the visible icon disappears
   w = await wsIcon()
-  ok(!w.hidden && w.empty && !w.disabled && w.opacity === '0', 'Edit 모드 + No icon → 숨은 자리Show', w)
+  ok(!w.hidden && w.empty && !w.disabled && w.opacity === '0', 'edit mode + no icon → hidden slot shown', w)
   await page.hover('.ws .ws-name')
   await page.waitForFunction(() => getComputedStyle(document.querySelector('.ws .ws-icon')).opacity === '1')
-  ok(true, '줄에 마우스를 올리면 자리Show가 보인다')
+  ok(true, 'slot shows on row hover')
 
-  // ---- 이모지 고르기 ----
+  // ---- Pick an emoji ----
   await page.click('.ws .ws-icon')
   await page.waitForSelector('.menu.epick')
-  ok(await page.locator('.menu.epick .ep-x').count() === 0, 'Icons이 없을 때는 Remove 단Add 없다')
+  ok(await page.locator('.menu.epick .ep-x').count() === 0, 'no remove button when there is no icon')
   await page.fill('.ep-search input', '로켓'); await page.keyboard.press('Enter')
   d = await doc()
   ok(d.icon === '🚀', 'Search emoji + Enter → doc.icon', d.icon)
   w = await wsIcon()
-  ok(!w.empty && w.alt === '🚀' && /\bemo\b/.test(w.img), '사이드바에 Workspace icon(Emoji Images)', w)
-  ok(await ev(() => JSON.parse(localStorage.getItem('offidia:emoji-recent') || '[]')[0] === '🚀'), 'Recent Emoji에 남는다')
-  ok(await fav() === w.src, 'Icons 없는 Page의 탭 Icons도 바뀐다')
+  ok(!w.empty && w.alt === '🚀' && /\bemo\b/.test(w.img), 'workspace icon (emoji image) in the sidebar', w)
+  ok(await ev(() => JSON.parse(localStorage.getItem('offidia:emoji-recent') || '[]')[0] === '🚀'), 'stays in recent emoji')
+  ok(await fav() === w.src, 'tab icon of an icon-less page changes too')
   await page.click('.tnode .tt:text-is("Getting started")')
   await page.waitForSelector('.page-icon')
-  ok(await fav() !== w.src && !isLogo(await fav()), 'Icons 있는 Page → Page Icons이 탭 Icons')
+  ok(await fav() !== w.src && !isLogo(await fav()), 'page with an icon → page icon as the tab icon')
 
-  // ---- 실행 취소 · 다시 실행 ----
+  // ---- Undo · redo ----
   await ev(() => document.activeElement && document.activeElement.blur())
   await page.keyboard.press('Control+z')
   d = await doc(); w = await wsIcon()
-  ok(d.icon === '' && w.empty, '실행 Cancel → 고르기 전(No icon)', { icon: d.icon, w })
-  await page.keyboard.press('Control+z') // 다시 불러오기(loadDoc) OK Undo
+  ok(d.icon === '' && w.empty, 'undo → before picking (no icon)', { icon: d.icon, w })
+  await page.keyboard.press('Control+z') // OK Undo for reload (loadDoc)
   await page.keyboard.press('Control+z')
   d = await doc(); w = await wsIcon()
-  ok(d.icon === '📒' && w.alt === '📒', '더 되돌리면 Remove 전(📒)', { icon: d.icon, w })
+  ok(d.icon === '📒' && w.alt === '📒', 'undo more → before remove (📒)', { icon: d.icon, w })
   for (let i = 0; i < 3; i++) await page.keyboard.press('Control+Shift+z')
   d = await doc()
-  ok(d.icon === '🚀', '다시 실행 → 🚀', d.icon)
+  ok(d.icon === '🚀', 'redo → 🚀', d.icon)
 
-  // ---- 이미지 올리기 ----
+  // ---- Upload an image ----
   const png = await ev(() => { const c = document.createElement('canvas'); c.width = 400; c.height = 300; const g = c.getContext('2d'); g.fillStyle = '#2a7'; g.fillRect(0, 0, 400, 300); return c.toDataURL('image/png').split(',')[1] })
   const pic = path.join(H.dir, 'doc-icon.png'); fs.writeFileSync(pic, Buffer.from(png, 'base64'))
   await page.click('.ws .ws-icon')
   await page.waitForSelector('.menu.epick')
-  ok(await page.locator('.menu.epick .ep-x').count() === 1, 'Icons이 있으면 Remove 단추')
+  ok(await page.locator('.menu.epick .ep-x').count() === 1, 'remove button when an icon exists')
   await page.click('.ep-tab:has-text("Upload image")')
   const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.click('.ep-up button:has-text("Upload image")')])
   await fc.setFiles(pic)
   await page.waitForSelector('.ws .ws-icon img.icon-img')
   d = await doc()
   const key = String(d.icon).slice(6)
-  ok(/^asset:/.test(d.icon) && !!d.assets[key], 'Image Icons → File에 담긴 자산', d.icon)
+  ok(/^asset:/.test(d.icon) && !!d.assets[key], 'image icon → asset in the file', d.icon)
   const saved = JSON.parse((await ev(() => window.offidia.docText())).replace(/\\u003c/g, '<'))
-  ok(saved.icon === d.icon && !!saved.assets && !!saved.assets[key], 'save되는 Document 글에 Icons과 그 자산이 남는다')
-  ok((await ev(() => window.offidia.serialize())).includes(`"icon": ${JSON.stringify(d.icon)}`), 'HTML로 직렬화해도 남는다')
+  ok(saved.icon === d.icon && !!saved.assets && !!saved.assets[key], 'icon and its asset remain in the saved document text')
+  ok((await ev(() => window.offidia.serialize())).includes(`"icon": ${JSON.stringify(d.icon)}`), 'remains after HTML serialization')
   await ev((t) => window.offidia.loadDoc(JSON.parse(t)), JSON.stringify(saved))
-  ok((await doc()).icon === d.icon && (await page.locator('.ws .ws-icon img.icon-img').count()) === 1, '불러온 Document의 Image Icons을 그린다')
+  ok((await doc()).icon === d.icon && (await page.locator('.ws .ws-icon img.icon-img').count()) === 1, 'draw the image icon of a loaded document')
 
-  // ---- 보기 모드 + 아이콘 없음 → 자리 비움 ----
+  // ---- View mode + no icon → empty slot ----
   await ev(() => { const x = window.offidia.doc(); x.icon = ''; window.offidia.loadDoc(x) })
   await ev(() => window.offidia.setMode('view')); await page.waitForSelector('body:not(.editing)')
   w = await wsIcon()
-  ok(w.hidden, 'Views 모드 + No icon → 자리 비움', w)
+  ok(w.hidden, 'view mode + no icon → empty slot', w)
 
-  ok(!errs.length, '콘솔 오류 None', errs.slice(0, 5))
+  ok(!errs.length, 'no console errors', errs.slice(0, 5))
   await browser.close()
 })()

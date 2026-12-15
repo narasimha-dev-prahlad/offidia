@@ -4,7 +4,7 @@
   const ok = (name, got, want) => { const g = JSON.stringify(got), w = JSON.stringify(want); out.push((g === w ? 'ok   ' : 'FAIL ') + name + (g === w ? '' : ` got ${g} want ${w}`)) }
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => Array.from(r.querySelectorAll(s))
-  /** 글자 + 이모지 그림(img.emo)의 alt — 이모지 아이콘은 Twemoji 그림으로 그려진다 */
+  /** Alt of text + emoji images (img.emo) — emoji icons render as Twemoji images */
   const textOf = (el) => { const c = el.cloneNode(true); c.querySelectorAll('img[alt]').forEach((i) => i.replaceWith(i.alt)); return c.textContent }
   const click = (el) => { if (!el) throw new Error('no element to click'); el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 })); el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); el.click() }
   const setSel = (sel, v) => { sel.value = v; sel.dispatchEvent(new Event('change', { bubbles: true })) }
@@ -17,7 +17,7 @@
   try {
     E('go("h")'); await sleep(50)
     ok('two dbs rendered', $$('.db').length, 2)
-    // ---- A. 관계형: 속성 추가 → 유형 → 대상 → 양방향
+    // ---- A. Relations: add a property → type → target → two-way
     click($('.db-th.add', T())); await sleep(30)
     ok('prop menu open', !!$('.dbpop .pname'), true)
     setInp($('.dbpop .pname'), '프로젝트')
@@ -32,7 +32,7 @@
     ok('pair created', !!pair && pair.db === 'T' && pair.pair === relId && propByName('T', '프로젝트').pair === pair.id, true)
     ok('pair name', pair.name, '작업')
     E('closePop()')
-    // 행 고르기
+    // Pick rows
     click(cell('T', 'r1', relId)); await sleep(30)
     ok('rel pop rows', $$('.dbpop .olist.rel .oi').map(textOf), ['알파', '베타'])
     ok('rel pop rows: no icon → line doc icon', $$('.dbpop .olist.rel .oi').map((x) => !!x.querySelector('.li-ic svg.pgi')), [true, true])
@@ -40,7 +40,7 @@
     click($$('.dbpop .olist.rel .oi')[1]); await sleep(30)
     ok('rel value', pg('r1').props[relId], ['p1', 'p2'])
     ok('pair synced', [pg('p1').props[pair.id], pg('p2').props[pair.id]], [['r1'], ['r1']])
-    // 검색 + 새 행 만들기
+    // Search + create a new row
     setInp($('.dbpop .oq'), '감마'); await sleep(30)
     ok('search → create item', $$('.dbpop .olist.rel .oi').map((x) => x.textContent), ['New row 감마'])
     click($('.dbpop .olist.rel .oi')); await sleep(30)
@@ -49,17 +49,17 @@
     E('closePop()')
     ok('chips', $$('a.db-rel', cell('T', 'r1', relId)).map((a) => a.getAttribute('href')), ['#p/p1', '#p/p2', '#p/' + gamma.id])
     ok('reverse chips', $$('a.db-rel', cell('P', 'p1', pair.id)).map((a) => [a.textContent.trim(), !!a.querySelector('svg.pgi')]), [['하나', true]])
-    // 반대쪽에서 끊기
+    // Disconnect from the other side
     click(cell('P', 'p2', pair.id)); await sleep(30)
     click($$('.dbpop .cur .x').find((x) => x.title === 'Unlink')); await sleep(30)
     ok('unlink from pair side', pg('r1').props[relId], ['p1', gamma.id])
     E('closePop()')
-    // 행 삭제 = 휴지통: 관계 값은 그대로 두고 보이는 연결에서만 뺀다(복원하면 되살아난다) + 실행 취소
+    // Row delete = trash: relation values stay, removed only from visible links (restoring revives them) + undo
     E(`deleteRow('p1')`); await sleep(30)
     ok('delete → trash: raw relation kept, hidden from relIds', [pg('r1').props[relId], E(`relIds(pageById('r1'), propById(dbPageOf('T'), '${relId}'))`), !!E(`isTrashed('p1')`)], [['p1', gamma.id], [gamma.id], true])
     E('undo()'); await sleep(30)
     ok('undo restores', [pg('r1').props[relId], !!pg('p1')], [['p1', gamma.id], true])
-    // ---- B. 롤업
+    // ---- B. Rollups
     E(`commit(() => { const d = dbPageOf('P'); d.db.props.push({ id: 'pn', name: '예산', type: 'number', format: 'number' }, { id: 'pd', name: '마감', type: 'date' }, { id: 'pc', name: '승인', type: 'checkbox' }); pageById('p1').props.pn = 100; pageById('p1').props.pd = '2026-11-01'; pageById('p1').props.pc = true; pageById('${gamma.id}').props.pn = 50; pageById('${gamma.id}').props.pd = '2026-12-25/2026-12-31' })`)
     await sleep(30)
     click($('.db-th.add', T())); await sleep(30)
@@ -77,10 +77,10 @@
     ok('ru count', ru('count', 'pn'), '2'); ok('ru unique', ru('unique', 'title'), '2'); ok('ru show', ru('show', 'title'), '알파, 감마')
     ok('ru pct checked', ru('percent_checked', 'pc'), '50%'); ok('ru earliest', ru('earliest', 'pd'), 'Nov 1, 2026'); ok('ru latest', ru('latest', 'pd'), 'Dec 31, 2026')
     ok('ru date_range', ru('date_range', 'pd'), '60'); ok('ru empty', ru('empty', 'pc'), '1')
-    // 수식이 롤업·관계를 읽기
+    // Equations reading rollups · relations
     E(`commit(() => { dbPageOf('T').db.props.push({ id: 'f9', name: '롤업식', type: 'formula', expr: 'prop("예산 합") / 2 + length(prop("프로젝트"))', format: 'number' }) })`); await sleep(30)
     ok('formula over rollup', cell('T', 'r1', 'f9').textContent, '77')
-    // ---- C. 수식 편집 UI
+    // ---- C. Equation edit UI
     click($('.db-th[data-prop="f1"]', T())); await sleep(30)
     const ta = $('.dbpop textarea.fx-in')
     ok('fx editor', [!!ta, ta && ta.value, $('.dbpop .fx-msg').textContent], [true, 'prop("가격") * prop("수량")', 'First row: 50'])
@@ -91,12 +91,12 @@
     ok('chip inserts', ta.value, 'prop("가격") * prop("수량")')
     ta.value = 'prop("가격") * prop("수량") + 1'; ta.dispatchEvent(new Event('input', { bubbles: true }))
     ok('fx preview', $('.dbpop .fx-msg').textContent, 'First row: 51')
-    // 바깥을 눌러 닫으면 반영
+    // Clicking outside to close applies it
     document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); await sleep(30)
     ok('fx saved on close', [propByName('T', '합').expr, cell('T', 'r1', 'f1').textContent, !$('.dbpop')], ['prop("가격") * prop("수량") + 1', '51', true])
     E('undo()'); await sleep(30)
     ok('fx undo', cell('T', 'r1', 'f1').textContent, '50')
-    // ---- D. 버튼
+    // ---- D. Buttons
     click($('.db-th.add', T())); await sleep(30)
     setInp($('.dbpop .pname'), '완료 처리')
     click($('.dbpop .property-type-change'))
@@ -121,8 +121,8 @@
     const td = new Date(), ymd = `${td.getFullYear()}-${String(td.getMonth() + 1).padStart(2, '0')}-${String(td.getDate()).padStart(2, '0')}`
     ok('button ran', [pg('r1').props.st, pg('r1').props.ck, pg('r1').props.d, pg('r1').props.q], ['o4', true, ymd, 6])
     E('undo()'); await sleep(30)
-    ok('button undo (한 번에)', [pg('r1').props.st, pg('r1').props.ck, pg('r1').props.d, pg('r1').props.q], ['o1', undefined, '2026-12-01/2026-12-05', 5])
-    // 버튼: 페이지 열기 / URL
+    ok('button undo (all at once)', [pg('r1').props.st, pg('r1').props.ck, pg('r1').props.d, pg('r1').props.q], ['o1', undefined, '2026-12-01/2026-12-05', 5])
+    // Button: open page / URL
     E(`commit(() => { const p = propById(dbPageOf('T'), '${btnId}'); p.action = { kind: 'url', url: 'https://example.com/?q={{이름}}', sets: [] } })`); await sleep(20)
     let opened = null; const wo = window.open; window.open = (u) => { opened = u; return null }
     $('button.db-btn', cell('T', 'r1', btnId)).click(); await sleep(20)

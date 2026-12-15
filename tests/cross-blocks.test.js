@@ -1,4 +1,4 @@
-// 머지 교차 점검(블록 쪽): ab1의 새 블록(표·다단·토글 제목·목차·이동 경로·수식) × main(댓글·블록 링크·옮기기·동기화·버튼·잠금·옆 창·검색·내보내기·가져오기·단축키)
+// Merge cross-check (blocks): ab1's new blocks (table·columns·toggle heading·table of contents·breadcrumb·equation) × main (comments·block links·move·sync·buttons·lock·side peek·search·export·import·shortcuts)
 const H = require('./lib/harness'), { chromium, ok } = H
 H.prep({'test-ev.html':'empty+hook'})
 const fs = require('fs'), path = require('path'), os = require('os')
@@ -57,18 +57,18 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm6', title: 'X', home
     ok(await ev((d) => offidia.loadDoc(JSON.stringify(d)), DOC), 'loadDoc')
     await ev(() => offidia.setMode('edit')); await w()
     await goTo('home')
-    // ---- 1. 그리기
+    // ---- 1. Rendering
     const shape = await ev(() => ({ rows: document.querySelectorAll('.blocks .blk, #blocks .blk').length, tbl: !!document.querySelector('.blk[data-id="tb"] table'), cols: document.querySelectorAll('.blk[data-id="cs"] > .cols > .col').length,
       bm: !!document.querySelector('.blk[data-id="cs"] .col .blk[data-id="ck2"]'), eq: !!document.querySelector('.blk[data-id="eq"] math'), imath: !!document.querySelector('.blk[data-id="tb"] .imath math'), toc: document.querySelectorAll('.blk[data-id="toc"] .toc-i').length,
       crumb: !!document.querySelector('.blk[data-id="bc"] .bcrumb'), tgl: document.querySelector('.blk[data-id="h1"]').hasAttribute('data-toggle'), hiddenKid: !document.querySelector('.blk[data-id="h1k"]') }))
     ok(shape.tbl && shape.cols === 2 && shape.bm && shape.eq && shape.imath && shape.toc >= 2 && shape.crumb && shape.tgl && shape.hiddenKid, 'render: table·columns(bookmark inside)·equation·inline math·toc·breadcrumb·toggle heading(closed hides kid)', shape)
     const ed = await ev(() => ({ ce: document.querySelector('[data-edit="tb:c:0:0"]').isContentEditable, handles: document.querySelectorAll('.blk[data-id="tb"] .tbl-h').length, rz: document.querySelectorAll('.blk[data-id="cs"] .col-rz').length }))
     ok(ed.ce && ed.handles > 0 && ed.rz > 0, 'edit mode: table cell editable, table handles + column resizer present', ed)
-    // 표 칸의 멘션·블록 링크·댓글 표시·수식이 정화를 통과
+    // Mentions · block links · comment marks · equations in table cells survive sanitizing
     const tb = (await pg('home')).blocks.find((b) => b.id === 'tb')
     ok(tb.rows[1][0].includes('data-comment="cmT"') && tb.rows[1][1].includes('data-page="other"') && tb.rows[1][1].includes('data-tex="x^2"') && tb.rows[2][0].includes('data-block="o1"'), 'sanitize: comment mark · mention · block link · tex survive in table cells', tb.rows)
     ok(await E(`sanitizeInline('<span data-comment="c1">a <span data-tex="q">junk</span> <a href="#p/other" data-page="other">x</a></span><span data-tex="">e</span>')`) === '<span data-comment="c1">a <span data-tex="q">q</span> <a href="#p/other" data-page="other">x</a></span>', 'cleanTree: nested comment/tex/mention', await E(`sanitizeInline('<span data-comment="c1">a <span data-tex="q">junk</span> <a href="#p/other" data-page="other">x</a></span><span data-tex="">e</span>')`))
-    // ---- 2. 댓글: 표 칸의 글 일부 댓글이 변경 뒤에도 남는다, 다단 안 블록의 말풍선
+    // ---- 2. Comments: a partial-text comment in a table cell survives edits, bubbles on blocks inside columns
     await page.click('[data-edit="pz"]'); await page.keyboard.type(' x'); await w(1200)
     let home = await pg('home')
     ok((home.comments || []).some((t) => t.id === 'cmT') && home.blocks.find((b) => b.id === 'tb').rows[1][0].includes('data-comment="cmT"'), 'cmPrune keeps inline thread whose mark lives in a table cell', home.comments)
@@ -76,7 +76,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm6', title: 'X', home
     ok(await ev(() => { const s = document.querySelector('.blk[data-id="tb"] span[data-comment="cmT"]'); s.click(); return !!document.querySelector('.cm-pop') }), 'click comment mark in cell opens thread')
     await page.keyboard.press('Escape'); await w(100)
     ok((await E(`backlinksOf('other').map((p) => p.id).join()`)).includes('home'), 'backlinks see mention inside table cell', await E(`backlinksOf('other').map((p) => p.id).join()`))
-    // 표 칸에서 글 일부 댓글 새로 달기
+    // Add a new partial-text comment in a table cell
     await ev(() => { const el = document.querySelector('[data-edit="tb:c:2:1"]'); const r = document.createRange(); r.selectNodeContents(el); const s = getSelection(); s.removeAllRanges(); s.addRange(r) })
     await E('cmStartInline()'); await w(150)
     const hasComposer = await ev(() => !!document.querySelector('.cm-pop .cm-input'))
@@ -85,7 +85,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm6', title: 'X', home
     const nt = (home.comments || []).find((t) => t.items.some((c) => c.text === 'new cell comment'))
     ok(hasComposer && nt && nt.inline && home.blocks.find((b) => b.id === 'tb').rows[2][1].includes(`data-comment="${nt.id}"`), 'new inline comment inside a table cell', [hasComposer, nt, home.blocks.find((b) => b.id === 'tb').rows[2]])
     await page.keyboard.press('Escape'); await w(100)
-    // ---- 3. 동기화 블록 안의 다단·표
+    // ---- 3. Columns · tables inside a synced block
     const grp = await ev(() => ({ head: document.querySelector('.blk[data-id="s1"]').classList.contains('grp-head'), colsIn: document.querySelector('.blk[data-id="scs"]').classList.contains('grp-in'), nested: !!document.querySelector('.blk[data-id="sk1"].grp-in'), last: document.querySelector('.blk[data-id="st"]').classList.contains('grp-last'),
       copyKids: [...document.querySelectorAll('.blk')].filter((r) => r.dataset.id.endsWith('@s2')).length, copyCols: document.querySelectorAll('.blk[data-id="scs@s2"] > .cols > .col').length }))
     ok(grp.head && grp.colsIn && !grp.nested && grp.last && grp.copyKids >= 4 && grp.copyCols === 2, 'synced group frame with columns inside (frame on columns row only) + copy on same page renders columns', grp)
@@ -93,24 +93,24 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm6', title: 'X', home
     const cp = await ev(() => ({ same: (document.querySelector('[data-edit="sk1@s2"]') || {}).textContent, cols: document.querySelectorAll('.blk[data-id="scs@s2"] > .cols > .col').length, tbl: !!document.querySelector('.blk[data-id="sk2@s2"] table'), focus: document.activeElement && document.activeElement.dataset.edit }))
     const oth = (await pg('other')).blocks
     ok(cp.same === 'sync leftZZ' && cp.cols === 2 && cp.tbl && cp.focus === 'sk1' && oth.some((b) => b.html === 'sync leftZZ') && oth.filter((b) => b.type === 'column').length === 2, 'typing in synced original (inside column) repaints same-page copy incl. columns/table, other page copy follows', [cp, oth.map((b) => b.type)])
-    // 사본의 표 칸을 고치면 원본도 따라온다
+    // Editing a copy's table cell also updates the original
     await page.click('[data-edit="sk2@s2:c:0:1"]'); await page.keyboard.press('End'); await page.keyboard.type('Q'); await w(900)
     ok((await pg('home')).blocks.find((b) => b.id === 'sk2').rows[0][1] === 's-bQ', 'editing table cell in a synced copy updates the original', (await pg('home')).blocks.find((b) => b.id === 'sk2'))
-    // ---- 4. 버튼 블록: 템플릿(표·수식) 삽입
+    // ---- 4. Button blocks: inserting templates (tables · equations)
     await page.click('.blk[data-id="btn"] .ubtn'); await w(400)
     home = await pg('home')
     const bi = home.blocks.findIndex((b) => b.id === 'btn')
     ok(home.blocks[bi + 1].type === 'table' && home.blocks[bi + 1].rows[0][0] === 't1' && home.blocks[bi + 2].type === 'equation' && await ev(() => document.querySelectorAll('.blk[data-type=equation] math').length >= 2), 'button template inserts table + equation', home.blocks.slice(bi, bi + 3))
     await page.keyboard.press('Control+z'); await w(300)
     ok((await pg('home')).blocks[bi + 1].type !== 'table', 'undo button insert')
-    // ---- 5. 토글 제목: jumpToBlock이 펼친다, Ctrl+Alt+T, Ctrl+Enter
+    // ---- 5. Toggle headings: jumpToBlock expands, Ctrl+Alt+T, Ctrl+Enter
     ok(await E(`jumpToBlock('h1k')`) && await ev(() => !!document.querySelector('.blk[data-id="h1k"]')), 'jumpToBlock opens closed toggle heading')
     await page.click('[data-edit="pz"]'); await page.keyboard.press('Control+Alt+t'); await w(300)
     const t1 = (await pg('home')).blocks.find((b) => b.id === 'h1').open
     await page.keyboard.press('Control+Alt+t'); await w(300)
     const t2 = (await pg('home')).blocks.find((b) => b.id === 'h1').open
     ok(!!t1 !== !!t2, 'Ctrl+Alt+T toggles toggle headings too', [t1, t2])
-    // Ctrl+/ 블록 명령에 토글 제목 전환
+    // Toggle-heading turn in the Ctrl+/ block command
     await page.click('[data-edit="pz"]'); await page.keyboard.press('Control+/'); await w(200)
     await page.keyboard.type('Toggle Heading 2'); await w(200)
     const cmdItems = await ev(() => [...document.querySelectorAll('.menu .mi, .menu [role=menuitem], .menu .item')].map((x) => x.textContent))
@@ -118,7 +118,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm6', title: 'X', home
     const pz = (await pg('home')).blocks.find((b) => b.id === 'pz')
     ok(pz.type === 'h2' && pz.toggle === true, 'Ctrl+/ → Toggle Heading 2 turns block into toggle heading', [cmdItems, pz])
     await page.keyboard.press('Control+z'); await w(300)
-    // Ctrl+Shift+E: 인라인 수식
+    // Ctrl+Shift+E: inline equation
     await page.click('[data-edit="pz"]')
     await ev(() => { const el = document.querySelector('[data-edit="pz"]'); const r = document.createRange(); r.selectNodeContents(el); const s = getSelection(); s.removeAllRanges(); s.addRange(r) })
     await page.keyboard.press('Control+Shift+E'); await w(300)
@@ -127,17 +127,17 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm6', title: 'X', home
     const pzm = (await pg('home')).blocks.find((b) => b.id === 'pz').html
     ok(texPop && pzm.includes('data-tex='), 'Ctrl+Shift+E turns selection into inline math (no clash with global shortcuts)', pzm)
     await page.keyboard.press('Control+z'); await w(200)
-    // 단축키 도움말
+    // Keyboard shortcut help
     await page.keyboard.press('Control+Shift+/'); await w(300)
     ok(await ev(() => { const t = (document.querySelector('.keys') || {}).textContent || ''; return t.includes('Ctrl+Shift+E') && t.includes('Expand toggle (list/heading)') }), 'shortcut help lists inline math + toggle heading')
     await page.keyboard.press('Escape'); await w(200)
-    // ---- 6. 슬래시 메뉴: 구획과 양쪽 항목
+    // ---- 6. Slash menu: sections and items on both sides
     await page.click('[data-edit="pz"]'); await page.keyboard.press('End'); await page.keyboard.press('Enter'); await page.keyboard.type('/'); await w(300)
     const sl = await ev(() => document.querySelector('.menu') ? document.querySelector('.menu').innerText : '')
     ok(['Basic blocks', 'Media', 'Advanced blocks', 'Database', 'Web bookmark', 'Button', 'Synced block', 'Toggle heading 1', 'Table', '2 columns', 'Table of contents', 'Breadcrumb', 'Block equation', 'Timeline view', 'Linked view of database'].every((x) => sl.includes(x)), 'slash menu: sections + items from both sides', sl.replace(/\n+/g, ' | ').slice(0, 1200))
     await page.keyboard.type('Table'); await w(200); await page.keyboard.press('Escape'); await w(100)
     await page.keyboard.press('Control+z'); await page.keyboard.press('Control+z'); await w(300)
-    // ---- 7. 블록 옮기기(다른 페이지로): 열 안의 블록, 다단 전체 / 페이지로 전환
+    // ---- 7. Moving blocks (to another page): a block inside a column, a whole column block / turn into a page
     await E(`(() => { const b = curPage().blocks, i = b.findIndex((x) => x.id === 'ck4'); moveBlocksToPage([[i, i + 1]], 'other') })()`); await w(300)
     home = await pg('home'); let other = await pg('other')
     ok(other.blocks.some((b) => b.id === 'ck4' && !b.indent) && home.blocks.filter((b) => b.type === 'column' && ['c1', 'c2'].includes(b.id)).length === 2 && !!home.blocks.find((b) => b.id === 'ck3'), 'move a block out of a column to another page', [home.blocks.map((b) => b.id + ':' + b.type), other.blocks.map((b) => b.id)])
@@ -147,18 +147,18 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm6', title: 'X', home
     ok(!home.blocks.some((b) => b.id === 'cs') && other.blocks.some((b) => b.id === 'cs') && oc.length >= 2 && (other.comments || []).some((t) => t.id === 'cmK') && !(home.comments || []).some((t) => t.id === 'cmK'), 'move whole columns block to another page (structure + block comment follow)', [other.blocks.map((b) => b.id + ':' + (b.indent || 0)), other.comments, home.comments])
     await page.keyboard.press('Control+z'); await w(200); await page.keyboard.press('Control+z'); await w(300)
     ok((await pg('home')).blocks.some((b) => b.id === 'ck4') , 'undo moves')
-    // 열 하나만 남기고 옮기면(다른 페이지에 홀로 간 열) 양쪽 모두 구조가 바로잡힌다
+    // Moving with one column left (a column alone on another page) fixes the structure on both sides
     await E(`(() => { const b = curPage().blocks, i = b.findIndex((x) => x.id === 'c2'); moveBlocksToPage([[i, subtreeEnd(b, i)]], 'other') })()`); await w(300)
     home = await pg('home'); other = await pg('other')
     ok(!home.blocks.some((b) => b.type === 'columns' && b.id === 'cs') && !other.blocks.some((b) => b.id === 'c2') && other.blocks.some((b) => b.id === 'ck3'), 'moving one of two columns away: both pages are tidied (no lone column)', [home.blocks.map((b) => b.id + ':' + b.type), other.blocks.map((b) => b.id + ':' + b.type)])
     await page.keyboard.press('Control+z'); await w(300)
-    // 토글 제목을 페이지로 전환: 자식(숨은 블록)이 그 페이지의 본문
+    // Turning a toggle heading into a page: children (hidden blocks) become that page's body
     await E(`blocksToPage(['h1'])`); await w(300)
     home = await pg('home')
     const hb = home.blocks.find((b) => b.id === 'h1'), np = (await doc()).pages.find((p) => p.id === hb.page)
     ok(hb.type === 'page' && !('toggle' in hb) && np && np.title === '첫 Title' && np.blocks.some((b) => b.id === 'h1k'), 'toggle heading → page (kids become body)', [hb, np && np.blocks])
     await page.keyboard.press('Control+z'); await w(300)
-    // ---- 8. 검색·단어 수
+    // ---- 8. Search · word count
     ok((await E(`blockPlain(blockById('tb'))`)).includes('zebra') && (await E(`blockPlain(blockById('eq'))`)).includes('frac'), 'blockPlain: table cells + equation tex', await E(`blockPlain(blockById('tb'))`))
     await page.keyboard.press('Control+p'); await w(300)
     await page.keyboard.type('zebra'); await w(500)
@@ -170,7 +170,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm6', title: 'X', home
     const sr2 = await ev(() => (document.querySelector('.results') || {}).innerText || '')
     await page.keyboard.press('Escape'); await w(200)
     ok(sr2.includes('frac'), 'search finds equation TeX', sr2.slice(0, 300))
-    // ---- 9. Markdown/HTML 변환
+    // ---- 9. Markdown/HTML conversion
     const md1 = await E(`JSON.stringify(mdToBlocks('| a | b |\\n|---|---|\\n| 1 | $x^2$ |\\n\\n$$\\n\\\\frac{1}{2}\\n$$\\n\\n|  |  |\\n|---|---|\\n| p | q |\\n\\ntext $a+b$ and $5 or $6', { join: true }).map((b) => ({ t: b.type, rows: b.rows, hrow: b.hrow, tex: b.tex, html: b.html })))`)
     const m1 = JSON.parse(md1)
     ok(m1[0].t === 'table' && m1[0].hrow && m1[0].rows[1][1].includes('data-tex="x^2"') && m1[1].t === 'equation' && m1[1].tex === '\\frac{1}{2}' && m1[2].t === 'table' && !m1[2].hrow && m1[2].rows.length === 1 && m1[3].html.includes('data-tex="a+b"') && m1[3].html.includes('$5 or $6'), 'mdToBlocks(import): pipe table → table block, $$ → equation, $…$ → inline math, headless table, currency untouched', m1)
@@ -186,17 +186,17 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm6', title: 'X', home
     ok(css.includes('.column-list') && css.includes('simple-table') && css.includes('.equation'), 'export CSS covers new blocks')
     const exFiles = await E(`JSON.stringify(exportBuild({ format: 'md', scope: 'page', images: true, csv: false }).map((f) => [f.name, typeof f.data === 'string' ? f.data.slice(0, 2000) : 'bin']))`)
     ok(exFiles.includes('| Name | Value |') && exFiles.includes('홈') , 'export build (md) includes table', exFiles.slice(0, 500))
-    // ---- 10. 가져오기: 표 칸 안 멘션·블록 링크 id 재매핑, 다단 구조 유지
+    // ---- 10. Import: remapping mention · block-link ids inside table cells, keeping column structure
     const imp = JSON.parse(await E(`JSON.stringify(importMergeDoc(normalizeDoc({ format: 'offidia/notes', version: 1, pages: [
       { id: 'home', title: '겹침', parent: null, blocks: [{ id: 'tb', type: 'table', rows: [['<a href="#p/home" data-page="home">me</a>', '<a href="#p/home/b/ck1" data-page="home" data-block="ck1">blk</a>']] }, { id: 'cs', type: 'columns' }, { id: 'c1', type: 'column', indent: 1 }, { id: 'ck1', type: 'p', html: 'L', indent: 2 }, { id: 'c2', type: 'column', indent: 1 }, { id: 'zz9', type: 'p', html: 'R', indent: 2 }] }] }), null))`))
     const ip = imp[0], it = ip.blocks[0]
     const nck = ip.blocks.find((b) => b.html === 'L')
     ok(ip.id !== 'home' && it.id !== 'tb' && it.rows[0][0].includes(`data-page="${ip.id}"`) && it.rows[0][1].includes(`#p/${ip.id}/b/${nck.id}`) && nck.id !== 'ck1' && ip.blocks.map((b) => b.type).join() === 'table,columns,column,p,column,p' && ip.blocks.map((b) => b.indent || 0).join() === '0,0,1,2,1,2', 'importMergeDoc: ids remapped inside table cells, columns structure kept', ip.blocks)
-    // ---- 11. 직렬화 왕복
+    // ---- 11. Serialization round-trip
     const rt = await ev(() => { const a = offidia.serialize(); const before = JSON.stringify(offidia.doc().pages); offidia.loadDoc(a); return before === JSON.stringify(offidia.doc().pages) })
     ok(rt, 'serialize → loadDoc roundtrip identical')
     await ev(() => offidia.setMode('edit')); await goTo('home')
-    // ---- 12. 옆 창(peek) 안의 표·다단·수식
+    // ---- 12. Tables · columns · equations inside a side peek
     await page.hover('.db[data-db="db1"] .db-tr[data-row="r1"] .db-td.title'); await page.click('.db[data-db="db1"] .db-tr[data-row="r1"] .db-open'); await w(400)
     const pk = await ev(() => ({ peek: !!document.querySelector('.peek'), tbl: !!document.querySelector('.peek .blk[data-id="rt"] table'), cols: document.querySelectorAll('.peek .blk[data-id="rcs"] > .cols > .col').length, eq: !!document.querySelector('.peek .blk[data-id="rk2"] math'), hostTbl: !!document.querySelector('.peek-host .blk[data-id="tb"] table'), hostEditable: !!document.querySelector('.peek-host [contenteditable="true"]') }))
     ok(pk.peek && pk.tbl && pk.cols === 2 && pk.eq && pk.hostTbl, 'peek renders table/columns/equation; host keeps its own', pk)
@@ -204,7 +204,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm6', title: 'X', home
     ok((await pg('r1')).blocks[0].rows[0][0] === 'peekcell!', 'edit table cell inside peek')
     await page.keyboard.press('Escape'); await w(100); await page.keyboard.press('Escape'); await w(300)
     if (await page.$('.peek')) { await E('closePeek()'); await w(300) }
-    // ---- 13. 잠긴 페이지
+    // ---- 13. Locked pages
     await goTo('lockp')
     const lk = await ev(() => ({ cellEditable: document.querySelector('[data-edit="lt:c:0:0"]').isContentEditable, handles: document.querySelectorAll('.blk[data-id="lt"] .tbl-h, .blk[data-id="lt"] .tbl-add, .col-rz').length, kidHidden: !document.querySelector('.blk[data-id="lhk"]') }))
     await page.click('.blk[data-id="lp"] .imath'); await w(200)
@@ -214,7 +214,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm6', title: 'X', home
     const undoLen = await E('S.undo.length')
     await page.click('.blk[data-id="ltoc"] .toc-i'); await w(200)
     ok(!lk.cellEditable && lk.handles === 0 && !lkPop && lkOpen && (await E('S.undo.length')) === undoLen, 'locked page: table not editable, no handles, inline math not editable, toggle heading opens (screen only), toc click makes no commit', [lk, lkPop, lkOpen])
-    // 보기 모드
+    // View mode
     await ev(() => offidia.setMode('view')); await goTo('home'); await w(200)
     const vw = await ev(() => ({ tbl: !!document.querySelector('.blk[data-id="tb"] table'), cols: document.querySelectorAll('.blk[data-id="cs"] > .cols > .col').length, synHead: getComputedStyle(document.querySelector('.blk[data-id="s1"]')).display, synKid: !!document.querySelector('.blk[data-id="sk2"] table') }))
     ok(vw.tbl && vw.cols === 2 && vw.synHead === 'none' && vw.synKid, 'view mode: blocks render, synced head hidden, synced columns/table visible', vw)

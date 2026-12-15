@@ -1,9 +1,9 @@
-// 노션 대비 빈틈 채우기: 피드 보기 · 갤러리 카드 크기 · 페이지 사용자 지정(백링크·페이지 댓글) · DB 자동화 ·
-// Word(.docx)·Evernote(.enex) 가져오기 · 사용자 이모지
+// Filling gaps vs Notion: feed view · gallery card size · page customization (backlinks · page comments) · DB automations ·
+// Word (.docx) · Evernote (.enex) import · custom emoji
 const H = require('./lib/harness'), { ok, eq } = H
 const fs = require('fs'), path = require('path'), crypto = require('crypto')
 
-// ---- 테스트용 파일: 저장 방식(압축 없음) zip, docx, enex ----
+// ---- Test files: uncompressed zip, docx, enex ----
 const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0 } return t })()
 const crc32 = (b) => { let c = 0xffffffff; for (const x of b) c = CRC[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0 }
 function zipStore(files) {
@@ -67,7 +67,7 @@ const ENEX = `<?xml version="1.0" encoding="UTF-8"?>
   const pageOf = async (id) => (await doc()).pages.find((p) => p.id === id)
   const byTitle = async (t) => (await doc()).pages.find((p) => p.title === t)
 
-  // ---------- 데이터베이스 준비: 상태 · 체크박스 · 날짜 · 글 ----------
+  // ---------- Database setup: status · checkbox · date · text ----------
   const DB = {
     format: 'offidia/notes', version: 1, title: '빈틈', home: 'home',
     pages: [
@@ -84,36 +84,36 @@ const ENEX = `<?xml version="1.0" encoding="UTF-8"?>
   await load(DB)
   const dbRoot = '.blk[data-type=database] .db'
 
-  // ---------- 피드 보기 ----------
+  // ---------- Feed view ----------
   await page.click(`${dbRoot} .db-tab:has-text("Feed")`)
   await page.waitForSelector(`${dbRoot} .db-feed .db-fcard`)
-  eq('Feed: 카드 2장', await page.locator(`${dbRoot} .db-fcard`).count(), 2)
-  ok((await page.textContent(`${dbRoot} .db-fcard[data-row="r1"] .fd-body`)).includes('본문 Title'), 'Feed: 본문을 그린다')
-  ok(await ev(() => { const b = document.querySelector('.db-fcard[data-row="r1"] .fd-body'); return b.inert && !b.querySelector('[data-id]') && !b.querySelector('[contenteditable]') }), 'Feed: 본문은 읽기 전용(data-id·contenteditable None, inert)')
-  ok(await ev(() => !document.querySelector('.db-fcard[data-row="r2"] .fd-body')), 'Feed: 빈 본문은 그리지 않는다')
-  ok((await page.textContent(`${dbRoot} .db-fcard[data-row="r2"] .fd-props`)).includes('메모 글'), 'Feed: 값 있는 Property visibility')
-  ok(await ev(() => { const rows = [...document.querySelectorAll('.blocks .blk[data-id]')].map((r) => r.dataset.id); return rows.includes('hb1') && !rows.includes('r1b1') }), 'Feed 안의 줄은 Current page Blocks으로 세지 않음')
-  // 블록 선택(Ctrl+A 두 번)이 피드 줄을 잡지 않는다
+  eq('Feed: 2 cards', await page.locator(`${dbRoot} .db-fcard`).count(), 2)
+  ok((await page.textContent(`${dbRoot} .db-fcard[data-row="r1"] .fd-body`)).includes('본문 Title'), 'Feed: renders the body')
+  ok(await ev(() => { const b = document.querySelector('.db-fcard[data-row="r1"] .fd-body'); return b.inert && !b.querySelector('[data-id]') && !b.querySelector('[contenteditable]') }), 'Feed: body is read-only (no data-id/contenteditable, inert)')
+  ok(await ev(() => !document.querySelector('.db-fcard[data-row="r2"] .fd-body')), 'Feed: empty body is not rendered')
+  ok((await page.textContent(`${dbRoot} .db-fcard[data-row="r2"] .fd-props`)).includes('메모 글'), 'Feed: properties with values are visible')
+  ok(await ev(() => { const rows = [...document.querySelectorAll('.blocks .blk[data-id]')].map((r) => r.dataset.id); return rows.includes('hb1') && !rows.includes('r1b1') }), 'Rows inside the feed do not count as current-page blocks')
+  // Block selection (Ctrl+A twice) does not grab feed rows
   await page.click('.blk[data-id="hb1"] .txt')
   await page.keyboard.press('Control+a'); await page.keyboard.press('Control+a')
-  ok(await ev(() => !document.querySelector('.fd-body .bsel')), 'Total Blocks Select에 Feed 줄이 섞이지 않음')
+  ok(await ev(() => !document.querySelector('.fd-body .bsel')), 'Feed rows do not mix into the total block selection')
   await page.keyboard.press('Escape')
-  // 보기 설정: 본문 숨기기
+  // View settings: hide body
   await page.click(`${dbRoot} .db-tab.on`)
   await page.waitForSelector('.dbpop .vpop')
   await page.click('.dbpop label:has-text("Show note content") input')
   await page.waitForTimeout(60)
-  eq('Feed: 본문 Hide save', (await pageOf('db1')).db.views.find((v) => v.id === 'v2').feed, { body: false })
-  ok(await ev(() => !document.querySelector('.db-feed .fd-body')), 'Feed: 본문 숨김 반영')
+  eq('Feed: body hidden saved', (await pageOf('db1')).db.views.find((v) => v.id === 'v2').feed, { body: false })
+  ok(await ev(() => !document.querySelector('.db-feed .fd-body')), 'Feed: hidden body reflected')
   await page.keyboard.press('Escape')
-  // 카드 누르면 행 열기
+  // Clicking a card opens the row
   await page.click(`${dbRoot} .db-fcard[data-row="r2"] .fd-head`)
   await page.waitForFunction(() => [...document.querySelectorAll('.page-title')].some((t) => t.textContent === 'Second 일'))
-  ok(true, 'Feed: 카드를 누르면 행이 열린다')
+  ok(true, 'Feed: clicking a card opens the row')
   await page.keyboard.press('Escape')
   await page.waitForTimeout(100)
 
-  // ---------- 갤러리 카드 크기 ----------
+  // ---------- Gallery card size ----------
   await load(DB)
   await page.click(`${dbRoot} .db-tab:has-text("Gallery")`)
   await page.waitForSelector(`${dbRoot} .db-gallery .db-gcard`)
@@ -125,13 +125,13 @@ const ENEX = `<?xml version="1.0" encoding="UTF-8"?>
   eq('Gallery: Card size save', (await pageOf('db1')).db.views.find((v) => v.id === 'v3').card, 'small')
   await page.keyboard.press('Escape')
   const w1 = await ev(() => document.querySelector('.db-gallery .db-gcard').getBoundingClientRect().width)
-  ok(w1 < w0, 'Gallery: Small 하면 카드가 좁아진다', [w0, w1])
+  ok(w1 < w0, 'Gallery: Small narrows the cards', [w0, w1])
 
-  // ---------- 자동화 ----------
+  // ---------- Automations ----------
   await load(DB)
-  await page.click(`${dbRoot} .db-tab:has-text("Table")`) // Views Select은 화면 Status라 앞의 Gallery가 남아 있다
+  await page.click(`${dbRoot} .db-tab:has-text("Table")`) // View select is screen state, so the previous Gallery remains
   await page.waitForSelector(`${dbRoot} .db-table`)
-  ok(await page.isVisible(`${dbRoot} .db-auto`), 'Automations: DB 막대에 ⚡ 단추')
+  ok(await page.isVisible(`${dbRoot} .db-auto`), 'Automations: ⚡ button in the DB bar')
   await page.click(`${dbRoot} .db-auto`)
   await page.waitForSelector('.dbpop .auto-pop')
   await page.click('.dbpop .pb:has-text("새 Automations")')
@@ -147,9 +147,9 @@ const ENEX = `<?xml version="1.0" encoding="UTF-8"?>
   await page.selectOption('.dbpop .auto-act >> nth=1 >> select >> nth=0', 'dt')
   await page.waitForTimeout(60)
   let au = (await pageOf('db1')).db.automations
-  eq('Automations: 모델', au && au.map((a) => ({ name: a.name, trigger: a.trigger, actions: a.actions })), [{ name: 'Done 처리', trigger: { type: 'edit', prop: 'ck', to: true }, actions: [{ prop: 'st', value: 'o3' }, { prop: 'dt', now: true }] }])
+  eq('Automations: model', au && au.map((a) => ({ name: a.name, trigger: a.trigger, actions: a.actions })), [{ name: 'Done 처리', trigger: { type: 'edit', prop: 'ck', to: true }, actions: [{ prop: 'st', value: 'o3' }, { prop: 'dt', now: true }] }])
   await page.keyboard.press('Escape')
-  // 체크하면 상태 = 완료, 날짜 = 오늘
+  // Checking sets status = done, date = today
   const today = await ev(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` })
   await page.click(`${dbRoot} .db-table [data-row="r1"][data-prop="ck"]`)
   await page.waitForTimeout(80)
@@ -158,25 +158,25 @@ const ENEX = `<?xml version="1.0" encoding="UTF-8"?>
   await page.keyboard.press('Control+z')
   await page.waitForTimeout(80)
   r1 = await pageOf('r1')
-  ok(!r1.props.ck && r1.props.st === 'o1' && !r1.props.dt, 'Automations: 실행 Cancel 한 번에 함께 되돌아감', r1.props)
-  // 다른 값으로 바뀔 때(체크 해제)는 실행하지 않는다
+  ok(!r1.props.ck && r1.props.st === 'o1' && !r1.props.dt, 'Automations: one undo reverts everything together', r1.props)
+  // Does not run when changing to another value (unchecking)
   await ev(() => { const d = window.offidia.doc(); const r = d.pages.find((p) => p.id === 'r2'); r.props.ck = true; window.offidia.loadDoc(d); location.hash = '#p/home' })
   await page.waitForTimeout(80)
   await page.click(`${dbRoot} .db-table [data-row="r2"][data-prop="ck"]`)
   await page.waitForTimeout(80)
   const r2 = await pageOf('r2')
-  ok(!r2.props.ck && r2.props.st === 'o2', 'Automations: Where 값이 아니면 실행 안 함', r2.props)
-  // 페이지 추가 트리거 + 끄기
+  ok(!r2.props.ck && r2.props.st === 'o2', 'Automations: does not run when the Where value does not match', r2.props)
+  // Page-added trigger + disabling
   await ev(() => { const d = window.offidia.doc(); d.pages.find((p) => p.id === 'db1').db.automations.push({ id: 'a2', name: '새 일', trigger: { type: 'add' }, actions: [{ prop: 'tx', value: 'Auto 메모' }] }); window.offidia.loadDoc(d); location.hash = '#p/home' })
   await page.waitForTimeout(80)
   await page.click(`${dbRoot} .db-new`)
   await page.keyboard.press('Escape')
   await page.waitForTimeout(80)
   let rows = (await doc()).pages.filter((p) => p.parent === 'db1')
-  ok(rows.length === 3 && rows.some((r) => r.props && r.props.tx === 'Auto 메모' && r.id !== 'r1' && r.id !== 'r2'), 'Automations: 새 행 → 메모 채움', rows.map((r) => r.props))
+  ok(rows.length === 3 && rows.some((r) => r.props && r.props.tx === 'Auto 메모' && r.id !== 'r1' && r.id !== 'r2'), 'Automations: new row → memo filled', rows.map((r) => r.props))
   await page.click(`${dbRoot} .db-auto`)
   await page.waitForSelector('.dbpop .auto-item')
-  eq('Automations: List 2개', await page.locator('.dbpop .auto-item').count(), 2)
+  eq('Automations: 2 in the list', await page.locator('.dbpop .auto-item').count(), 2)
   await page.click('.dbpop .auto-item:has-text("새 일") input[type=checkbox]')
   await page.waitForTimeout(60)
   ok((await pageOf('db1')).db.automations.find((a) => a.id === 'a2').off === true, 'Automations: turn off save')
@@ -185,93 +185,93 @@ const ENEX = `<?xml version="1.0" encoding="UTF-8"?>
   await page.keyboard.press('Escape')
   await page.waitForTimeout(80)
   rows = (await doc()).pages.filter((p) => p.parent === 'db1')
-  ok(rows.length === 4 && rows.filter((r) => r.props && r.props.tx === 'Auto 메모').length === 1, 'Automations: 꺼진 Automations는 실행 안 함')
-  // 정규화: 없는 속성을 가리키는 동작은 버린다, 다시 정규화해도 같다
+  ok(rows.length === 4 && rows.filter((r) => r.props && r.props.tx === 'Auto 메모').length === 1, 'Automations: disabled automation does not run')
+  // Normalization: actions pointing at missing properties are dropped; re-normalizing gives the same result
   const norm = await ev(() => { const d = window.offidia.doc(); const db = d.pages.find((p) => p.id === 'db1').db; db.automations.push({ id: 'bad', trigger: { type: 'edit', prop: 'nope' }, actions: [{ prop: 'st', value: 'o1' }] }, { id: 'bad2', trigger: { type: 'add' }, actions: [{ prop: 'nope', value: 1 }] }); window.offidia.loadDoc(d); const a = window.offidia.doc(); window.offidia.loadDoc(a); return [a.pages.find((p) => p.id === 'db1').db.automations.map((x) => x.id), JSON.stringify(window.offidia.doc().pages.find((p) => p.id === 'db1').db) === JSON.stringify(a.pages.find((p) => p.id === 'db1').db)] })
-  eq('Automations: 잘못된 Automations는 정규화에서 빠짐 · 멱등', norm, [[(await pageOf('db1')).db.automations[0].id, 'a2'], true])
+  eq('Automations: invalid automations dropped in normalization · idempotent', norm, [[(await pageOf('db1')).db.automations[0].id, 'a2'], true])
 
-  // ---------- 페이지 사용자 지정: 백링크 · 페이지 댓글 ----------
+  // ---------- Page customization: backlinks · page comments ----------
   await load({ format: 'offidia/notes', version: 1, title: 't', home: 'a', pages: [
     { id: 'a', title: 'A', parent: null, blocks: [{ id: 'ab', type: 'p', html: '본문' }] },
     { id: 'b', title: 'B', parent: null, blocks: [{ id: 'bb', type: 'p', html: '<a href="#p/a" data-page="a">A</a> Link' }] }] })
-  // 제목 위 단추 줄은 없다: 아이콘 추가 · 커버 추가 · 댓글 추가 · 페이지 알림 · 백링크는 ⋯ 메뉴에 있다
-  ok((await page.locator('.page-tools').count()) === 0, '단추 줄: Title 위에 None')
+  // No button row above the title: Add icon · Add cover · Add comment · page reminder · backlinks are in the ⋯ menu
+  ok((await page.locator('.page-tools').count()) === 0, 'Button row: none above the Title')
   await page.click('button[title="More"]')
-  for (const t of ['Add icon', 'Add cover', 'Add comment', 'Add page reminder', 'Backlinks 1개']) ok((await page.locator('.menu .item', { hasText: t }).count()) >= 1, '⋯ 메뉴 항목: ' + t)
+  for (const t of ['Add icon', 'Add cover', 'Add comment', 'Add page reminder', 'Backlinks 1개']) ok((await page.locator('.menu .item', { hasText: t }).count()) >= 1, '⋯ menu item: ' + t)
   await page.keyboard.press('Escape')
-  ok(!(await page.isVisible('.backlinks')), 'Backlinks: Default은 접혀 ⋯ 메뉴에만')
-  ok(!(await page.isVisible('.cm-page')), 'Page Comment 칸: Default은 닫힘')
-  // 백링크 메뉴 항목으로 펼치면 제목 아래 목록(머리 단추로 다시 접는다)
+  ok(!(await page.isVisible('.backlinks')), 'Backlinks: collapsed by default, only in the ⋯ menu')
+  ok(!(await page.isVisible('.cm-page')), 'Page comment box: closed by default')
+  // Expanding via the backlinks menu item shows the list under the title (collapse again with the head button)
   await page.click('button[title="More"]')
   await page.click('.menu .item:has-text("Backlinks 1개")')
-  ok(await page.isVisible('.backlinks .bl-list'), 'Backlinks: 메뉴로 펼침 → List, 단추는 List 머리로')
+  ok(await page.isVisible('.backlinks .bl-list'), 'Backlinks: expanded from menu → list, button moves to the list head')
   await page.click('.backlinks .bl-toggle')
-  ok(!(await page.isVisible('.backlinks')), 'Backlinks: List 머리로 다시 접음')
-  // 댓글 추가: 칸이 열리고, 비운 채로 다른 곳을 누르면 닫힌다
+  ok(!(await page.isVisible('.backlinks')), 'Backlinks: collapsed again from the list head')
+  // Add comment: box opens, and clicking elsewhere while empty closes it
   await page.click('button[title="More"]')
   await page.click('.menu .item:has-text("Add comment")')
-  ok(await ev(() => !!document.activeElement.closest('.cm-page > .cm-compose')), 'Add comment: Title 아래 칸이 열리고 초점')
+  ok(await ev(() => !!document.activeElement.closest('.cm-page > .cm-compose')), 'Add comment: box opens under the Title and takes focus')
   await page.click('.blk[data-id="ab"] .txt'); await page.waitForTimeout(80)
-  ok(!(await page.isVisible('.cm-page')), 'Add comment: 비운 채로 나가면 닫힘')
+  ok(!(await page.isVisible('.cm-page')), 'Add comment: closes when leaving it empty')
   await page.click('button[title="More"]')
   await page.click('.menu .item:has-text("Customize page")')
   await page.click('.menu .item:has-text("Show expanded")')
   eq('Backlinks: Show expanded save', (await pageOf('a')).backlinks, 'open')
-  ok(await page.isVisible('.backlinks .bl-list'), 'Backlinks: Show expanded → List 보임')
+  ok(await page.isVisible('.backlinks .bl-list'), 'Backlinks: expanded shows the list')
   await page.click('.menu .item:has-text("Hide") >> nth=0')
   ok(!(await page.isVisible('.backlinks')), 'Backlinks: Hide')
   await page.click('.menu .item:has-text("Hide") >> nth=1')
   eq('Page Comment Hide save', (await pageOf('a')).discussion, 'off')
   await page.click('button[title="More"]')
-  ok((await page.locator('.menu .item', { hasText: 'Add comment' }).count()) === 0, 'Page Comment 숨김 → 메뉴에 Add comment None')
+  ok((await page.locator('.menu .item', { hasText: 'Add comment' }).count()) === 0, 'Page Comment hidden → no Add comment in menu')
   await page.keyboard.press('Escape')
   await page.keyboard.press('Escape')
   const rt = await ev(() => { const d = window.offidia.doc(); d.pages[0].backlinks = 'weird'; d.pages[0].discussion = 'on'; window.offidia.loadDoc(d); const p = window.offidia.doc().pages[0]; return [p.backlinks, p.discussion] })
-  eq('Customize page: 모르는 값은 정규화에서 빠짐', rt, [null, null].map(() => undefined))
+  eq('Customize page: unknown values dropped in normalization', rt, [null, null].map(() => undefined))
 
-  // ---------- Word · Evernote 가져오기 ----------
+  // ---------- Word · Evernote import ----------
   await load({ format: 'offidia/notes', version: 1, title: '빈', home: 'z', pages: [{ id: 'z', title: '빈 Page', parent: null, blocks: [{ id: 'zb', type: 'p', html: '' }] }] })
   await page.click('.ws-name')
   await page.click('.menu .item:has-text("Import")')
   await page.waitForSelector('.modal .x-form')
-  ok((await page.textContent('.modal .x-form')).includes('Word (.docx)'), 'Import 안내에 Word · Evernote')
+  ok((await page.textContent('.modal .x-form')).includes('Word (.docx)'), 'Import guidance mentions Word · Evernote')
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('.modal .acts button.primary')])
   await chooser.setFiles([H.tmp('보고서.docx'), H.tmp('Note북.enex')])
   await page.waitForSelector('.modal:has-text("Import complete")')
   const doneText = await page.textContent('.modal')
   await ev(() => { const b = [...document.querySelectorAll('.modal .acts button')].find((x) => x.textContent === 'OK'); if (b) b.click() })
   const wd = await byTitle('워드 Document')
-  ok(!!wd, 'Word: Document Title(Properties)으로 Page', doneText)
+  ok(!!wd, 'Word: document title (properties) becomes a page', doneText)
   if (wd) {
     const t = (b) => (b.html || b.text || '').replace(/<[^>]+>/g, '')
     const types = wd.blocks.map((b) => b.type + (b.indent ? '@' + b.indent : '')).join(',')
-    eq('Word: Blocks 구조', types, 'h1,h1,p,bullet,bullet@1,bullet,number,number,table,image,code,quote')
+    eq('Word: block structure', types, 'h1,h1,p,bullet,bullet@1,bullet,number,number,table,image,code,quote')
     const para = wd.blocks[2].html
-    ok(/<b>굵게<\/b>/.test(para) && /<i>기울임<\/i>/.test(para) && /<u>밑줄<\/u>/.test(para) && /<s>Cancel<\/s>/.test(para) && /<mark>형광<\/mark>/.test(para) && /<a href="https:\/\/example\.com\/a">Link<\/a>/.test(para), 'Word: 인라인 서식과 Link', para)
+    ok(/<b>굵게<\/b>/.test(para) && /<i>기울임<\/i>/.test(para) && /<u>밑줄<\/u>/.test(para) && /<s>Cancel<\/s>/.test(para) && /<mark>형광<\/mark>/.test(para) && /<a href="https:\/\/example\.com\/a">Link<\/a>/.test(para), 'Word: inline formatting and links', para)
     const tb = wd.blocks.find((b) => b.type === 'table')
-    ok(tb && tb.hrow && JSON.stringify(tb.rows) === JSON.stringify([['Name', 'Value'], ['가', '1']]), 'Word: 표(Header row)', tb)
+    ok(tb && tb.hrow && JSON.stringify(tb.rows) === JSON.stringify([['Name', 'Value'], ['가', '1']]), 'Word: table (header row)', tb)
     const im = wd.blocks.find((b) => b.type === 'image')
-    ok(im && /^asset:/.test(im.src), 'Word: Images은 자산으로', im)
+    ok(im && /^asset:/.test(im.src), 'Word: images become assets', im)
     const code = wd.blocks.find((b) => b.type === 'code')
-    eq('Word: 이어진 Code 문단은 Code Blocks 하나', code && code.text, 'let a = 1\nlet b = 2')
-    eq('Word: Title Style 글', t(wd.blocks[0]), '워드 Title')
+    eq('Word: consecutive code paragraphs become one code block', code && code.text, 'let a = 1\nlet b = 2')
+    eq('Word: Title-style text', t(wd.blocks[0]), '워드 Title')
   }
   const nb = await byTitle('Note북'), n1 = await byTitle('장Views'), n2 = await byTitle('두 번째 Note')
-  ok(nb && n1 && n2 && n1.parent === nb.id && n2.parent === nb.id, 'Evernote: Note북 Page 아래에 Note들', [nb && nb.id, n1 && n1.parent, n2 && n2.parent])
+  ok(nb && n1 && n2 && n1.parent === nb.id && n2.parent === nb.id, 'Evernote: notes under the notebook page', [nb && nb.id, n1 && n1.parent, n2 && n2.parent])
   if (n1) {
     const todos = n1.blocks.filter((b) => b.type === 'todo')
-    ok(todos.length === 2 && todos[0].checked === true && !todos[1].checked && /우유/.test(todos[0].html) && /빵/.test(todos[1].html), 'Evernote: To-do 상자', todos)
+    ok(todos.length === 2 && todos[0].checked === true && !todos[1].checked && /우유/.test(todos[0].html) && /빵/.test(todos[1].html), 'Evernote: to-do boxes', todos)
     const im = n1.blocks.find((b) => b.type === 'image')
-    ok(im && /^asset:/.test(im.src), 'Evernote: attachment Images(MD5 해시로 찾기)', n1.blocks.map((b) => b.type))
+    ok(im && /^asset:/.test(im.src), 'Evernote: attachment images (found by MD5 hash)', n1.blocks.map((b) => b.type))
     const code = n1.blocks.find((b) => b.type === 'code')
     eq('Evernote: Code Blocks', code && code.text, 'x = 1\ny = 2')
   }
-  if (n2) ok(/<b>굵은<\/b>/.test(n2.blocks[0].html), 'Evernote: 서식', n2.blocks)
+  if (n2) ok(/<b>굵은<\/b>/.test(n2.blocks[0].html), 'Evernote: formatting', n2.blocks)
   await page.keyboard.press('Control+z')
   await page.waitForTimeout(100)
-  ok((await doc()).pages.length === 1, 'Import: 실행 Cancel 한 번으로 Restore')
+  ok((await doc()).pages.length === 1, 'Import: restored with one undo')
 
-  // ---------- 사용자 이모지 ----------
+  // ---------- Custom emoji ----------
   fs.writeFileSync(H.tmp('logo.png'), PNG)
   await load({ format: 'offidia/notes', version: 1, title: 'e', home: 'e1', pages: [{ id: 'e1', title: 'Emoji', parent: null, blocks: [{ id: 'eb', type: 'p', html: '' }] }] })
   await page.click('button[title="More"]')
@@ -280,12 +280,12 @@ const ENEX = `<?xml version="1.0" encoding="UTF-8"?>
   const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.click('.menu.epick .ep-custom .ep-add')])
   await fc.setFiles(H.tmp('logo.png'))
   await page.waitForSelector('.dbpop .pq')
-  eq('Custom emoji: File name으로 Name 제안', await page.inputValue('.dbpop .pq'), 'logo')
+  eq('Custom emoji: name suggested from file name', await page.inputValue('.dbpop .pq'), 'logo')
   await page.fill('.dbpop .pq', '회사로고')
   await page.keyboard.press('Enter')
   await page.waitForTimeout(80)
   let d = await doc()
-  ok(Array.isArray(d.emojis) && d.emojis.length === 1 && d.emojis[0].name === '회사로고' && /^asset:/.test(d.emojis[0].src) && d.assets[d.emojis[0].src.slice(6)], 'Custom emoji: Document에 save', d.emojis)
+  ok(Array.isArray(d.emojis) && d.emojis.length === 1 && d.emojis[0].name === '회사로고' && /^asset:/.test(d.emojis[0].src) && d.assets[d.emojis[0].src.slice(6)], 'Custom emoji: saved in the document', d.emojis)
   await page.click('button[title="More"]')
   await page.click('.menu .item:has-text("Add icon")')
   await page.waitForSelector('.menu.epick input')
@@ -294,12 +294,12 @@ const ENEX = `<?xml version="1.0" encoding="UTF-8"?>
   await page.keyboard.press('Enter')
   await page.waitForTimeout(80)
   d = await doc()
-  ok(d.pages[0].icon === d.emojis[0].src && (await page.isVisible('.page-icon img')), 'Custom emoji: Search해서 Page Icons으로')
-  // 저장본에 자산이 남는다(아이콘에서 지워도 이모지 목록이 쓰므로)
+  ok(d.pages[0].icon === d.emojis[0].src && (await page.isVisible('.page-icon img')), 'Custom emoji: found by search as a page icon')
+  // The asset stays in the saved copy (the emoji list uses it even after removal from the icon)
   await ev(() => { const x = window.offidia.doc(); x.pages[0].icon = ''; window.offidia.loadDoc(x) })
   const kept = await ev(() => { const html = window.offidia.serialize(); const key = window.offidia.doc().emojis[0].src.slice(6); return html.includes('"' + key + '"') })
-  ok(kept, 'Custom emoji: Icons으로 안 써도 save본에 Images 자산 유지')
-  // 오른쪽 클릭 → 삭제
+  ok(kept, 'Custom emoji: image asset kept in saved copy even when not used as an icon')
+  // Right-click → Delete
   await page.click('button[title="More"]')
   await page.click('.menu .item:has-text("Add icon")')
   await page.waitForSelector('.menu.epick .ep-custom button[data-emoji]')
@@ -307,7 +307,7 @@ const ENEX = `<?xml version="1.0" encoding="UTF-8"?>
   await page.click('.menu .item:has-text("Delete")')
   ok(!(await doc()).emojis, 'Custom emoji: Delete')
 
-  ok(errs.length === 0, 'Page 오류 None', errs)
+  ok(errs.length === 0, 'No page errors', errs)
   await browser.close()
   process.exit(H.fails() ? 1 : 0)
-})().catch((e) => { console.log('FAIL 예외: ' + (e && e.stack || e)); process.exit(1) })
+})().catch((e) => { console.log('FAIL exception: ' + (e && e.stack || e)); process.exit(1) })

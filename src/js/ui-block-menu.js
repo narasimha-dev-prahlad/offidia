@@ -1,4 +1,4 @@
-// ---- 블록 메뉴 (⋮⋮ 손잡이를 눌렀을 때) — 고른 블록 전부에 적용 ---------------------------
+// ---- Block menu (when the ⋮⋮ handle is pressed) — applies to all selected blocks ---------------------------
 function openBlockMenu(anchor) {
   const heads = selHeads()
   if (!heads.length) return
@@ -31,10 +31,10 @@ function openBlockMenu(anchor) {
   ].filter(Boolean), { keyboard: true })
 }
 
-// ---- 블록 링크 · 다른 페이지로 옮기기 · 페이지로 전환 ---------------------------------
-// 블록 링크는 페이지 링크를 늘린 것: #p/페이지 id/b/블록 id. 열면 그 블록으로 스크롤하고 잠깐 강조한다.
-// 글 안의 블록 링크(멘션)는 <a href="#p/P/b/B" data-page="P" data-block="B">블록 글</a>.
-let pendingJump = null // { page, block }: 해시에서 읽은, 아직 가지 않은 블록
+// ---- Block links · move to another page · turn into a page ---------------------------------
+// A block link extends a page link: #p/page id/b/block id. Opening it scrolls to that block and highlights it briefly.
+// A block link (mention) in text is <a href="#p/P/b/B" data-page="P" data-block="B">블록 글</a>.
+let pendingJump = null // { page, block }: block read from the hash, not yet visited
 function blockLinkFromHash(raw) {
   const m = /^(.+)\/b\/(.+)$/.exec(raw)
   if (!m || !pageById(m[1])) return null
@@ -45,11 +45,11 @@ function flushBlockJump(pageId) {
   const j = pendingJump
   pendingJump = null
   if (!j || j.page !== S.pageId) return
-  // 블록 부분은 주소에서 뗀다: 같은 링크를 다시 눌러도 hashchange가 난다. 행을 창으로 열어 둔 동안에는 주소가 뒤 페이지에 머문다(syncPeek)
+  // Strip the block part from the address: clicking the same link again fires hashchange. While a row is open in a window, the address stays on the previous page (syncPeek)
   if (pageId && !PEEK) setHash(pageId, true)
   jumpToBlock(j.block)
 }
-/** 지금 페이지의 블록으로 스크롤하고 잠깐 강조한다. 닫힌 토글 안에 있으면 펼친다(화면 상태만). */
+/** Scroll to a block on the current page and highlight it briefly. Expand it if inside a closed toggle (display state only). */
 function jumpToBlock(id) {
   const p = curPage(), i = p ? blockIndex(id, p) : -1
   if (p && p.db) return false
@@ -76,7 +76,7 @@ function copyBlockLink() {
   const id = selHeads()[0]
   if (id) copyText(blockLinkUrl(S.pageId, id), tt('Copied link to block.'))
 }
-/** 정화: 블록 링크 멘션의 속성이 href와 맞을 때만 남긴다. */
+/** Sanitize: keep a block-link mention only when its attributes match the href. */
 function blockLinkAttrs(a, href) {
   const m = /^#p\/(.+)\/b\/(.+)$/.exec(href)
   return m && a.getAttribute('data-page') === m[1] && a.getAttribute('data-block') === m[2] ? { page: m[1], block: m[2] } : null
@@ -95,7 +95,7 @@ function decorateBlockMention(a, edit) {
   a.title = b ? tt('Go to block in “{title}”', { title: p.title || tt('Untitled') }) : tt('Deleted block')
   if (edit) a.contentEditable = 'false'
 }
-/** 이 문서의 블록 링크를 글 안에 붙여 넣으면 블록 링크 멘션이 된다. 처리했으면 true. */
+/** Pasting a block link from this document into text makes it a block-link mention. True if handled. */
 function pasteBlockLink(dt, el, b) {
   if (!isRich(b.type)) return false
   const m = /^(\S*?)#p\/(\S+)\/b\/(\S+)$/.exec(dt.getData('text/plain').trim())
@@ -114,7 +114,7 @@ function pasteBlockLink(dt, el, b) {
     a.setAttribute('data-page', pid)
     a.setAttribute('data-block', bid)
     a.textContent = blockLabel(target)
-    const sp = document.createTextNode(' ') // 멘션 뒤에 캐럿이 설 자리
+    const sp = document.createTextNode(' ') // place for the caret after the mention
     r.insertNode(sp)
     r.insertNode(a)
     decorateMentions(el)
@@ -126,16 +126,16 @@ function pasteBlockLink(dt, el, b) {
   })
   return true
 }
-/** 블록이 다른 페이지로 간 뒤: 딸린 하위 페이지·인라인 데이터베이스와 댓글을 함께 옮긴다(commit 안에서 부른다). */
+/** After blocks move to another page: move attached sub-pages, inline databases, and comments along (called inside commit). */
 function afterBlocksMoved(from, to, moved) {
   if (!from || !to || from === to) return
   for (const b of moved) {
-    const c = pageById(b.type === 'page' ? b.page : b.type === 'database' && !Array.isArray(b.views) ? b.db : '') // 링크된 보기는 원본 DB를 데려가지 않는다
+    const c = pageById(b.type === 'page' ? b.page : b.type === 'database' && !Array.isArray(b.views) ? b.db : '') // a linked view does not take the original DB
     if (c && c.parent === from.id && c.id !== to.id && !pageDescendants(c.id).includes(to)) c.parent = to.id
   }
   cmMoveThreads(from, to, moved)
 }
-/** 블록 메뉴 "옮기기": 페이지를 찾아 고르면 고른 블록(하위 블록 포함)을 그 페이지 끝으로 옮긴다. */
+/** Block menu "옮기기": pick a page from search, moves the selected blocks (including sub-blocks) to the end of that page. */
 function openMoveTo(rect) {
   const ids = selHeads()
   if (!ids.length || pageLocked()) return
@@ -177,7 +177,7 @@ function openMoveTo(rect) {
   const body = h('div', null, h('div', { class: 'sec' }, tt('Move {n} blocks to', { n: ids.length })), input, listEl)
   openPop({ getBoundingClientRect: () => rect }, () => body, { focus: '.pq' })
 }
-/** 블록을 하위 페이지로: 블록의 글이 제목, 하위 블록이 그 페이지의 본문이 되고 원래 자리에는 하위 페이지 블록이 남는다. */
+/** Turn a block into a sub-page: the block's text becomes the title, sub-blocks become that page's body, and a sub-page block remains in the original spot. */
 function blocksToPage(ids) {
   const page = curPage()
   if (!page || page.db || pageLocked(page)) return
@@ -198,10 +198,10 @@ function blocksToPage(ids) {
       afterBlocksMoved(page, np, kids)
     }
   })
-  selectBlocks(heads.map((b) => b.id).filter((id) => rowEl(id)), { scroll: false }) // 캐럿이 있던 블록이 사라지므로 바뀐 블록을 고른다
+  selectBlocks(heads.map((b) => b.id).filter((id) => rowEl(id)), { scroll: false }) // the block with the caret disappears, so select the changed blocks
   toast(heads.length > 1 ? tt('Turned {n} blocks into notes.', { n: heads.length }) : tt('Turned the block into a note.'))
 }
-/** 블록이 페이지(또는 DB 행)가 될 때의 제목: 글 블록은 그 글, 코드는 첫 줄 */
+/** Title when a block becomes a page (or DB row): a text block uses its text, code uses the first line */
 const blockTitleText = (b) => (b.type === 'code' ? (b.text || '').split('\n')[0] : htmlToText(b.html || '')).replace(/\s+/g, ' ').trim()
 const pageTurnItem = (getIds) => ({ label: tt('Note', null, 'turn'), icon: '📄', action: () => blocksToPage(getIds()) })
 

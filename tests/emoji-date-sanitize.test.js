@@ -1,4 +1,4 @@
-// :이모지, @날짜 · 알림, 정규화 · 정화(인라인 수식 span 보존), HTML 가져오기 되읽기, 옆 창
+// :emoji, @dates · reminders, normalization · sanitizing (inline-equation spans kept), HTML import re-reading, side peek
 const H = require('./lib/harness'), { chromium, ok } = H
 H.prep({'test.html':'empty'})
 const fs = require('fs'), path = require('path'), os = require('os')
@@ -37,13 +37,13 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-w03b-2', title: 
   const typeIn = async (id, text) => { await page.click(`[data-edit="${id}"]`); await w(150); await page.keyboard.press('End'); await page.keyboard.type(text); await w(150) }
   try {
   ok(await ev((d) => offidia.loadDoc(JSON.stringify(d)), DOC), 'loadDoc')
-  // 정규화·정화
+  // Normalization · sanitizing
   let b = await blk('b3')
   ok(b.html === `due <time data-date="${yest}" data-remind="0">${yest.replace(/^(\d+)-(\d+)-(\d+)$/, (m, y, mo, d) => new Date(+y, +mo - 1, +d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }))}</time> <span data-tex="x^2">x^2</span> bad`, 'sanitize date chip (inline math kept)', b.html)
   b = await blk('c1'); ok(b.wrap === true && b.caption === 'cc <i>x</i>', 'normalize code', b)
   b = await blk('i1'); ok(b.width === 240 && b.align === 'center', 'normalize image', b)
   b = await blk('i2'); ok(!('width' in b) && !('align' in b), 'normalize image bad values', b)
-  // 보기 모드 표시
+  // View-mode display
   let r = await ev(() => { const t = document.querySelector('.blk[data-id=b3] time'); return [t.textContent, t.className, t.title] })
   ok(r[0] === 'Yesterday' && r[1].includes('remind') && r[1].includes('due'), 'chip relative label + due', r)
   await w(900)
@@ -52,7 +52,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-w03b-2', title: 
   await page.click('.blk[data-id=b3] time'); await w(100)
   ok(!(await page.$('.datepop')), 'view mode: chip click does nothing')
   await ev(() => offidia.setMode('edit')); await w(200)
-  // ---- @ 멘션 메뉴
+  // ---- @ mention menu
   await typeIn('b1', '@')
   r = await ev(() => document.querySelector('.menu').textContent)
   ok(r.includes('Today') && r.includes('Tomorrow') && r.includes('Yesterday') && r.includes('Link to note'), '@ menu has pages + dates', r)
@@ -72,10 +72,10 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-w03b-2', title: 
   b = await blk('b1')
   ok(b.html.includes(`data-date="${tomorrow}"`) && b.html.includes(`data-date="${yest}"`) && b.html.includes('data-date="2026-12-25"') && b.html.includes(`data-date="${now.getFullYear()}-12-31T15:30"`), 'more chips', b.html)
   r = await ev(() => [...document.querySelectorAll('.blk[data-id=b1] time')].map((t) => t.textContent)); ok(r[1] === 'Tomorrow' && r[2] === 'Yesterday' && /Dec 25/.test(r[3]) && /Dec 31 3:30 PM/.test(r[4]), 'labels', r)
-  // 이메일 같은 @는 그대로
+  // An email-like @ stays as-is
   await typeIn('b2', 'mail a@b.com @zzzqqqxxx done'); 
   ok((await blk('b2')).html === 'mail a@b.com @zzzqqqxxx done', 'plain @ untouched', (await blk('b2')).html)
-  // ---- 칩 팝오버
+  // ---- Chip popover
   await page.click('.blk[data-id=b1] time[data-date="2026-12-25"]'); await w(150)
   ok(!!(await page.$('.datepop .dc-grid')), 'chip click opens calendar')
   ok(await ev(() => document.querySelector('.datepop .dc-day.on').textContent) === '25', 'selected day')
@@ -83,7 +83,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-w03b-2', title: 
   ok((await blk('b1')).html.includes('data-date="2026-12-24"') && !!(await page.$('.datepop')), 'pick day changes date, pop stays')
   await page.keyboard.press('Control+z'); await w(150)
   ok((await blk('b1')).html.includes('data-date="2026-12-25"'), 'undo date change')
-  // 팝오버가 열린 채 칩을 다시 누르면 닫히기만 한다(다시 열리며 펼침 움직임을 되풀이하지 않는다) → 한 번 더 누르면 연다
+  // Pressing a chip again while its popover is open only closes it (no repeat of the expand motion on reopening) → press once more to open
   await page.click('.blk[data-id=b1] time[data-date="2026-12-25"]'); await w(150)
   ok(!(await page.$('.datepop')), 'chip click on open pop closes it')
   await page.click('.blk[data-id=b1] time[data-date="2026-12-25"]'); await w(150)
@@ -99,7 +99,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-w03b-2', title: 
   ok(await ev(() => document.querySelector('.datepop .dc-head span').textContent) === 'January 2027', 'month nav')
   await page.keyboard.press('Escape'); await w(100)
   ok(!(await page.$('.datepop')), 'Esc closes pop')
-  // 오늘 칩에 당일 알림 → 9시가 지났으면 기한
+  // A same-day reminder on today's chip → overdue if past 9 o'clock
   await page.click(`.blk[data-id=b1] time[data-date="${yest}"]`); await w(150)
   await page.selectOption('.datepop select', '0'); await w(900)
   r = await ev(() => document.querySelector('.remind-btn').textContent); ok(/2/.test(r), 'second due reminder counted', r)
@@ -109,44 +109,44 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-w03b-2', title: 
   await page.keyboard.press('Escape'); await w(50)
   await page.click('.remind-banner button.primary'); await w(200)
   ok(await ev(() => document.querySelector('.remind-banner').hidden && !document.querySelector('.tnode.has-remind') && !document.querySelector('.remind-btn').hidden), 'ack hides banner, keeps sidebar entry (upcoming)')
-  // 삭제
+  // Delete
   await page.click(`.blk[data-id=b1] time[data-date="${tomorrow}"]`); await w(150)
   await page.click('.datepop .pb.danger'); await w(150)
   ok(!(await blk('b1')).html.includes(tomorrow) && !(await page.$('.datepop')), 'delete chip')
-  // 댓글 인라인 마크와 공존: 칩을 포함한 글에 마크
+  // Coexists with inline comment marks: mark text containing a chip
   r = await ev(() => { const d = document.createElement('div'); return 0 })
-  // 내보내기
+  // Export
   r = await ev(async () => { const f = await offidia.exportFiles({ format: 'md', scope: 'page' }); return typeof f[0].data === 'string' ? f[0].data : new TextDecoder().decode(f[0].data) })
   ok(r.includes('Dec 25, 2026 14:05') && !r.includes('<time') && r.includes('cc *x*'), 'md export: date text + code caption', r.slice(0, 500))
   r = await ev(async () => { const f = await offidia.exportFiles({ format: 'html', scope: 'page', images: true }); return typeof f[0].data === 'string' ? f[0].data : new TextDecoder().decode(f[0].data) })
   ok(/<time data-date="2026-12-25T14:05"[^>]*>Dec 25, 2026 14:05<\/time>/.test(r), 'html export: date', (r.match(/<time[^>]*>[^<]*<\/time>/g) || []).slice(0, 3))
   ok(/<figure style="text-align:center"><img src="data:[^"]+" alt="pic" width="240" data-align="center" style="display:block;width:240px;max-width:100%;height:auto;margin-left:auto;margin-right:auto;">/.test(r), 'html export: image width+align', (r.match(/<figure[^>]*><img (?:(?!src)[^>])*/g) || []).slice(0, 2).concat((r.match(/alt="pic"[^>]*>/) || [])))
   ok(r.includes('style="white-space:pre-wrap"') && r.includes('<p class="code-cap"><small>cc <i>x</i></small></p>'), 'html export: code wrap + caption')
-  // HTML 가져오기: 너비·정렬 되읽기
+  // HTML import: re-reading width · alignment
   r = await ev(async (html) => { const pr = offidia.importFiles([new File([html], 're.html', { type: 'text/html' })]); const tm = setInterval(() => { const b = [...document.querySelectorAll('.modal .acts button')].find((x) => /OK|Import/.test(x.textContent)); if (b) b.click() }, 100); const res = await Promise.race([pr, new Promise((r) => setTimeout(r, 4000))]); clearInterval(tm); const d = offidia.doc(); const p = d.pages[d.pages.length - 1]; return d.pages.flatMap((q) => q.blocks).filter((x) => x.type === 'image' && x.caption === 'pic').map((x) => [x.width, x.align]) }, r)
   ok(r.length === 2 && r[1][0] === 240 && r[1][1] === 'center', 'html import restores width+align', r)
   await page.keyboard.press('Control+z'); await w(200); await ev(() => { location.hash = '#p/pA' }); await w(200)
-  // 검색: 날짜 글자와 코드 캡션
+  // Search: date text and code captions
   await page.keyboard.press('Control+p'); await page.keyboard.type('Dec 25'); await w(150)
   r = await ev(() => [...document.querySelectorAll('.search .res')].map((e) => e.textContent)); ok(r.some((x) => x.includes('Dec 25')), 'search finds date text', r)
   await page.keyboard.press('Escape'); await w(80)
-  // 복제·전환
+  // Duplicate · turn
   await page.click('[data-edit="c1"]'); await page.keyboard.press('Control+d'); await w(150)
   r = (await pg('pA')).blocks.filter((x) => x.type === 'code'); ok(r.length === 2 && r[1].wrap === true && r[1].caption === 'cc <i>x</i>', 'duplicate keeps wrap/caption', r)
   await page.keyboard.press('Control+Alt+0'); await w(150)
   r = (await pg('pA')).blocks.filter((x) => x.type === 'code'); 
   const conv = (await pg('pA')).blocks.find((x) => x.html === 'a'); ok(r.length === 1 && conv && !('wrap' in conv) && !('caption' in conv), 'convert drops code props', conv)
-  // Ctrl+/ 블록 명령에 코드 항목
+  // Code item in the Ctrl+/ block command
   await page.click('[data-edit="c1"]'); await page.keyboard.press('Control+/'); await w(150); await page.keyboard.type('wrap'); await w(120)
   r = await ev(() => document.querySelector('.menu') ? document.querySelector('.menu').textContent : ''); ok(r.includes('Turn off wrap'), 'block cmd has wrap', r)
   await page.keyboard.press('Enter'); await w(150); ok(!(await blk('c1')).wrap, 'block cmd toggles wrap')
-  // ---- 잠긴 페이지
+  // ---- Locked page
   await ev(() => { location.hash = '#p/pL' }); await w(250)
   await page.click('.blk[data-id=l1] time'); await w(120)
   ok(!(await page.$('.datepop')), 'locked: chip click no pop')
   ok(await ev(() => [...document.querySelectorAll('.blk[data-id=lc] .code-tools button')].map((x) => x.textContent).join('|') === 'Copy' && !document.querySelector('.blk[data-id=li] .img-rs') && document.querySelectorAll('.blk[data-id=li] .img-tools button').length === 2), 'locked: read-only tools')
   await page.click('.blk[data-id=li] img'); await w(120); ok(!!(await page.$('.lightbox')), 'locked: lightbox works'); await page.keyboard.press('Escape'); await w(80)
-  // ---- 옆 창(peek)
+  // ---- Side peek (peek)
   await ev(() => { location.hash = '#p/pA' }); await w(250)
   await page.hover('.db[data-db="db1"] .db-tr[data-row="r1"] .db-td.title'); await page.click('.db[data-db="db1"] .db-tr[data-row="r1"] .db-open'); await w(300)
   ok(!!(await page.$('.peek')), 'peek open', r)

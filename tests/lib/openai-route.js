@@ -1,16 +1,16 @@
-// 가짜 OpenAI: 테스트는 Chat Completions 모양으로 요청을 보고 답을 만든다. 앱은 OpenAI를 Responses API(/v1/responses)로 부르므로
-// 그 요청을 Chat Completions 모양으로 바꿔 같은 처리기에 넘기고, 처리기가 준 답(JSON · SSE)을 Responses 모양으로 바꿔 돌려준다.
-// Responses API를 받지 않는 모델로 Chat Completions에 바로 오는 요청은 그대로 넘긴다.
-//   routeOpenAI(page, handler)   handler(route): route.request().postData()는 Chat Completions 본문, route.fulfill은 Chat Completions 답
-//   요청 본문에는 _api: 'responses' | 'chat'이 붙는다(어느 길로 왔는지)
+// Fake OpenAI: tests see requests in Chat Completions shape and build replies. The app calls OpenAI via the Responses API (/v1/responses), so
+// convert that request to Chat Completions shape and hand it to the same handler, then convert the handler's reply (JSON · SSE) back to Responses shape.
+// Requests arriving directly at Chat Completions for a model that does not use the Responses API pass through unchanged.
+//   routeOpenAI(page, handler)   handler(route): route.request().postData() is the Chat Completions body, route.fulfill is the Chat Completions reply
+//   The request body carries _api: 'responses' | 'chat' (which path it came through)
 
 const textOf = (c) => (typeof c === 'string' ? c : Array.isArray(c) ? c.map((x) => (x && (x.text || '')) || '').join('') : '')
 
-/** Responses 요청 본문 → Chat Completions 본문 */
+/** Responses request body → Chat Completions body */
 function toChat(body) {
   const messages = []
   const input = typeof body.input === 'string' ? [{ role: 'user', content: body.input }] : Array.isArray(body.input) ? body.input : []
-  let open = null // 도구 호출을 받는 중인 assistant 메시지
+  let open = null // assistant message receiving a tool call
   for (const it of input) {
     if (!it || typeof it !== 'object') continue
     if (it.type === 'function_call') {
@@ -31,7 +31,7 @@ function toChat(body) {
 }
 
 const ev = (o) => `event: ${o.type}\ndata: ${JSON.stringify(o)}\n\n`
-/** Chat Completions 답(JSON 또는 SSE 글) → Responses 답 */
+/** Chat Completions reply (JSON or SSE text) → Responses reply */
 function toResponses(opts) {
   if ((opts.status || 200) !== 200) return opts
   const headers = { ...(opts.headers || {}) }

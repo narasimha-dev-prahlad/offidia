@@ -1,17 +1,17 @@
-// ---- 버튼·동기화 블록 공통 -------------------------------------------------------
-// 두 블록 모두 "머리 블록 + 자식(더 깊이 들여쓴 뒤따르는 블록)" 모양이다. 자식은 페이지의 보통 블록이라
-// 편집기의 기존 조작(입력·들여쓰기·끌기·선택·붙여넣기)이 그대로 통한다.
+// ---- Button · synced block shared -------------------------------------------------------
+// Both blocks are head block + children (following blocks indented deeper). Children are ordinary page blocks, so
+// existing editor operations (typing · indenting · dragging · selecting · pasting) work as-is.
 const XTYPE_INIT = {
   button: (b) => { b.label = ''; b.icon = ''; b.actions = [] },
   synced: (b) => { b.sync = uid('s'); b.orig = true },
 }
 const XTYPE_FIELDS = ['label', 'actions', 'editing', 'sync', 'orig', 'mview']
-/** 머리 블록의 자식 구간 [시작, 끝). 페이지에 없으면 null. */
+/** Child range of head block [start, end). null if not in page. */
 function kidRange(blocks, head) {
   const i = blocks.indexOf(head)
   return i < 0 ? null : [i + 1, subtreeEnd(blocks, i)]
 }
-/** 슬래시 메뉴에서 버튼·동기화 블록 만들기 */
+/** Create button · synced block from slash menu */
 function slashExtra(t, b, el, empty) {
   let id = null
   commit(() => {
@@ -23,7 +23,7 @@ function slashExtra(t, b, el, empty) {
   if (t === 'button') openButtonConfig(id)
   else focusEditable(id, 0)
 }
-/** 화면의 묶음 테두리: 동기화 블록과 편집 중인 버튼 템플릿의 머리·자식 줄에 표시를 단다. */
+/** Screen bundle outline: marks head · child lines of synced blocks and button templates being edited. */
 function decorateGroups() {
   if (!ui.blocks) return
   const p = curPage(), edit = S.mode === 'edit'
@@ -31,27 +31,27 @@ function decorateGroups() {
   let cur = null
   const mark = (row, cls) => {
     row.classList.add(cls, cur.kind)
-    if (cur.kind === 'grp-sync') row.dataset.grp = cur.id // 마우스·캐럿에 따라 테두리와 막대를 보인다(syncUiApply)
-    row.style.setProperty('--gi', cur.vis) // 화면에서의 들여쓰기(다단의 열 안에서는 모델과 다르다)
+    if (cur.kind === 'grp-sync') row.dataset.grp = cur.id // Show outline and bar per mouse · caret (syncUiApply)
+    row.style.setProperty('--gi', cur.vis) // Screen indent (differs from model inside columns)
     row.append(h('span', { class: 'grp-frame', 'aria-hidden': 'true' }))
     cur.last = row
   }
   const close = () => { if (cur) cur.last.classList.add('grp-last'); cur = null }
-  for (const row of blockRows()) { // 다단의 열 안에 든 줄까지 문서 순서로
+  for (const row of blockRows()) { // Lines inside a column too, in document order
     row.classList.remove('grp-head', 'grp-in', 'grp-last', 'grp-sync', 'grp-tpl', 'grp-hot', 'grp-on')
     delete row.dataset.grp
     const b = blockById(row.dataset.id, p)
     if (!b) continue
     const ind = indentOf(b)
     if (cur && ind <= cur.ind) close()
-    if (cur) { if (!row.parentElement.closest('.blk.grp-in')) mark(row, 'grp-in'); continue } // 묶음 안의 다단: 다단 줄 하나에만 테두리
+    if (cur) { if (!row.parentElement.closest('.blk.grp-in')) mark(row, 'grp-in'); continue } // Columns inside bundle: outline on column line only
     const kind = b.type === 'synced' ? 'grp-sync' : b.type === 'button' && b.editing != null && edit ? 'grp-tpl' : null
     if (kind) { cur = { id: b.id, ind, vis: parseFloat(row.style.getPropertyValue('--indent')) || 0, kind, last: row }; mark(row, 'grp-head') }
   }
   close()
   syncUiApply()
 }
-/** 내보내기·복사용: 동기화 머리 블록은 빼고 자식을 한 단계 내어쓴다. 편집 중인 버튼 템플릿(버튼의 자식)은 뺀다. */
+/** Export · copy use: omit synced head block, write children one level out. Omit button template being edited (button children). */
 function exportFlatten(list) {
   if (!list.some((b) => b.type === 'synced' || (b.type === 'button' && b.editing != null))) return list
   const out = [], heads = []
@@ -67,12 +67,12 @@ function exportFlatten(list) {
   return out
 }
 
-// ---- 버튼 블록 ----------------------------------------------------------------
-// { type: 'button', label, icon, actions: [단계…], editing?: 템플릿을 펼쳐 편집 중인 단계 번호 }
-// 단계: { type: 'insert', where: 'below'|'above', blocks: [블록…] } 버튼 위/아래에 블록 묶음 넣기(노션의 템플릿 버튼)
+// ---- Button block ----------------------------------------------------------------
+// { type: 'button', label, icon, actions: [steps…], editing?: step number being edited with template expanded }
+// Step: { type: 'insert', where: 'below'|'above', blocks: [blocks…] } insert block bundle above/below button (Notion template button)
 //       { type: 'open', page } · { type: 'newpage', title, parent, open } · { type: 'url', url } · { type: 'addrow', db, title, open }
-// 누르면 단계를 차례로 실행한다(문서를 바꾸는 단계는 모두 합쳐 실행 취소 한 번). 페이지 이동은 맨 끝에 한 번.
-// 삽입 템플릿은 "템플릿 편집" 동안 버튼의 자식 블록으로 펼쳐 두고(editing), 완료하면 단계의 blocks로 접어 넣는다.
+// Clicking runs steps in order (all document-changing steps combined into one undo). Page moves once at very end.
+// Insert template stays expanded as button children during Template editing (editing); on finish folds into step blocks.
 const BTN_ACTIONS = {
   insert: { label: tt('Insert blocks'), make: () => ({ type: 'insert', where: 'below', blocks: [] }) },
   open: { label: tt('Open note'), make: () => ({ type: 'open', page: '' }) },
@@ -80,8 +80,8 @@ const BTN_ACTIONS = {
   url: { label: tt('Open URL'), make: () => ({ type: 'url', url: '' }) },
   addrow: { label: tt('Add row to database'), make: () => ({ type: 'addrow', db: '', title: '', open: false }) },
 }
-/** 제목 틀에 쓰는 날짜 자리 표시(btnFill은 한국어·영어 둘 다 알아듣는다). 안내에는 화면 언어의 것을 보인다. */
-const BTN_DATE_TAG = UI_LANG === 'ko' ? '{{날짜}}' : '{{date}}' // i18n-ignore — 입력 키워드
+/** Date placeholder in title pattern (btnFill understands Korean and English). Guide shows UI-language one. */
+const BTN_DATE_TAG = UI_LANG === 'ko' ? '{{날짜}}' : '{{date}}' // i18n-ignore — input keyword
 function normalizeButton(out) {
   delete out.html
   out.label = str(out.label)
@@ -101,9 +101,9 @@ function normalizeButton(out) {
   if (Number.isInteger(e) && out.actions[e] && out.actions[e].type === 'insert') out.editing = e; else delete out.editing
 }
 const buttonText = (b) => (b.icon ? b.icon + ' ' : '') + (b.label || tt('New button'))
-/** 보기 모드에서는 펼쳐 둔 템플릿(버튼의 자식)을 숨긴다. */
+/** In view mode hide expanded template (button children). */
 const tplHidden = (b, edit) => !edit && b.type === 'button' && b.editing != null
-/** 제목 틀의 {{날짜}} · {{시간}} 을 지금 값으로 */
+/** Title placeholders to current values: {{날짜}} · {{시간}} (also date/time) */
 const btnFill = (s) => str(s).replace(/\{\{\s*(날짜|date|시간|time)\s*\}\}/gi, (m0, k) => {
   const d = new Date(), z = (n) => String(n).padStart(2, '0')
   return /날짜|date/i.test(k) ? `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}` : `${z(d.getHours())}:${z(d.getMinutes())}`
@@ -117,7 +117,7 @@ function buttonRender(el, b, edit) {
     h('button', { onclick: () => commit(() => tplFinish(curPage(), b)) }, tt('Done'))))
   el.append(body)
 }
-/** 펼쳐 둔 템플릿(버튼의 자식)을 단계에 담을 모양으로. 동기화 블록은 참조(머리 블록)만 담는다. */
+/** Open tpl (btn kids)→step form Synced: ref (head) only  */
 function tplPack(page, b) {
   const blocks = page.blocks, r = kidRange(blocks, b), base = indentOf(b) + 1
   const slice = blocks.slice(r[0], r[1]), inSlice = new Set(slice), out = []
@@ -129,7 +129,7 @@ function tplPack(page, b) {
     const c = JSON.parse(JSON.stringify(s))
     setIndent(c, ind - base - (lift >= 0 ? 1 : 0))
     if (s.type === 'synced') {
-      // 다른 곳에도 있는 동기화 블록이면 참조만, 이 템플릿에만 있으면 보통 블록으로 풀어 담는다(내용을 잃지 않게)
+      // Elsewhere synced: ref only; local-only: plain blocks no-loss 
       if (syncFind(S.doc, s.sync).some((x) => !inSlice.has(x.head))) { delete c.orig; out.push(c); skip = ind } else lift = ind
       continue
     }
@@ -162,7 +162,7 @@ function runButton(id) {
   const changes = acts.some((a) => a.type === 'insert' || a.type === 'newpage' || a.type === 'addrow')
   if (changes && !edit) { toast(tt('This button changes the document. Press it in edit mode.'), 3500); return }
   if (changes && pageLocked(page)) { toast(tt('This note is locked. Unlock it to use buttons that change the document'), 3500); return }
-  let goTo = null, focusId = null, skipped = 0, rows = 0, below = 0 // below: 이번 실행에서 버튼 아래에 이미 넣은 블록 수(단계 순서대로 쌓이게)
+  let goTo = null, focusId = null, skipped = 0, rows = 0, below = 0 // below: count inserted so far (step order)    
   const urls = []
   const steps = () => acts.forEach((a, idx) => {
     const blocks = page.blocks, at = blocks.indexOf(b)
@@ -204,7 +204,7 @@ function runButton(id) {
   if (skipped) toast(tt('Skipped {n} steps with a missing target or no content', { n: skipped }), 3500)
   else if (rows && !goTo) toast(tt('Added {n} rows', { n: rows }))
 }
-/** 버튼 설정: 이름 · 아이콘 · 단계(추가 · 순서 · 삭제) */
+/** Button setup: name·icon·steps      */
 function openButtonConfig(id) {
   const b0 = blockById(id)
   if (!b0 || b0.type !== 'button' || S.mode !== 'edit' || $('.modal-back')) return
@@ -257,7 +257,7 @@ function openButtonConfig(id) {
     if (!draft.actions.length) list.append(h('p', null, tt('No actions yet. Add steps below. Steps run in order from top to bottom.')))
   }
   const close = () => back.remove()
-  /** 저장. tpl이 숫자면 그 단계의 템플릿을 페이지에 펼쳐 편집을 시작한다. */
+  /** Save; numeric tpl expands step to edit    */
   const finish = (tpl = null) => {
     const b = blockById(id)
     close()

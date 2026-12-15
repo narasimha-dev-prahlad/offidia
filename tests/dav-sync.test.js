@@ -1,16 +1,16 @@
-// 서버 저장(WebDAV): offidia.html을 WebDAV 서버에 올려 http(s)로 열면 그 자리에 PUT으로 저장한다(sync-dav.js).
-// 가짜 서버(http://dav.test/notes.html)를 페이지 요청 가로채기로 돌린다(네트워크를 쓰지 않는다). 실제 서버의 모양을 따른다:
-// OPTIONS의 DAV 머리글 · ETag · Last-Modified · If-Match 조건부 PUT(어긋나면 412).
-// 서버마다 다른 점도 흉내 낸다: 압축이 ETag를 바꾸는 서버("…-gzip" · W/"…"), If-Match를 맞추지 못하는 서버, ETag가 없는 서버,
-// 읽기 전용, 로그인이 필요한 서버. 로그인은 쿠키로 흉내 낸다. 브라우저가 이미 가진 HTTP 인증처럼, 인증 정보를 싣는 요청
-// (credentials: same-origin)에만 실리고 싣지 않는 요청(omit)에는 실리지 않는다.
-// 확인하는 것: 열 때 묻지 않고 잇기, 편집 → 조건부 PUT, 다른 곳의 저장 반영, 충돌, 끊기 → 다음에 열 때 잇지 않음 → 연결 안내로 다시 잇기,
-// 서버 쪽이 더 새로울 때, 업데이트가 서버에 쓰고 다시 열기, DAV가 아닌 서버, 로그인 창이 뜰 요청을 열 때 보내지 않음.
+// Server saving (WebDAV): uploading offidia.html to a WebDAV server and opening it over http(s) saves there with PUT (sync-dav.js).
+// Runs a fake server (http://dav.test/notes.html) by intercepting page requests (no network). It follows the shape of a real server:
+// DAV headers on OPTIONS · ETag · Last-Modified · conditional PUT with If-Match (412 on mismatch).
+// Also imitates how servers differ: a server whose compression changes the ETag ("…-gzip" · W/"…"), a server that cannot honor If-Match, a server without an ETag,
+// read-only servers, servers requiring login. Login is faked with cookies. Like HTTP authentication the browser already holds, credentials ride on requests
+// that carry them (credentials: same-origin) and not on requests that do not (omit).
+// What is checked: connecting without asking on open, editing → conditional PUT, reflecting saves from elsewhere, conflicts, disconnect → not reconnecting on next open → reconnect via the connect guide,
+// when the server side is newer, an update writing to the server and reopening, a non-DAV server, not sending a request that would raise a login window on open.
 const H = require('./lib/harness'), { ok, eq } = H
 const { pathToFileURL } = require('node:url')
 const IGNORE = /ERR_NAME_NOT_RESOLVED|ERR_INTERNET_DISCONNECTED|ERR_FILE_NOT_FOUND|status of (401|403|404|405|412)/
 const ORIGIN = 'http://dav.test', PAGE = ORIGIN + '/notes.html'
-const SECURE = 'https://dav.test' // File 쓰기(File System Access)는 보안 출처에서만 열린다
+const SECURE = 'https://dav.test' // File writing (File System Access) opens only on a secure origin
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 async function until(fn, ms = 9000) { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await fn()) return true; await sleep(40) } return false }
 const DOC_OPEN = 'id="offidia-doc">'
@@ -20,21 +20,21 @@ function withDoc(html, doc) { const i = html.indexOf(DOC_OPEN) + DOC_OPEN.length
 const retitle = (html, title) => { const d = docOf(html); d.title = title; d.modified = new Date().toISOString(); return withDoc(html, d) }
 const SHELL = H.targetHtml({ hook: true })
 
-// ---- 가짜 WebDAV 서버 ----
-// opt: gzipTag(GET · HEAD의 ETag 뒤에 -gzip, PUT은 원래 ETag로 맞춘다 — Apache mod_deflate) · weakTag(W/"…" — nginx gzip)
-//      brokenIfMatch(If-Match가 있으면 언제나 412) · noEtag(Last-Modified만) · putEtag(PUT 응답에 새 ETag) · readonly(PUT 403)
-//      noDav(OPTIONS 405 — DAV가 아닌 서버) · authAll(모든 요청에 로그인) · authWrite(GET · HEAD 밖의 요청에 로그인)
+// ---- Fake WebDAV server ----
+// opt: gzipTag (a -gzip after the ETag on GET · HEAD, matched with the original ETag on PUT — Apache mod_deflate) · weakTag (W/"…" — nginx gzip)
+// brokenIfMatch (always 412 when If-Match is present) · noEtag (Last-Modified only) · putEtag (a new ETag in the PUT response) · readonly (PUT 403)
+// noDav (OPTIONS 405 — not a DAV server) · authAll (login on every request) · authWrite (login on requests other than GET · HEAD)
 function fakeDav(html, opt = {}) {
   const D = { content: html, seq: 1, mtime: Date.parse('2026-12-01T00:00:00Z'), log: [], opt, beforePut: null, beforeHead: null, navContent: null }
   D.raw = () => `"t${D.seq}"`
-  D.change = (content) => { D.content = content; D.seq++; D.mtime += 1000 } // Last-Modified는 초 Unit라 바뀔 때마다 1초씩
+  D.change = (content) => { D.content = content; D.seq++; D.mtime += 1000 } // Last-Modified is in seconds, so +1s each change
   const meta = () => {
     const o = D.opt, h = { 'content-type': 'text/html; charset=utf-8', 'last-modified': new Date(D.mtime).toUTCString() }
     if (!o.noEtag) h.etag = o.gzipTag ? `"t${D.seq}-gzip"` : o.weakTag ? `W/"t${D.seq}"` : D.raw()
     return h
   }
-  const head = () => { // HEAD도 실제 서버처럼 내용의 길이를 준다(본문은 없다)
-    // 우리 PUT 바로 다음의 HEAD 앞에서만(감시의 HEAD가 아니라): PUT과 HEAD 사이에 다른 곳이 저장한 것처럼
+  const head = () => { // HEAD gives the content length like a real server (no body)
+    // Only for the HEAD right after our PUT (not the watcher's HEAD): as if saved elsewhere between PUT and HEAD
     if (D.beforeHead && D.justPut) { const f = D.beforeHead; D.beforeHead = null; f() }
     D.justPut = false
     return { ...meta(), 'content-length': String(Buffer.byteLength(D.content)) }
@@ -49,7 +49,7 @@ function fakeDav(html, opt = {}) {
     if (m === 'HEAD') return route.fulfill({ status: 200, headers: head(), body: '' })
     if (m === 'GET') return route.fulfill({ status: 200, headers: meta(), body: (req.isNavigationRequest() && D.navContent) || D.content })
     if (m === 'PUT') {
-      if (D.beforePut) { const f = D.beforePut; D.beforePut = null; f() } // What’s different에서 바로 앞서 save한 것처럼
+      if (D.beforePut) { const f = D.beforePut; D.beforePut = null; f() } // as if saved just before, from what is different
       if (o.readonly) return route.fulfill({ status: 403, body: 'read only' })
       const im = hdr['if-match']
       if (im && (o.brokenIfMatch || im !== D.raw())) return route.fulfill({ status: 412, body: 'precondition failed' })
@@ -65,7 +65,7 @@ function fakeDav(html, opt = {}) {
 }
 
 const browser = { b: null }
-// secure: https 출처에서 파일 선택 창을 남겨 둔다(파일에 쓸 수 있는 브라우저). 아니면 http에 파일 선택 창 없이(Firefox · Safari처럼)
+// secure: keeps the file picker on an https origin (a browser that can write files). Otherwise http with no picker (like Firefox · Safari)
 async function session(D, { cookie = false, secure = false } = {}) {
   if (!browser.b) browser.b = await H.chromium.launch()
   const origin = secure ? SECURE : ORIGIN
@@ -83,7 +83,7 @@ async function session(D, { cookie = false, secure = false } = {}) {
     x: (s) => page.evaluate((e) => window.__x(e), s),
     docStr: () => page.evaluate(() => JSON.stringify(window.offidia.doc())),
     addText: (t) => page.evaluate((x) => { const d = window.offidia.doc(); const p = d.pages.find((q) => q.id === d.home); p.blocks.unshift({ id: 'm-' + Math.random().toString(36).slice(2, 8), type: 'p', html: x }); return window.offidia.loadDoc(d) }, t),
-    idle: () => page.waitForFunction(() => { const s = window.offidia.status(); return !s.dirty && !window.__x('F.writing') }), // PUT 뒤 새 버전까지 읽었다
+    idle: () => page.waitForFunction(() => { const s = window.offidia.status(); return !s.dirty && !window.__x('F.writing') }), // read the new version through after the PUT
     toastText: () => page.evaluate(() => (document.querySelector('.toast:not([hidden])') || {}).textContent || ''),
     ls: (k) => page.evaluate((x) => JSON.parse(localStorage.getItem(x) || 'null'), k),
   }
@@ -91,7 +91,7 @@ async function session(D, { cookie = false, secure = false } = {}) {
 }
 
 ;(async () => {
-  // ==== 1. 기본: 열 때 묻지 않고 잇고, 편집은 조건부 PUT으로 ====
+  // ==== 1. Basic: connect without asking on open, edits are conditional PUTs ====
   {
     const D = fakeDav(SHELL)
     const T = await session(D), { page } = T
@@ -116,19 +116,19 @@ async function session(D, { cookie = false, secure = false } = {}) {
     ok(/Saved/.test(await page.textContent('.status')), 'edit: status returns to Saved', await page.textContent('.status'))
     eq('edit: no draft left once saved', await T.ls('offidia:draft:' + docOf(SHELL).docId), null)
 
-    // 두 번째 편집은 앞 PUT 뒤의 새 ETag로(PUT 응답에 ETag가 없어 HEAD로 읽었다)
+    // The second edit uses the new ETag after the first PUT (no ETag in the PUT response, so it was read with HEAD)
     const tag1 = D.raw()
     await T.addText('MARK-TWO')
     ok(await until(() => D.content.includes('MARK-TWO')), 'edit 2: saved')
     eq('edit 2: If-Match is the ETag read back after the first PUT', D.puts()[1].ifMatch, tag1)
 
-    // 다른 곳에서 저장 → 감시가 불러온다
+    // Saved elsewhere → the watcher loads it
     await T.idle()
     D.change(D.content.replace('MARK-TWO', 'MARK-REMOTE'))
     ok(await until(async () => (await T.docStr()).includes('MARK-REMOTE')), 'remote: change saved elsewhere appears here')
     ok(/Loaded changes from the server/.test(await T.toastText()), 'remote: toast says it came from the server', await T.toastText())
 
-    // 충돌: 다른 곳이 바로 앞서 저장 → 412 → 띠 → 내 버전으로 덮어쓰기
+    // Conflict: saved elsewhere just before → 412 → banner → overwrite with my version
     D.beforePut = () => D.change(D.content.replace('MARK-REMOTE', 'MARK-OTHER'))
     await T.addText('MARK-MINE')
     await page.waitForSelector('.banner:not([hidden]) button.primary')
@@ -139,23 +139,23 @@ async function session(D, { cookie = false, secure = false } = {}) {
     await page.click('.banner button.primary')
     ok(await until(() => D.content.includes('MARK-MINE') && !D.content.includes('MARK-OTHER')), 'conflict: Overwrite with my version writes my version')
 
-    // PUT 응답에 ETag가 없어 HEAD로 새 버전을 읽는 틈에 다른 곳이 (조건 없이) 저장했다 → 크기가 달라 알아채고 불러온다
+    // While reading the new version with HEAD (no ETag in the PUT response), saved elsewhere (unconditionally) → different size, noticed and loaded
     await T.idle()
     D.beforeHead = () => D.change(D.content.replace('MARK-MINE', 'MARK-SNEAK'))
     await T.addText('MARK-GAP')
     ok(await until(async () => (await T.docStr()).includes('MARK-SNEAK')), 'gap: a save between our PUT and HEAD is noticed and loaded')
     ok(D.content.includes('MARK-SNEAK'), 'gap: the sneaked-in save is not overwritten')
     await T.idle()
-    D.content = D.content.replace('MARK-SNEAK', 'MARK-MINE'); D.seq++; D.mtime += 1000 // 뒤 단계가 보는 글로 되돌린다
+    D.content = D.content.replace('MARK-SNEAK', 'MARK-MINE'); D.seq++; D.mtime += 1000 // restore the text the later step sees
     ok(await until(async () => (await T.docStr()).includes('MARK-MINE')), 'gap: back to MARK-MINE for the next steps')
 
-    // 새로고침: 편집 모드를 기억해 다시 잇고 편집 모드로
+    // Refresh: remember edit mode, reconnect and edit
     await page.waitForFunction(() => !window.offidia.status().dirty)
     await T.open()
     ok(await until(async () => { const s = await T.status(); return s.dav && s.mode === 'edit' }), 'reload: reconnects and returns to edit mode')
     ok((await T.docStr()).includes('MARK-MINE'), 'reload: page shows the saved content')
 
-    // 끊기 → 다음에 열 때 잇지 않음 → 편집하면 연결 안내 → 서버에 연결
+    // Disconnect → do not reconnect on next open → editing shows the connect guide → connect to the server
     await page.click('.status'); await page.waitForSelector('.menu.conn-menu')
     ok(/Disconnect from server/.test(await page.textContent('.menu.conn-menu')), 'menu: offers Disconnect from server')
     await page.click('.menu.conn-menu .item:has-text("Disconnect from server")')
@@ -175,7 +175,7 @@ async function session(D, { cookie = false, secure = false } = {}) {
     ok(await until(async () => { const s = await T.status(); return s.dav && s.mode === 'edit' }), 'connect dialog: connects and enters edit mode')
     eq('connect dialog: forgets the disconnected mark', await T.ls('offidia:dav-off:/notes.html'), null)
 
-    // 업데이트: 새 앱을 서버의 이 파일에 쓰고 다시 연다
+    // Update: write the new app into this file on the server and reopen
     const before = D.content
     const next = SHELL.replace('<title>', '<!-- NEW-APP-BUILD --><title>')
     await T.addText('MARK-BEFORE-UPDATE')
@@ -189,7 +189,7 @@ async function session(D, { cookie = false, secure = false } = {}) {
     await T.ctx.close()
   }
 
-  // ==== 2. 서버 쪽이 더 새로울 때: 페이지를 받은 뒤 다른 곳에서 저장했다 → 묻지 않고 불러오고, "이어 온 문서"로 보지 않는다 ====
+  // ==== 2. When the server side is newer: saved elsewhere after receiving the page → load without asking, and do not treat it as "이어 온 문서" ====
   {
     const D = fakeDav(retitle(SHELL, 'SERVER-NEWER'))
     D.navContent = SHELL
@@ -203,7 +203,7 @@ async function session(D, { cookie = false, secure = false } = {}) {
     await T.ctx.close()
   }
 
-  // ==== 3. 압축이 ETag를 바꾸는 서버(Apache mod_deflate: "…-gzip") ====
+  // ==== 3. A server whose compression changes the ETag (Apache mod_deflate: "…-gzip") ====
   {
     const D = fakeDav(SHELL, { gzipTag: true })
     const T = await session(D)
@@ -219,7 +219,7 @@ async function session(D, { cookie = false, secure = false } = {}) {
     await T.ctx.close()
   }
 
-  // ==== 4. If-Match를 맞추지 못하는 서버(W/ ETag, 조건이 있으면 언제나 412) → 쓰기 직전 확인으로 바꾼다 ====
+  // ==== 4. A server that cannot honor If-Match (W/ ETag, always 412 with a condition) → switch to a check just before writing ====
   {
     const D = fakeDav(SHELL, { weakTag: true, brokenIfMatch: true })
     const T = await session(D)
@@ -235,8 +235,8 @@ async function session(D, { cookie = false, secure = false } = {}) {
     await T.idle()
     const last = D.log.slice(D.log.indexOf(D.puts().pop()) - 1)
     ok(D.puts().pop().ifMatch === '' && last[0].m === 'HEAD', 'broken If-Match: later saves check with HEAD first, no If-Match', last.slice(0, 2))
-    // 쓰기 직전 확인도 다른 곳의 저장을 잡는다: 서버가 바뀐 뒤의 편집은 덮어쓰지 않고 충돌로 묻는다
-    // (드물게 감시가 편집보다 먼저 서버의 내용을 불러오면 그 위에 저장된다. 어느 쪽이든 다른 곳의 저장은 남는다)
+    // The pre-write check also catches a save elsewhere: an edit after the server changed becomes a conflict instead of overwriting
+    // (Rarely, if the watcher loads the server's content before the edit, saving lands on top of it. Either way the other save survives.)
     D.change(D.content.replace('MARK-W2', 'MARK-W-OTHER'))
     await T.addText('MARK-W3')
     const merged = () => D.content.includes('MARK-W-OTHER') && D.content.includes('MARK-W3')
@@ -246,7 +246,7 @@ async function session(D, { cookie = false, secure = false } = {}) {
     await T.ctx.close()
   }
 
-  // ==== 5. ETag가 없는 서버(Last-Modified만) ====
+  // ==== 5. A server without an ETag (Last-Modified only) ====
   {
     const D = fakeDav(SHELL, { noEtag: true })
     const T = await session(D)
@@ -262,7 +262,7 @@ async function session(D, { cookie = false, secure = false } = {}) {
     await T.ctx.close()
   }
 
-  // ==== 6. 읽기 전용: PUT 403 → 끊고 임시본에 남긴다 ====
+  // ==== 6. Read-only: PUT 403 → disconnect and keep a temporary copy ====
   {
     const D = fakeDav(SHELL, { readonly: true })
     const T = await session(D), { page } = T
@@ -278,7 +278,7 @@ async function session(D, { cookie = false, secure = false } = {}) {
     await T.ctx.close()
   }
 
-  // ==== 7. DAV가 아닌 서버: 잇지 않고, 쓰지 않는다 ====
+  // ==== 7. Not a DAV server: do not connect, do not write ====
   {
     const D = fakeDav(SHELL, { noDav: true })
     const T = await session(D), { page } = T
@@ -291,7 +291,7 @@ async function session(D, { cookie = false, secure = false } = {}) {
     await sleep(1500)
     eq('no DAV: nothing PUT', D.count('PUT'), 0)
     eq('no DAV: probed once', D.count('OPTIONS'), 1)
-    // 파일에 쓸 수 없는 브라우저의 Ctrl+S는 예전처럼 사본을 내려받는다(클라우드 창이 아니다)
+    // Ctrl+S in a browser that cannot write files downloads a copy as before (no cloud dialog)
     const dl = page.waitForEvent('download', { timeout: 5000 }).catch(() => null)
     await T.x('saveNow()')
     ok(await dl, 'no DAV: Ctrl+S downloads a copy')
@@ -300,7 +300,7 @@ async function session(D, { cookie = false, secure = false } = {}) {
     await T.ctx.close()
   }
 
-  // ==== 8. 로그인: 페이지도 로그인해서 열었다(브라우저가 인증 정보를 가짐) → 열 때 그대로 잇는다 ====
+  // ==== 8. Login: the page was also opened logged in (the browser holds the credentials) → connect as-is on open ====
   {
     const D = fakeDav(SHELL, { authAll: true })
     const T = await session(D, { cookie: true })
@@ -314,7 +314,7 @@ async function session(D, { cookie = false, secure = false } = {}) {
     await T.ctx.close()
   }
 
-  // ==== 9. 로그인: 읽기는 누구나, 쓰기(OPTIONS · PUT)만 로그인 → 열 때는 로그인 창이 뜰 요청을 보내지 않고, 편집할 때 묻는다 ====
+  // ==== 9. Login: read is open to anyone, writes (OPTIONS · PUT) need login → on open, send no request that would raise a login window; ask when editing ====
   {
     const D = fakeDav(SHELL, { authWrite: true })
     const T = await session(D), { page } = T
@@ -322,7 +322,7 @@ async function session(D, { cookie = false, secure = false } = {}) {
     await page.waitForFunction(() => window.__x('DAV.state') === 'auth')
     ok(!(await T.status()).connected, 'auth for writes: not connected at boot')
     ok(D.log.every((l) => l.m !== 'OPTIONS' || !l.authed) && D.count('OPTIONS') === 1, 'auth for writes: no credentialed request at boot (no browser login prompt)', D.log.map((l) => l.m))
-    await T.ctx.addCookies([{ name: 'auth', value: '1', url: ORIGIN }]) // 사용자가 브라우저 로그인 창에서 로그인한 것처럼
+    await T.ctx.addCookies([{ name: 'auth', value: '1', url: ORIGIN }]) // as if the user logged in at the browser's login window
     await page.evaluate(() => window.offidia.setMode('edit'))
     ok(await until(async () => { const s = await T.status(); return s.dav && s.mode === 'edit' }), 'auth for writes: entering edit asks the server again and connects')
     await T.addText('MARK-AUTHW')
@@ -331,7 +331,7 @@ async function session(D, { cookie = false, secure = false } = {}) {
     await T.ctx.close()
   }
 
-  // ==== 10. 파일에 쓸 수 있는 브라우저(https) · 쓰기에 로그인 · 로그인 창을 취소 → 서버에 한 번만 묻고 파일 연결 안내로 ====
+  // ==== 10. A browser that can write files (https) · login required for writes · cancel the login window → ask the server only once and go to the file connect guide ====
   {
     const D = fakeDav(SHELL, { authWrite: true })
     const T = await session(D, { secure: true }), { page } = T

@@ -1,6 +1,6 @@
-// ---- ZIP: 직접 만든 가벼운 읽기·쓰기 (내보내기·가져오기용) -----------------------------------
-// 쓰기: 저장(store) 또는 CompressionStream('deflate-raw'), CRC32 직접 계산, 이름은 UTF-8.
-// 읽기: 중앙 디렉터리 파싱(ZIP64 포함), DecompressionStream('deflate-raw'), zip 안의 zip(노션의 Part 분할).
+// ---- ZIP: hand-rolled lightweight read·write (for export·import) -----------------------------------
+// Write: store or CompressionStream('deflate-raw'), CRC32 computed directly, names in UTF-8.
+// Read: central-directory parsing (incl. ZIP64), DecompressionStream('deflate-raw'), zip-in-zip (Notion Part splits).
 const CRC_TABLE = (() => {
   const t = new Uint32Array(256)
   for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0 }
@@ -16,7 +16,7 @@ const streamOk = (name) => { try { return typeof window[name] === 'function' && 
 async function pipeBytes(u8, stream) {
   return new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(stream)).arrayBuffer())
 }
-/** files: [{ name: 'a/b.md', data: 문자열 | Uint8Array }] → zip Blob */
+/** files: [{ name: 'a/b.md', data: string | Uint8Array }] → zip Blob */
 async function zipBuild(files) {
   const parts = [], central = []
   const now = new Date(), deflate = streamOk('CompressionStream')
@@ -27,7 +27,7 @@ async function zipBuild(files) {
     const name = utf8(f.name), raw = typeof f.data === 'string' ? utf8(f.data) : f.data
     let body = raw, method = 0
     if (deflate && raw.length > 64 && !/\.(png|jpe?g|gif|webp|avif|zip)$/i.test(f.name)) {
-      try { const z = await pipeBytes(raw, new CompressionStream('deflate-raw')); if (z.length < raw.length) { body = z; method = 8 } } catch { /* 저장 방식으로 */ }
+      try { const z = await pipeBytes(raw, new CompressionStream('deflate-raw')); if (z.length < raw.length) { body = z; method = 8 } } catch { /* storage fallback */ }
     }
     const crc = crc32(raw)
     const lh = new DataView(new ArrayBuffer(30))
@@ -48,7 +48,7 @@ async function zipBuild(files) {
   end.setUint32(12, cdSize, true); end.setUint32(16, offset, true)
   return new Blob([...parts, ...central, end.buffer], { type: 'application/zip' })
 }
-/** zip 바이트 → [{ name, size, bytes(): Promise<Uint8Array> }] (폴더 항목은 뺀다) */
+/** zip bytes → [{ name, size, bytes(): Promise<Uint8Array> }] (folder entries excluded) */
 function zipRead(u8) {
   const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength)
   let e = -1
@@ -68,10 +68,10 @@ function zipRead(u8) {
     const nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true)
     const nameBytes = u8.subarray(p + 46, p + 46 + nl)
     let name
-    try { name = new TextDecoder('utf-8', { fatal: true }).decode(nameBytes) } catch { // UTF-8이 아닌 옛 한글 Windows zip
+    try { name = new TextDecoder('utf-8', { fatal: true }).decode(nameBytes) } catch { // old Korean Windows zip, not UTF-8
       try { name = new TextDecoder('euc-kr').decode(nameBytes) } catch { name = new TextDecoder().decode(nameBytes) }
     }
-    // 고친 시각: DOS 날짜 · 시각(현지), 확장 타임스탬프(0x5455, 유닉스 초)가 있으면 그것
+    // modified time: DOS date · time (local); the extended timestamp (0x5455, Unix seconds) when present
     const dt = dv.getUint16(p + 12, true), dd = dv.getUint16(p + 14, true)
     let mtime = dd ? new Date(1980 + (dd >> 9), ((dd >> 5) & 15) - 1, dd & 31, dt >> 11, (dt >> 5) & 63, (dt & 31) * 2).getTime() : 0
     for (let x = p + 46 + nl, stop = x + xl; x + 4 <= stop;) {
@@ -93,14 +93,14 @@ function zipRead(u8) {
   }
   return out
 }
-/** zip 안의 zip을 풀어 한 목록으로 (노션은 큰 내보내기를 Export-…-Part-1.zip 들로 나눈다) */
+/** Unpack a zip-in-zip into one list (Notion splits large exports into Export-…-Part-1.zip files) */
 async function zipReadDeep(u8, dir = '', depth = 0) {
   const out = []
   for (const en of zipRead(u8)) {
     const name = dir + en.name.replace(/\\/g, '/')
     if (/\.zip$/i.test(name) && depth < 3) {
       const at = name.lastIndexOf('/')
-      try { out.push(...await zipReadDeep(await en.bytes(), at < 0 ? '' : name.slice(0, at + 1), depth + 1)); continue } catch { /* zip이 아니면 그냥 파일로 */ }
+      try { out.push(...await zipReadDeep(await en.bytes(), at < 0 ? '' : name.slice(0, at + 1), depth + 1)); continue } catch { /* not a zip: keep as a plain file */ }
     }
     out.push({ name, size: en.size, mtime: en.mtime, bytes: en.bytes })
   }

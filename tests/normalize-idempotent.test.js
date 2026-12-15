@@ -1,4 +1,4 @@
-// 정규화 멱등: 여러 블록·데이터베이스가 든 문서를 loadDoc → doc → loadDoc → doc, serialize 왕복(타임스탬프와 버전 기록은 빼고 비교)
+// Normalization idempotence: a document with many blocks and databases, loadDoc → doc → loadDoc → doc, serialize round-trip (compared excluding timestamps and version history)
 const { open } = require('./lib/core-env')
 const fix = require('./lib/doc-trash-relations')
 const X = fix.pages.find((p) => p.id === 'X')

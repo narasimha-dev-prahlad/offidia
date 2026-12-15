@@ -1,10 +1,10 @@
-// ---- 날짜 멘션 · 알림 ----------------------------------------------------------------
-// 글 안의 날짜는 <time data-date="YYYY-MM-DD[THH:MM]" [data-remind="1d"]>2026년 12월 25일</time>.
-// 문서에는 늘 온전한 날짜 글자를 담고(다른 도구가 읽기 쉽게), 그릴 때 "오늘 · 내일 · 12월 25일" 같은 상대 표기로 바꿔 보여 준다.
-// 편집 모드에서는 한 덩어리(contenteditable=false)이고, 누르면 달력 팝오버가 열린다.
-// 알림(data-remind): 기준 시각(시간이 없으면 그날 오전 9시)에서 얼마나 앞서 알릴지. 확인 여부는 문서가 아니라 이 브라우저에 둔다.
+// ---- Date mentions · Reminders ----------------------------------------------------------------
+// A date in text is <time data-date="YYYY-MM-DD[THH:MM]" [data-remind="1d"]>2026년 12월 25일</time>.
+// The document always stores the full date text (easy for other tools to read); when drawn, show it as a relative label like "오늘 · 내일 · 12월 25일".
+// In edit mode it is one chunk (contenteditable=false), and clicking it opens the calendar popover.
+// Reminder (data-remind): how far ahead of the base time (9 AM that day if no time) to notify. Seen state lives in this browser, not the document.
 const REMIND_MIN = { '0': 0, '5m': 5, '10m': 10, '15m': 15, '30m': 30, '1h': 60, '2h': 120, '1d': 1440, '2d': 2880, '1w': 10080 }
-// [값, 화면 글] — 값('0', '1d' …)은 문서의 data-remind에 저장되는 키라 그대로 둔다. 'remind' 맥락: "~ 전에 알림"(지난 시각 "~ 전"과 다르게 옮긴다)
+// [value, screen text] — values ('0', '1d' …) are kept as-is as keys stored in the document's data-remind. 'remind' context: "~ 전에 알림" (translated differently from past-time "~ 전")
 const REMIND_DAY = [['0', tt('On the day (9 AM)')], ['1d', tt('1 day before (9 AM)')], ['2d', tt('2 days before (9 AM)')], ['1w', tt('1 week before (9 AM)')]]
 const REMIND_TIME = [['0', tt('At time of event')], ['5m', tt('{n} minutes before', { n: 5 }, 'remind')], ['10m', tt('{n} minutes before', { n: 10 }, 'remind')], ['15m', tt('{n} minutes before', { n: 15 }, 'remind')], ['30m', tt('{n} minutes before', { n: 30 }, 'remind')],
   ['1h', tt('{n} hours before', { n: 1 }, 'remind')], ['2h', tt('{n} hours before', { n: 2 }, 'remind')], ['1d', tt('1 day before', null, 'remind')], ['2d', tt('2 days before', null, 'remind')]]
@@ -17,7 +17,7 @@ function validDateAttr(v) {
   return !m[4] || (+m[4] < 24 && +m[5] < 60) ? v : null
 }
 const validRemind = (v, iso) => ((iso.includes('T') ? REMIND_TIME : REMIND_DAY).some(([k]) => k === v) ? v : null)
-/** 정화: 믿을 수 없는 <time> → 깨끗한 날짜 칩(속성은 날짜·알림만, 글자는 온전한 날짜). 날짜가 아니면 null. */
+/** Sanitize: untrusted <time> → clean date chip (date·reminder attributes only, full date text). null if not a date. */
 function cleanDateChip(src) {
   const iso = validDateAttr(src.getAttribute('data-date'))
   if (!iso) return null
@@ -31,7 +31,7 @@ function cleanDateChip(src) {
 const isoToDate = (iso) => { const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/); return new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0)) }
 const plusDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)
 const timeLabel = (hm) => { const [hh, mm] = hm.split(':').map(Number); return fmtHM(hh, mm) }
-/** 상대 표기: 오늘 · 내일 · 어제 · 12월 25일 · (다른 해면) 2027년 1월 3일, 시간이 있으면 뒤에 "오후 3:00" (영어: Today · Dec 25 · Jan 3, 2027 · 3:00 PM) */
+/** Relative label: 오늘 · 내일 · 어제 · 12월 25일 · (in another year) 2027년 1월 3일, append "오후 3:00" if a time is present (English: Today · Dec 25 · Jan 3, 2027 · 3:00 PM) */
 function dateLabel(iso, now = new Date()) {
   const d = isoToDate(iso)
   const diff = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5)
@@ -41,7 +41,7 @@ function dateLabel(iso, now = new Date()) {
 }
 const remindAt = (iso, rm) => new Date(isoToDate(iso.includes('T') ? iso : iso + 'T09:00').getTime() - REMIND_MIN[rm] * 60000)
 const remindText = (iso, rm) => ((iso.includes('T') ? REMIND_TIME : REMIND_DAY).find(([k]) => k === rm) || (iso.includes('T') ? REMIND_DAY : REMIND_TIME).find(([k]) => k === rm) || ['', ''])[1]
-/** 날짜 칩을 지금 날짜 기준으로 꾸민다(상대 표기, 알림 표시, 편집 모드에서는 한 덩어리). 날이 바뀌면 다시 부른다. */
+/** Decorate the date chip by the current date (relative label, reminder mark, one chunk in edit mode). Called again when the day changes. */
 function decorateDates(root, edit = S.mode === 'edit') {
   const now = new Date()
   for (const t of root.querySelectorAll('time[data-date]')) {
@@ -58,17 +58,17 @@ function decorateDates(root, edit = S.mode === 'edit') {
     if (edit && t.contentEditable !== 'false') t.contentEditable = 'false'
   }
 }
-/** '@' 뒤에 친 글자 → 날짜. 2026-12-25 · 2026.12.25 · 2026년 12월 25일 · 12/25 · 12월 25일 · 오늘/내일/어제/모레,
- *  영어 today/tomorrow/yesterday · Dec 25 · December 25 · Dec 25, 2026, 중국어 今天/明天/昨天/后天/前天 · 12月25日 · 2026年12月25日,
- *  일본어 今日/明日/昨日/明後日/一昨日(가나 きょう/あした/あす/きのう/あさって/おととい도) · 12月25日
- *  — 화면 언어와 상관없이 모두 알아듣는다. 뒤에 " 15:00"을 붙일 수 있다. */
-// [한국어, 날 수, 영어, 중국어, 일본어(띄어 쓴 여러 낱말)]
-const DAY_WORDS = [['오늘', 0, 'today', '今天', '今日 きょう'], ['내일', 1, 'tomorrow', '明天', '明日 あした あす'], ['어제', -1, 'yesterday', '昨天', '昨日 きのう'], // i18n-ignore — 입력을 알아듣는 낱말
-  ['모레', 2, '', '后天', '明後日 あさって'], ['그저께', -2, '', '前天', '一昨日 おととい']] // i18n-ignore — 입력을 알아듣는 낱말
-/** 메뉴에 보일 이름(DAY_WORDS의 날 수 → 화면 언어) */
+/** Text typed after '@' → date. 2026-12-25 · 2026.12.25 · 2026년 12월 25일 · 12/25 · 12월 25일 · 오늘/내일/어제/모레,
+ *  English today/tomorrow/yesterday · Dec 25 · December 25 · Dec 25, 2026, Chinese 今天/明天/昨天/后天/前天 · 12月25日 · 2026年12月25日,
+ *  Japanese 今日/明日/昨日/明後日/一昨日 (hiragana きょう/あした/あす/きのう/あさって/おととい also) · 12月25日
+ *  — all understood regardless of UI language. Can append " 15:00". */
+// [Korean, day offset, English, Chinese, Japanese (several space-separated words)]
+const DAY_WORDS = [['오늘', 0, 'today', '今天', '今日 きょう'], ['내일', 1, 'tomorrow', '明天', '明日 あした あす'], ['어제', -1, 'yesterday', '昨天', '昨日 きのう'], // i18n-ignore — words the input understands
+  ['모레', 2, '', '后天', '明後日 あさって'], ['그저께', -2, '', '前天', '一昨日 おととい']] // i18n-ignore — words the input understands
+/** Name shown in the menu (DAY_WORDS day offset → UI language) */
 const dayWordLabel = (d) => (d === 0 ? tt('Today') : d === 1 ? tt('Tomorrow') : d === -1 ? tt('Yesterday') : d === 2 ? tt('Day after tomorrow') : tt('Day before yesterday'))
 const EN_MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december']
-/** 영어 달 이름(앞 세 글자 이상): 'dec' · 'dec.' · 'december' → 12, 아니면 0 */
+/** English month name (first 3+ letters): 'dec' · 'dec.' · 'december' → 12, else 0 */
 const enMonthOf = (w) => { w = str(w).toLowerCase().replace(/\.$/, ''); return w.length >= 3 ? EN_MONTHS.findIndex((m) => m.startsWith(w)) + 1 : 0 }
 function parseMentionDate(s, now = new Date()) {
   s = str(s).trim().toLowerCase()
@@ -84,7 +84,7 @@ function parseMentionDate(s, now = new Date()) {
   else if ((m = s.match(/^([a-z]+\.?)\s*(\d{1,2})(?:st|nd|rd|th)?(?:,?\s*(\d{4}))?$/)) && enMonthOf(m[1])) day = `${m[3] || now.getFullYear()}-${pad2(enMonthOf(m[1]))}-${pad2(m[2])}` // Dec 25 · December 25 · Dec 25, 2026
   return day ? validDateAttr(day + time) : null
 }
-/** 멘션(@) 메뉴의 날짜 항목. 날짜를 치는 중(@2026-1… · @Dec …)이면 메뉴가 닫히지 않게 안내 항목을 둔다. */
+/** Date items in the mention (@) menu. While typing a date (@2026-1… · @Dec …), add a hint item so the menu does not close. */
 function mentionDateItems(q, ctx) {
   const ql = q.trim().toLowerCase(), now = new Date()
   const item = (label, iso) => ({ date: true, label, icon: '📅', hint: fmtDate(iso), action: () => insertDateChip(ctx, iso) })
@@ -99,16 +99,16 @@ function dateChipClick(e) {
   const chip = e.target.closest && e.target.closest('time[data-date]')
   if (!chip || !ui.page.contains(chip)) return false
   const el = editableOf(chip)
-  if (S.mode !== 'edit' || pageLocked() || !el || !el.isContentEditable) return false // 보기 모드·잠긴 페이지·뒤 페이지: 읽기만
+  if (S.mode !== 'edit' || pageLocked() || !el || !el.isContentEditable) return false // View mode·locked page·page behind: read only
   e.preventDefault()
   openDateChipPop(chip)
   return true
 }
-/** 칩을 누르면: 달력으로 날짜 바꾸기, 시간, 알림, 삭제. 바꿀 때마다 실행 취소 한 번. */
+/** On chip click: change date via calendar, time, reminder, delete. One undo per change. */
 function openDateChipPop(chip) {
   const el = editableOf(chip)
   if (!el || pageLocked()) return
-  let view = null // 보고 있는 달의 1일
+  let view = null // 1st of the viewed month
   const cur = () => (document.contains(chip) ? validDateAttr(chip.getAttribute('data-date')) : null)
   const apply = (iso, rm) => {
     if (!cur() || !validDateAttr(iso)) return closePop()
@@ -150,7 +150,7 @@ function openDateChipPop(chip) {
         popBtn(tt('Set to today'), () => { view = null; apply(withTime(today), rm) }),
         popBtn(tt('🗑 Delete'), () => { closePop(); if (cur()) { domEdit(el, () => chip.remove()); checkReminders(); if (el.isContentEditable) el.focus({ preventScroll: true }) } }, 'danger')))
   }, { cls: 'datepop', focus: '.dc-day.on', onClose: () => {
-    // 닫으면 캐럿을 칩 바로 뒤로 돌려놓는다(이어서 글을 쓸 수 있게)
+    // On close, return the caret right behind the chip (to keep writing)
     if (!document.contains(chip) || !el.isContentEditable || S.mode !== 'edit') return
     el.focus({ preventScroll: true })
     const c = document.createRange()
@@ -161,21 +161,21 @@ function openDateChipPop(chip) {
   } })
 }
 
-// 알림: 문서의 모든 날짜 칩을 훑어 기한이 된 것을 앱 안 배너 · 사이드바(🔔 알림, 페이지 옆 점) · (권한이 있으면) 브라우저 알림으로 알린다.
+// Reminders: scan all date chips in the document and notify due ones via the in-app banner · sidebar (🔔 reminders, dot beside page) · browser notification (if permitted).
 const RM = { all: [], due: [], sig: '', timer: 0, tick: 0 }
 const remindSeenKey = () => 'offidia:remind-seen:' + S.doc.docId
-/** [{ key, pageId, blockId, iso, rm, at, text }] — 시간순 */
+/** [{ key, pageId, blockId, iso, rm, at, text }] — chronological */
 function collectReminders() {
-  const out = [], dup = new Set() // 동기화 블록의 사본처럼 같은 글·같은 날짜는 한 번만
+  const out = [], dup = new Set() // Same text·date counted once, like copies in synced blocks
   const tplEd = tplEditIds()
   for (const p of S.doc.pages) if (!p.tpl && !tplEd.has(p.id)) {
-    const pr = typeof cleanRemind === 'function' ? cleanRemind(p.remind) : null // 페이지 알림: 노트·할 일 페이지 전체
+    const pr = typeof cleanRemind === 'function' ? cleanRemind(p.remind) : null // Page reminder: whole note·todo page
     if (pr) out.push({ key: `page:${p.id}|${pr.date}|${pr.rm}`, pageId: p.id, blockId: null, iso: pr.date, rm: pr.rm, at: remindAt(pr.date, pr.rm).getTime(), text: '' })
     for (const b of p.blocks || []) {
-      if (b.type === 'todo' && b.checked) continue // 끝난 할 일은 칩·구조화 알림 모두 끈다
+      if (b.type === 'todo' && b.checked) continue // Finished todos disable both chip and structured reminders
       const tr = b.type === 'todo' && typeof cleanRemind === 'function' ? cleanRemind(b.remind) : null
       if (tr) { const bt = htmlToText(b.html || '').replace(/\s+/g, ' ').trim(); dup.add(`${tr.date}|${tr.rm}|${bt}`); out.push({ key: `${b.id}|${tr.date}|${tr.rm}|todo`, pageId: p.id, blockId: b.id, iso: tr.date, rm: tr.rm, at: remindAt(tr.date, tr.rm).getTime(), text: bt.length > 60 ? bt.slice(0, 60) + '…' : bt }) }
-      for (const html of blockHtmls(b)) { // 글 · 캡션 · 표의 칸
+      for (const html of blockHtmls(b)) { // Text · caption · table cell
     if (typeof html !== 'string' || !html.includes('data-remind')) continue
     const d = INERT.createElement('div')
     d.innerHTML = html
@@ -192,13 +192,13 @@ function collectReminders() {
   }
   return out.sort((a, b) => a.at - b.at)
 }
-/** 기한이 된 알림을 다시 계산하고 화면(배너 · 사이드바 · 칩 색)에 반영한다. 확인한 알림과 30일 넘게 지난 알림은 빼 둔다. */
+/** Recompute due reminders and reflect on screen (banner · sidebar · chip color). Exclude seen reminders and those over 30 days past. */
 function checkReminders() {
   if (!S.doc || !ui.remindBtn) return
   const now = Date.now(), seen = lsGet(remindSeenKey(), {}) || {}
   RM.all = collectReminders()
   RM.due = RM.all.filter((r) => r.at <= now && now - r.at < 30 * 864e5 && seen[r.key] !== 'a')
-  // 브라우저 알림은 알림마다 한 번만
+  // Browser notification only once per reminder
   let changed = false
   for (const r of RM.due) {
     if (seen[r.key]) continue
@@ -206,7 +206,7 @@ function checkReminders() {
     changed = true
     if ('Notification' in window && Notification.permission === 'granted') {
       const p = pageById(r.pageId)
-      try { new Notification(`🔔 ${dateLabel(r.iso)} · ` + ((p && p.title) || tt('Untitled')), { body: r.text, tag: r.key }) } catch { /* 지원하지 않는 환경 */ }
+      try { new Notification(`🔔 ${dateLabel(r.iso)} · ` + ((p && p.title) || tt('Untitled')), { body: r.text, tag: r.key }) } catch { /* unsupported environment */ }
     }
   }
   const alive = new Set(RM.all.map((r) => r.key))
@@ -237,7 +237,7 @@ function renderReminderUi() {
   ui.remindBadge.textContent = n ? String(n) : ''
   markReminderTree()
 }
-/** 사이드바 트리에서 기한이 된 알림이 있는 페이지(보이지 않으면 가장 가까운 조상)에 점을 찍는다. */
+/** Dot pages with due reminders in the sidebar tree (nearest visible ancestor if page not visible). */
 function markReminderTree() {
   if (!ui.tree || !RM.due.length) return
   const nodes = new Map($$('.tnode', ui.tree).map((n) => [n.dataset.id, n]))
@@ -261,7 +261,7 @@ function gotoReminder(r) {
   if (!pageById(r.pageId)) return
   if (sideNarrow()) setSideHidden(true)
   if (r.pageId !== S.pageId) go(r.pageId)
-  if (r.blockId) jumpToBlock(r.blockId) // 페이지 알림은 블록이 없다
+  if (r.blockId) jumpToBlock(r.blockId) // Page reminders have no block
 }
 function openReminderList(anchor) {
   const now = Date.now()
@@ -274,7 +274,7 @@ function openReminderList(anchor) {
     ...(!due.length && !next.length ? [{ label: tt('No reminders'), off: true }] : []),
   ], { keyboard: true, cls: 'inbox-menu' })
 }
-/** 부팅 때 한 번: 이모지 짧은 이름을 사전에 더하고, 알림 확인을 시작한다. */
+/** Once at boot: add emoji short names to the dictionary, start reminder checking. */
 function initInputExtras() {
   emojiShortNames()
   changeHooks.push(() => { clearTimeout(RM.timer); RM.timer = setTimeout(checkReminders, 600) })
@@ -282,7 +282,7 @@ function initInputExtras() {
   RM.tick = setInterval(checkReminders, 20000)
   checkReminders()
 }
-/** 고른 날짜를 글자가 아니라 날짜 칩(<time data-date>)으로 넣는다. iso: 'YYYY-MM-DD' 또는 'YYYY-MM-DDTHH:MM' */
+/** Insert the chosen date as a date chip (<time data-date>), not text. iso: 'YYYY-MM-DD' or 'YYYY-MM-DDTHH:MM' */
 function insertDateChip(ctx, iso) {
   const el = ctx.el
   if (!document.contains(el) || !validDateAttr(iso) || pageLocked()) return
@@ -293,7 +293,7 @@ function insertDateChip(ctx, iso) {
     const chip = document.createElement('time')
     chip.setAttribute('data-date', iso)
     chip.textContent = fmtDate(iso)
-    const sp = document.createTextNode(' ') // 칩 뒤에 캐럿이 설 자리
+    const sp = document.createTextNode(' ') // Place for the caret behind the chip
     r.insertNode(sp)
     r.insertNode(chip)
     decorateDates(el)

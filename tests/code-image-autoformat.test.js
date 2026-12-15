@@ -1,4 +1,4 @@
-// 코드 캡션 · 줄 바꿈, 이미지 크기 · 정렬 · 라이트박스, 슬래시 색, 자동 바꿈
+// Code caption · line breaks, image size · alignment · lightbox, slash colors, auto-replace
 const H = require('./lib/harness'), { chromium, ok } = H
 H.prep({'test.html':'empty'})
 const fs = require('fs'), path = require('path'), os = require('os')
@@ -30,14 +30,14 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-w03b', title: 'T
   const blocks = async () => (await ev(() => offidia.doc())).pages[0].blocks
   try {
   ok(await ev((d) => offidia.loadDoc(JSON.stringify(d)), DOC), 'loadDoc')
-  // 보기 모드: 복사 버튼만, 이미지 클릭 → 라이트박스
+  // View mode: copy button only, image click → lightbox
   ok(await ev(() => [...document.querySelectorAll('.blk[data-id=c1] .code-tools button')].map((b) => b.textContent).join('|')) === 'Copy', 'view: copy only')
   await page.click('.blk[data-id=i1] img'); await w(100)
   ok(!!(await page.$('.lightbox')), 'view: click image opens lightbox')
   await page.keyboard.press('Escape'); await w(50)
   ok(!(await page.$('.lightbox')), 'Esc closes lightbox')
   await ev(() => offidia.setMode('edit')); await w(200)
-  // ---- 코드 ----
+  // ---- Code ----
   await page.hover('.blk[data-id=c1] .body')
   await w(250)
   ok(await ev(() => getComputedStyle(document.querySelector('.blk[data-id=c1] .code-tools')).opacity) === '1', 'code tools visible on hover')
@@ -56,20 +56,20 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-w03b', title: 'T
   ok((await blk('c1')).caption === 'Code Description → x', 'code caption saved (auto text works in caption)', (await blk('c1')).caption)
   r = await ev(() => { const c = document.querySelector('.blk[data-id=c1] .code-cap').getBoundingClientRect(), b = document.querySelector('.blk[data-id=c1] .body').getBoundingClientRect(); return [c.top >= b.bottom - 1, Math.abs(c.left - b.left) < 6, getComputedStyle(document.querySelector('.blk[data-id=c1] .code-cap')).fontFamily !== getComputedStyle(document.querySelector('.blk[data-id=c1] .body>.txt')).fontFamily] })
   ok(r.every(Boolean), 'caption below code, normal font', r)
-  // 코드 안에서는 자동 바꿈·이모지 없음
+  // No auto-replace or emoji inside code
   await page.click('.blk[data-id=c2] .body>.txt'); await page.keyboard.press('Control+End'); await page.keyboard.type(' -> :smile: --'); await w(150)
   ok((await blk('c2')).text.endsWith(' -> :smile: --'), 'no auto text in code block', (await blk('c2')).text)
-  // 블록 메뉴에 코드 항목
+  // Code items in the block menu
   await page.keyboard.press('Escape'); await w(80)
   await ev(() => document.querySelector('.g-handle') && 0)
-  // ---- 이미지 ----
+  // ---- Images ----
   await page.hover('.blk[data-id=i1] img'); await w(250)
   ok(await ev(() => getComputedStyle(document.querySelector('.blk[data-id=i1] .img-tools')).opacity) === '1', 'image tools on hover')
   await page.click('.blk[data-id=i1] .img-tools button[title="Align center"]'); await w(100)
   ok((await blk('i1')).align === 'center', 'align center saved')
   r = await ev(() => { const f = document.querySelector('.blk[data-id=i1] .img-frame').getBoundingClientRect(), g = document.querySelector('.blk[data-id=i1] figure').getBoundingClientRect(); return Math.abs((f.left + f.right) / 2 - (g.left + g.right) / 2) })
   ok(r < 2, 'image centered', r)
-  // 크기 조절 (가운데 정렬: 양쪽으로)
+  // Resize (center-aligned: both sides)
   let box = await (await page.$('.blk[data-id=i1] .img-rs.r')).boundingBox()
   const w0 = await ev(() => document.querySelector('.blk[data-id=i1] .img-frame').getBoundingClientRect().width)
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down(); await page.mouse.move(box.x - 100, box.y + 50, { steps: 5 }); await page.mouse.up(); await w(150)
@@ -102,16 +102,16 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-w03b', title: 'T
   await page.hover('.blk[data-id=i1] img'); await w(200)
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('.blk[data-id=i1] .img-tools button[title="Download"]')])
   ok(/\.svg$/.test(dl.suggestedFilename()), 'download', dl.suggestedFilename())
-  // 메뉴 통합
+  // Unified menu
   await page.hover('.blk[data-id=i1] img'); await w(200)
   await page.click('.blk[data-id=i1] .img-tools button[title^="Image menu"]'); await w(150)
   r = await ev(() => document.querySelector('.menu') ? document.querySelector('.menu').textContent : '')
   ok(['Replace image', 'Align center', 'Original size', 'Caption', 'View full screen', 'Download'].every((x) => r.includes(x)), 'block menu has image items', r.slice(0, 300))
   await page.click('.menu .item:has-text("Original size")'); await w(100)
   ok(!(await blk('i1')).width, 'reset width')
-  // HTML 내보내기
+  // HTML export
   await ev(() => { const S = offidia.doc() ; return 0 })
-  // ---- 슬래시 색 ----
+  // ---- Slash colors ----
   const typeIn = async (id, text) => { await page.click(`.blk[data-id=${id}] .txt`); await w(150); await page.keyboard.press('End'); await page.keyboard.type(text); await w(120) }
   await typeIn('b1', ' /Red'); 
   r = await ev(() => document.querySelector('.menu .item.active') ? document.querySelector('.menu .item.active').textContent : null)
@@ -129,7 +129,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-w03b', title: 'T
   await page.keyboard.press('Control+z'); await w(100)
   ok((await blk('b1')).color === 'red_bg', 'undo color')
   await page.keyboard.type('/Heading 1'); await w(120); r = await ev(() => document.querySelector('.menu .item.active').textContent); ok(r.includes('Heading 1'), 'normal slash still first', r); await page.keyboard.press('Escape'); await w(50)
-  // ---- 자동 바꿈 ----
+  // ---- Auto-replace ----
   await typeIn('b2', 'a->b <- c <-> d => e -- f'); 
   ok((await blk('b2')).html === 'a→b ← c ↔ d ⇒ e — f', 'auto text', (await blk('b2')).html)
   await page.keyboard.type(' ->'); await w(80); await page.keyboard.press('Backspace'); await w(120)
@@ -143,7 +143,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-w03b', title: 'T
   ok((await blk('b3')).html.includes('-&gt;') && !(await blk('b3')).html.includes('→'), 'no auto text in inline code', (await blk('b3')).html)
   await typeIn('b4', '---'); 
   ok((await blk('b4')).type === 'divider', '--- still makes divider', await blk('b4'))
-  // ---- 이모지 ----
+  // ---- Emoji ----
   await typeIn('b5', ':sm'); 
   r = await ev(() => document.querySelector('.menu') ? [...document.querySelectorAll('.menu .item')].map((x) => x.textContent) : null)
   ok(r && r.length > 1 && r[0].includes(':sm'), 'emoji popup', r)
@@ -157,7 +157,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-w03b', title: 'T
   b = await blk('b5'); ok(b.html.endsWith(' 👍 ❤️ 😍 10:30: :zzqq:'), 'more shortcodes', b.html)
   await page.keyboard.type(' :하'); await w(150)
   ok(!!(await page.$('.menu')), 'korean query popup'); await page.keyboard.press('Escape')
-  // 직렬화 왕복
+  // Serialization round-trip
   const d1 = await ev(() => offidia.docText())
   const pg = () => ev(() => JSON.stringify(offidia.doc().pages.map((p) => p.blocks))); const p1 = await pg(); ok(await ev((t) => offidia.loadDoc(t), d1) && (await pg()) === p1, 'roundtrip stable')
   r = await blk('c1'); ok(r.wrap === true && r.caption, 'code props survive', r)

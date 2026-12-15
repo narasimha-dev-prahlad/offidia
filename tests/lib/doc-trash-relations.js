@@ -1,4 +1,4 @@
-// cross-trash-relations.test.js 의 문서(fixture)
+// Document (fixture) for cross-trash-relations.test.js
 const V = (id, type, extra = {}) => ({ id, name: id, type, sorts: [], filters: [], hidden: [], widths: {}, ...extra })
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
 module.exports = { format: 'offidia/notes', version: 1, docId: 'm9', title: 'X', home: 'home', assets: { a1: PNG }, pages: [

@@ -1,10 +1,10 @@
-// 사이드바 구획(노션처럼): 머리 줄에 마우스를 올리면 ↗ · ••• · +, 머리를 누르면 접고 펴기(페이지 구획 포함),
-// 구획 메뉴(정렬 · 표시 개수 · 위/아래로 이동 · 사이드바에서 숨기기), 넘친 줄의 "More", 라이브러리(탭 · 찾기 · 정렬 · 다시 추가)
+// Sidebar sections (like Notion): hovering a head row shows ↗ · ••• · +, clicking the head folds/unfolds (including the Pages section),
+// section menu (sort · visible count · move up/down · hide from sidebar), "More" for overflow rows, library (tabs · search · sort · add back)
 const H = require('./lib/harness'), { ok, eq } = H
 ;(async () => {
   const { browser, page, errs } = await H.open({ kind: 'empty+hook', edit: true })
   const ev = (f, a) => page.evaluate(f, a)
-  const app = (src) => page.evaluate((s) => window.__ev(s), src) // 앱 스코프에서 평가
+  const app = (src) => page.evaluate((s) => window.__ev(s), src) // evaluate in app scope
   const cur = () => ev(() => decodeURIComponent(location.hash.slice(3)))
   const secs = () => ev(() => [...document.querySelectorAll('.side-scroll > .side-sec')].map((s) => s.dataset.sec))
   const treeTop = () => ev(() => [...document.querySelectorAll('.tree .tnode[data-id]')].filter((n) => n.style.getPropertyValue('--d') === '0').map((n) => n.dataset.id))
@@ -13,55 +13,55 @@ const H = require('./lib/harness'), { ok, eq } = H
   const openSecMenu = async (sec) => { await page.hover(head(sec)); await page.click(`${head(sec)} .sl-menu`) }
   const pick = async (label) => { await page.click(`.menu .item:has(.lb:text-is("${label}"))`) }
 
-  // 준비: 최상위 페이지를 7개 더(수정 시각을 하나씩 다르게), 즐겨찾기 둘
+  // Setup: 7 more top-level pages (distinct modified times), two favorites
   await app(`commit(() => {
     for (let i = 1; i <= 7; i++) { const p = newPage('Add ' + i); p.id = 'x' + i; p.updated = new Date(Date.UTC(2026, 0, i)).toISOString(); S.doc.pages.push(p) }
   })`)
   await page.click('.fav-btn')
   await page.click('.tree .tnode[data-id="p-demo"]'); await page.click('.fav-btn')
-  await app(`pageById('p-start').updated = new Date(Date.UTC(2025, 0, 1)).toISOString()`) // Favorites를 켤 때 Current page의 수정 시각이 바뀐다: Starts with Page를 가장 오래된 것으로
-  eq('구획: Favorites · Recent · Page 차례', await secs(), ['fav', 'recent', 'pages'])
-  ok(await ev(() => getComputedStyle(document.querySelector('.side-scroll')).overflowY === 'auto' && [...document.querySelectorAll('.side-sec, .tree')].every((el) => getComputedStyle(el).overflowY === 'visible')), '구획들은 한 스크롤 안에 선다')
+  await app(`pageById('p-start').updated = new Date(Date.UTC(2025, 0, 1)).toISOString()`) // Turning Favorites on changes the current page's modified time: start with the oldest page
+  eq('Sections: Favorites · Recent · Pages order', await secs(), ['fav', 'recent', 'pages'])
+  ok(await ev(() => getComputedStyle(document.querySelector('.side-scroll')).overflowY === 'auto' && [...document.querySelectorAll('.side-sec, .tree')].every((el) => getComputedStyle(el).overflowY === 'visible')), 'Sections live in one scroll area')
 
-  // 머리 줄: 평소에는 단추가 숨고, 마우스를 올리면 바탕과 함께 나온다
+  // Head row: buttons hidden normally, appear with the background on hover
   const look = (sec) => ev((s) => { const el = document.querySelector(s); return { bg: getComputedStyle(el).backgroundColor, a: getComputedStyle(el.querySelector('.sl-a')).opacity, fold: getComputedStyle(el.querySelector('.fold')).opacity,
     btns: [...el.querySelectorAll('.sl-a button')].filter((b) => getComputedStyle(b).display !== 'none').map((b) => b.title) } }, head(sec))
   await page.mouse.move(700, 450)
   let l = await look('fav')
-  ok(l.a === '0' && l.fold === '0' && l.bg === 'rgba(0, 0, 0, 0)', '머리 줄: 평소에는 단추 · 화살표가 숨고 바탕이 없다', l)
+  ok(l.a === '0' && l.fold === '0' && l.bg === 'rgba(0, 0, 0, 0)', 'Head row: buttons and arrow hidden, no background normally', l)
   await page.hover(head('fav')); await page.waitForTimeout(200)
   l = await look('fav')
-  ok(l.a === '1' && l.fold === '1' && l.bg !== 'rgba(0, 0, 0, 0)', '머리 줄: 마우스를 올리면 바탕 · 화살표 · 단Add 나온다', l)
-  eq('Favorites 머리: ↗ · •••', l.btns, ['Open in Library', 'Section options'])
+  ok(l.a === '1' && l.fold === '1' && l.bg !== 'rgba(0, 0, 0, 0)', 'Head row: background, arrow, and buttons appear on hover', l)
+  eq('Favorites head: ↗ · •••', l.btns, ['Open in Library', 'Section options'])
   await page.hover(head('pages')); await page.waitForTimeout(200)
-  eq('Page 머리: ↗ · ••• · +', (await look('pages')).btns, ['Open in Library', 'Section options', 'New note'])
+  eq('Pages head: ↗ · ••• · +', (await look('pages')).btns, ['Open in Library', 'Section options', 'New note'])
 
-  // 페이지 구획 접기 · 펴기(브라우저에 기억)
+  // Fold/unfold the Pages section (remembered in the browser)
   await page.click(head('pages'))
-  ok(await ev(() => !document.querySelector('.side-sec[data-sec="pages"] .tree') && !document.querySelector('.side-sec[data-sec="pages"] .tnode')), 'Page 머리를 누르면 트리가 접힌다')
-  ok(await ev(() => document.querySelector('.side-label[data-sec="pages"] .sl-name').getAttribute('aria-expanded')) === 'false', '접힌 머리: aria-expanded=false')
-  ok(await ev(() => JSON.parse(localStorage.getItem('offidia:side-fold')).pages === true), '접힘을 기억한다')
-  // 접힌 동안 오른쪽 클릭 메뉴의 이름 바꾸기는 자리가 없는 트리 줄이 아니라 누른 자리에 붙는다
+  ok(await ev(() => !document.querySelector('.side-sec[data-sec="pages"] .tree') && !document.querySelector('.side-sec[data-sec="pages"] .tnode')), 'Clicking the Pages head folds the tree')
+  ok(await ev(() => document.querySelector('.side-label[data-sec="pages"] .sl-name').getAttribute('aria-expanded')) === 'false', 'Folded head: aria-expanded=false')
+  ok(await ev(() => JSON.parse(localStorage.getItem('offidia:side-fold')).pages === true), 'Fold state remembered')
+  // While folded, Rename in the right-click menu attaches at the clicked position, not a nonexistent tree row
   const favRow = await page.locator('.side-sec[data-sec="fav"] .tnode[data-id="p-start"]').boundingBox()
   await page.mouse.click(favRow.x + 80, favRow.y + 15, { button: 'right' })
   await page.click('.menu .item:has-text("Rename")')
   const popTop = await ev(() => { const p = document.querySelector('.dbpop'); return p ? p.getBoundingClientRect().top : -1 })
-  ok(popTop > favRow.y, '접힌 트리 대신 누른 자리에 Rename 창', { popTop, row: favRow.y })
+  ok(popTop > favRow.y, 'Rename window at the clicked spot instead of the folded tree', { popTop, row: favRow.y })
   await page.keyboard.press('Escape')
   await page.click(head('pages'))
-  ok(await ev(() => !!document.querySelector('.side-sec[data-sec="pages"] > .tree .tnode[data-id="p-start"]')), '다시 누르면 트리가 펴진다')
+  ok(await ev(() => !!document.querySelector('.side-sec[data-sec="pages"] > .tree .tnode[data-id="p-start"]')), 'Clicking again unfolds the tree')
 
-  // 즐겨찾기 머리의 ↗ → 라이브러리(즐겨찾기 탭)
+  // Favorites head ↗ → Library (Favorites tab)
   await page.hover(head('fav')); await page.click(`${head('fav')} [title="Open in Library"]`)
   await page.waitForSelector('.modal.lib')
-  ok(await ev(() => document.querySelector('.lib-tabs [aria-selected="true"]').dataset.sec) === 'fav', '↗: 그 구획의 탭으로 Library가 열린다')
-  eq('Library Favorites: Favorites 차례', await ev(() => [...document.querySelectorAll('.lib-row')].map((r) => r.dataset.id)), ['p-start', 'p-demo'])
+  ok(await ev(() => document.querySelector('.lib-tabs [aria-selected="true"]').dataset.sec) === 'fav', '↗: Library opens on that section tab')
+  eq('Library Favorites: favorites order', await ev(() => [...document.querySelectorAll('.lib-row')].map((r) => r.dataset.id)), ['p-start', 'p-demo'])
   await page.click('.lib-tabs [data-sec="pages"]')
   const all = await ev(() => [...document.querySelectorAll('.lib-row')].map((r) => r.dataset.id))
-  ok(all.length === 10 && all.includes('x7') && all.includes('p-demo'), 'Library Page: 트리의 All pages(하위 Contains)', all)
+  ok(all.length === 10 && all.includes('x7') && all.includes('p-demo'), 'Library Pages: tree all pages (includes descendants)', all)
   await page.fill('.lib input[type="search"]', 'Add 3')
   eq('Library: Search by title', await ev(() => [...document.querySelectorAll('.lib-row')].map((r) => r.dataset.id)), ['x3'])
-  ok(await ev(() => document.querySelector('.lib-row mark').textContent) === 'Add', '찾은 낱말 Show')
+  ok(await ev(() => document.querySelector('.lib-row mark').textContent) === 'Add', 'Found word shown')
   await page.fill('.lib input[type="search"]', '')
   await page.selectOption('.lib select', 'edited')
   const byEdit = await ev(() => [...document.querySelectorAll('.lib-row')].map((r) => r.dataset.id))
@@ -71,87 +71,87 @@ const H = require('./lib/harness'), { ok, eq } = H
   await page.focus('.lib input[type="search"]')
   await page.keyboard.press('ArrowDown')
   const second = await ev(() => document.querySelectorAll('.lib-row')[1].dataset.id)
-  ok(await ev(() => document.querySelectorAll('.lib-row')[1].classList.contains('active')), '↓로 Next 줄')
+  ok(await ev(() => document.querySelectorAll('.lib-row')[1].classList.contains('active')), 'Next row with ↓')
   await page.keyboard.press('Enter')
-  ok(await cur() === second && !(await page.$('.modal.lib')), 'Enter로 그 Page를 열고 Library를 닫는다', await cur())
+  ok(await cur() === second && !(await page.$('.modal.lib')), 'Enter opens that page and closes Library', await cur())
 
-  // 구획 메뉴: 페이지 구획
+  // Section menu: Pages section
   await openSecMenu('pages')
   let items = await menuItems()
   eq('Page Section options', items.map((i) => i.t), ['Sort', 'Show', 'Move up', 'Move down', 'Hide from sidebar'])
-  ok(items[3].off && !items[2].off, '맨 아래 구획: Move down은 꺼져 있다')
-  ok(await ev(() => document.querySelector('.side-label[data-sec="pages"] .sl-menu').getAttribute('aria-expanded')) === 'true', '메뉴가 떠 있는 동안 머리 줄을 켜 둔다')
+  ok(items[3].off && !items[2].off, 'Last section: Move down is off')
+  ok(await ev(() => document.querySelector('.side-label[data-sec="pages"] .sl-menu').getAttribute('aria-expanded')) === 'true', 'Head row stays on while its menu is open')
   await pick('Sort')
   items = await menuItems()
-  eq('Sort 고르기: Manual이 Default', items.map((i) => [i.t, i.on]), [['Manual', true], ['Last edited', false]])
+  eq('Sort pick: Manual is default', items.map((i) => [i.t, i.on]), [['Manual', true], ['Last edited', false]])
   await pick('Last edited')
-  eq('Last edited순: Top level Page가 수정 시각 차례로', (await treeTop()).slice(0, 3), ['x7', 'x6', 'x5'])
-  ok((await treeTop()).at(-1) === 'p-start', '가장 오래 전에 고친 Page가 맨 아래')
-  ok(await ev(() => JSON.parse(localStorage.getItem('offidia:side-secs')).sort.pages === 'edited'), 'Sort을 기억한다')
+  eq('Last edited order: top-level pages by modified time', (await treeTop()).slice(0, 3), ['x7', 'x6', 'x5'])
+  ok((await treeTop()).at(-1) === 'p-start', 'Oldest-edited page last')
+  ok(await ev(() => JSON.parse(localStorage.getItem('offidia:side-secs')).sort.pages === 'edited'), 'Sort remembered')
   await openSecMenu('pages'); await pick('Sort'); await pick('Manual')
-  eq('Manual: Document 차례로 돌아온다', (await treeTop()).slice(0, 2), ['p-start', 'x1'])
+  eq('Manual: back to document order', (await treeTop()).slice(0, 2), ['p-start', 'x1'])
 
-  // 표시 개수 → "More"
+  // Visible count → "More"
   await openSecMenu('pages'); await pick('Show')
-  eq('Show 고르기: Page는 All가 Default', (await menuItems()).map((i) => [i.t, i.on]), [['5 items', false], ['10 items', false], ['15 items', false], ['20 items', false], ['All', true]])
+  eq('Show pick: All is default for Pages', (await menuItems()).map((i) => [i.t, i.on]), [['5 items', false], ['10 items', false], ['15 items', false], ['20 items', false], ['All', true]])
   await pick('5 items')
-  eq('Show 5개: Top level 다섯 줄만', await treeTop(), ['p-start', 'x1', 'x2', 'x3', 'x4'])
-  ok(await ev(() => document.querySelector('.tree .side-more').textContent) === '3 more', '넘친 Count를 알리는 "More" 줄')
+  eq('Show 5: only five top-level rows', await treeTop(), ['p-start', 'x1', 'x2', 'x3', 'x4'])
+  ok(await ev(() => document.querySelector('.tree .side-more').textContent) === '3 more', '"More" row announces the overflow count')
   await page.click('.tree .side-more')
   await page.waitForSelector('.modal.lib')
-  ok(await ev(() => document.querySelector('.lib-tabs [aria-selected="true"]').dataset.sec) === 'pages', '"More"는 Library의 그 구획으로')
+  ok(await ev(() => document.querySelector('.lib-tabs [aria-selected="true"]').dataset.sec) === 'pages', '"More" goes to that Library section')
   await page.keyboard.press('Escape')
   await openSecMenu('pages'); await pick('Show'); await pick('All')
-  ok(await ev(() => !document.querySelector('.tree .side-more')) && (await treeTop()).length === 8, 'All: "More"가 사라진다')
+  ok(await ev(() => !document.querySelector('.tree .side-more')) && (await treeTop()).length === 8, 'All: "More" disappears')
 
-  // 최근 구획: 기본 5개
+  // Recent section: 5 by default
   for (const id of ['x1', 'x2', 'x3', 'x4', 'x5', 'x6', 'x7']) await page.click(`.tree .tnode[data-id="${id}"]`)
   const recent = await ev(() => [...document.querySelectorAll('.side-sec[data-sec="recent"] .tnode')].map((n) => n.dataset.id))
-  eq('Recent: Current page를 빼고 다섯 줄', recent, ['x6', 'x5', 'x4', 'x3', 'x2'])
-  ok(await ev(() => /^\d+ more$/.test(document.querySelector('.side-sec[data-sec="recent"] .side-more').textContent)), 'Recent에도 "More"')
+  eq('Recent: five rows excluding the current page', recent, ['x6', 'x5', 'x4', 'x3', 'x2'])
+  ok(await ev(() => /^\d+ more$/.test(document.querySelector('.side-sec[data-sec="recent"] .side-more').textContent)), 'Recent also has "More"')
 
-  // 위/아래로 이동
+  // Move up/down
   await openSecMenu('fav')
-  ok((await menuItems())[1].off, 'top level 구획: Move up은 꺼져 있다')
+  ok((await menuItems())[1].off, 'Top-level section: Move up is off')
   await pick('Move down')
-  eq('Move down: Favorites가 Recent Move down', await secs(), ['recent', 'fav', 'pages'])
+  eq('Move down: Favorites moves below Recent', await secs(), ['recent', 'fav', 'pages'])
   await openSecMenu('pages'); await pick('Move up')
-  eq('Move up: Page가 Favorites Move up', await secs(), ['recent', 'pages', 'fav'])
-  ok(await ev(() => !!document.querySelector('.side-sec[data-sec="pages"] > .tree .tnode')), '옮긴 Page 구획에도 트리가 그대로')
+  eq('Move up: Pages moves above Favorites', await secs(), ['recent', 'pages', 'fav'])
+  ok(await ev(() => !!document.querySelector('.side-sec[data-sec="pages"] > .tree .tnode')), 'Tree intact in the moved Pages section')
 
-  // 사이드바에서 숨기기 → 되돌리기, 라이브러리에서 다시 추가
+  // Hide from sidebar → undo, add back from Library
   await openSecMenu('recent'); await pick('Hide from sidebar')
-  eq('Hide: Recent 구획이 사라진다', await secs(), ['pages', 'fav'])
-  ok((await ev(() => document.querySelector('.toast').textContent)).includes('add it back from Library'), '숨긴 뒤 알림')
+  eq('Hide: Recent section disappears', await secs(), ['pages', 'fav'])
+  ok((await ev(() => document.querySelector('.toast').textContent)).includes('add it back from Library'), 'Toast after hiding')
   await page.click('.toast .toast-act')
-  eq('Undo: 제자리로', await secs(), ['recent', 'pages', 'fav'])
+  eq('Undo: back in place', await secs(), ['recent', 'pages', 'fav'])
   await openSecMenu('pages'); await pick('Hide from sidebar')
-  eq('Page 구획도 숨길 수 있다', await secs(), ['recent', 'fav'])
+  eq('Pages section can also be hidden', await secs(), ['recent', 'fav'])
   await page.click('.side-btn.side-lib')
   await page.waitForSelector('.modal.lib')
-  eq('Library 탭은 구획 차례', await ev(() => [...document.querySelectorAll('.lib-tabs button')].map((b) => b.dataset.sec)), ['recent', 'pages', 'fav'])
+  eq('Library tabs in section order', await ev(() => [...document.querySelectorAll('.lib-tabs button')].map((b) => b.dataset.sec)), ['recent', 'pages', 'fav'])
   await page.click('.lib-tabs [data-sec="pages"]')
-  ok(await ev(() => document.querySelector('.lib-pin').textContent) === 'Add to sidebar', '숨긴 구획 탭: Add to sidebar 단추')
+  ok(await ev(() => document.querySelector('.lib-pin').textContent) === 'Add to sidebar', 'Hidden section tab: Add to sidebar button')
   await page.click('.lib-pin')
-  ok(await ev(() => document.querySelector('.lib-pin').textContent) === 'Hide from sidebar', 'Add하면 단Add 바뀐다')
-  // 라이브러리의 별: 즐겨찾기 켜고 끄기
+  ok(await ev(() => document.querySelector('.lib-pin').textContent) === 'Hide from sidebar', 'Adding changes the button')
+  // Library star: toggle favorite
   await page.hover('.lib-row[data-id="x3"]')
   await page.click('.lib-row[data-id="x3"] .lib-star')
-  ok(await app(`isFav(pageById('x3'))`) && await ev(() => document.querySelector('.lib-row[data-id="x3"] .lib-star').classList.contains('on')), 'Library의 별로 Favorites')
+  ok(await app(`isFav(pageById('x3'))`) && await ev(() => document.querySelector('.lib-row[data-id="x3"] .lib-star').classList.contains('on')), 'Favorite via the library star')
   await page.keyboard.press('Escape')
-  eq('다시 Add한 구획이 원래 자리에', await secs(), ['recent', 'pages', 'fav'])
-  ok(await ev(() => !!document.querySelector('.side-sec[data-sec="fav"] .tnode[data-id="x3"]')), 'Favorites 구획에 바로 보인다')
+  eq('Re-added section back in its original place', await secs(), ['recent', 'pages', 'fav'])
+  ok(await ev(() => !!document.querySelector('.side-sec[data-sec="fav"] .tnode[data-id="x3"]')), 'Immediately visible in the Favorites section')
 
-  // 페이지 머리의 +: 최상위에 새 페이지
+  // Pages head +: new page at top level
   const n0 = await app('S.doc.pages.length')
   await page.hover(head('pages')); await page.click(`${head('pages')} [title="New note"]`)
-  ok(await app('S.doc.pages.length') === n0 + 1 && await app('!curPage().parent'), '+: Top level에 New note를 만들어 연다')
+  ok(await app('S.doc.pages.length') === n0 + 1 && await app('!curPage().parent'), '+: creates and opens a new note at top level')
 
-  // 보기 모드: +는 숨고 ↗ · •••는 그대로
+  // View mode: + hidden, ↗ · ••• unchanged
   await ev(() => offidia.setMode('view'))
   await page.waitForFunction(() => offidia.status().mode === 'view')
   await page.hover(head('pages')); await page.waitForTimeout(150)
-  eq('Views 모드: New note 단추는 숨는다', (await look('pages')).btns, ['Open in Library', 'Section options'])
+  eq('View mode: New note button hidden', (await look('pages')).btns, ['Open in Library', 'Section options'])
   await ev(() => offidia.setMode('edit'))
 
   ok(!errs.length, 'no page errors', errs)

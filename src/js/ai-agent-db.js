@@ -1,17 +1,17 @@
-// ---- AI 에이전트: 데이터베이스 도구 (만들기 · 속성 · 행 · 보기) -------------------------------------
-// ai-agent.js의 도구 목록에 더한다(aiAddTools). DB 모듈(DB_TYPES · VIEW_TYPES …) 뒤에 읽힌다.
-// · 바꾸기는 앱의 편집 함수를 그대로 쓴다: 값 setPropVal · setRelation, 속성 renameProp · convertProp · deleteProp · pairRelation ·
-//   assignUniqueIds, 보기 makeView · ensureViewDeps, 행 insertRowPage · trashRows. 그래서 양방향 관계 · ID 번호 · 자동화 · 하위 항목이
-//   사용자가 화면에서 바꾼 것과 같게 맞춰진다.
-// · 모델이 쓰는 모양: 속성은 이름(또는 id), 선택 · 상태 값은 옵션 이름, 다중 선택은 이름 배열, 관계형은 대상 행 id나 제목 배열,
-//   날짜는 'YYYY-MM-DD' · 'YYYY-MM-DDTHH:mm' · '시작/끝', 체크박스는 true/false, 파일은 링크 배열.
-// · 잠긴 데이터베이스는 앱과 같이 행(값)은 바꿀 수 있고 속성 · 보기 구조는 바꾸지 않는다. 잠긴 행 페이지는 바꾸지 않는다.
-// · prep은 문서를 바꾸지 않는다(새 DB는 초안 객체로 만들어 두고 apply에서 문서에 넣는다. 새 선택 옵션도 apply에서 만든다).
+// ---- AI agent: database tools (create · properties · rows · views) -------------------------------------
+// Adds to the tool list in ai-agent.js (aiAddTools). Loaded after the DB modules (DB_TYPES · VIEW_TYPES …).
+// · Writes use the app's edit functions as-is: values setPropVal · setRelation, properties renameProp · convertProp · deleteProp · pairRelation ·
+//   assignUniqueIds, views makeView · ensureViewDeps, rows insertRowPage · trashRows. So two-way relations · ID numbers · automations · sub-items
+//   match what the user changes on screen.
+// · Shape the model writes: properties by name (or id), select · status values by option name, multi-select as an array of names, relation as target row id or title array,
+//   dates are 'YYYY-MM-DD' · 'YYYY-MM-DDTHH:mm' · 'start/end' (start/end), checkbox is true/false, files are an array of links.
+// · A locked database can change rows (values) as in the app, but cannot change property · view structure. Locked row pages are not changed.
+// · prep does not change the document (a new DB is built as a draft object and put into the document in apply; new select options are also created in apply).
 const AI_DB_PROP_TYPES = Object.keys(DB_TYPES).filter((t) => t !== 'title')
 const AI_VIEW_TYPES = Object.keys(VIEW_TYPES)
-const AI_DB_ROW_MAX = 200 // 한 번에 더하거나 고치는 행 수
+const AI_DB_ROW_MAX = 200 // Number of rows added or fixed at once
 
-// ---- 찾기 · 읽기 ----
+// ---- Find · Read ----
 function aiDb(id, { structure = false } = {}) {
   const p = aiLivePage(id)
   if (!p.db) throw aiErr(`Note "${titleOf(p)}" is not a database.` + (isRowPage(p) ? ` It is a row of database ${p.parent}.` : ''))
@@ -19,7 +19,7 @@ function aiDb(id, { structure = false } = {}) {
   if (structure && dbLocked(p.id)) throw aiErr(`Database "${titleOf(p)}" is locked: its rows can change but not its properties or views. Ask the user to unlock it.`)
   return p
 }
-/** 속성: id, 이름, 대소문자를 무시한 이름 순으로 찾는다 */
+/** Find by id · name · ignore case  */
 function aiFindProp(props, key) {
   const k = str(key).trim()
   return props.find((x) => x.id === k) || props.find((x) => x.name === k) || props.find((x) => x.name.toLowerCase() === k.toLowerCase()) || null
@@ -33,7 +33,7 @@ const aiOptNames = (p) => propOpts(p).map((o) => o.name).join(', ') || '(none)'
 function aiPropInfo(p, dbp) {
   const o = { id: p.id, name: p.name, type: p.type }
   if (p.options) o.options = p.options.map((x) => (p.type === 'status' ? { name: x.name, group: statusGroup(x) } : x.name))
-  if (p.type === 'person') o.people = peopleOf().slice(0, 100).map((x) => x.name) // 고를 수 있는 사람(문서의 구성원)
+  if (p.type === 'person') o.people = peopleOf().slice(0, 100).map((x) => x.name) // Selectable people  
   if (p.format && p.format !== 'number') o.number_format = p.format
   if (p.type === 'formula') o.expression = p.expr
   if (p.type === 'relation') { const t = dbPageOf(p.db); o.relation_database_id = p.db; if (t) o.relation_database = t.title || ''; o.two_way = !!pairOf(p) }
@@ -50,7 +50,7 @@ function aiPropInfo(p, dbp) {
   if (READONLY_TYPES.has(p.type) || p.type === 'button') o.read_only = true
   return o
 }
-/** 행 값 → 모델이 읽을 값(비었으면 undefined) */
+/** Row→model val, empty=undefined */
 function aiRowValue(row, p) {
   if (p.type === 'button' || isEmptyVal(row, p)) return undefined
   const v = propVal(row, p)
@@ -65,7 +65,7 @@ function aiRowValue(row, p) {
     case 'files': return v.map((f) => (f.src.startsWith('asset:') ? { name: f.name } : { name: f.name, url: f.src }))
     case 'created_time': case 'last_edited_time': return str(v)
     case 'title': case 'text': case 'url': case 'email': case 'phone': return str(v)
-    default: return valText(row, p) // 수식 · 롤업 · ID: 보이는 글자
+    default: return valText(row, p) // Formula·rollup·ID   
   }
 }
 function aiRowInfo(dbp, row) {
@@ -82,8 +82,8 @@ function aiFilterInfo(dbp, list) {
     return { property: p ? p.name : n.prop, operator: n.op, ...(value !== '' && value != null ? { value } : null) }
   })
 }
-// 보기의 세부 설정(앱이 저장하는 모양 그대로): 열 너비 · 열 순서 · 계산 · 그룹 방식 · 하위 그룹 · 페이지 열기 방식 · 카드 · 차트 · 폼 · 타임라인 …
-// 속성은 모델과 이름으로 주고받는다(aiMapViewProps가 이름 ↔ id를 바꾼다)
+// View details: col width·order·calc·group·sub-group·page open·cards·charts·forms·timeline …    
+// Props exchanged by name (aiMapViewProps:name↔id)
 const AI_VIEW_SETTINGS = ['widths', 'order', 'calc', 'colCalc', 'groupCfg', 'subGroup', 'subGroupCfg', 'open', 'card', 'cover', 'feed', 'chart', 'form', 'timeline', 'sub']
 function aiMapViewProps(st, f) {
   const o = cloneJson(st)
@@ -126,7 +126,7 @@ function aiViewInfo(dbp, v) {
   if (st) o.settings = st
   return o
 }
-/** 행 템플릿 · 자동화 · 하위 항목 · 종속성 */
+/** Row tpl·auto·sub·deps     */
 function aiDbExtrasInfo(dbp) {
   const o = {}, tpls = dbTemplates(dbp), sub = subCfg(dbp), dep = depCfg(dbp)
   if (tpls.length) o.row_templates = tpls.map((t) => ({ id: t.id, title: t.title || '', ...(dbp.db.defaultTemplate === t.id ? { default: true } : null) }))
@@ -136,7 +136,7 @@ function aiDbExtrasInfo(dbp) {
   if (dep) o.dependencies = { blocked_by_property: dep.bp.name, blocking_property: dep.sp.name, shift: dep.shift, weekends: dep.weekends, ...(dbp.db.deps.date ? { date_property: (propById(dbp, dbp.db.deps.date) || {}).name } : null) }
   return o
 }
-/** read_page가 데이터베이스에 돌려주는 것: 속성 · 보기 · 행(문서 순서, 넘치면 next_offset) */
+/** read_page DB: props·views·rows (doc order,next_offset if more) */
 function aiDbInfo(dbp, offset) {
   const rows = dbRows(dbp), from = Math.max(0, Math.floor(Number(offset)) || 0), out = []
   let used = 0, i = from
@@ -155,8 +155,8 @@ function aiDbInfo(dbp, offset) {
   }
 }
 
-// ---- 값 ----
-/** 모델이 준 값 → 속성 값. dry면 확인만 하고 문서를 바꾸지 않는다(새 선택 옵션을 만들지 않는다). 빈 값은 지우기(null) */
+// -- Value --
+/** Model→prop val. dry: check (no doc/new-opt change). Empty clears (null)   */
 function aiValue(p, v, ctx, dry) {
   if (p.type === 'button' || READONLY_TYPES.has(p.type)) throw aiErr(`"${p.name}" is a ${p.type} property; its value is computed and cannot be set.`)
   if (v == null || v === '' || (Array.isArray(v) && !v.length)) return p.type === 'checkbox' ? false : null
@@ -186,7 +186,7 @@ function aiValue(p, v, ctx, dry) {
       if (!list || list.some((x) => !x)) throw bad('a list of option names')
       return dry ? list : [...new Set(list)].map((n) => optionByName(p, n, true).id)
     }
-    case 'person': { // 구성원 이름(없는 이름은 구성원을 더한다)
+    case 'person': { // Member name (add new)  
       const list = Array.isArray(v) ? v.map(one) : typeof v === 'string' ? v.split(/\s*,\s*/) : null
       if (!list || list.some((x) => !x)) throw bad('a list of people names')
       return dry ? list : [...new Set(list.map((n) => personByName(n, true).id))]
@@ -214,7 +214,7 @@ function aiValue(p, v, ctx, dry) {
   }
   throw aiErr(`"${p.name}" (${p.type}) cannot be set.`)
 }
-/** commit 안에서: 값들을 행에 넣는다. fresh(새 행)면 화면의 "새로 만들기"처럼 바로 넣고(편집 자동화 없이), 아니면 setPropVal */
+/** In commit: put vals in rows. fresh like "새로 만들기" (no edit autos); else setPropVal   */
 function aiSetValues(dbp, row, values, ctx, fresh) {
   for (const [k, v] of Object.entries(values)) {
     const p = aiProp(dbp, k)
@@ -229,7 +229,7 @@ function aiSetValues(dbp, row, values, ctx, fresh) {
     }
   }
 }
-/** 미리보기의 값 글자 */
+/** Preview val*/
 function aiShow(p, v) {
   if (v == null || v === '' || (Array.isArray(v) && !v.length)) return tt('(empty)')
   if (typeof v === 'boolean') return v ? '✓' : '✗'
@@ -240,7 +240,7 @@ function aiShow(p, v) {
 }
 const aiCell = (s) => aiClip(String(s), 60).replace(/\|/g, '\\|').replace(/\s*\n\s*/g, ' ')
 const aiPrev = (md) => mdToBlocks(md, { join: true })
-/** 행 목록 → 미리보기 표(Markdown) */
+/** Rows→preview table (MD) */
 function aiRowsTable(dbp, specs) {
   const tp = propById(dbp, 'title'), cols = []
   for (const s of specs) for (const k of Object.keys(s.values)) { const p = aiProp(dbp, k); if (p.type !== 'title' && !cols.includes(p)) cols.push(p) }
@@ -252,7 +252,7 @@ function aiRowsTable(dbp, specs) {
   }
   return lines.join('\n') + (specs.length > 30 ? '\n\n' + tt('…and {n} more rows', { n: specs.length - 30 }) : '') + (cols.length > shown.length ? '\n\n' + tt('({n} more properties)', { n: cols.length - shown.length }) : '')
 }
-/** 모델이 준 행들 확인(dry). update면 row_id로 기존 행을 찾는다 */
+/** Validate rows (dry);update: find by row_id  */
 function aiRowSpecs(dbp, rows, ctx, update) {
   if (!Array.isArray(rows) || !rows.length) throw aiErr('rows is empty.')
   if (rows.length > AI_DB_ROW_MAX) throw aiErr(`At most ${AI_DB_ROW_MAX} rows per call.`)
@@ -273,7 +273,7 @@ function aiRowSpecs(dbp, rows, ctx, update) {
     return { row, values, markdown: str(r.markdown) }
   })
 }
-/** 행 템플릿 찾기: id 또는 이름. 'none'이면 템플릿 없이 */
+/** Row template: id/name. none=no tpl  */
 function aiRowTemplate(dbp, key) {
   const k = str(key).trim()
   if (!k) return null
@@ -282,7 +282,7 @@ function aiRowTemplate(dbp, key) {
   if (!t) throw aiErr(`No row template ${JSON.stringify(k)} in "${titleOf(dbp)}". Templates: ${list.map((x) => `${x.title || tt('Untitled')} (${x.id})`).join(', ') || 'none'}.`)
   return t.id
 }
-/** commit 안에서: 새 행들을 넣는다(템플릿 · ID 번호 · 양방향 관계 · 추가 자동화). opt.after: 이 행 뒤, opt.start: 맨 앞, 없으면 끝 */
+/** In commit: insert rows (tpl·ID·2-way·extra autos).after:opt.after, start:opt.start, else end  */
 function aiInsertRows(dbp, specs, ctx, opt = {}) {
   const ids = []
   const first = opt.start ? dbRows(dbp)[0] : null
@@ -302,8 +302,8 @@ function aiInsertRows(dbp, specs, ctx, opt = {}) {
   return ids
 }
 
-// ---- 속성 정의 ----
-/** 옵션 목록(이름 또는 {name, color, group}) → 옵션 객체들. 있던 옵션(같은 이름)은 id를 이어받는다 */
+// ---- Props ----
+/** Options(names or {name,color,group})→option objs Same-name keeps id */
 function aiOptions(list, p, keep = []) {
   if (!Array.isArray(list)) throw aiErr(`options of "${p.name}" must be a list.`)
   const seen = new Set()
@@ -339,7 +339,7 @@ const AI_PROP_PARAMS = {
   button_label: { type: 'string', description: 'For button: the text on the button.' },
   button_action: { type: 'object', description: 'For button: {"kind": "set", "sets": [{"property": "Status", "value": "Done"}]} (values: option names; checkbox true|false|toggle; date today|now|clear|YYYY-MM-DD; number N, +N, -N), {"kind": "open"} (opens the row), or {"kind": "url", "url": "https://…/{{Property}}"}.' },
 }
-/** 새 속성 하나(초안 객체). c = { dbId, props: 지금까지의 속성(새로 만든 것 포함), names: 쓰는 이름 Set } */
+/** One new property (draft object). c = { dbId, props: properties so far (including newly created ones), names: Set of names in use } */
 function aiNewProp(s, c) {
   if (!isObj(s)) throw aiErr('Each property must be an object like {"name": "...", "type": "..."}.')
   const name = str(s.name).trim().slice(0, 100)
@@ -352,7 +352,7 @@ function aiNewProp(s, c) {
   c.names.add(name)
   return p
 }
-/** 속성의 유형별 필드를 s대로 채운다(p는 초안 또는 바꿀 속성의 사본). fresh: 새 속성(유형별 기본값을 넣는다) */
+/** Fill prop type fields per s (p=draft/copy); fresh: +type defaults  */
 function aiPropFields(p, s, c, fresh) {
   const type = p.type
   if (s.options != null) { if (!OPTION_TYPES.has(type)) throw aiErr(`options apply only to select, multi_select and status ("${p.name}" is ${type}).`); p.options = aiOptions(s.options, p, p.options || []) }
@@ -393,7 +393,7 @@ function aiPropFields(p, s, c, fresh) {
     if (s.button_action != null || fresh) p.action = aiButtonAction(s.button_action, c.props)
   }
 }
-/** 버튼 속성의 동작: { kind: set | open | url, sets: [{ property, value }], url } → 앱의 action(속성 id · 옵션 id) */
+/** Button prop action: {kind:set|open|url,sets:[{property,value}],url}→app action (prop id·option id) */
 function aiButtonAction(a, props) {
   if (a == null) return normAction(null)
   if (!isObj(a) || !['set', 'open', 'url'].includes(a.kind)) throw aiErr('button_action must be {"kind": "set", "sets": [{"property", "value"}]}, {"kind": "open"} or {"kind": "url", "url": "https://… {{Property}}"}.')
@@ -413,7 +413,7 @@ function aiButtonAction(a, props) {
   })
   return normAction({ kind: 'set', sets })
 }
-/** 식들이 지금 속성 이름으로 읽히는지(행 없이 확인) */
+/** Exprs by cur names (no rows) */
 function aiCheckFormulas(props, list) {
   for (const p of list) {
     if (p.type !== 'formula' || !p.expr) continue
@@ -427,7 +427,7 @@ function aiPropLine(p, extra = '') {
   const fx = p.type === 'formula' ? `: \`${p.expr}\`` : ''
   return `${p.name} (${aiTypeLabel(p.type)}${opts}${fx})${extra}`
 }
-/** 보기 정의 확인 → 보기에 넣을 필드. base가 있으면 그 보기를 고친다. props: 속성 목록(새 DB면 초안) */
+/** Check view def→fields. base: fix it. props:list (draft, new DB)   */
 function aiViewSpec(dbp, s, base) {
   if (!isObj(s)) throw aiErr('Each view must be an object.')
   const out = {}
@@ -483,7 +483,7 @@ function aiFilters(dbp, list, depth) {
       else if (kind === 'option' || kind === 'multi') {
         const n = String(raw).trim()
         if (PERSON_TYPES.has(p.type)) { const u = personByName(n); if (!u) throw aiErr(`"${n}" is not a person in this document (${aiOptNames(p)}).`); value = u.id }
-        else if (p.type === 'status' && STATUS_GROUPS[n] && !optionByName(p, n, false)) value = 'g:' + n // 상태 그룹으로 거르기
+        else if (p.type === 'status' && STATUS_GROUPS[n] && !optionByName(p, n, false)) value = 'g:' + n // Status grp 
         else { const o = optionByName(p, n, false); if (!o) throw aiErr(`"${n}" is not an option of "${p.name}" (${aiOptNames(p)}).`); value = o.id }
       } else if (kind === 'date') { const d = String(raw).trim(); value = d === 'today' ? 'today' : parseDateLoose(d); if (!value) throw aiErr(`Filter on "${p.name}" needs a date (YYYY-MM-DD or "today").`) }
       else value = String(raw)
@@ -491,7 +491,7 @@ function aiFilters(dbp, list, depth) {
     return { prop: p.id, op, value }
   })
 }
-/** commit 안에서: 보기 필드를 넣고 보기에 필요한 속성을 맞춘다 */
+/** In commit: put view fields+fit needs  */
 function aiApplyView(dbp, v, s) {
   if (s.type && s.type !== v.type) { if (!s.name && v.name === VIEW_TYPES[v.type].label) v.name = VIEW_TYPES[s.type].label; v.type = s.type }
   if (s.name) v.name = s.name
@@ -508,7 +508,7 @@ function aiApplyView(dbp, v, s) {
   }
   ensureViewDeps(dbp.db, v)
 }
-/** 보기 한 줄 설명: 이름 — 종류 · 필터 · 정렬 · 그룹 … (v: 고치는 보기, 없으면 새 보기) */
+/** View: name — kind·filter·sort·group… (v=fixed, none=new)  */
 function aiViewLine(dbp, v, s) {
   const bits = []
   const pn = (id) => (aiFindProp(dbp.db.props, id) || {}).name || id
@@ -525,7 +525,7 @@ function aiViewLine(dbp, v, s) {
 }
 const aiCountRows = (dbp, test) => dbRows(dbp).filter(test).length
 
-// ---- 도구 ----
+// -- Tools -- 
 const AI_ROW_ITEM = { type: 'object', properties: {
   title: { type: 'string' },
   values: { type: 'object', description: 'Property name → value. select/status: option name; multi_select: list of names; person: list of people names (the document\'s members); date: "YYYY-MM-DD", "YYYY-MM-DDTHH:mm" or "start/end"; checkbox: true/false; number: number; relation: list of row ids or titles; files: list of links. null clears a value.' } } }
@@ -563,7 +563,7 @@ aiAddTools([
       if (a.inline && !parent) throw aiErr('inline needs parent_id.')
       if (a.inline && pageLocked(parent)) throw aiErr(`Note "${titleOf(parent)}" is locked.`)
       if (a.properties != null && !Array.isArray(a.properties)) throw aiErr('properties must be a list.')
-      // 초안 DB: 문서에 넣지 않고 만들어 확인한다(apply가 이 객체를 넣는다)
+      // Draft DB: make+check,not in doc(apply adds)
       const page = newPage(title, parent ? parent.id : null)
       page.blocks = []
       const icon = aiIcon(a.icon)
@@ -577,7 +577,7 @@ aiAddTools([
       page.db = normalizeDb({ props: cloneJson(props), views: [] })
       if (Array.isArray(a.views) && a.views.length) page.db.views = a.views.map((s) => { const sp = aiViewSpec(page, s, null), v = makeView(sp.type || 'table', page.db.props); aiApplyView(page, v, sp); return v })
       else if (a.views != null && !Array.isArray(a.views)) throw aiErr('views must be a list.')
-      // 행 값은 초안 DB의 속성으로 확인한다(관계형은 이미 있는 DB의 행만)
+      // Row vals/draft DB (rels: existing rows) 
       const rowSpecs = a.rows != null ? aiRowSpecs(page, a.rows, ctx, false) : []
       const lines = ['**' + tt('Property', null, 'props') + '**', '', ...page.db.props.map((p) => '- ' + (p.type === 'title' ? tt('{name} (title)', { name: p.name }) : aiPropLine(p, pairs.some((q) => q.id === p.id) ? ' · ' + tt('two-way') : ''))), '', '**' + tt('View', null, 'views') + '**: ' + page.db.views.map((v) => aiViewLine(page, null, { name: v.name, type: v.type })).join(', ')]
       if (rowSpecs.length) lines.push('', '**' + tt('{n} rows', { n: rowSpecs.length }) + '**', '', aiRowsTable(page, rowSpecs))
@@ -680,7 +680,7 @@ aiAddTools([
       for (const k of ['add', 'update', 'delete']) if (a[k] != null && !Array.isArray(a[k])) throw aiErr(`${k} must be a list.`)
       const adds = a.add || [], ups = a.update || [], dels = a.delete || []
       if (!adds.length && !ups.length && !dels.length) throw aiErr('Nothing to change: give add, update or delete.')
-      // 바꾼 뒤의 모습을 사본에 만들어 확인한다(속성 이름 · 식 · 롤업이 서로를 가리킬 수 있다)
+      // Changed copy+check (names/exprs/rollups xref)       
       const after = cloneJson(dbp.db.props)
       const c = { dbId: dbp.id, props: after, names: new Set(after.map((p) => p.name)) }
       const lines = [], ops = []
@@ -736,7 +736,7 @@ aiAddTools([
             for (const { p, s, x, name } of upd) {
               if (name != null && name !== p.name) renameProp(dbp, p, name)
               if (x.type !== p.type) { convertProp(dbp, p, x.type); viewsAfterConvert(dbp, p) }
-              if (s.options != null) { // 이름으로 맞춘다(유형을 바꾸며 값에서 만든 옵션도 이어받게). 색 · 그룹은 준 것만 바꾼다
+              if (s.options != null) { // By name; keep made opts. Color/group: if given     
                 const cur = p.options || [], want = new Map(s.options.map((o) => (isObj(o) ? [str(o.name).trim(), o] : [str(o).trim(), {}])))
                 const next = x.options.map((o) => {
                   const m = cur.find((n) => n.name === o.name), w = want.get(o.name) || {}
@@ -810,8 +810,8 @@ aiAddTools([
   },
 ])
 
-// ---- 자동화 · 하위 항목/종속성 · 행 다루기 · 행 템플릿 · CSV ----
-/** 모델이 준 자동화 → 앱의 자동화(이름 → id). base가 있으면 그것을 고친다 */
+// -- Autos·subs/deps·rows·row tpl·CSV --         
+/** Model autos → app autos (name→id). base:fix it */
 function aiAutoSpec(dbp, s, base) {
   if (!isObj(s)) throw aiErr('Each automation must be an object.')
   const out = base ? cloneJson(base) : { id: uid('au'), name: '', trigger: { type: 'add' }, actions: [] }
@@ -1034,7 +1034,7 @@ aiAddTools([
   },
   {
     name: 'import_csv', label: tt('Import CSV'), icon: 'upload', write: true,
-    description: 'Add rows to a database from CSV text (first line = property names; the Name/이름/제목/Title column becomes the title). Missing properties are created with guessed types. To make a new database from CSV, create_database first (no rows) and import into it.', // i18n-ignore — 모델에 주는 설명(제목 열로 알아보는 열 이름들)
+    description: 'Add rows to a database from CSV text (first line = property names; the Name/이름/제목/Title column becomes the title). Missing properties are created with guessed types. To make a new database from CSV, create_database first (no rows) and import into it.', // i18n-ignore — description given to the model (column names recognizable by the title column)
     parameters: { type: 'object', required: ['database_id', 'csv'], properties: { database_id: { type: 'string' }, csv: { type: 'string' } } },
     prep(a) {
       const dbp = aiDb(a.database_id, { structure: true }), table = parseCsv(str(a.csv))

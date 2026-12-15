@@ -1,4 +1,4 @@
-// 머지 교차 점검(w06b): 휴지통 · 페이지 템플릿 · 버전 기록 × 관계형·롤업·ID·파일·기간, 표·다단·수식·토글 제목·동기화·코드 캡션·날짜 칩, 옆 창, 검색·알림·내보내기
+// Merge cross-check (w06b): trash · page templates · version history × relations·rollups·IDs·files·periods, tables·columns·equations·toggle headings·sync·code captions·date chips, side panes, search·reminders·export
 const H = require('./lib/harness'), { chromium, ok } = H
 H.prep({'test-ev.html':'empty+hook'})
 const fs = require('fs'), path = require('path'), os = require('os')
@@ -26,7 +26,7 @@ const DOC = require('./lib/doc-trash-relations.js')
     await goTo('A')
     const rel = `propById(dbPageOf('A'), 'rel')`, back = `propById(dbPageOf('P'), 'back')`, ru = `propById(dbPageOf('A'), 'ru')`
     const relOf = (id) => J(`relIds(pageById('${id}'), ${rel})`), backOf = (id) => J(`relIds(pageById('${id}'), ${back})`)
-    // ---- 1. 행을 휴지통으로: 관계 값은 남고 표시는 빠진다
+    // ---- 1. Row to trash: relation value kept, display dropped
     await E(`deleteRow('r1')`); await w(300)
     let p1 = await pg('p1')
     ok(p1.props.back.includes('r1') && (await backOf('p1')).join() === 'r2' && await E(`isTrashed('r1')`) && !(await pg('r1')), 'trash row: raw relation value kept on the other side, hidden from relIds', [p1.props, await backOf('p1')])
@@ -35,29 +35,29 @@ const DOC = require('./lib/doc-trash-relations.js')
     let rows = await J(`dbRows(dbPageOf('A')).map((r) => [r.id, r.props.uid, r.title, (r.props.st || '')])`)
     ok(rows.length === 3 && rows[2][1] === 4 && rows[2][3] === 'o2', 'new row: unique id continues (trashed number not reused), default row template applied', rows)
     const nrow = rows[2][0]
-    // 휴지통에 있는 동안 상대 쪽 관계를 고쳐도 숨은 연결은 남는다
+    // While trashed, edits to the other side's relation keep the hidden link
     await E(`commit(() => setRelation(pageById('p1'), ${back}, ['r3']))`)
     p1 = await pg('p1')
     ok(p1.props.back.includes('r1') && p1.props.back.includes('r3') && !p1.props.back.includes('r2') && !(await relOf('r2')).includes('p1'), 'editing relation while a linked row is trashed keeps the hidden link; pair updated', [p1.props, await relOf('r2')])
-    // 복원: 번호 그대로, 양쪽 일관
+    // Restore: same ids, both sides consistent
     await restoreTop()
     const r1 = await pg('r1'); p1 = await pg('p1')
     ok(r1 && r1.props.uid === 1 && r1.props.rel.join() === 'p1' && p1.props.back.filter((x) => x === 'r1').length === 1 && (await backOf('p1')).sort().join() === 'r1,r3' && (await J(`dbRows(dbPageOf('A')).map((r) => r.id)`))[0] === 'r1', 'restored row: same id number, original position, relation consistent both ways', [r1 && r1.props, p1.props])
     ok(await E(`String(propVal(pageById('r1'), ${ru}))`) === '100' && await E(`String(propVal(pageById('r1'), propById(dbPageOf('A'), 'fx')))`) === '200', 'rollup + formula recomputed after restore', await E(`String(propVal(pageById('r1'), ${ru}))`))
-    // 한쪽만 고쳐진 채 복원: 상대 쪽에 다시 적힌다
+    // Restore with one side edited: written back to the other side
     await E(`deleteRow('r1')`); await w(200)
-    await E(`commit(() => { pageById('p1').props.back = ['r3'] })`) // 숨은 Connections을 일부러 지운 Status
+    await E(`commit(() => { pageById('p1').props.back = ['r3'] })`) // deliberately drop the Status from the hidden Connections
     await restoreTop()
     ok((await pg('p1')).props.back.includes('r1'), 'restore re-writes the pair side when it was lost', (await pg('p1')).props)
-    // 실행 취소로도 일관
+    // Undo keeps it consistent too
     await E(`deleteRow('r2')`); await w(200); await E('undo()'); await w(300)
     ok(!!(await pg('r2')) && !(await E(`isTrashed('r2')`)) && (await relOf('r2')).join() === 'p2', 'undo of trashing a row brings it back', [await relOf('r2')])
-    // 영구 삭제: 관계 값을 치운다
+    // Permanent delete: relation values cleared
     await E(`deleteRow('r2')`); await w(200)
     ok((await pg('p2')).props.back.includes('r2'), 'before purge: kept')
     await ev(() => offidia.trash.purge(offidia.trash.list()[0].id)); await w(300)
     ok(!((await pg('p2')).props.back || []).includes('r2') && !(await E(`isTrashed('r2')`)), 'purge: relation ids pointing to the purged row are removed', (await pg('p2')).props)
-    // 자동 정리도
+    // Auto-cleanup too
     await E(`deleteRow('${nrow}')`); await w(200)
     await E(`commit(() => setRelation(pageById('r3'), ${rel}, ['p2']))`)
     await E(`deleteRow('r3')`); await w(200)
@@ -67,13 +67,13 @@ const DOC = require('./lib/doc-trash-relations.js')
     await E(`addRow('A', 'v1', { tpl: 'none' })`); await w(200)
     rows = await J(`dbRows(dbPageOf('A')).map((r) => [r.id, r.props.uid])`)
     ok(rows[rows.length - 1][1] === 5, 'unique id never reuses numbers of purged rows', rows)
-    // ---- 2. 옆 창에서 연 행을 지운다
+    // ---- 2. Delete a row opened in a side pane
     await E(`openRow('r1', { dbId: 'A', viewId: '' })`); await w(400)
     ok(await ev(() => !!document.querySelector('.peek')), 'peek open')
     await E(`deleteRow('r1')`); await w(400)
     ok(await ev(() => !document.querySelector('.peek') && !document.querySelector('.x-banner')) && await E('S.pageId') === 'A', 'trashing the row shown in peek closes the peek (no trash view)', await E('S.pageId'))
     await restoreTop()
-    // ---- 3. 관계 대상 DB를 휴지통으로
+    // ---- 3. Relation-target DB to trash
     await ev(() => offidia.trash.add('P')); await w(400)
     await goTo('A')
     const tP = await ev(() => ({ cell: (document.querySelector('.db[data-db="A"] .db-tr[data-row="r1"] .db-td[data-prop="rel"]') || {}).textContent, rows: document.querySelectorAll('.db[data-db="A"] .db-tr[data-row]').length }))
@@ -88,13 +88,13 @@ const DOC = require('./lib/doc-trash-relations.js')
     ok(await ev(() => !!document.querySelector('.x-banner') && /2 rows/.test((document.querySelector('.db-missing') || {}).textContent || '') && !document.querySelector('#page [contenteditable="true"], .page [contenteditable="true"]')), 'trash view of a DB: banner, row list, read-only')
     await restoreTop()
     ok((await relOf('r1')).join() === 'p1' && (await backOf('p1')).includes('r1') && await E(`String(propVal(pageById('r1'), ${ru}))`) === '100', 'restore target DB: relations + rollup back')
-    // ---- 4. 새 블록이 든 페이지의 휴지통 보기
+    // ---- 4. Trash view of a page with new blocks
     await ev(() => offidia.trash.add('X')); await w(300)
     await goTo('home'); await w(200)
     ok(/in trash/.test(await ev(() => document.querySelector('.blk[data-id="hb4"]').textContent)), 'page link block shows "in trash"')
     const live = await J(`S.doc.pages.map((p) => p.id)`), rmd = await J(`collectReminders().map((r) => r.pageId)`)
     ok(!live.includes('X') && !rmd.includes('X'), 'trashed page is out of pages (search index) and reminders', [live, rmd])
-    await E(`commit(() => { curPage().blocks.push(newBlock('p', { html: 'tick' })) })`) // commit(All pages tidyColumns)이 Trash을 건드리지 않는다
+    await E(`commit(() => { curPage().blocks.push(newBlock('p', { html: 'tick' })) })`) // commit(All pages tidyColumns) does not touch Trash
     await goTo('X'); await w(300)
     const tv = await ev(() => ({ banner: !!document.querySelector('.x-banner'), tbl: !!document.querySelector('.x-ro .blk[data-id="tb"] table'), cols: document.querySelectorAll('.x-ro .blk[data-id="cs"] > .cols > .col').length, inCol: !!document.querySelector('.x-ro .blk[data-id="cs"] .col .blk[data-id="cd"] .code-cap'),
       math: !!document.querySelector('.x-ro .blk[data-id="eq"] math'), kid: !!document.querySelector('.x-ro .blk[data-id="hk"] time.date-chip'), img: (document.querySelector('.x-ro .blk[data-id="im"] .img-frame') || { style: {} }).style.width, rs: document.querySelectorAll('.x-ro .img-rs, .x-ro .tbl-h').length,
@@ -106,7 +106,7 @@ const DOC = require('./lib/doc-trash-relations.js')
     await restoreTop()
     const X1 = await pg('X')
     ok(X1.blocks.map((b) => b.type + ':' + (b.indent || 0)).join() === xt && X1.blocks.filter((b) => b.type === 'column').length === 2, 'restore keeps the block structure (columns intact after commits while trashed)', xt)
-    // ---- 5. 버전 기록: 새 블록 미리보기 · 차이 · 복원
+    // ---- 5. Version history: new-block preview · diff · restore
     await goTo('X'); await w(300)
     const sid = await ev(() => offidia.history.save('X'))
     await E(`commit(() => { const b = blockById('tb'); b.rows[1][0] = 'CHANGED'; blockById('eq').tex = 'y^3'; curPage().blocks = curPage().blocks.filter((x) => x.id !== 'k1'); curPage().blocks.push(newBlock('p', { html: 'added later' })) })`); await w(300)
@@ -123,7 +123,7 @@ const DOC = require('./lib/doc-trash-relations.js')
     ok(await ev((id) => offidia.history.restore(id), sid), 'restore version'); await w(400)
     const X2 = await pg('X')
     ok(X2.blocks.find((b) => b.id === 'tb').rows[1][0].includes('zebra') && X2.blocks.find((b) => b.id === 'eq').tex === 'x^2' && X2.blocks.some((b) => b.id === 'k1') && X2.blocks.filter((b) => b.type === 'column').length === 2 && await ev(() => document.querySelectorAll('.blk[data-id="cs"] > .cols > .col').length === 2), 'version restore brings back table cell, equation, column structure', X2.blocks.map((b) => b.id))
-    // 행 페이지: 속성 스냅샷(관계 배열·파일·기간)과 복원 시 양방향 재동기화
+    // Row page: property snapshot (relation arrays·files·periods) and two-way resync on restore
     const hs = await ev(() => offidia.history.save('r1'))
     const snapProps = (await ev(() => offidia.history.list('r1'))).pop().props
     ok(snapProps.rel.join() === 'p1' && snapProps.dt === '2026-03-01/2026-03-05' && snapProps.fl[0].src === 'asset:a1' && snapProps.uid === 1, 'row snapshot holds relation array, date range string, file objects', snapProps)
@@ -132,7 +132,7 @@ const DOC = require('./lib/doc-trash-relations.js')
     ok(await ev((id) => offidia.history.restore(id), hs), 'restore row version'); await w(400)
     const r1v = await pg('r1')
     ok(r1v.props.rel.join() === 'p1' && r1v.props.dt === '2026-03-01/2026-03-05' && r1v.props.fl.length === 1 && r1v.props.uid === 1 && (await backOf('p1')).includes('r1') && !(await backOf('p2')).includes('r1') && await E(`String(propVal(pageById('r1'), ${ru}))`) === '100', 'row version restore: props back, pair side re-synced, rollup fresh', [r1v.props, await backOf('p1'), await backOf('p2')])
-    // ---- 6. 페이지 템플릿: 관계·롤업·ID·파일·링크된 보기·행 템플릿·표 칸 멘션·다단·동기화
+    // ---- 6. Page templates: relations·rollups·IDs·files·linked views·row templates·table-cell mentions·columns·sync
     const tid = await ev(() => offidia.templates.saveFrom('home')); await w(300)
     const tpl = (await doc()).templates.find((t) => t.id === tid)
     const byT = (t) => tpl.pages.find((p) => p.title === t)
@@ -155,13 +155,13 @@ const DOC = require('./lib/doc-trash-relations.js')
     const nrows = await J(`dbRows(dbPageOf('${nA.id}')).map((r) => r.props.uid)`)
     ok(nrows[nrows.length - 1] > Math.max(...nrows.slice(0, -1)), 'copied DB keeps numbering forward', nrows)
     ok(await ev(() => document.querySelectorAll('.blk[data-type="database"] .db').length >= 2 && !document.querySelector('.db-missing')), 'new page from template renders its DB views')
-    // 밖의 DB와 이어진 DB만 템플릿으로: 한쪽 방향으로 남는다
+    // Only the DB linked from outside becomes a template: kept one-directionally
     const tid2 = await ev(() => offidia.templates.saveFrom('A')); await w(200)
     const tA2 = (await doc()).templates.find((t) => t.id === tid2).pages[0].db.props.find((x) => x.id === 'rel')
     ok(tA2.db === 'P' && !tA2.pair, 'template of one DB: relation to an outside DB kept one-way (no pair)', tA2)
     const nid2 = await ev((t) => offidia.templates.create(t), tid2); await w(400)
     ok(JSON.stringify((await pg('P')).db.props.map((x) => x.id)) === JSON.stringify(['title', 'bud', 'back']) && (await J(`relIds(dbRows(dbPageOf('${nid2}'))[0], propById(dbPageOf('${nid2}'), 'rel'))`)).join() === 'p1' && !(await pg('p1')).props.back.some((id) => !['r1', 'r2', 'r3'].includes(id)), 'DB from that template: still points at the live target rows; target DB untouched', (await pg('p1')).props)
-    // ---- 7. 화면 구성 · 내보내기 · 저장
+    // ---- 7. Screen build · export · save
     await goTo('home'); await w(300)
     await E('openMoreMenu(document.body)'); await w(200)
     const mm = await ev(() => (document.querySelector('.menu') || {}).innerText || '')

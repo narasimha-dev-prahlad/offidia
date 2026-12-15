@@ -1,18 +1,18 @@
-// ---- AI 채팅 창 (노션 AI 채팅처럼) -------------------------------------------------------
-// · 오른쪽 아래 둥근 단추(또는 Ctrl+J)로 연다. 떠 있는 창(오른쪽 아래) ↔ 오른쪽 고정 창(본문이 좁아진다, 끌어서 너비 조절).
-// · 머리: 대화 제목(누르면 최근 대화 · 새 채팅 · 삭제) · 새 채팅 · 고정/띄우기 · 닫기.
-// · 빈 대화: 인사와 제안(요약 · 질문 · 번역 · 할 일 찾기 · 인사이트). 키가 없으면 프로바이더 설정으로 안내한다.
-// · 입력: 맥락 칩(지금 페이지 · @로 더한 페이지, ×로 뺀다) · 여러 줄 입력(Enter 보내기, Shift+Enter 줄바꿈, @ 페이지 추가)
-//   · 모델 단추(키가 있는 프로바이더 사이 바꾸기, 설정 열기) · 편집 권한 단추(편집 전 묻기 · 자동 허용 · 읽기만) · 보내기/중지.
-// · 에이전트 루프(aiRun): 모델이 도구를 부르면 실행하고(ai-agent.js) 결과를 돌려주며, 도구 없이 답할 때까지 되풀이한다.
-//   질문 하나의 답(여러 단계)은 한 덩어리(.ai-a)로 그리고, 도구 호출은 그 안에 단계 줄(.ai-step)로 보인다.
-// · 편집 권한: 쓰기 도구는 승인 카드(.ai-ask)로 묻는다 — 허용 · 이 대화에서 모두 허용 · 거부(Esc).
-//   묻는 동안 입력칸에 적어 보내면 거부하고 그 말을 모델에 전한다(모델은 그 말대로 이어 간다). 거부만 하면 거기서 멈춘다.
-// · 응답: 받는 대로 그린다. 복사 · 다시 생성 · 페이지에 추가(편집 모드, 마지막으로 글을 고치던 블록 뒤 또는 페이지 끝).
-// 창을 닫아도 받던 응답 · 작업은 이어 간다(허용을 기다리면 알림). 창 모양(띄움/고정, 너비)만 이 브라우저에 기억한다.
+// ---- AI chat window (like Notion AI chat) -------------------------------------------------------
+// · Opens with round button bottom-right (or Ctrl+J). Floating window (bottom-right) ↔ pinned right (body narrows, drag to resize).
+// · Header: conversation title (click: recent chats · new chat · delete) · new chat · pin/float · close.
+// · Empty chat: greeting and suggestions (summary · questions · translation · find tasks · insights). Without a key, guides to provider settings.
+// · Input: context chips (current page · pages added with @, × to remove) · multiline input (Enter to send, Shift+Enter newline, @ adds page)
+//   · model button (switch between providers with keys, open settings) · edit permission button (ask before editing · auto-allow · read-only) · send/stop.
+// · Agent loop (aiRun): when model calls a tool, execute it (ai-agent.js), return result, repeat until it answers without a tool.
+//   One question answer (multiple steps) drawn as one block (.ai-a); tool calls shown as step lines (.ai-step) inside.
+// · Edit permission: write tools ask with approval card (.ai-ask) — allow · allow all in this conversation · deny (Esc).
+//   Typing and sending in input while asking denies and relays your words to model (model continues accordingly). Deny-only stops there.
+// · Response: drawn as it arrives. Copy · regenerate · Add to page (edit mode, after last-edited block or at page end).
+// Closing window keeps in-flight response · work going (notifies while waiting for approval). Only window shape (floating/pinned, width) remembered in this browser.
 const AC = { fab: null, el: null, open: false, mode: 'float', w: 400, chat: null, cur: true, extra: [], busy: null, lastBlock: null, live: null, frame: 0, pinned: true, perm: 'auto', p: {} }
 const AI_NOTOOLS_NOTE = tt("This model doesn't support tool calls, so it can't read or change notes directly. To hand off tasks, switch to a model that supports tools.")
-/** 지금 모델이 도구를 못 쓰는 줄 알면(못 씀 · 채팅 불가) 그 판정. 모르거나 쓰면 '' */
+/** Verdict if current model is known to not support tools (no tools · chat impossible). Empty if unknown or supported */
 const aiNoToolsNow = (p) => { const t = p ? aiToolSupport(p.id, aiModelOf(p)).tools : ''; return t === 'no' || t === 'nochat' ? t : '' }
 const AI_PERM_UI = {
   ask: { icon: 'pen-line', label: tt('Ask before editing'), hint: tt('Asks for permission before changing notes') },
@@ -21,11 +21,11 @@ const AI_PERM_UI = {
 }
 const AI_PLACEHOLDER = tt('Ask AI or hand it a task. Type @ to add a note')
 
-/** renderAll 끝에서 부른다: 처음이면 단추를 만들고, 열려 있으면 맥락 칩과 "페이지에 추가" 상태를 맞춘다 */
+/** Called at end of renderAll: first time create button; if open, sync context chips and Add-to-page state */
 function aiChatSync() {
   if (!AC.fab) aiChatInit()
   if (!AC.el || !AC.open) return
-  if (!AC.chat || !AC.chat.messages.length) aiRender() // 빈 대화의 제안은 지금 페이지를 따른다
+  if (!AC.chat || !AC.chat.messages.length) aiRender() // Suggestions for empty chat follow current page
   else { aiPaintChips(); aiPaintInsert() }
 }
 function aiChatInit() {
@@ -35,7 +35,7 @@ function aiChatInit() {
   const u = lsGet(AI_UI_KEY, {})
   AC.mode = isObj(u) && u.mode === 'side' ? 'side' : 'float'
   AC.w = isObj(u) && u.w >= 320 && u.w <= 900 ? u.w : 400
-  // "페이지에 추가"의 자리: 마지막으로 글을 고치던 블록
+  // Slot for Add to page: last block you typed in
   ui.page.addEventListener('focusin', (e) => { const row = e.target.closest && e.target.closest('.blk[data-id]'); if (row) AC.lastBlock = { page: S.pageId, id: row.dataset.id } })
 }
 const aiSaveUi = () => lsSet(AI_UI_KEY, { mode: AC.mode, w: Math.round(AC.w) })
@@ -45,7 +45,7 @@ function aiChatOpen() {
   if (!AC.el) aiBuildPanel()
   if (!AC.open) { AC.open = true; aiMount() }
   aiRender()
-  if (!(matchMedia('(pointer:coarse)').matches || innerWidth <= 760)) AC.p.input.focus() // 모바일 하단 시트: 키보드 자동 오픈 금지
+  if (!(matchMedia('(pointer:coarse)').matches || innerWidth <= 760)) AC.p.input.focus() // Mobile bottom sheet: no keyboard auto-open
 }
 function aiChatClose() {
   if (!AC.open) return
@@ -59,7 +59,7 @@ function aiChatClose() {
   AC.el.remove()
   document.body.classList.remove('ai-open', 'ai-docked')
 }
-/** 지금 모양(띄움/고정)대로 창을 붙인다 */
+/** Attach window as it is now (floating/pinned) */
 function aiMount() {
   $('.mo-ai-exit')?.remove()
   const wasDocked = AC.el.isConnected && AC.el.classList.contains('ai-side')
@@ -83,7 +83,7 @@ function aiSetMode(mode) {
   if (AC.el.contains(focused)) focused.focus({ preventScroll: true })
 }
 
-// ---- 창 만들기 ----
+// ---- Build window ----
 function aiBuildPanel() {
   const btn = (icon, title, onclick, cls = '') => h('button', { type: 'button', class: 'ai-ib ' + cls, title, 'aria-label': title, onclick }, icon)
   const P = AC.p
@@ -106,13 +106,13 @@ function aiBuildPanel() {
   P.input.addEventListener('input', (e) => {
     aiAutosize()
     aiPaintSend()
-    // 줄 처음이나 빈칸 뒤의 @ → 페이지 고르기. 고르면 그 @는 지운다
+    // @ at line start or after space → pick page. Picking deletes that @
     const at = P.input.selectionStart
     if (e.data === '@' && (at < 2 || /\s/.test(P.input.value[at - 2]))) aiPickPage(P.input, at - 1)
   })
   AC.el.addEventListener('keydown', aiPanelKeydown)
-  AC.el.addEventListener('focusin', aiPaintModel) // ⋯ 메뉴에서 설정을 바꾼 뒤에도 맞게
-  // 맥락 칩의 페이지 이름을 누르면 그 페이지로
+  AC.el.addEventListener('focusin', aiPaintModel) // Stay correct after changing settings in ⋯ menu too
+  // Clicking a context-chip page name goes to that page
   AC.el.addEventListener('click', (e) => {
     const a = e.target.closest && e.target.closest('a[href^="#p/"]')
     if (a && AC.el.contains(a) && !(e.ctrlKey || e.metaKey)) { e.preventDefault(); location.hash = a.getAttribute('href') }
@@ -120,15 +120,15 @@ function aiBuildPanel() {
 }
 function aiPanelKeydown(e) {
   const t = e.target, mod = e.ctrlKey || e.metaKey
-  if (menu && menu.keyboard) return // 모델 · 기록 메뉴의 화살표 · Enter · Esc는 메뉴가 받는다
-  if (e.key === 'Escape' && !e.isComposing) { // 허용을 기다리는 중이면 거부(창은 그대로)
+  if (menu && menu.keyboard) return // Arrow · Enter · Esc in model · history menus handled by menu
+  if (e.key === 'Escape' && !e.isComposing) { // Deny while waiting for approval (window stays as-is)
     e.preventDefault(); e.stopPropagation()
     if (pop) closePop(); else if (AC.busy && AC.busy.wait) aiAnswer({ kind: 'deny' }); else aiChatClose()
     return
   }
   if (t === AC.p.input) {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); aiSend(AC.p.input.value) }
-    // 입력칸의 키는 문서 쪽(실행 취소 · 블록 전체 선택 · 행 삭제 …)으로 보내지 않는다. Ctrl 단축키(검색 · 저장 · Ctrl+J)만 통과
+    // Input keys not sent to document side (undo · select all blocks · delete rows …). Only Ctrl shortcuts (search · save · Ctrl+J) pass
     if (!mod || /^[zya]$/i.test(e.key)) e.stopPropagation()
   }
 }
@@ -147,11 +147,11 @@ function aiResizeStart(e) {
   addEventListener('pointermove', move); addEventListener('pointerup', up)
 }
 
-// ---- 그리기 ----
+// ---- Paint ----
 function aiRender() {
   if (!AC.el) return
   const P = AC.p, chat = AC.chat
-  const had = AC.el.contains(document.activeElement) // 누른 단추가 다시 그려져 사라지면 초점은 입력칸으로
+  const had = AC.el.contains(document.activeElement) // If clicked button redrawn and gone, focus goes to input
   P.title.firstChild.textContent = (chat && chat.title) || tt('New AI chat')
   AC.live = null
   if (!chat || !chat.messages.length) P.list.replaceChildren(aiHelloEl())
@@ -160,11 +160,11 @@ function aiRender() {
   P.list.scrollTop = P.list.scrollHeight
   AC.pinned = true
   if (had && AC.open && !AC.el.contains(document.activeElement)) {
-    const yes = !P.input.value.trim() && P.list.querySelector('.ai-ask .ai-ask-b.primary') // 허용을 물으면 그 단추로(Enter 허용 · Esc 거부)
+    const yes = !P.input.value.trim() && P.list.querySelector('.ai-ask .ai-ask-b.primary') // When asked to allow, focus that button (Enter allows · Esc denies)
     if (yes) yes.focus({ preventScroll: true }); else P.input.focus({ preventScroll: true })
   }
 }
-/** 대화 → 화면 줄들: 사용자 말풍선, 그리고 그 질문에 대한 답(assistant · tool 메시지들)을 한 덩어리로 */
+/** Conversation → screen lines: user bubble, and answer to that question (assistant · tool messages) as one block */
 function aiTurnEls(chat) {
   const out = [], results = new Map()
   for (const m of chat.messages) if (m.role === 'tool') results.set(m.tool_call_id, m)
@@ -184,8 +184,8 @@ function aiHelloEl() {
   const sug = (icon, label, run) => h('button', { type: 'button', class: 'ai-sug', onclick: run }, icon, h('span', null, label))
   const ask = (q) => () => aiSend(q)
   const fill = (q) => () => { AC.p.input.value = q; aiAutosize(); aiPaintSend(); AC.p.input.focus(); AC.p.input.setSelectionRange(q.length, q.length) }
-  // 한국어 · 영어 화면: 페이지가 대부분 한국어면 영어로, 아니면 한국어로 옮기자고 한다(언어 이름과 요청 문장은 화면 언어로).
-  // 중국어 · 일본어 화면: 페이지가 이미 그 글자로 쓰였으면 영어로, 아니면 화면 언어로
+  // Korean · English UI: if page mostly Korean, propose translating to English; otherwise to Korean (language names and request in UI language).
+  // Chinese · Japanese UI: if page already in that script, to English; otherwise to UI language
   const text = cur ? (cur.title || '') + ' ' + (cur.blocks || []).map(blockPlain).join(' ') : ''
   const own = { zh: [/[\u4e00-\u9fff]/g, tt('Chinese')], ja: [/[\u3040-\u30ff\u4e00-\u9fff]/g, tt('Japanese')] }[UI_LANG]
   const lang = own ? (aiMostlyIn(text, own[0]) ? tt('English') : own[1]) : cur && aiMostlyKorean(text) ? tt('English') : tt('Korean')
@@ -207,7 +207,7 @@ function aiHelloEl() {
     p ? null : h('div', { class: 'ai-nokey' },
       h('p', null, tt('To use AI, you need an OpenAI, OpenRouter or CommandCode API key. The default is CommandCode {model}. Keys are stored only in this browser.', { model: AI_DEFAULT_MODEL.commandcode })),
       h('button', { type: 'button', class: 'ai-pill', onclick: aiOpenSettings }, svgIcon('key-round'), tt('AI provider settings'))),
-    // 도구를 못 쓰는 모델이면 미리 알린다(질문에 답만 한다)
+    // Warn early if model cannot use tools (answers questions only)
     p && aiNoToolsNow(p) ? h('div', { class: 'ai-nokey ai-notools' },
       h('p', null, aiNoToolsNow(p) === 'nochat' ? tt("The current model ({model}) isn't a chat model. Choose another model in settings.", { model: aiModelOf(p) })
         : tt("The current model ({model}) can't use tools, so it only answers questions and can't read or change notes. To hand it tasks, switch to a model that uses tools.", { model: aiModelOf(p) })),
@@ -215,13 +215,13 @@ function aiHelloEl() {
     h('div', { class: 'ai-sugs' }, list))
 }
 const aiMostlyKorean = (t) => { const ko = (t.match(/[가-힯]/g) || []).length, en = (t.match(/[a-z]/gi) || []).length; return ko * 2 >= en }
-/** 글이 대부분 re의 글자(중국어 · 일본어)인가: 그 글자가 있고, 한글 · 로마자보다 많다(한 글자가 낱말 하나쯤이라 2배로 센다) */
+/** Is text mostly in re characters (Chinese · Japanese): present, and more than Hangul · Latin (one char ≈ one word, so count ×2) */
 const aiMostlyIn = (t, re) => { const n = (t.match(re) || []).length, other = (t.match(/[a-z가-힯]/gi) || []).length; return n > 0 && n * 2 >= other }
 function aiUserEl(m) {
   const ctx = Array.isArray(m.ctx) && m.ctx.length ? h('div', { class: 'ai-uctx' }, m.ctx.map((c) => h('span', null, svgIcon('file-text'), c.title || tt('Untitled')))) : null
   return h('div', { class: 'ai-u' }, h('div', { class: 'ai-bubble' }, m.content), ctx)
 }
-/** 질문 하나에 대한 답: 단계(assistant 메시지)마다 글 · 도구 단계 줄, 끝에 동작 단추 */
+/** Answer to one question: per step (assistant message), text · tool step lines; action buttons at end */
 function aiTurnEl(items, results, last) {
   const busy = !!AC.busy && last && AC.busy.chat === AC.chat
   const el = h('div', { class: 'ai-a' + (busy ? ' busy' : '') }, h('div', { class: 'ai-who' }, svgIcon('sparkles'), h('span', null, items[0].model || 'AI')))
@@ -237,7 +237,7 @@ function aiTurnEl(items, results, last) {
     if (calls.length) el.append(h('div', { class: 'ai-steps' }, calls.map((c) => aiStepEl(c, results.get(c.id), busy))))
     if (m.note) el.append(h('div', { class: 'ai-note' }, m.note))
     if (m.error) el.append(h('div', { class: 'ai-err', role: 'alert' }, svgIcon('triangle-alert'), h('span', null, m.error),
-      // 오류 글은 기록(localStorage)에 남으므로 예전 한국어 글과 영어 글을 모두 알아본다
+      // Error text stays in history (localStorage), so recognize both old Korean and English texts
       /키가 맞지|권한|모델|API key|permission|model name/i.test(m.error) ? h('button', { type: 'button', class: 'ai-link-btn', onclick: aiOpenSettings }, tt('Open settings')) : null))
     if (m.stopped) el.append(h('div', { class: 'ai-note' }, tt('Response stopped')))
   }
@@ -245,7 +245,7 @@ function aiTurnEl(items, results, last) {
   return el
 }
 const AI_STEP_WORD = { denied: tt('Denied'), skipped: tt('Skipped'), stopped: tt('Stopped') }
-/** 도구 호출 한 줄: 아이콘 · 무엇을 했는지 · 열기. 허용을 묻는 중이면 승인 카드 */
+/** One line for a tool call: icon · what it did · open. Approval card while asking allow */
 function aiStepEl(call, res, busy) {
   const name = call.function.name, def = AI_TOOL[name], label = def ? def.label : name
   if (res && res.status === 'ask' && res.ask) return aiAskEl(res.ask)
@@ -259,7 +259,7 @@ function aiStepEl(call, res, busy) {
     res && res.detail && st === 'error' ? h('div', { class: 'ai-step-d' }, res.detail) : null,
     res && res.feedback ? h('div', { class: 'ai-step-fb' }, res.feedback) : null)
 }
-/** 승인 카드: 무엇을 어디에 바꾸는지와 미리보기(지금 → 바뀐 뒤), 허용 · 이 대화에서 모두 허용 · 거부 */
+/** Approval card: what changes where, with preview (now → after), allow · allow all in this conversation · deny */
 function aiAskEl(a) {
   const box = (cls, label, blocks) => { const md = h('div', { class: 'ai-md' }); aiFillBlocks(md, blocks); return h('div', { class: 'ai-prev ' + cls }, h('div', { class: 'ai-prev-l' }, label), md) }
   const btn = (label, kind, cls, title) => h('button', { type: 'button', class: 'ai-ask-b ' + cls, title, onclick: () => aiAnswer({ kind }) }, label)
@@ -279,7 +279,7 @@ function aiAskEl(a) {
     h('div', { class: 'ai-ask-hint' }, tt('You can undo changes with Ctrl+Z. To do it differently, write what you want below and send it.')))
 }
 const aiDots = () => h('span', { class: 'ai-dots', 'aria-label': tt('Waiting for response') }, h('i'), h('i'), h('i'))
-/** 답 끝의 단추: 복사 · 다시 생성(마지막 답만) · 페이지에 추가. 글은 그 답의 마지막 단계 글 */
+/** Buttons at end of answer: copy · regenerate (last answer only) · Add to page. Text is last step text of that answer */
 function aiBotActs(items, last) {
   const m = [...items].reverse().find((x) => x.content)
   const act = (icon, label, onclick, cls = '') => h('button', { type: 'button', class: 'ai-act ' + cls, title: label, 'aria-label': label, onclick }, icon)
@@ -288,7 +288,7 @@ function aiBotActs(items, last) {
     last ? act(svgIcon('refresh-cw'), tt('Regenerate'), aiRetry) : null,
     m ? h('button', { type: 'button', class: 'ai-act ai-ins', onclick: () => aiInsert(m) }, svgIcon('list-plus'), h('span', null, tt('Add to note'))) : null)
 }
-/** 받는 중인 응답만 다시 그린다(한 프레임에 한 번) */
+/** Repaint only in-flight response (once per frame) */
 function aiPaintLive() {
   if (AC.frame) return
   AC.frame = requestAnimationFrame(() => {
@@ -316,9 +316,9 @@ function aiPaintChips() {
 }
 function aiPaintModel() {
   const p = aiProvider(), s = p && aiToolSupport(p.id, aiModelOf(p)), bad = aiNoToolsNow(p)
-  // 키가 없어도 고른(없으면 CommandCode) 프로바이더와 모델을 보인다 — 눌러서 설정으로 간다
+  // Show chosen provider (CommandCode if none chosen) and model even without key — click goes to settings
   const st = aiSettings(), did = AI_IDS.includes(st.active) ? st.active : 'commandcode', dmodel = st[did].model || AI_DEFAULT_MODEL[did]
-  // 그대로면 다시 그리지 않는다: 창에 초점이 들어올 때(focusin)도 부르는데, 누르는 중인 글자를 갈아 끼우면 click이 오지 않는다
+  // Do not repaint if unchanged: also called on focusin, and swapping pressed text would swallow click
   const sig = p ? `${p.id}|${aiModelOf(p)}|${s.tools}|${s.from}` : `|${did}|${dmodel}`
   if (AC.p.model.dataset.sig === sig && AC.p.model.firstChild) return
   AC.p.model.dataset.sig = sig
@@ -326,7 +326,7 @@ function aiPaintModel() {
   AC.p.model.classList.toggle('no-tools', !!bad)
   AC.p.model.title = tt('Provider · model') + (s ? ' · ' + AI_TOOLS_UI[s.tools].text : '')
 }
-/** 허용을 묻는 중에 입력칸에 글이 있으면: 보내기 = 거부하고 그 말을 전하기 */
+/** Asking with input text: send=deny+relay    */
 const aiFeedbackReady = () => !!(AC.busy && AC.busy.wait && AC.p.input && AC.p.input.value.trim())
 function aiPaintSend() {
   const P = AC.p
@@ -354,7 +354,7 @@ function aiPaintInsert() {
   for (const b of AC.el.querySelectorAll('.ai-ins')) { b.disabled = !!why; b.title = why || tt('Add the response to the note as blocks (can be undone)') }
 }
 
-// ---- 동작 ----
+// -- Action --
 function aiContextPages() {
   const cur = curPage(), out = []
   if (AC.cur && cur) out.push(cur)
@@ -372,7 +372,7 @@ function aiStartChat() {
 function aiSend(text) {
   text = str(text).trim()
   if (!text) return
-  if (AC.busy) { // 허용을 묻는 중: 거부하고 그 말을 모델에 전한다
+  if (AC.busy) { // Asking: deny+relay words   
     if (AC.busy.wait) { AC.p.input.value = ''; aiAutosize(); aiAnswer({ kind: 'deny', feedback: text }) }
     return
   }
@@ -385,8 +385,8 @@ function aiSend(text) {
   AC.p.input.value = ''; aiAutosize()
   void aiRun(p, pages)
 }
-/** 에이전트 루프: 묻고 → 도구를 부르면 실행해 결과를 붙이고 → 다시 묻는다. 도구 없이 답하거나, 실패 · 멈춤 · 거부이거나,
- *  AI_MAX_STEPS번이면 끝. 맥락 페이지는 단계마다 다시 읽는다(도구가 바꿨을 수 있다). */
+/** Agent loop: ask → if a tool is called, run it and attach the result → ask again. Ends on a tool-free answer, failure · stop · denial,
+ *  or AI_MAX_STEPS. Context pages are re-read each step (a tool may have changed them). */
 async function aiRun(p, pages) {
   const chat = AC.chat, model = aiModelOf(p)
   const ctl = typeof AbortController === 'function' ? new AbortController() : null
@@ -394,7 +394,7 @@ async function aiRun(p, pages) {
   try {
     for (let step = 1; ; step++) {
       const perm = AI_PERMS.includes(chat.perm) ? chat.perm : 'auto'
-      const tools = aiNoToolsNow(p) ? null : aiToolSpecs(perm) // 도구를 못 쓰는 줄 아는 모델에는 보내지 않는다
+      const tools = aiNoToolsNow(p) ? null : aiToolSpecs(perm) // Not sent to no-tool models
       const history = aiApiMessages(chat.messages, { reasoning: p.id })
       const msg = { role: 'assistant', content: '', at: nowIso(), model: `${p.name} · ${model}` }
       chat.messages.push(msg)
@@ -409,14 +409,14 @@ async function aiRun(p, pages) {
         else msg.error = (e && e.message) || tt("Didn't receive a response")
         break
       }
-      // 써 본 결과를 기억한다(모델을 고를 때 보인다). 도구 없이 답하면 대화마다 한 번 알린다
+      // Trial kept (shown on pick); no-tool: notify once  
       if (r.noTools) aiLearnTools(p.id, model, 'no')
       else if (r.toolsOk && aiToolSupport(p.id, model).from !== 'tried') aiLearnTools(p.id, model, 'yes')
       if ((r.noTools || !tools) && !chat.messages.some((m) => m.note === AI_NOTOOLS_NOTE)) msg.note = AI_NOTOOLS_NOTE
       if (r.noTools && AC.chat === chat) aiPaintModel()
       if (!r.toolCalls.length) { if (!msg.content.trim()) msg.error = tt('Received an empty response'); break }
       msg.tool_calls = r.toolCalls
-      if (r.reasoning) msg.reasoning_details = r.reasoning // 이 질문이 끝날 때까지만 둔다(다음 단계 요청에 돌려준다)
+      if (r.reasoning) msg.reasoning_details = r.reasoning // Till end (sent next step)       
       if (r.items) msg.resp_items = r.items
       busy.phase = 'tools'
       const go = await aiRunTools(chat, msg, ctl)
@@ -427,16 +427,16 @@ async function aiRun(p, pages) {
     }
   } finally {
     if (AC.busy === busy) AC.busy = null
-    for (const m of chat.messages) { delete m.reasoning_details; delete m.resp_items } // 다음 질문부터는 필요 없고, 크기만 차지한다
+    for (const m of chat.messages) { delete m.reasoning_details; delete m.resp_items } // Wastes space only       
     chat.updated = nowIso()
     aiSaveChat(chat)
     if (AC.chat === chat) aiRender(); else aiPaintSend()
   }
 }
-/** 한 단계의 도구 호출들을 실행하고 결과(tool 메시지)를 붙인다. 이어서 모델에 물을지(true) 돌려준다.
- *  읽기 호출은 연속 구간끼리 모아 한꺼번에 실행한다(최대 10개씩). 쓰기 호출은 구간을 끊고 하나씩 순서대로 실행한다
- *  (미리보기에서 잡은 자리와 실행 취소가 호출끼리 얽히지 않게; 묻지도 하나씩). 거부되면 나머지는 건너뛴다
- *  (거부하며 남긴 말이 있으면 이어서 묻고, 없으면 멈춘다). 멈추면 나머지는 중단됨으로 채운다. */
+/** Run one step's tool calls and attach the results (tool messages). Returns whether to ask the model again (true).
+ *  Read calls run together in consecutive runs (up to 10 at a time). Write calls break the run and execute one by one in order
+ *  (so preview positions and undo do not tangle between calls; asking is also one by one). On denial the rest are skipped
+ *  (with a leave-behind message, ask again; without one, stop). On stop the rest are filled in as stopped. */
 async function aiRunTools(chat, msg, ctl) {
   let skip = '', go = true
   const runOne = async (call) => {
@@ -477,7 +477,7 @@ async function aiRunTools(chat, msg, ctl) {
       if (AC.chat === chat) aiRender()
     }
     await flush()
-  } finally { // 실행이 끝나기 전에 죽어도 빈 결과·빠진 결과로 두지 않는다(호출과 결과의 짝을 맞춘다)
+  } finally { // Death mid-run: no empty result (paired)          
     const have = new Map()
     for (const m of chat.messages.slice(chat.messages.indexOf(msg) + 1)) if (m.role === 'tool') {
       if (m.status === 'run') { delete m.ask; Object.assign(m, { status: 'stopped', content: JSON.stringify({ ok: false, error: 'Interrupted before this tool ran.' }) }) }
@@ -493,7 +493,7 @@ async function aiRunTools(chat, msg, ctl) {
   if (ctl && ctl.signal.aborted) { go = false; msg.stopped = true }
   return go
 }
-/** 허용을 묻는다: 승인 카드를 그리고 답(aiAnswer) 또는 멈춤을 기다린다 */
+/** Ask allow:draw card, wait reply/stop        */
 function aiAsk(chat, res, a, ctl) {
   return new Promise((resolve) => {
     const busy = AC.busy
@@ -510,13 +510,13 @@ function aiAsk(chat, res, a, ctl) {
     if (ctl) ctl.signal.addEventListener('abort', onAbort)
     if (AC.chat === chat && AC.open) {
       aiRender()
-      // 채팅에 있던 초점은 허용 단추로(Enter 허용 · Esc 거부). 입력칸에 쓰던 글이 있으면 그대로 둔다
+      // Chat focus→allow btn (Enter/Esc); typed text kept          
       const yes = AC.p.list.querySelector('.ai-ask .ai-ask-b.primary')
       if (yes && AC.el.contains(document.activeElement) && !AC.p.input.value.trim()) yes.focus({ preventScroll: true })
     } else toastAction(tt('AI is waiting for permission to change the document'), tt('View'), () => { if (AC.chat !== chat) { AC.chat = chat; AC.perm = chat.perm } aiChatOpen() }, 10000)
   })
 }
-/** 승인 카드의 답: allow · always(이 대화는 이제 묻지 않는다) · deny(feedback이 있으면 모델에 전하고 이어 간다) */
+/** Approval reply:allow·always(chat now unasked)·deny(feedback→model, continue)  */
 function aiAnswer(d) {
   const busy = AC.busy, w = busy && busy.wait
   if (!w) return
@@ -524,7 +524,7 @@ function aiAnswer(d) {
   w.finish(d)
 }
 function aiStop() { if (AC.busy && AC.busy.ctl) AC.busy.ctl.abort() }
-/** 마지막 답(단계 · 도구 결과 모두)을 지우고 그 질문을 그때의 맥락으로 다시 보낸다. 이미 바꾼 문서는 그대로다(Ctrl+Z로 되돌린다) */
+/** Drop last answer (steps+results); resend Q in old ctx. Doc edits stay(Ctrl+Z) */
 function aiRetry() {
   const chat = AC.chat
   if (!chat || AC.busy) return
@@ -539,7 +539,7 @@ function aiRetry() {
 function aiInsert(m) {
   const r = aiInsertToPage(m.content, AC.lastBlock)
   if (!r) return
-  AC.lastBlock = { page: r.page, id: r.id } // 이어서 넣으면 그 아래로
+  AC.lastBlock = { page: r.page, id: r.id } // Below it     
   toast(tt('Added {n} blocks to the note (Ctrl+Z to undo)', { n: r.count }))
 }
 function aiOpenSettings() {
@@ -548,12 +548,12 @@ function aiOpenSettings() {
 function aiLoadChat(id) {
   const c = aiLoadChats().find((x) => x.id === id)
   if (!c) return
-  if (!(AC.chat && AC.chat.id === id)) { aiStop(); AC.chat = c; AC.perm = c.perm } // 다른 대화로 가면 받던 응답은 멈춘다(멈춘 데까지 저장)
+  if (!(AC.chat && AC.chat.id === id)) { aiStop(); AC.chat = c; AC.perm = c.perm } // Chat switch stops reply (saved)
   aiRender()
   AC.p.input.focus()
 }
 
-// ---- 메뉴 · 고르기 ----
+// -- Menu · Pick -- 
 function aiHistoryMenu(anchor) {
   const chats = aiLoadChats(), curId = AC.chat && AC.chat.id
   const items = [{ label: tt('New chat'), icon: 'square-pen', action: aiStartChat }]
@@ -577,7 +577,7 @@ function aiModelMenu(anchor) {
   items.push({ section: tt('Settings') }, { label: tt('Model & key settings…'), icon: 'key-round', action: aiOpenSettings })
   openMenu(anchor.getBoundingClientRect(), items, { keyboard: true, cls: 'ai-menu' })
 }
-/** 편집 권한: 편집 자동 허용(기본) · 편집 전 묻기 · 읽기만. 대화마다 기억한다(새 채팅도 자동 허용부터) */
+/** Edit perm: auto(default)·ask·read-only, per chat (new=auto)   */
 function aiPermMenu(anchor) {
   const cur = aiPerm()
   const items = [{ section: tt('Edit permission') }, ...AI_PERMS.map((k) => ({ label: AI_PERM_UI[k].label, hint: AI_PERM_UI[k].hint, icon: AI_PERM_UI[k].icon, checked: k === cur, action: () => aiSetPerm(k) }))]
@@ -588,10 +588,10 @@ function aiSetPerm(k) {
   AC.perm = k
   if (AC.chat) { AC.chat.perm = k; if (AC.chat.messages.length && !AC.busy) aiSaveChat(AC.chat) }
   aiPaintPerm()
-  // 묻는 중에 자동 허용으로 바꾸면 그 요청도 허용, 읽기만으로 바꾸면 거부
+  // Mid-ask→auto: allow; →read: deny        
   if (AC.busy && AC.busy.wait && AC.busy.chat === AC.chat && k !== 'ask') aiAnswer({ kind: k === 'auto' ? 'allow' : 'deny' })
 }
-/** 맥락에 넣을 페이지 고르기. atPos: 입력칸의 @ 자리(고르면 그 @를 지운다) */
+/** Context page pick. atPos=@spot (pick drops @)  */
 function aiPickPage(anchor, atPos = -1) {
   const input = h('input', { type: 'text', class: 'pq', placeholder: tt('Search notes to add to context'), spellcheck: 'false', 'aria-label': tt('Search notes') })
   const listEl = h('div', { class: 'olist' })

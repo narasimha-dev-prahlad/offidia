@@ -1,8 +1,8 @@
-// 옵시디언 볼트 가져오기: 폴더 선택(webkitRelativePath) · 볼트 zip · 폴더 끌어다 놓기(webkitGetAsEntry).
-// 확인하는 것: .obsidian · .trash는 건너뜀, 파일 이름이 제목(첫 줄 제목은 같을 때만 뗀다), 폴더 노트, [[위키링크]](별칭 · 제목 · 이름 찾기 ·
-// 프런트매터 aliases · 없는 노트 · 표 안의 \|), 코드 안은 그대로, ==형광펜==, %%주석%% · ^블록id, 콜아웃(종류별 아이콘 · 색, 접힘 표시,
-// 제목 없음, 안에 든 콜아웃), 첨부 임베드(그림 너비 · 글 사이의 그림 · PDF · 오디오, 이름으로 찾기, 한 번만 담기), 노트 임베드 → 멘션,
-// 캔버스 · Excalidraw는 알림, 쓰지 않은 첨부는 한 줄, 실행 취소 한 번, 볼트가 아닌 Markdown에서는 %% · ^ 를 글로 둔다.
+// Obsidian vault import: folder picker (webkitRelativePath) · vault zip · folder drag-and-drop (webkitGetAsEntry).
+// Checks: .obsidian and .trash are skipped, file name becomes the title (a first-line heading is removed only when identical), folder notes, [[wikilinks]] (aliases · headings · name lookup ·
+// frontmatter aliases · missing notes · \| in tables), code left as is, ==highlight==, %%comments%% · ^block ids, callouts (per-kind icon and color, fold markers,
+// no title, nested callouts), attachment embeds (image widths · inline images · PDF · audio, lookup by name, embedded once only), note embeds → mentions,
+// canvas and Excalidraw show a warning, unused attachments become one line, one Undo, and in non-vault Markdown %% and ^ stay as text.
 const H = require('./lib/harness'), { ok, eq } = H
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
 const b64 = (s) => Buffer.from(s).toString('base64')
@@ -72,12 +72,12 @@ const VAULT = {
   const { page } = T
   const ev = (s) => page.evaluate((x) => window.__ev(x), s)
   const doc = () => page.evaluate(() => window.offidia.doc())
-  // 가져오기 결과 창이 뜨면 "OK"을 눌러 닫는다
+  // When the import result window appears, click "OK" to close it
   const closer = () => page.evaluate(() => { window.__closer = setInterval(() => { const b = [...document.querySelectorAll('.modal .acts button')].find((x) => x.textContent === 'OK'); if (b) b.click() }, 50) })
   await closer()
   const n0 = (await doc()).pages.length
 
-  // ---- 1) 폴더 선택: 파일마다 webkitRelativePath ----
+  // ---- 1) Folder picker: webkitRelativePath per file ----
   const r1 = await page.evaluate(async (vault) => {
     const files = Object.entries(vault).map(([path, data]) => {
       const f = new File([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], path.split('/').pop())
@@ -134,17 +134,17 @@ const VAULT = {
   ok(proj.blocks.some((b) => (b.type === 'page' && b.page === alpha.id) || (b.html || '').includes(ment(alpha.id))) && txt(gamma.blocks[0]).includes(ment(alpha.id)), 'folder note body; link found by name from another folder', [proj.blocks, gamma.blocks])
   eq('folder note: the first heading that differs from the name is kept', [alpha.blocks[0].type, alpha.blocks[0].html], ['h1', 'Different heading'])
 
-  // 화면: 콜아웃 아이콘이 선 아이콘으로 그려진다
+  // Screen: callout icons render as line icons
   await page.evaluate((id) => { location.hash = '#p/' + id }, home.id)
   await page.waitForTimeout(300)
   ok(await page.evaluate(() => document.querySelectorAll('.blk .c-icon .pgi').length >= 3), 'callout icons render as line icons')
 
-  // 실행 취소 한 번
+  // One Undo
   await page.evaluate(() => document.activeElement && document.activeElement.blur())
   await page.keyboard.press('Control+z'); await page.waitForTimeout(250)
   eq('one undo removes the whole vault', (await doc()).pages.length, n0)
 
-  // ---- 2) 볼트 zip: 같은 결과 ----
+  // ---- 2) Vault zip: same result ----
   const r2 = await page.evaluate(async (vault) => {
     const blob = await window.offidia.zip(Object.entries(vault).map(([name, data]) => ({ name, data: Uint8Array.from(atob(data), (c) => c.charCodeAt(0)) })))
     return window.offidia.importFiles([new File([blob], 'Vault.zip')])
@@ -152,7 +152,7 @@ const VAULT = {
   eq('zip: same counts (the folder wrapping a zip is skipped)', r2 && [r2.pages, r2.images, r2.files, r2.obsidian, r2.skipped.length], [8, 1, 2, true, 3])
   await page.keyboard.press('Control+z'); await page.waitForTimeout(250)
 
-  // ---- 3) 폴더 끌어다 놓기: webkitGetAsEntry로 받은 디렉터리 항목(가짜) ----
+  // ---- 3) Folder drag-and-drop: directory entries via webkitGetAsEntry (fake) ----
   const r3 = await page.evaluate(async (vault) => {
     const root = { name: 'Vault', isDirectory: true, isFile: false, kids: new Map() }
     let opened = []
@@ -171,7 +171,7 @@ const VAULT = {
         opened.push(d.name)
         const list = [...d.kids.values()]
         let i = 0
-        return { readEntries: (okf) => { const part = list.slice(i, i + 2); i += 2; setTimeout(() => okf(part)) } } // 조금씩 나눠 준다
+        return { readEntries: (okf) => { const part = list.slice(i, i + 2); i += 2; setTimeout(() => okf(part)) } } // deliver a little at a time
       }
       for (const k of d.kids.values()) if (k.isDirectory) wire(k)
     }
@@ -189,7 +189,7 @@ const VAULT = {
   ok(v3 && v3.parent === null && h3 && h3.parent === v3.id, 'drop folder: the dropped folder is the top page', [v3, h3 && h3.parent])
   ok(h3 && !h3.blocks.some((b) => /\^abc|hidden/.test(b.html || '')) && h3.blocks[0].html === 'Welcome', 'drop folder: read as a vault (.obsidian seen while walking)', h3 && h3.blocks.slice(0, 3))
 
-  // ---- 4) 볼트가 아닌 Markdown: %% · ^ 는 글 그대로, 위키링크 · 콜아웃은 읽는다 ----
+  // ---- 4) Non-vault Markdown: %% and ^ stay as text, wikilinks and callouts are read ----
   eq('plain markdown keeps %% and ^', await ev(`obsidianPre('a 50%% b %% c\\nE = mc ^2', false)`), 'a 50%% b %% c\nE = mc ^2')
   eq('vault markdown drops them', await ev(`obsidianPre('a %%x%% b ^blk1', true)`), 'a b')
   const r4 = await page.evaluate(async () => window.offidia.importFiles([new File(['# Plain\n\nsee [[Other]]\n\n> [!note] 메모\n> 본문\n'], 'Plain.md'), new File(['hi'], 'Other.md')]))
@@ -197,7 +197,7 @@ const VAULT = {
   ok(r4 && !r4.obsidian && plain && other && plain.blocks[0].html.includes(`data-page="${other.id}"`) && plain.blocks[1].type === 'callout' && plain.blocks[1].icon === 'icon:pencil:blue',
     'plain markdown: wikilink and callout still work', plain && plain.blocks)
 
-  // ---- 5) 가져오기 창: 폴더 선택 단추 · 안내 ----
+  // ---- 5) Import window: folder picker button · guidance ----
   await page.evaluate(() => clearInterval(window.__closer))
   await ev('openImportDialog()')
   await page.waitForSelector('.modal .acts')

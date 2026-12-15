@@ -1,4 +1,4 @@
-// build.mjs 와 split.mjs 가 함께 쓰는 것: src 읽기와 이어 붙이기. Node 내장 모듈만 쓴다.
+// Shared by build.mjs and split.mjs: reading src and joining pieces. Node built-in modules only.
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
@@ -10,14 +10,14 @@ export const DOC_CLOSE = '</script>'
 
 const read = (p) => fs.readFileSync(p, 'utf8')
 
-/** order.txt → 파일 이름 배열 (빈 줄과 # 주석은 건너뛴다) */
+/** order.txt → array of file names (blank lines and # comments are skipped) */
 export function readOrder(dir) {
   const file = path.join(dir, 'order.txt')
   if (!fs.existsSync(file)) throw new Error(`순서 파일이 없습니다: ${file}`)
   return read(file).split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'))
 }
 
-/** 한 폴더의 조각들을 순서대로 읽는다 → [{ name, text, lines }] */
+/** Read one folder's pieces in order → [{ name, text, lines }] */
 export function readParts(dir, ext) {
   const order = readOrder(dir)
   const seen = new Set()
@@ -37,30 +37,30 @@ export function readParts(dir, ext) {
   })
 }
 
-// ---- 앱 버전 ----------------------------------------------------------------------
-// 소스(src/js/core-base.js)에는 const APP_VERSION = '주.부.x' 틀만 있고, 빌드가 x 를 리비전 수(git rev-list --count HEAD:
-// HEAD 에서 닿는 커밋 수)로 바꿔 넣는다 → 예: '1.4.41'. 커밋할 때마다 하나 이상 늘어나므로 버전을 손으로 올리지 않는다.
-// 주 · 부 번호는 큰 변화가 있을 때만 틀에서 고친다. git 을 못 쓰면(소스만 받은 경우 등) 끝자리는 0 이다.
+// ---- App version ----------------------------------------------------------------------
+// Source (src/js/core-base.js) holds only const APP_VERSION = 'major.minor.x' template; build replaces x with revision count (git rev-list --count HEAD:
+// commits reachable from HEAD) → e.g. '1.4.41'. It grows by at least one per commit, so never bump version by hand.
+// Edit major · minor numbers in template only on big changes. Without git (e.g. source-only copy), last digit is 0.
 export const VERSION_RE = /\nconst APP_VERSION = '([^'\n]*)'/
 const TEMPLATE_RE = /^(\d+)\.(\d+)\.x$/
-/** 이 폴더가 속한 git 저장소에서 HEAD 의 리비전 수. 저장소가 아니거나 git 이 없으면 null */
+/** Revision count of HEAD in git repo holding this folder. null if not a repo or no git */
 export function revisionCount(dir) {
   const r = spawnSync('git', ['rev-list', '--count', 'HEAD'], { cwd: dir, encoding: 'utf8', windowsHide: true })
   const n = !r.error && r.status === 0 ? Number(String(r.stdout).trim()) : NaN
   return Number.isInteger(n) && n > 0 ? n : null
 }
-/** src 의 버전 틀(주.부.x)에 리비전 수를 넣은 버전. rev 를 주지 않으면 src 가 속한 저장소의 HEAD 로 센다 */
+/** Version with revision count filled into src version template (major.minor.x). Without rev, count HEAD of repo holding src */
 export function appVersion(srcDir, rev = revisionCount(srcDir)) {
   const m = VERSION_RE.exec(fs.readFileSync(path.join(srcDir, 'js', 'core-base.js'), 'utf8'))
   const t = m && TEMPLATE_RE.exec(m[1])
   if (!t) throw new Error(`src/js/core-base.js: const APP_VERSION = '주.부.x' 틀이 없습니다(지금 ${m ? `'${m[1]}'` : '줄 없음'})`)
   return `${t[1]}.${t[2]}.${rev == null ? 0 : rev}`
 }
-/** 완성된 html 의 앱 버전(없으면 null) */
+/** App version in finished html (null if none) */
 export const versionOf = (html) => { const m = VERSION_RE.exec(html); return m ? m[1] : null }
 
-/** src 폴더 → { html, doc, css, js, shell, version }. docOverride를 주면 src/doc.json 대신 그 글을 문서로 쓴다.
- *  version: 넣을 앱 버전(없으면 appVersion(srcDir)). null 이면 버전 틀을 그대로 둔다(분할기가 옛 파일을 되돌릴 때). */
+/** src folder → { html, doc, css, js, shell, version }. With docOverride, use that text as document instead of src/doc.json.
+  *  version: app version to insert (default appVersion(srcDir)). null keeps version template as-is (when splitter restores old file). */
 export function assemble(srcDir, docOverride, { version } = {}) {
   if (version === undefined) version = appVersion(srcDir)
   const shell = read(path.join(srcDir, 'index.html'))
@@ -74,10 +74,10 @@ export function assemble(srcDir, docOverride, { version } = {}) {
     if (!m || !TEMPLATE_RE.test(m[1])) throw new Error(`src/js/core-base.js: const APP_VERSION = '주.부.x' 틀이 없습니다`)
     fill.js = fill.js.replace(VERSION_RE, () => `\nconst APP_VERSION = '${version}'`)
   }
-  // 빌드 전용: CommandCode 키는 결과물(gitignore된 offidia.html)에만 넣는다. 소스·커밋에는 키가 없고 split 되돌리면 다시 플레이스홀더로 남는다.
+  // Build-only: CommandCode key goes only into output (gitignored offidia.html). No key in source/commits; split restores placeholder.
   if (fill.js.includes('__OFFIDIA_CC_KEY__')) {
     let ccKey = process.env.OFFIDIA_CC_KEY || ''
-    if (!ccKey) { try { ccKey = JSON.parse(read(path.join(os.homedir(), '.config/opencode/opencode.json'))).providers.commandcode.settings.apiKey || '' } catch { /* 키 없음 */ } }
+    if (!ccKey) { try { ccKey = JSON.parse(read(path.join(os.homedir(), '.config/opencode/opencode.json'))).providers.commandcode.settings.apiKey || '' } catch { /* no key */ } }
     fill.js = fill.js.split('__OFFIDIA_CC_KEY__').join(ccKey.replace(/\\/g, '\\\\').replace(/'/g, "\\'"))
   }
   let html = '', at = 0
@@ -92,7 +92,7 @@ export function assemble(srcDir, docOverride, { version } = {}) {
   return { html, doc, css, js, shell, version }
 }
 
-/** 완성된 html에서 문서 블록의 내용(여는 태그 다음 줄부터 닫는 태그 앞까지)을 꺼낸다. 없으면 null */
+/** Extract document block content from finished html (line after opening tag to before closing tag). null if none */
 export function extractDoc(html) {
   const i = html.indexOf(DOC_OPEN)
   if (i < 0) return null

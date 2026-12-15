@@ -1,4 +1,4 @@
-// 사이드바: 데이터베이스를 펼치면 행 대신 보기가 나온다(노션처럼). 보기 줄을 누르면 그 보기로 열리고, 탭을 바꾸면 표시가 따라간다
+// Sidebar: expanding a database shows views instead of rows (like Notion). Clicking a view row opens that view, and changing tab moves the indicator
 const H = require('./lib/harness'), { chromium, ok } = H
 H.prep({ 'test-sbv.html': 'empty' })
 const URL = H.url('test-sbv.html')
@@ -20,7 +20,7 @@ const errs = []
   await ev(() => offidia.setMode('edit'))
   await page.waitForFunction(() => offidia.status().mode === 'edit')
 
-  // 데이터베이스(읽을 책: 표 · 보드 · 캘린더)로 가면 조상이 펼쳐지고, 데이터베이스 줄에 펼침 단추가 생긴다. 아직 접혀 있어 보기 줄은 없다
+  // Going to a database (to-read books: table · board · calendar) expands ancestors and adds an expand button to the database row. Still collapsed, so no view rows yet
   await ev(() => { location.hash = '#p/p-books' }); await page.waitForTimeout(100)
   let t = await tree(), books = t.find((n) => n.id === 'p-books')
   ok(!!books && books.tw, 'database row has an expand chevron', JSON.stringify(books))
@@ -28,7 +28,7 @@ const errs = []
   ok((await views()).length === 0, 'views hidden while folded')
   ok(!t.some((n) => n.id === 'p-book1'), 'rows stay out of the tree')
 
-  // 펼치면 보기 3개가 한 단계 안쪽에 나온다. 지금 보기(첫 보기) 줄이 켜지고 데이터베이스 줄은 꺼진다
+  // Expanding shows the 3 views one level in. The current view (first view) row turns on and the database row turns off
   await page.click('.tree .tnode[data-id="p-books"] .tw')
   t = await tree(); books = t.find((n) => n.id === 'p-books')
   let vs = await views()
@@ -38,19 +38,19 @@ const errs = []
   ok(vs.filter((n) => n.on).map((n) => n.view).join() === 'v-table' && !books.on, 'current view marked, database row not', JSON.stringify(t.filter((n) => n.on)))
   ok(await ev(() => { const d = document.querySelector('.tree .tview .tv-dot'); const r = d && d.getBoundingClientRect(); return !!r && r.width > 0 && r.width <= 6 }), 'view row shows a small dot')
 
-  // 보기 줄을 누르면 같은 페이지에서 그 탭으로 바뀌고 표시도 옮겨 간다
+  // Clicking a view row switches to that tab on the same page and moves the indicator
   await page.click('.tree .tview[data-view="v-board"]')
   ok(await cur() === 'p-books', 'stays on the database')
   ok(await onTab() === 'v-board', 'board tab opened from the sidebar', await onTab())
   vs = await views()
   ok(vs.filter((n) => n.on).map((n) => n.view).join() === 'v-board', 'board row marked', JSON.stringify(vs))
-  // 페이지에서 탭을 바꾸면 사이드바 표시가 따라간다
+  // Changing tab on the page moves the sidebar indicator
   await page.click('.page .db .db-tab[data-view="v-cal"]')
   ok(await onTab() === 'v-cal', 'calendar tab clicked in the page')
   vs = await views()
   ok(vs.filter((n) => n.on).map((n) => n.view).join() === 'v-cal', 'sidebar follows the tab change', JSON.stringify(vs))
 
-  // 다른 페이지에 있을 때: 보기 줄은 꺼져 있고, 누르면 그 데이터베이스를 그 보기로 연다
+  // On another page: view rows are off, and clicking opens that database in that view
   await page.click('.tree .tnode[data-id="p-demo"]')
   ok(await cur() === 'p-demo', 'went to another page')
   ok((await views()).every((n) => !n.on), 'no view marked on another page')
@@ -59,13 +59,13 @@ const errs = []
   ok(await onTab() === 'v-board', 'database opens on that view', await onTab())
   ok((await views()).filter((n) => n.on).map((n) => n.view).join() === 'v-board', 'that view row marked')
 
-  // 행 페이지를 보는 동안에는 (예전처럼) 데이터베이스 줄이 켜진다
+  // While viewing a row page, the database row is on (as before)
   await ev(() => { location.hash = '#p/p-book1' }); await page.waitForTimeout(100)
   t = await tree()
   ok(t.find((n) => n.id === 'p-books').on && t.filter((n) => n.view).every((n) => !n.on), 'row page marks the database row', JSON.stringify(t.filter((n) => n.on)))
   await ev(() => { location.hash = '#p/p-books' }); await page.waitForTimeout(100)
 
-  // 보기 줄은 페이지가 아니라 끌리지 않는다(문서가 바뀌지 않는다)
+  // View rows are not draggable like pages (the document does not change)
   const before = await ev(() => JSON.stringify(offidia.doc().pages.map((p) => [p.id, p.parent])))
   const vb = await page.locator('.tree .tview[data-view="v-cal"]').boundingBox(), db = await page.locator('.tree .tnode[data-id="p-demo"]').boundingBox()
   await page.mouse.move(vb.x + 60, vb.y + 15); await page.mouse.down()
@@ -73,19 +73,19 @@ const errs = []
   ok(await ev(() => !document.querySelector('.tree-ghost') && !document.body.classList.contains('block-dragging')), 'dragging a view row does not start a page drag')
   await page.mouse.move(db.x + 60, db.y + 15, { steps: 4 }); await page.mouse.up()
   ok(await ev(() => JSON.stringify(offidia.doc().pages.map((p) => [p.id, p.parent]))) === before, 'document unchanged after dragging a view row')
-  // 페이지를 끌어 보기 줄 위에 놓아도 아무 일도 없다
+  // Dropping a page on a view row does nothing
   const pd = await page.locator('.tree .tnode[data-id="p-demo"]').boundingBox(), vt = await page.locator('.tree .tview[data-view="v-table"]').boundingBox()
   await page.mouse.move(pd.x + 60, pd.y + 15); await page.mouse.down()
   await page.mouse.move(pd.x + 60, pd.y + 25, { steps: 3 }); await page.mouse.move(vt.x + 60, vt.y + 15, { steps: 5 })
   ok(await ev(() => !document.querySelector('.tree .tview.drop-in')), 'view row is not a drop target')
   await page.mouse.up()
   ok(await ev(() => JSON.stringify(offidia.doc().pages.map((p) => [p.id, p.parent]))) === before, 'document unchanged after dropping on a view row')
-  // 보기 줄의 오른쪽 클릭은 페이지 메뉴를 열지 않는다
+  // Right-clicking a view row does not open the page menu
   await page.click('.tree .tview[data-view="v-table"]', { button: 'right' })
   ok(await ev(() => !document.querySelector('.menu')), 'no page menu on a view row')
   await page.keyboard.press('Escape')
 
-  // 보기를 더하면(문서 변경) 사이드바에도 바로 나온다
+  // Adding a view (document change) appears in the sidebar at once
   await page.click('.page .db .db-tab.add')
   await page.locator('.menu .item').filter({ hasText: /^\s*List\s*$/ }).click()
   await page.waitForTimeout(100)
@@ -96,12 +96,12 @@ const errs = []
   await page.waitForTimeout(100)
   ok((await views()).length === 3, 'undo removes the view row')
 
-  // 접으면 보기 줄이 사라지고 데이터베이스 줄이 다시 켜진다
+  // Collapsing hides view rows and turns the database row back on
   await page.click('.tree .tnode[data-id="p-books"] .tw')
   t = await tree()
   ok(!t.some((n) => n.view) && t.find((n) => n.id === 'p-books').on, 'fold hides views and marks the database row again')
 
-  // 즐겨찾기도 같다: 데이터베이스를 펼치면 보기가 나온다
+  // Favorites are the same: expanding a database shows views
   await page.click('.fav-btn')
   await page.click('.side-top .tnode[data-fav][data-id="p-books"] .tw')
   const fv = await ev(() => [...document.querySelectorAll('.side-top .tview')].map((n) => [n.dataset.view, n.classList.contains('on')]))
@@ -111,7 +111,7 @@ const errs = []
   ok(await onTab() === 'v-table', 'favorite view row switches the tab')
   ok(await ev(() => [...document.querySelectorAll('.tview.on')].every((n) => n.dataset.view === 'v-table')), 'every marked view row is the current view')
 
-  // 보기 모드에서도 보기 줄로 탭을 바꿀 수 있다
+  // In view mode too, a view row can switch tabs
   await ev(() => offidia.setMode('view'))
   await page.waitForFunction(() => offidia.status().mode === 'view')
   await page.click('.side-top .tview[data-view="v-board"]')

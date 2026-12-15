@@ -1,4 +1,4 @@
-// blocks-*.test.js 공통: 빈 문서 사본을 편집 모드로 열고, 블록 목록으로 한 페이지짜리 문서를 싣는 도우미를 준다.
+// Shared by blocks-*.test.js: helpers that open a copy of the empty document in edit mode and load a one-page document from a block list.
 'use strict'
 const H = require('./harness')
 async function open({ dark = false } = {}) {
@@ -15,7 +15,7 @@ async function open({ dark = false } = {}) {
     if (!ok) throw new Error('loadDoc failed')
     await page.evaluate(() => { location.hash = '#p/p1' })
     await page.waitForTimeout(80)
-    // 움직임을 켜고 돌리면(OFFIDIA_MOTION=full) 다시 그린 블록이 떠오르는 중일 수 있다. 자리를 재기 전에 끝나기를 기다린다.
+    // With motion on (OFFIDIA_MOTION=full), a redrawn block may still be animating in. Wait for it to finish before measuring positions.
     await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect && a.effect.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))))
   }
   return { browser, page, errors, doc, blocks, load }

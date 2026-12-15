@@ -1,4 +1,4 @@
-// 날짜·시간 칸: 브라우저의 달력·시간 창 대신 앱의 달력과 시간 목록이 펼쳐지는지(ui-datetime.js)
+// Date/time fields: the app calendar and time list open instead of the browser's calendar · time window (ui-datetime.js)
 const H = require('./lib/harness'), { ok } = H
 
 ;(async () => {
@@ -8,66 +8,66 @@ const H = require('./lib/harness'), { ok } = H
   const val = async () => (await ev(() => window.offidia.doc())).pages.find((p) => p.id === 'p-help-r1').props['c-help-date']
   const open = (sel) => ev((s) => !!document.querySelector(s), sel)
 
-  // ---- 사이드바: 앱 로고 대신 문서 아이콘(doc-icon.test.js) ----
-  ok(await ev(() => !document.querySelector('.ws .ws-logo, .ws svg.logo')), '사이드바에 앱 로고는 없다')
+  // ---- Sidebar: the document icon instead of the app logo (doc-icon.test.js) ----
+  ok(await ev(() => !document.querySelector('.ws .ws-logo, .ws svg.logo')), 'no app logo in the sidebar')
 
-  // ---- DB 날짜 칸: 달력 ----
+  // ---- DB date field: calendar ----
   await page.click('.db-tr[data-row="p-help-r1"] .db-td[data-prop="c-help-date"]')
   await page.waitForSelector('.dbpop .dpop .dq')
-  ok(await ev(() => document.documentElement.classList.contains('dt-app') && getComputedStyle(document.querySelector('.dbpop .dq')).paddingRight === '27px'), '브라우저 달력 Icons 자리에 앱 Icons(dt-app)')
-  ok(await ev(() => getComputedStyle(document.querySelector('.dbpop .dq')).backgroundImage.startsWith('url("data:image/svg+xml')), '같은 자리에 앱 달력 Icons')
+  ok(await ev(() => document.documentElement.classList.contains('dt-app') && getComputedStyle(document.querySelector('.dbpop .dq')).paddingRight === '27px'), 'app icon (dt-app) where the browser calendar icon was')
+  ok(await ev(() => getComputedStyle(document.querySelector('.dbpop .dq')).backgroundImage.startsWith('url("data:image/svg+xml')), 'app calendar icon in the same place')
   await page.click('.dbpop .dq')
   await page.waitForSelector('.menu.menu-cal')
   let c = await ev(() => ({ head: document.querySelector('.menu-cal .dc-head span').textContent, on: document.querySelector('.menu-cal .dc-day.on').textContent,
     pop: !!document.querySelector('.dbpop'), z: +getComputedStyle(document.querySelector('.menu-cal')).zIndex > +getComputedStyle(document.querySelector('.dbpop')).zIndex }))
-  ok(c.head === 'December 2026' && c.on === '14' && c.pop && c.z, '칸을 누르면 앱 달력(Now Show values, 팝오버 위)', c)
+  ok(c.head === 'December 2026' && c.on === '14' && c.pop && c.z, 'clicking the field shows the app calendar (current values shown, above the popover)', c)
   await page.click('.menu-cal .cal-b[title="Next month"]')
-  ok(await ev(() => document.querySelector('.menu-cal .dc-head span').textContent) === 'January 2027' && await open('.dbpop'), 'Next month: 달력 안을 눌러도 팝오버는 그대로')
+  ok(await ev(() => document.querySelector('.menu-cal .dc-head span').textContent) === 'January 2027' && await open('.dbpop'), 'next month: clicking inside the calendar leaves the popover as is')
   await page.click('.menu-cal .dc-day:not(.out):text-is("8")'); await sleep(100)
-  ok(await val() === '2027-01-08' && !(await open('.menu-cal')) && await open('.dbpop'), '날을 누르면 값이 바뀌고 달력만 닫힌다', await val())
-  // 다시 누르면 열리고, 한 번 더 누르면 닫힌다
+  ok(await val() === '2027-01-08' && !(await open('.menu-cal')) && await open('.dbpop'), 'clicking a day changes the value and closes only the calendar', await val())
+  // Press again to open, once more to close
   await page.click('.dbpop .dq'); await page.waitForSelector('.menu.menu-cal')
   await page.click('.dbpop .dq'); await sleep(80)
-  ok(!(await open('.menu-cal')), '열린 칸을 다시 누르면 닫힌다')
-  // 키보드: Alt+↓ 로 열고 → 하루 뒤, Enter
+  ok(!(await open('.menu-cal')), 'pressing the open field again closes it')
+  // Keyboard: open with Alt+↓ → next day, Enter
   await page.focus('.dbpop .dq'); await page.keyboard.press('Alt+ArrowDown'); await page.waitForSelector('.menu.menu-cal')
-  ok(await ev(() => document.querySelector('.menu-cal .dc-day.kb').textContent) === '8', 'Alt+↓: Now 날에서 Starts with')
+  ok(await ev(() => document.querySelector('.menu-cal .dc-day.kb').textContent) === '8', 'Alt+↓: from today, next day')
   await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); await sleep(100)
-  ok(await val() === '2027-01-16', '키Board: → ↓ Enter = 8일 뒤', await val())
+  ok(await val() === '2027-01-16', 'keyboard: → ↓ Enter = 8 days later', await val())
   await page.focus('.dbpop .dq'); await page.keyboard.press('Alt+ArrowDown'); await page.waitForSelector('.menu.menu-cal')
   await page.keyboard.press('PageUp'); await sleep(50)
   ok(await ev(() => document.querySelector('.menu-cal .dc-head span').textContent) === 'December 2026', 'PageUp: Previous month')
   await page.keyboard.press('Escape'); await sleep(80)
-  ok(!(await open('.menu-cal')) && await open('.dbpop'), 'Esc: 달력만 닫고 팝오버는 남는다')
-  // 오늘 · 지우기
+  ok(!(await open('.menu-cal')) && await open('.dbpop'), 'Esc: closes only the calendar, popover stays')
+  // Today · Clear
   await page.click('.dbpop .dq'); await page.waitForSelector('.menu.menu-cal')
   await page.click('.menu-cal .cal-b[title="Set to today"]'); await sleep(100)
   ok(await val() === await ev(() => new Date().toLocaleDateString('sv')), 'Today', await val())
 
-  // ---- 시간 포함: 날짜 칸 + 시간 칸, 시간은 앱 목록 ----
+  // ---- With time: date field + time field, time from the app list ----
   await page.click('.dbpop label.row >> text=Include time'); await sleep(100)
   const today = await ev(() => new Date().toLocaleDateString('sv'))
-  ok(await val() === today + 'T09:00' && await ev(() => document.querySelectorAll('.dbpop .dq-pair').length === 1 && document.querySelector('.dbpop .dq-t').value === '09:00'), 'Include time: Date 칸 옆에 Time 칸', await val())
+  ok(await val() === today + 'T09:00' && await ev(() => document.querySelectorAll('.dbpop .dq-pair').length === 1 && document.querySelector('.dbpop .dq-t').value === '09:00'), 'include time: a time field next to the date field', await val())
   await page.click('.dbpop .dq-t'); await page.waitForSelector('.menu.menu-time')
   const t = await ev(() => { const it = [...document.querySelectorAll('.menu-time .item')]; return { n: it.length, on: it.filter((i) => i.getAttribute('aria-checked') === 'true').map((i) => i.textContent), act: document.querySelector('.menu-time .item.active').textContent, pop: !!document.querySelector('.dbpop') } })
-  ok(t.n === 96 && t.on.join() === '9:00 AM' && t.act === '9:00 AM' && t.pop, 'Time List: 15분 간격, Now 값에 Checked', t)
+  ok(t.n === 96 && t.on.join() === '9:00 AM' && t.act === '9:00 AM' && t.pop, 'time list: 15-minute steps, current value checked', t)
   await ev(() => [...document.querySelectorAll('.menu-time .item')].find((i) => i.textContent === '2:30 PM').click()); await sleep(100)
-  ok(await val() === today + 'T14:30' && !(await open('.menu-time')) && await open('.dbpop'), 'Time을 고르면 값이 바뀐다', await val())
+  ok(await val() === today + 'T14:30' && !(await open('.menu-time')) && await open('.dbpop'), 'picking a time changes the value', await val())
   await page.focus('.dbpop .dq-t'); await page.keyboard.press('Alt+ArrowDown'); await page.waitForSelector('.menu.menu-time')
   await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); await sleep(100)
-  ok(await val() === today + 'T14:45', '키Board: Alt+↓ ↓ Enter', await val())
-  ok(await ev(() => getComputedStyle(document.querySelector('.dbpop .dq-t')).backgroundImage.includes('svg')), 'Time 칸에도 앱 시계 Icons')
+  ok(await val() === today + 'T14:45', 'keyboard: Alt+↓ ↓ Enter', await val())
+  ok(await ev(() => getComputedStyle(document.querySelector('.dbpop .dq-t')).backgroundImage.includes('svg')), 'app clock icon in the time field too')
   await page.keyboard.press('Escape'); await sleep(80)
 
-  // ---- 검색 창의 날짜 거르개: 달력이 검색 창 위에 뜬다 ----
+  // ---- Search window's date filter: the calendar opens above the search window ----
   await page.keyboard.press('Control+p'); await page.waitForSelector('.search .sf select[title="Date"]')
   await page.selectOption('.search .sf select[title="Date"]', 'custom')
   await page.click('.search .sf input[type=date][title="From this date"]'); await page.waitForSelector('.menu.menu-cal')
-  ok(await ev(() => { const m = document.querySelector('.menu-cal'), r = m.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return m.contains(hit) }), 'Search 창 위에 달력')
+  ok(await ev(() => { const m = document.querySelector('.menu-cal'), r = m.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return m.contains(hit) }), 'calendar above the search window')
   await page.keyboard.press('Escape'); await sleep(80)
-  ok(!(await open('.menu-cal')) && await open('.search'), 'Esc: 달력만 닫힌다')
+  ok(!(await open('.menu-cal')) && await open('.search'), 'Esc: only the calendar closes')
 
-  ok(errs.length === 0, '오류 None', errs)
+  ok(errs.length === 0, 'no errors', errs)
   console.log(H.fails() ? `FAILS ${H.fails()}` : 'ALL OK')
   await browser.close()
 })().catch((e) => { console.error(e); process.exit(1) })

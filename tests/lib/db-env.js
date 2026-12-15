@@ -1,4 +1,4 @@
-// db-subitems / db-dependencies 공통: 작업 DB 문서와, 앱 스코프에서 함수를 돌리는 ev() 등 조작 도우미.
+// Shared by db-subitems / db-dependencies: a task DB document and helpers such as ev(), which runs functions in app scope.
 'use strict'
 const H = require('./harness')
 const ok = H.ok

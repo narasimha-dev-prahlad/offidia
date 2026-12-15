@@ -1,4 +1,4 @@
-// 사이드바 · 명령 메뉴 · 도움말 · 검색 창을 실제로 열어 보는 연기 시험(밝은 화면), 어두운 화면에서 검색 → 이동.
+// Smoke test actually opening the sidebar, command menu, help, and search window (light screen); search → navigate in dark screen.
 const H = require('./lib/harness'), { ok } = H
 ;(async () => {
   const { browser, page, errs } = await H.open({ kind: 'empty', edit: true })
@@ -6,14 +6,14 @@ const H = require('./lib/harness'), { ok } = H
   const txt = (sel) => page.evaluate((s) => [...document.querySelectorAll(s)].map((e) => e.textContent.trim()), sel)
   const esc = async () => { await page.keyboard.press('Escape'); await page.waitForTimeout(60) }
   const selectionStyle = (selector) => page.locator(selector).first().evaluate((el) => getComputedStyle(el).userSelect)
-  // 즐겨찾기
+  // Favorites
   await page.click('.fav-btn')
   await page.click('.tree .tnode[data-id="p-demo"]'); await page.click('.fav-btn')
   ok((await n('.side-top .tnode[data-fav]')) === 2, 'favorites: two pages listed', await n('.side-top .tnode[data-fav]'))
   await page.click('.side-top .tnode[data-fav][data-id="p-start"] .tw')
   ok(await page.evaluate(() => { const l = [...document.querySelectorAll('.side-top .tnode')].map((e) => e.dataset.id + (e.dataset.fav !== undefined ? '*' : '')); return l.indexOf('p-demo') === l.indexOf('p-start*') + 1 }), 'favorites: twisty expands the child under the favorite')
   await page.screenshot({ path: H.tmp('shot-fav.png') })
-  // Ctrl+/ 블록 명령
+  // Ctrl+/ block commands
   await page.click('.blk[data-type="quote"] .txt').catch(async () => { await page.click('.tree .tnode[data-id="p-demo"]'); await page.click('.blk[data-type="quote"] .txt') })
   await page.keyboard.press('Control+Slash'); await page.waitForTimeout(150)
   const all = (await txt('.menu .item')).length
@@ -24,7 +24,7 @@ const H = require('./lib/harness'), { ok } = H
   ok(bg.length > 0 && bg.length < all && bg.every((t) => t.includes('background')), 'Ctrl+/: typing filters to background colors', bg.slice(0, 5))
   await esc()
   ok((await n('.menu')) === 0, 'Esc closes the command menu')
-  // 사이드바 문맥 메뉴
+  // Sidebar context menu
   await page.click('.tree .tnode[data-id="p-demo"]', { button: 'right' }); await page.waitForTimeout(80)
   const ctx = await txt('.menu .item')
   ok(['Move to', 'Rename'].every((w) => ctx.some((t) => t.includes(w))), 'sidebar context menu has move · rename', ctx)
@@ -37,13 +37,13 @@ const H = require('./lib/harness'), { ok } = H
   await page.click('.menu .item:has-text("Rename")'); await page.waitForTimeout(100)
   ok(await page.evaluate(() => { const a = document.activeElement; return !!a && (a.tagName === 'INPUT' || a.isContentEditable) }), 'rename: an input is focused')
   await esc()
-  // 단축키 도움말
+  // Shortcut help
   await page.keyboard.press('Control+Shift+Slash'); await page.waitForTimeout(100)
   ok(await page.evaluate(() => /Ctrl/.test((document.querySelector('.modal') || {}).textContent || '')), 'Ctrl+Shift+/: shortcut help opens')
   await page.screenshot({ path: H.tmp('shot-help.png') })
   await esc()
   ok((await n('.modal')) === 0, 'Esc closes the help')
-  // 검색 창: 날짜 조건 + 검색어
+  // Search window: date condition + query
   await page.keyboard.press('Control+p')
   const firstResults = page.locator('.search .res .rb')
   await firstResults.nth(1).waitFor()
@@ -93,7 +93,7 @@ const H = require('./lib/harness'), { ok } = H
   ok(await page.locator('.ai-panel').isVisible(), 'New opens a chat')
   ok(!errs.length, 'no console errors (light)', errs.slice(0, 5))
 
-  // 어두운 화면 + 보기 모드: 검색 → Enter → 블록으로 이동해 깜박임
+  // Dark screen + view mode: search → Enter → jump to block, flashes
   const D = await H.open({ name: 'dark.html', colorScheme: 'dark' })
   const pages0 = await D.page.evaluate(() => window.offidia.doc().pages.length)
   await D.page.keyboard.press('Control+p'); await D.page.keyboard.type('Simple'); await D.page.waitForTimeout(150)

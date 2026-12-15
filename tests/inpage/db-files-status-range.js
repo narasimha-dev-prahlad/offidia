@@ -15,7 +15,7 @@
   try {
     E('go("h")'); await sleep(50)
     const relId = propByName('T', '프로젝트').id, idId = propByName('T', '번호').id
-    // ---- F. 파일
+    // ---- F. Files
     click($('.db-th.add', T())); await sleep(30)
     setInp($('.dbpop .pname'), '첨부')
     click($('.dbpop .property-type-change'))
@@ -24,7 +24,7 @@
     E('closePop()')
     click(cell('T', 'r1', fId)); await sleep(30)
     ok('files pop', !!$('.dbpop .filepop'), true)
-    // 올리기: PNG(1x1) + 텍스트
+    // Upload: PNG (1x1) + text
     const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0))
     window.__files = [new File([png], 'dot.png', { type: 'image/png' }), new File(['hello world'], 'memo.txt', { type: 'text/plain' }), new File(['<b>x</b>'], 'page.html', { type: 'text/html' })]
     await E(`addFiles('T', 'r1', '${fId}', window.__files)`); await sleep(50)
@@ -32,13 +32,13 @@
     ok('files stored', fv.map((f) => [f.name, f.src.split('-')[0], f.type, f.size]), [['dot.png', 'asset:img', 'image/png', png.length], ['memo.txt', 'asset:file', 'text/plain', 11], ['page.html', 'asset:file', 'text/html', 8]])
     ok('assets present', fv.every((f) => String(D().assets[f.src.slice(6)]).startsWith('data:')), true)
     ok('files pop lists', $$('.dbpop .fitem').length, 3)
-    // 링크로 추가
+    // Add by link
     setInp($('.dbpop .flink'), 'https://example.com/a/pic.jpg'); click($$('.dbpop .row .pb').find((b) => b.textContent === 'Add')); await sleep(30)
     setInp($('.dbpop .flink'), 'javascript:alert(1)'); click($$('.dbpop .row .pb').find((b) => b.textContent === 'Add')); await sleep(30)
     setInp($('.dbpop .flink'), 'docs/spec.pdf'); click($$('.dbpop .row .pb').find((b) => b.textContent === 'Add')); await sleep(30)
     fv = pg('r1').props[fId]
-    ok('links added (js: 거부)', fv.slice(3).map((f) => [f.name, f.src]), [['pic.jpg', 'https://example.com/a/pic.jpg'], ['spec.pdf', 'docs/spec.pdf']])
-    // 이름 바꾸기 · 삭제
+    ok('links added (js: rejected)', fv.slice(3).map((f) => [f.name, f.src]), [['pic.jpg', 'https://example.com/a/pic.jpg'], ['spec.pdf', 'docs/spec.pdf']])
+    // Rename · delete
     setInp($$('.dbpop .fitem input')[1], '메모.txt'); await sleep(30)
     ok('rename', pg('r1').props[fId][1].name, '메모.txt')
     click($$('.dbpop .fitem')[2].querySelectorAll('.pb.x')[1]); await sleep(30)
@@ -47,7 +47,7 @@
     const chips = $$('.db-file', cell('T', 'r1', fId))
     ok('cell chips', chips.map((c) => (c.classList.contains('img') ? 'img' : (c.querySelector('svg') ? c.querySelector('svg').dataset.icon + ':' : '') + c.textContent.trim())), ['img', 'paperclip:메모.txt', 'img', 'paperclip:spec.pdf'])
     ok('thumb src', $('img', chips[0]).src.startsWith('data:image/png'), true)
-    // 열기·내려받기 (보기 모드)
+    // Open · download (view mode)
     let opened = []; const wo = window.open; window.open = (u) => { opened.push(String(u).slice(0, 5)); return null }
     let dl = []; const ac = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { if (this.hasAttribute('download')) dl.push(this.getAttribute('download')); else ac.call(this) }
     await E(`openFile(fileList(pageById('r1'), propById(dbPageOf('T'), '${fId}'))[1])`); await sleep(50)
@@ -56,11 +56,11 @@
     ok('open image → lightbox', !!$('.db-lightbox img'), true); $('.db-lightbox').click()
     E(`downloadFile(fileList(pageById('r1'), propById(dbPageOf('T'), '${fId}'))[1])`)
     ok('download', dl, ['메모.txt'])
-    // html은 새 탭에서 열지 않고 내려받는다
+    // html downloads instead of opening in a new tab
     E(`commit(() => { const r = pageById('r2'); r.props['${fId}'] = [{ name: 'page.html', src: ${JSON.stringify(fv.length ? 'x' : 'x')} }] })`)
     window.open = wo; HTMLAnchorElement.prototype.click = ac
     E('undo()'); await sleep(20)
-    // 갤러리 미리보기
+    // Gallery preview
     E(`commit(() => { const d = dbPageOf('T'); d.db.views.push({ id: 'vg', name: '갤러리', type: 'gallery', sorts: [], filters: [], hidden: [], widths: {}, cover: '${fId}' }) }); DBUI.view.set('T', 'vg'); refreshDb('T')`); await sleep(40)
     ok('gallery cover from files', ($('.db-gcard[data-row="r1"] .prev img') || {}).src.startsWith('data:image/png'), true)
     click($('.db-more', T())); await sleep(30)
@@ -69,7 +69,7 @@
     setSel(rowLabel('Preview').querySelector('select'), 'none'); await sleep(30)
     ok('cover none', [pg('T').db.views.find((v) => v.id === 'vg').cover, $$('.db-gcard .prev').length], ['none', 0])
     E('closePop()')
-    // ---- G. 날짜 기간 팝오버
+    // ---- G. Date-period popover
     E(`DBUI.view.set('T', 'v1'); refreshDb('T')`); await sleep(30)
     click(cell('T', 'r2', 'd')); await sleep(30)
     ok('date pop single', [$$('.dbpop .dq').length, $('.dbpop .cur-date').textContent], [1, 'Dec 10, 2026'])
@@ -80,7 +80,7 @@
     ok('end set', [pg('r2').props.d, $('.dbpop .cur-date').textContent], ['2026-12-10/2026-12-14', 'Dec 10, 2026 → Dec 14, 2026'])
     click(lab('Include time')); await sleep(30)
     ok('time on (both)', pg('r2').props.d, '2026-12-10T09:00/2026-12-14T09:00')
-    ok('time inputs: 날짜 칸 + 시간 칸', [$$('.dbpop .dq').map((i) => i.type + ':' + i.value), $$('.dbpop .dq-t').map((i) => i.type + ':' + i.value)], [['date:2026-12-10', 'date:2026-12-14'], ['time:09:00', 'time:09:00']])
+    ok('time inputs: date field + time field', [$$('.dbpop .dq').map((i) => i.type + ':' + i.value), $$('.dbpop .dq-t').map((i) => i.type + ':' + i.value)], [['date:2026-12-10', 'date:2026-12-14'], ['time:09:00', 'time:09:00']])
     setInp($$('.dbpop .dq-t')[1], '17:30'); await sleep(30)
     ok('end time set', pg('r2').props.d, '2026-12-10T09:00/2026-12-14T17:30')
     setInp($('.dbpop .dq-t'), '08:15'); await sleep(30)
@@ -88,20 +88,20 @@
     click(lab('Include time')); await sleep(30)
     ok('time off', pg('r2').props.d, '2026-12-10/2026-12-14')
     setInp($('.dbpop .dq'), '2026-12-20'); await sleep(30)
-    ok('start after end → 끝을 당김', pg('r2').props.d, '2026-12-20/2026-12-20')
+    ok('start after end → end pulled in', pg('r2').props.d, '2026-12-20/2026-12-20')
     click(lab('End date')); await sleep(30)
     ok('end toggle off', pg('r2').props.d, '2026-12-20')
     E('closePop()')
-    for (let i = 0; i < 8; i++) E('undo()') // End date 켜기·끝 날짜·시간 켜기·끝 시간·시작 시간·시간 끄기·시작일·End date 끄기
+    for (let i = 0; i < 8; i++) E('undo()') // Enable End date · end date · enable end time · end time · enable start time · disable time · start date · disable End date
     await sleep(30)
     ok('undo date edits', pg('r2').props.d, '2026-12-10')
     ok('cell text range', cell('T', 'r1', 'd').textContent, 'Dec 1, 2026 → Dec 5, 2026')
-    // ---- H. 캘린더: 기간에 걸쳐
+    // ---- H. Calendar: spanning a period
     E(`DBUI.view.set('T', 'v3'); DBUI.month.set('T:v3', [2026, 11]); refreshDb('T')`); await sleep(40)
     const evDays = $$('.db-cal .ev[data-row="r1"]').map((e) => e.closest('.day').dataset.date)
     ok('calendar span days', evDays, ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05'])
     ok('calendar span classes', $$('.db-cal .ev[data-row="r1"]').map((e) => e.className), ['ev span s0', 'ev span', 'ev span', 'ev span', 'ev span s1'])
-    // 끌어 옮기기: 12/3 조각을 12/10으로 → 전체가 7일 이동
+    // Drag-move: the 12/3 piece to 12/10 → the whole thing moves 7 days
     const drag = async (from, to) => {
       const a = from.getBoundingClientRect(), b = to.getBoundingClientRect()
       const pe = (type, x, y, tgt) => tgt.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, button: 0, pointerId: 1 }))
@@ -112,7 +112,7 @@
     await drag($$('.db-cal .ev[data-row="r1"]')[2], $('.db-cal .day[data-date="2026-12-10"]'))
     ok('calendar drag shifts range', pg('r1').props.d, '2026-12-08/2026-12-12')
     E('undo()'); await sleep(30)
-    // ---- I. 상태 그룹
+    // ---- I. Status groups
     E(`DBUI.view.set('T', 'v1'); refreshDb('T')`); await sleep(30)
     click($('.db-th[data-prop="st"]', T())); await sleep(30)
     click($('.dbpop .property-status-settings')); await sleep(30)
@@ -126,7 +126,7 @@
     ok('add option in group', [newOpt.group, document.activeElement && document.activeElement.value], ['todo', newOpt.name])
     E('closePop()')
     ok('done pill style', [$('.pill', cell('T', 'r2', 'st')).className, getComputedStyle($('.pill', cell('T', 'r2', 'st')), '::before').content], ['pill st done', '"✓"'])
-    // 보드: 그룹으로 묶기
+    // Board: group by
     E(`DBUI.view.set('T', 'v2'); refreshDb('T')`); await sleep(30)
     ok('board option cols', $$('.db-board .db-col').length, 6)
 /*moved*/
@@ -136,7 +136,7 @@
 /*skipped: status-group board col*/
 /*skipped: status-group board col*/
     E('undo()'); await sleep(30)
-    // 필터: 그룹
+    // Filter: group
     E(`commit(() => { viewOf('T', 'v1').filters.push({ prop: 'st', op: 'is', value: '' }) }); DBUI.view.set('T', 'v1'); refreshDb('T')`); await sleep(30)
     click($('.db-filter-rules .db-chip', T())); await sleep(30)
     const fsel = $$('.dbpop .fcond select')[2]

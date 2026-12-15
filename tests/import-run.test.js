@@ -1,7 +1,7 @@
-// 가져오기 공통 틀(import-run.js): 파일 가져오기도 노션 API 가져오기와 같이 — 진행 창 접기(그동안 편집), 실시간 미리 보기(읽은 나무 · 본문 ·
-// 그림 · 링크로 이동 · 폴더 · 데이터베이스 표 · offidia 문서의 페이지), 한 번에 하나(다른 종류의 가져오기도 막고 돌던 창을 펼친다),
-// 취소(문서 그대로), 넣기 직전 확인(다른 문서를 열었으면 넣지 않는다), 접혀 있으면 자리를 옮기지 않고 끝남 막대 → 결과 → 열기, 실행 취소 한 번.
-// 파일은 내용을 늦게 주는 가짜 파일(폴더에서 고른 것처럼 relPath를 단 것)로 가져오기를 길게 만든다.
+// Shared import framework (import-run.js): file import, like the Notion API import — collapsible progress window (edit meanwhile), live preview (read tree · body ·
+// images · links · navigation · folders · database tables · offidia document pages), one at a time (also blocks another kind of import and expands the running window),
+// cancel (document unchanged), check just before inserting (do not insert if another document was opened), if collapsed: finish bar → result → Open without moving position, one Undo.
+// Files use fake files delivering content late (with relPath set as if chosen from a folder) to lengthen the import.
 const H = require('./lib/harness'), { ok, eq } = H
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
 const b64 = (s) => Buffer.from(s).toString('base64')
@@ -12,7 +12,7 @@ const VAULT = {
   'V/Sub/C.md': b64('c body'),
   'V/Tasks.csv': b64('Name,Done\nOne,Yes\nTwo,No\n'),
   'V/p.png': PNG,
-  'V/q.png': PNG.replace('ggg', 'ggg'), // 두 번째 Images: Images을 담는 사이 Preview가 첫 Images을 그릴 틈
+  'V/q.png': PNG.replace('ggg', 'ggg'), // While the second Images folder loads, Preview gets a chance to draw the first Images folder
 }
 const OTHER = { format: 'offidia/notes', version: 1, docId: 'other-doc-1', title: 'Other', home: 'q1', assets: { 'img-o1': 'data:image/png;base64,' + PNG },
   pages: [
@@ -25,7 +25,7 @@ const OTHER = { format: 'offidia/notes', version: 1, docId: 'other-doc-1', title
   const { page } = T
   const doc = () => page.evaluate(() => window.offidia.doc())
   const ev = (s) => page.evaluate((x) => window.__ev(x), s)
-  // 가짜 파일을 만들고 가져오기를 시작한다(기다리지 않는다): ms마다 한 파일씩 내용을 준다. extra: 폴더가 아닌 파일(offidia 문서 JSON)
+  // Create fake files and start the import (do not wait): deliver one file's content every ms. extra: a non-folder file (offidia document JSON)
   const start = (ms, extra = null) => page.evaluate(([vault, ms, extra]) => {
     const files = Object.entries(vault).map(([path, data]) => {
       const u8 = Uint8Array.from(atob(data), (c) => c.charCodeAt(0))
@@ -44,7 +44,7 @@ const OTHER = { format: 'offidia/notes', version: 1, docId: 'other-doc-1', title
   const n0 = (await doc()).pages.length
   const title0 = (await doc()).pages.find((p) => p.id === homeId).title
 
-  // ---- 접기 · 한 번에 하나 ----
+  // ---- Collapse · one at a time ----
   await start(1200, OTHER)
   await title('Importing')
   ok(await page.isVisible('.modal .imp-fold') && await page.isVisible('.modal .imp-pv-wide'), 'files: the progress window has fold and preview buttons')
@@ -58,12 +58,12 @@ const OTHER = { format: 'offidia/notes', version: 1, docId: 'other-doc-1', title
   await ev('openImportDialog()')
   ok(!(await page.$$eval('.modal h2', (hs) => hs.some((h) => h.textContent === 'Import'))), 'busy: the import dialog does not open either')
   if (await page.$('.modal .imp-fold')) await page.click('.modal .imp-fold')
-  // 그동안 편집
+  // Edits meanwhile
   await page.click('[data-edit="title"]')
   await page.keyboard.press('End')
   await page.keyboard.type(' Z')
 
-  // ---- 미리 보기 ----
+  // ---- Preview ----
   await page.click('.imp-pill .imp-pv')
   await page.waitForSelector('.modal.ipv')
   await page.waitForFunction(() => /Merged Home/.test((document.querySelector('.ipv-tree') || {}).textContent || ''))
@@ -92,7 +92,7 @@ const OTHER = { format: 'offidia/notes', version: 1, docId: 'other-doc-1', title
   await page.waitForFunction(() => !!document.querySelector('.ipv-view table'))
   ok(await page.evaluate(() => /One/.test(document.querySelector('.ipv-view table').textContent) && /Done/.test(document.querySelector('.ipv-view table').textContent)
     && [...document.querySelectorAll('.ipv-item')].some((x) => x.querySelector('.ipv-name').textContent === 'Tasks' && x.querySelector('.ipv-kind').textContent === '2 rows')), 'preview: a CSV database shows its rows as a table, with the row count')
-  // 그림이 담기면 미리 보기에도 보인다
+  // Once an image loads, it also shows in Preview
   await page.click(item('A'))
   await page.waitForFunction(() => { const img = document.querySelector('.ipv-view .blk[data-type="image"] img'); return img && /^(data|blob):/.test(img.getAttribute('src') || '') }, null, { timeout: 15000 })
   ok(true, 'preview: an image shows once it has been read')
@@ -100,7 +100,7 @@ const OTHER = { format: 'offidia/notes', version: 1, docId: 'other-doc-1', title
   await page.waitForTimeout(150)
   ok(!(await page.$('.modal.ipv')) && await ev('EXTRA_ASSETS === null'), 'preview: closes with Esc')
 
-  // ---- 끝: 자리를 옮기지 않는다 · 결과 · 열기 · 실행 취소 ----
+  // ---- Finish: does not move position · result · Open · Undo ----
   await page.waitForSelector('.imp-pill.done', { timeout: 20000 })
   const r1 = await page.evaluate(() => window.__res)
   const d1 = await doc()
@@ -118,7 +118,7 @@ const OTHER = { format: 'offidia/notes', version: 1, docId: 'other-doc-1', title
   const at = await page.evaluate(() => location.hash.slice(3))
   ok(at !== homeId && (await doc()).pages.some((p) => p.id === at), 'files (folded): the result opens the first imported page', at)
 
-  // ---- 취소: 문서는 그대로 ----
+  // ---- Cancel: document unchanged ----
   const n1 = (await doc()).pages.length
   await page.evaluate(() => { window.__res = undefined })
   await start(300)
@@ -128,7 +128,7 @@ const OTHER = { format: 'offidia/notes', version: 1, docId: 'other-doc-1', title
   ok(await page.evaluate(() => window.__res === null && !document.querySelector('.modal-back') && !document.querySelector('.imp-pill')) && (await doc()).pages.length === n1 && await ev('IMPORT_RUN === null'),
     'cancel: nothing is imported and the next import may start')
 
-  // ---- 넣기 직전 확인: 그사이 다른 문서를 열었으면 넣지 않는다 ----
+  // ---- Check just before inserting: do not insert if another document was opened meanwhile ----
   await page.evaluate(() => { window.__res = undefined })
   await start(200)
   await title('Importing')
@@ -139,7 +139,7 @@ const OTHER = { format: 'offidia/notes', version: 1, docId: 'other-doc-1', title
   ok(await page.evaluate(() => window.__res === null && !document.querySelector('.imp-pill')) && d4.docId === 'switched-doc' && d4.pages.length === 2 && /Another document was opened during the import/.test(await page.textContent('.toast')),
     'switch: opening another document while folded → nothing is put in it', [d4.docId, d4.pages.length])
 
-  // ---- 펼친 채 끝나면 예전처럼 첫 페이지로 가고 결과 창 ----
+  // ---- If it ends expanded: go to the first page as before, with the result window ----
   await page.evaluate(() => { window.__res = undefined })
   await start(0)
   await title('Import complete')

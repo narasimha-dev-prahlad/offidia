@@ -1,9 +1,9 @@
-// zip 파일을 Node 내장 모듈만으로 읽어 검증한다(중앙 디렉터리, CRC-32, deflate 풀기).
+// Read and verify a zip file using only Node built-in modules (central directory, CRC-32, deflate decompression).
 'use strict'
 const zlib = require('zlib')
 const TABLE = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0 } return t })()
 const crc32 = (buf) => { let c = 0xffffffff; for (let i = 0; i < buf.length; i++) c = TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0 }
-// 돌려주는 값: { names, comp(압축 방식 번호들), bad(CRC 나 풀기가 틀린 첫 항목 이름, 없으면 null), read(name) → Buffer }
+// Returns: { names, comp (compression method numbers), bad (name of the first entry with a bad CRC or decompression failure, or null), read(name) → Buffer }
 function readZip(buf) {
   let e = buf.length - 22
   while (e >= 0 && buf.readUInt32LE(e) !== 0x06054b50) e--

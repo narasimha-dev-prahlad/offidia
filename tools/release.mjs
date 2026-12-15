@@ -1,32 +1,32 @@
 #!/usr/bin/env node
-// GitHub 릴리즈 올리기. Publish 커맨드(.hecaton/.command/Publish.cmake)가 부른다. Node 내장 모듈 + git + gh(GitHub CLI)만 쓴다.
+// Upload GitHub release. Called by Publish command (.hecaton/.command/Publish.cmake). Node built-ins + git + gh (GitHub CLI) only.
 //
-//   node tools/release.mjs              HEAD 를 v<주.부.리비전> 릴리즈로 올린다
-//   node tools/release.mjs --dry-run    확인 · 빌드 · 릴리즈 커밋 만들기까지만 하고, 태그 · 푸시 · 릴리즈는 하지 않는다
-//   --notes <파일>   처음 릴리즈 노트(Markdown). 없으면 지난 릴리즈 뒤의 커밋 제목으로 만든다(tools/release-notes.mjs)
-//   --remote <원격>  태그를 푸시할 원격 이름이나 URL. 없으면 URL이 UPDATE_REPO 를 가리키는 원격,
-//                    그것도 없으면 gh 의 git 프로토콜(ssh · https)로 만든 GitHub 주소
-//   환경변수 OFFIDIA_GH: 쓸 gh 실행 파일(기본은 PATH 의 gh). .js · .mjs 면 node 로 돌린다(시험용 가짜 gh).
+//   node tools/release.mjs              Upload HEAD as v<major.minor.revision> release
+//   node tools/release.mjs --dry-run    Checks, build, and release-commit creation only; no tag, push, or release
+//   --notes <file>   First release notes (Markdown). Default: commit subjects since previous release (tools/release-notes.mjs)
+//   --remote <remote>  Remote name or URL to push tag to. Default: remote whose URL points to UPDATE_REPO,
+//                    else GitHub URL from gh git protocol (ssh · https)
+//   Env OFFIDIA_GH: gh executable to use (default gh on PATH). .js · .mjs run via node (fake gh for tests).
 //
-// 버전: 손으로 정하지 않는다. src/js/core-base.js 의 틀 '주.부.x'에 HEAD 의 리비전 수(git rev-list --count HEAD)를 넣는다
-//   (빌드와 같은 규칙, tools/assemble.mjs) → 예: v1.4.41. 커밋이 늘면 버전도 는다. 주 · 부 번호만 큰 변화 때 틀에서 고친다.
-//   버전이 거꾸로 가지 않게: 원격의 최신 릴리즈가 이 버전보다 높거나, 그 릴리즈의 소스가 HEAD 의 조상이 아니면 멈춘다.
-//   새 커밋 없이 다시 돌리면 같은 버전이라 "이미 올렸다"며 멈춘다.
-// 릴리즈 노트: 여기서는 커밋 제목으로 만든 노트를 넣고, 릴리즈가 올라가면 GitHub Actions(.github/workflows/release-notes.yml)가
-//   저장소 시크릿 OPEN_AI_API_KEY 로 OpenAI 에 영어 노트를 써 달라고 해 본문을 바꾼다.
-// 저장소: src/js/app-update.js 의 UPDATE_REPO(앱이 새 버전을 묻는 곳과 같은 곳).
+// Version: never set by hand. Fill template 'major.minor.x' in src/js/core-base.js with HEAD revision count (git rev-list --count HEAD)
+//   (same rule as build, tools/assemble.mjs) → e.g. v1.4.41. Version grows with commits. Edit major · minor in template only on big changes.
+//   No version regression: stop if remote's latest release is newer than this version, or its source is not an ancestor of HEAD.
+//   Rerunning without new commits stops with same version as "already uploaded".
+// Release notes: put commit-subject notes here; once release is up, GitHub Actions (.github/workflows/release-notes.yml)
+//   asks OpenAI with repo secret OPEN_AI_API_KEY to write English notes and replaces body.
+// Repo: UPDATE_REPO in src/js/app-update.js (same place app checks for new version).
 //
-// 하는 일
-//  1. 확인: gh 로그인, src/ · tools/ 에 커밋하지 않은 변경이 없는지(빌드는 작업 트리를 쓰고 릴리즈 커밋은 HEAD 를 담는다),
-//     이 버전의 태그 · 릴리즈가 아직 없는지, 지난 릴리즈보다 앞인지.
-//  2. 빌드: node tools/build.mjs --reset-doc --out <임시>/offidia.html — 시작 문서가 든 배포본. 저장소의 offidia.html 은 건드리지 않는다.
-//  3. 릴리즈 커밋: HEAD 의 트리에 offidia.html 을 더한 커밋(부모 = HEAD)을 임시 색인으로 만든다. 작업 트리 · 색인 · 브랜치는 그대로다.
-//     offidia.html 은 .gitignore 라 브랜치에는 들어가지 않고, 태그가 가리키는 이 커밋에만 있다.
-//  4. 주석 태그 v<버전>을 그 커밋에 달고 원격에 푸시한다(HEAD 까지의 소스 이력도 함께 올라간다).
-//     앱(src/js/app-update.js)은 raw.githubusercontent.com/<저장소>/v<버전>/offidia.html 에서 새 앱을 받는다.
-//     릴리즈 첨부 파일은 CORS 헤더가 없어 페이지에서 읽을 수 없으므로 태그 안에 파일이 있어야 한다.
-//  5. gh release create v<버전> offidia.html --verify-tag — 릴리즈를 만들고 같은 파일을 첨부한다(사람이 내려받는 곳).
-// 중간에 끊겨도 다시 돌리면 이어서 한다: 태그가 이미 있고 릴리즈만 없으면 그 태그의 offidia.html 로 나머지만 한다.
+// Steps
+//  1. Check: gh login, no uncommitted changes in src/ · tools/ (build uses worktree, release commit holds HEAD),
+//     no tag · release for this version yet, and ahead of previous release.
+//  2. Build: node tools/build.mjs --reset-doc --out <tmp>/offidia.html — distribution build with starter document. Repo offidia.html untouched.
+//  3. Release commit: make commit (parent = HEAD) adding offidia.html to HEAD tree via temporary index. Worktree · index · branch untouched.
+//     offidia.html is gitignored, so it stays off branch and only in this tagged commit.
+//  4. Annotate that commit with tag v<version> and push (source history up to HEAD goes along).
+//     App (src/js/app-update.js) fetches new app from raw.githubusercontent.com/<repo>/v<version>/offidia.html.
+//     Release attachments lack CORS headers, so page cannot read them; file must live inside tag.
+//  5. gh release create v<version> offidia.html --verify-tag — create release and attach same file (human download spot).
+// Interrupted runs resume on rerun: tag present but no release → finish rest using that tag's offidia.html.
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -48,12 +48,12 @@ const opt = { dryRun: false, notes: '', remote: '' }
   }
 }
 
-function die(msg, code = 1) { console.error('\n릴리즈 실패: ' + msg); process.exit(code) }
+function die(msg, code = 1) { console.error('\nRelease failed: ' + msg); process.exit(code) }
 const say = (msg) => console.log(msg)
 const step = (n, msg) => console.log(`\n[${n}/5] ${msg}`)
 
 const GH = process.env.OFFIDIA_GH || 'gh'
-/** 명령을 돌린다. quiet가 아니면 출력이 그대로 흐른다(푸시 진행 · 인증 안내). 실패하면 멈춘다(allowFail이면 결과를 돌려준다). */
+/** Run command. Without quiet, output streams through (push progress · auth prompts). Stops on failure (allowFail returns result). */
 function run(cmd, argv, { allowFail = false, quiet = true, env = null } = {}) {
   if (cmd === GH && /\.m?js$/i.test(GH)) { argv = [GH, ...argv]; cmd = process.execPath }
   const r = spawnSync(cmd, argv, { cwd: root, encoding: 'utf8', stdio: quiet ? ['ignore', 'pipe', 'pipe'] : 'inherit', windowsHide: true,
@@ -65,7 +65,7 @@ function run(cmd, argv, { allowFail = false, quiet = true, env = null } = {}) {
 }
 const git = (...argv) => run('git', argv).out
 
-// ---- 버전 · 저장소 ----
+// ---- Version · repo ----
 const rev = revisionCount(root)
 if (rev == null) die('git 리비전 수(git rev-list --count HEAD)를 알 수 없습니다.')
 let version
@@ -77,7 +77,7 @@ const VERSION_LINE = `\nconst APP_VERSION = '${version}'`
 
 say(`offidia ${tag} 릴리즈(리비전 ${rev}) → github.com/${repo}${opt.dryRun ? '  (연습: --dry-run, 아무것도 올리지 않는다)' : ''}`)
 
-// ---- 1. 확인 ----
+// ---- 1. Check ----
 step(1, '확인')
 if (!run(GH, ['auth', 'status'], { allowFail: true }).ok) die('gh 로그인이 필요합니다. 터미널에서 gh auth login 을 실행하세요.')
 const remote = (() => {
@@ -87,7 +87,7 @@ const remote = (() => {
     const [name, url, kind] = line.trim().split(/\s+/)
     if (kind === '(push)' && want.test(url)) return name
   }
-  // gh auth login 이 고른 프로토콜은 호스트 설정(-h github.com)에 있다. 없으면 전역 설정
+  // Protocol chosen by gh auth login lives in host config (-h github.com); else global config
   const proto = run(GH, ['config', 'get', 'git_protocol', '-h', 'github.com'], { allowFail: true }).out || run(GH, ['config', 'get', 'git_protocol'], { allowFail: true }).out
   return proto === 'ssh' ? `git@github.com:${repo}.git` : `https://github.com/${repo}.git`
 })()
@@ -106,7 +106,7 @@ const remoteTag = remoteTags.includes(tag)
 const localTag = run('git', ['rev-parse', '-q', '--verify', `refs/tags/${tag}`], { allowFail: true }).ok
 const fetchTag = (t) => { if (!run('git', ['rev-parse', '-q', '--verify', `refs/tags/${t}`], { allowFail: true }).ok) git('fetch', '--no-tags', remote, `+refs/tags/${t}:refs/tags/${t}`) }
 
-// 지난 릴리즈보다 앞이어야 한다(버전이 거꾸로 가거나, 갈라진 브랜치에서 올리지 않게)
+// Must be ahead of previous release (no version regression, no diverged-branch upload)
 const latest = remoteTags.filter((t) => t !== tag).sort(verCmp).pop()
 if (latest) {
   if (verCmp(latest, tag) > 0) die(`원격의 최신 릴리즈 ${latest} 가 이 버전(${tag})보다 높습니다.\n  그 릴리즈를 포함한 브랜치의 최신 커밋에서 Publish 하세요.`)
@@ -118,10 +118,10 @@ if (latest) {
 } else say('  지난 릴리즈: 없음(첫 릴리즈)')
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'offidia-release-'))
-process.on('exit', () => { try { fs.rmSync(tmp, { recursive: true, force: true }) } catch { /* 임시 폴더는 OS가 치운다 */ } })
+process.on('exit', () => { try { fs.rmSync(tmp, { recursive: true, force: true }) } catch { /* OS cleans temp folder */ } })
 const built = path.join(tmp, 'offidia.html')
 
-/** 태그에 든 offidia.html 을 꺼내 버전을 확인한다. 이어서 하는 경우에 쓴다 */
+/** Extract offidia.html from tag and check version. Used when resuming */
 function takeFromTag(ref) {
   const r = run('git', ['show', `${ref}:offidia.html`], { allowFail: true })
   if (!r.ok) die(`${tag} 태그가 이미 있지만 offidia.html 이 들어 있지 않습니다(Publish 가 만든 태그가 아님).\n  그 태그를 지우거나 새로 커밋한 뒤 다시 실행하세요.`)
@@ -146,7 +146,7 @@ if (remoteTag) {
   if (!ahead) say('  알림: 이 커밋은 아직 원격 브랜치에 없습니다. 태그와 함께 소스 이력도 올라가지만 브랜치에는 보이지 않습니다(브랜치는 따로 push).')
 }
 
-// ---- 2. 빌드 ----
+// ---- 2. Build ----
 if (!resume) {
   step(2, '빌드 (시작 문서가 든 배포본)')
   run(process.execPath, [path.join(root, 'tools', 'build.mjs'), '--reset-doc', '--out', built], { quiet: false })
@@ -155,24 +155,24 @@ if (!resume) {
   if (!html.includes(`\nconst UPDATE_REPO = '${repo}'`)) die('빌드 결과에 UPDATE_REPO 줄이 없습니다.')
 } else step(2, '빌드: 건너뜀(태그의 파일을 쓴다)')
 
-// ---- 3. 릴리즈 커밋 ----
+// ---- 3. Release commit ----
 let commit = ''
 if (!resume) {
   step(3, '릴리즈 커밋 (HEAD + offidia.html, 브랜치 밖)')
   const env = { GIT_INDEX_FILE: path.join(tmp, 'index') }
   run('git', ['read-tree', 'HEAD'], { env })
-  const blob = git('hash-object', '-w', '--no-filters', built) // 빌드한 바이트 그대로(줄 끝 변환 없이)
+  const blob = git('hash-object', '-w', '--no-filters', built) // built bytes as-is (no line-ending conversion)
   run('git', ['update-index', '--add', '--cacheinfo', `100644,${blob},offidia.html`], { env })
   const tree = run('git', ['write-tree'], { env }).out
   commit = git('commit-tree', tree, '-p', head, '-m', `release: offidia ${tag}`, '-m', '빌드한 offidia.html 을 담은 릴리즈 커밋(tools/release.mjs). 앱의 업데이트가 이 태그의 파일을 받는다.')
   say(`  ${commit.slice(0, 7)} release: offidia ${tag}`)
 } else step(3, '릴리즈 커밋: 건너뜀(이미 있다)')
 
-// ---- 처음 릴리즈 노트: 커밋 제목(곧 Actions 가 영어 노트로 바꾼다) ----
+// ---- First release notes: commit subjects (Actions soon replaces with English notes) ----
 let notes
 if (opt.notes) notes = fs.readFileSync(opt.notes, 'utf8')
 else {
-  // 지난 릴리즈는 원격에 있는 것으로 센다(Actions 와 같은 기준. 이 저장소에만 남은 옛 태그는 보지 않는다)
+  // Previous release = one on remote (same rule as Actions; ignore old tags only in this repo)
   const prev = latest || null
   const source = resume ? sourceOf(`refs/tags/${tag}`, root) : head
   notes = plainNotes(commitsBetween(prev ? sourceOf(prev, root) : null, source, root), { first: !prev, prev })
@@ -187,7 +187,7 @@ if (opt.dryRun) {
   process.exit(0)
 }
 
-// ---- 4. 태그 · 푸시 ----
+// ---- 4. Tag · push ----
 step(4, `태그 ${tag} → ${remote}`)
 if (resume === 'remote') say('  이미 원격에 있습니다.')
 else {
@@ -196,7 +196,7 @@ else {
   if (!push.ok) die(`태그를 푸시하지 못했습니다. 원격 주소와 권한을 확인한 뒤 다시 실행하면 이어서 합니다(태그는 이 저장소에 남아 있습니다).`)
 }
 
-// ---- 5. 릴리즈 ----
+// ---- 5. Release ----
 step(5, 'GitHub 릴리즈')
 const prerelease = version.includes('-')
 const create = run(GH, ['release', 'create', tag, built, '--repo', repo, '--verify-tag', '--title', `offidia ${version}`, '--notes-file', notesFile,

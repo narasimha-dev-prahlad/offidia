@@ -1,4 +1,4 @@
-// 실행 취소: 표 칸 · 다단 · 동기화 블록 · 블록 선택 · 캡션 입력 도우미
+// Undo: table cells · columns · synced blocks · block selection · caption input helpers
 const { open } = require('./lib/core-env')
 ;(async () => {
   const { page, ok, load, blocks, ev, paste, done } = await open()
@@ -22,20 +22,20 @@ const { open } = require('./lib/core-env')
   const keys = await page.evaluate(() => [...document.querySelectorAll('[data-edit]')].map((e) => e.dataset.edit))
   const base = await pagesJson()
 
-  // 표 칸
+  // Table cells
   const cellKey = keys.find((k) => k.startsWith('t:c:') && k.endsWith('1:0')) || keys.find((k) => k.startsWith('t:c:'))
   await page.click(`[data-edit="${cellKey}"]`); await page.keyboard.press('End'); await page.keyboard.type('XY'); await idle()
   ok(JSON.stringify((await blocks())[0].rows).includes('aXY'), 'cell typed', (await blocks())[0].rows)
   await Z(); ok(await pagesJson() === base, 'cell undo → original', (await blocks())[0].rows)
   ok(JSON.stringify(await caret()) === JSON.stringify({ key: cellKey, offset: 1 }), 'cell caret restored', await caret())
   await Y(); ok(JSON.stringify((await blocks())[0].rows).includes('aXY'), 'cell redo'); await Z()
-  // 칸에서 자동 바꿈
+  // Autocorrect in cells
   await page.click(`[data-edit="${cellKey}"]`); await page.keyboard.press('End'); await page.keyboard.type(' -> **b** :fire:'); await idle()
   ok((await blocks())[0].rows[1][0] === 'a → <b>b</b> 🔥', 'cell assists', (await blocks())[0].rows[1][0])
   let n = 0; while (await ev('S.undo.length') > 0 && n++ < 20) await Z()
   ok(await pagesJson() === base, 'cell assists undo all → original', (await blocks())[0].rows)
 
-  // 다단 안
+  // Inside columns
   await page.click('[data-edit="k1"]'); await page.keyboard.press('End'); await page.keyboard.type('!'); await page.keyboard.press('Enter'); await page.keyboard.type('new'); await idle()
   let bl = await blocks()
   ok(bl.find((b) => b.id === 'k1').html === 'left!' && bl[bl.findIndex((b) => b.id === 'k1') + 1].html === 'new' && bl[bl.findIndex((b) => b.id === 'k1') + 1].indent === 2, 'column typing + enter stays in column', bl.slice(1, 7))
@@ -43,13 +43,13 @@ const { open } = require('./lib/core-env')
   ok(await pagesJson() === base, 'column undo → original')
   ok((await caret()).key === 'k1' && (await caret()).offset === 4, 'column caret restored', await caret())
 
-  // 동기화 블록: 원본을 고치면 사본도, 실행 취소도 함께
+  // Synced blocks: editing the original edits copies, and undo together
   await page.click('[data-edit="sk"]'); await page.keyboard.press('End'); await page.keyboard.type('++'); await idle()
   const p2 = async () => (await blocks('p2')).map((b) => b.id + ':' + (b.html || ''))
   ok((await p2()).join() === 's2:,sk@s2:synced++', 'copy follows original', await p2())
   await Z(); ok(await pagesJson() === base, 'synced undo → both original', await p2())
   await Y(); ok((await p2()).join() === 's2:,sk@s2:synced++' && (await blocks()).find((b) => b.id === 'sk').html === 'synced++', 'synced redo', await p2()); await Z()
-  // 사본 쪽에서 고치기
+  // Editing from a copy
   await page.evaluate(() => { location.hash = '#p/p2' }); await page.waitForTimeout(100)
   await page.click('[data-edit="sk@s2"]'); await page.keyboard.press('End'); await page.keyboard.type('zz'); await idle()
   ok((await blocks()).find((b) => b.id === 'sk').html === 'syncedzz', 'original follows copy', (await blocks()).find((b) => b.id === 'sk'))
@@ -57,7 +57,7 @@ const { open } = require('./lib/core-env')
   ok((await caret()) && (await caret()).key === 'sk@s2', 'copy caret restored', await caret())
   await page.evaluate(() => { location.hash = '#p/p1' }); await page.waitForTimeout(100)
 
-  // 블록 선택 지우기 → 실행 취소 → 선택 복원
+  // Clear block selection → undo → selection restored
   await ev('S.undo.length = 0')
   await page.click('[data-edit="z1"]'); await page.keyboard.press('Escape'); await page.keyboard.press('Shift+ArrowDown'); await page.waitForTimeout(50)
   ok(await ev('BS.ids.join()') === 'z1,z2', 'selected two', await ev('BS.ids.join()'))
@@ -67,13 +67,13 @@ const { open } = require('./lib/core-env')
   ok(await ev('BS.ids.join()') === 'z1,z2', 'block selection restored after undo', await ev('BS.ids.join()'))
   ok(await page.locator('.blk.bsel').count() === 2, 'selection painted')
   await Y(); ok(!(await blocks()).some((b) => b.id === 'z1'), 'redo delete'); await Z()
-  // 선택 옮기기(Ctrl+Shift+↓) 실행 취소
+  // Undo moving the selection (Ctrl+Shift+↓)
   await page.click('[data-edit="z1"]'); await page.keyboard.press('Escape'); await page.keyboard.press('Control+Shift+ArrowDown'); await page.waitForTimeout(80)
   ok((await blocks()).slice(-3).map((b) => b.id).join() === 'z2,z1,z3', 'moved', (await blocks()).slice(-3).map((b) => b.id))
   await Z(); ok(await pagesJson() === base, 'move undo')
   ok(await ev('BS.ids.join()') === 'z1', 'selection restored after move undo', await ev('BS.ids.join()'))
 
-  // 캡션: 자동 바꿈 · :이모지: · 굵게 · @ 메뉴
+  // Caption: autocorrect · :emoji: · bold · @ menu
   for (const id of ['cd', 'im']) {
     await page.keyboard.press('Escape')
     const sel = `[data-edit="${id}:caption"]`

@@ -1,13 +1,13 @@
-// 분할 지도: offidia.html 을 어디서 잘라 어느 파일에 담을지 정한다 (tools/split.mjs 가 읽는다).
+// Split map: where to cut offidia.html and which file each piece goes to (read by tools/split.mjs).
 //
-// 규칙
-// - 항목은 [파일 이름, 앵커, 선택 사항] 이고, 원본에 나오는 순서대로 적는다(재배치는 하지 않는다).
-// - 앵커는 "줄의 맨 앞 글자들"이다(0번째 칸부터 startsWith). 그 줄부터 다음 앵커 앞까지가 그 파일이 된다.
-//   배열로 여러 후보를 줄 수 있다(먼저 찾은 것을 쓴다). 첫 항목의 앵커는 null(구역의 처음부터).
-// - JS 앵커 바로 위의 "// ====" 줄은 같은 파일로 따라간다(큰 구역 머리 주석의 윗줄).
-// - 앵커를 못 찾으면 경고하고 그 파일은 만들지 않는다. 그 자리의 코드는 바로 앞 파일에 붙는다.
-//   { optional: true } 는 아직 main에 없는(머지 예정인) 구역이라 못 찾아도 알림만 한다.
-// - 새 구역이 원본에 생겼으면 여기에 한 줄 더하고 분할기를 다시 돌린다.
+// Rules
+// - Entry is [file name, anchor, optional], listed in source order (never reordered).
+// - Anchor is "leading text of a line" (startsWith from column 0). That line through before next anchor forms the file.
+//   Array gives several candidates (first found wins). First entry anchor is null (from section start).
+// - "// ====" line directly above JS anchor goes with same file (top line of big section header comment).
+// - Missing anchor warns and file is not created. Code there joins immediately preceding file.
+//   { optional: true } marks section not yet on main (pending merge): missing only noted.
+// - New section in source: add one line here and rerun splitter.
 
 export const css = [
   ['base.css', null],
@@ -57,16 +57,16 @@ export const css = [
 ]
 
 export const js = [
-  // A. 기반
+  // A. Foundation
   ['core-base.js', null],
   ['core-fileformat.js', '// ---- 파일 형식'],
   ['core-sanitize.js', '// ---- 정화'],
   ['core-model.js', '// ---- 모델 --'],
   ['block-registry.js', '// ---- 블록 종류 등록부'],
-  // B. 상태
+  // B. State
   ['core-state.js', '// B. 상태'],
   ['core-caret.js', '// ---- 캐럿 --'],
-  // C. 렌더링
+  // C. Rendering
   ['view-shell.js', '// C. 렌더링'],
   ['view-sidebar.js', '// ---- 사이드바 트리'],
   ['view-page.js', '// ---- 페이지 --'],
@@ -74,7 +74,7 @@ export const js = [
   ['nav.js', '// ---- 내비게이션'],
   ['favorites.js', '// ---- 즐겨찾기'],
   ['theme.js', '// ---- 테마'],
-  // D. 편집
+  // D. Editing
   ['edit-block-ops.js', '// D. 편집'],
   ['block-button.js', '// ---- 버튼·동기화 블록 공통'],
   ['block-synced.js', '// ---- 동기화 블록'],
@@ -88,7 +88,7 @@ export const js = [
   ['edit-keys.js', '// ---- 키 처리'],
   ['edit-paste.js', '// ---- 붙여넣기'],
   ['import-html-blocks.js', '// ---- HTML → 블록'],
-  // E. 팝업
+  // E. Popups
   ['ui-menu.js', '// E. 팝업'],
   ['ui-slash.js', '// ---- 슬래시 명령'],
   ['ui-format-toolbar.js', '// ---- 서식 도구'],
@@ -106,7 +106,7 @@ export const js = [
   ['block-media.js', '// ---- 미디어'],
   ['emoji.js', '// ---- 이모지 사전'],
   ['ui-page-menu.js', '// ---- 이모지, 코드 언어, 페이지 메뉴'],
-  // E2. 데이터베이스
+  // E2. Database
   ['db-core.js', '// E2. 데이터베이스'],
   ['db-prop-types.js', '// ---- 유형별 덧필드'],
   ['db-relation-rollup.js', '// ---- 관계형 --'],
@@ -137,24 +137,24 @@ export const js = [
   ['db-row-templates.js', '// ---- 새 행 템플릿'],
   ['db-csv-merge.js', '// ---- CSV 합치기'],
   ['db-create.js', '// ---- 칸 찾기 · DB 추가 이벤트'],
-  // E3. 코드, 멘션, 백링크
+  // E3. Code, mentions, backlinks
   ['code-highlight.js', '// E3. 코드 문법 색칠'],
   ['block-code.js', '// ---- 코드 블록:'],
   ['block-mermaid.js', '// ---- Mermaid'],
   ['mention-page.js', '// ---- 페이지 멘션'],
   ['mention-date.js', '// ---- 날짜 멘션'],
   ['backlinks.js', '// ---- 백링크'],
-  // E4. 추가 블록
+  // E4. Extra blocks
   ['block-extra-common.js', '// E4. 추가 블록'],
   ['block-table.js', '// ---- 단순 표'],
   ['block-columns.js', '// ---- 다단 ('],
   ['block-toc-breadcrumb.js', '// ---- 목차 · 이동 경로'],
   ['tex-mathml.js', '// ---- TeX → MathML'],
   ['block-equation.js', '// ---- 수식: 인라인'],
-  // F. 파일 동기화
+  // F. File sync
   ['sync-file.js', '// F. 편집 모드의 핵심'],
   ['sync-connect.js', '// ---- 연결: 파일 핸들'],
-  // G. 모드, 저장, 대화상자, 검색, 내보내기·가져오기, 부팅
+  // G. Mode, save, dialogs, search, import/export, boot
   ['app-mode-save.js', '// G. 모드, 저장'],
   ['app-update.js', '// 앱 업데이트: GitHub 릴리즈', { optional: true }],
   ['ui-dialog.js', '// ---- 대화상자와 알림'],
@@ -169,5 +169,5 @@ export const js = [
   ['api.js', '// ---- 스크립트 API'],
 ]
 
-// 한 파일이 이 줄 수를 넘으면 분할기가 더 나눌 후보(안쪽 구역 주석)를 알려 준다.
+// File over this line count: splitter reports inner section comments as further split candidates.
 export const maxLines = 1500

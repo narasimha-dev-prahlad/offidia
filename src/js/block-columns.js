@@ -1,11 +1,11 @@
-// ---- 다단 (2~5열) ------------------------------------------------------------------
-// 모델과 구조 규칙은 위의 "다단의 구조 바로잡기" 참고. 열 표시(column)는 화면에서 블록 줄이 아니라 상자(.col)가 된다.
+// ---- Columns (2–5 columns) ------------------------------------------------------------------
+// Model and structure rules: see "Fixing column structure" above. Column markers are boxes (.col) on screen, not block lines.
 function makeColumns(n) {
   const out = [newBlock('columns')]
   for (let k = 0; k < n; k++) out.push(newBlock('column', { indent: 1 }), newBlock('p', { indent: 2 }))
   return out
 }
-/** 열 사이 틈을 끌어 양옆 두 열의 너비 비율(w)을 바꾼다. */
+/** Drag gap between columns to change width ratio (w) of both columns. */
 function onColResize(e) {
   if (e.button !== 0 || S.mode !== 'edit') return
   const rz = e.currentTarget, ea = rz.previousElementSibling, eb = rz.nextElementSibling
@@ -35,9 +35,9 @@ function onColResize(e) {
   window.addEventListener('pointerup', up)
   window.addEventListener('pointercancel', up)
 }
-/** 끌어 놓아 열 만들기. t.side: 그 블록 옆에 새 다단을 만든다. t.cols: 있는 다단에 새 열을 끼운다(t.before 열 앞, 없으면 맨 끝). */
-/** commit 안에서: 끌어 온 블록(moved)으로 새 열을 만든다. rest = 옮기는 블록을 뺀 나머지.
- *  t.side = 그 블록과 나란히 새 다단(t.left면 끌어 온 블록이 왼쪽 열), t.cols = 그 다단의 t.before 열 앞(없으면 맨 끝)에 새 열. */
+/** Drop→cols. t.side:new cols beside block. t.cols:add col (before t.before, else end)     */
+/** Inside commit: make a new column from the dragged block (moved). rest = the remainder without the moved block.
+ *  t.side = the new multi-column pair beside that block (t.left puts the dragged block in the left column), t.cols = in that pair, before t.before's column (at the end if none). */
 function spliceNewColumn(blocks, moved, rest, t) {
   const m0 = indentOf(moved[0])
   const col = (ind) => newBlock('column', { indent: ind })
@@ -60,7 +60,7 @@ function spliceNewColumn(blocks, moved, rest, t) {
 defineBlock('columns', {
   container: true,
   render(b, el) { el.append(h('div', { class: 'cols' })) },
-  /** 자식 배치: 열 표시마다 상자를 만들고 그 열의 블록을 안에 그린다. */
+  /** Per column: box+draw blocks inside     */
   renderKids(b, el, blocks, i, end, edit) {
     const wrap = el.firstChild
     while (i < end) {
@@ -79,6 +79,6 @@ defineBlock('columns', {
 defineBlock('column', {
   fields: ['w'],
   normalize(b, out) { const w = Number(b.w); if (w > 0 && Number.isFinite(w) && w !== 1) out.w = Math.round(w * 1000) / 1000; else delete out.w },
-  render() { /* 다단이 직접 그린다 */ },
+  render() { /* Cols draw  */ },
 })
 

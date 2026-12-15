@@ -1,7 +1,7 @@
-// ---- 이모지, 코드 언어, 페이지 메뉴 -----------------------------------------------
+// ---- Emoji, code languages, page menu -----------------------------------------------
 const LANGS = ['plain text', 'javascript', 'typescript', 'python', 'html', 'css', 'json', 'bash', 'powershell', 'sql',
   'java', 'kotlin', 'c', 'cpp', 'csharp', 'go', 'rust', 'swift', 'markdown', 'yaml']
-LANGS.push('mermaid') // 다이어그램 미리보기 ('Mermaid 다이어그램' 구획)
+LANGS.push('mermaid') // diagram preview ('Mermaid diagram' section)
 function openLangMenu(id, anchor) {
   openMenu(anchor.getBoundingClientRect(), LANGS.map((l) => ({ label: l, action: () => {
     const b = blockById(id)
@@ -26,12 +26,12 @@ function openPageMenu(id, anchor) {
     { label: tt('Delete'), icon: '🗑', danger: true, action: () => deletePage(id) },
   ].filter(Boolean), { keyboard: true })
 }
-// ---- 페이지 메뉴 보강: 이름 바꾸기, 옮기기, 즐겨찾기, 링크 복사, 새 탭에서 열기 -----------------
+// ---- Page menu extras: rename, move, favorites, copy link, open in new tab -----------------
 const pageUrl = (id) => location.href.split('#')[0] + '#p/' + encodeURIComponent(id)
-/** 팝오버를 붙일 자리: 사이드바에 그 페이지의 줄이 보이면 그 줄, 아니면 메뉴를 연 자리. */
+/** Popover anchor spot: that page's sidebar row if visible, otherwise where the menu was opened. */
 function pageAnchor(id, anchor) {
   const row = $$('.tnode', ui.sidebar).find((n) => n.dataset.id === id && n.contains(anchor instanceof Node ? anchor : null))
-    || $$('.tnode', ui.tree).find((n) => n.dataset.id === id && n.getClientRects().length > 0) // 접거나 숨긴 페이지 구획의 줄은 자리가 없다
+    || $$('.tnode', ui.tree).find((n) => n.dataset.id === id && n.getClientRects().length > 0) // rows in collapsed or hidden page sections have no spot
   return row || anchor
 }
 function pageMenuExtra(id, anchor) {
@@ -46,7 +46,7 @@ function pageMenuExtra(id, anchor) {
     { label: tt('Open in new tab'), icon: '↗', action: () => window.open(pageUrl(id), '_blank', 'noopener') },
   ].filter(Boolean)
 }
-/** 제자리 이름 바꾸기: 아이콘 버튼 + 제목 입력. Enter나 바깥 클릭으로 적용, Esc로 취소. */
+/** Rename in place: icon button + title input. Enter or outside click applies; Esc cancels. */
 function openRenamePop(id, anchor) {
   let draft = null, cancelled = false
   openPop(anchor, () => {
@@ -58,7 +58,7 @@ function openRenamePop(id, anchor) {
     input.addEventListener('keydown', (e) => {
       if (e.isComposing || e.keyCode === 229) return
       if (e.key === 'Enter') { e.preventDefault(); closePop() }
-      else if (e.key === 'Escape') cancelled = true // 닫기는 팝오버가 한다
+      else if (e.key === 'Escape') cancelled = true // the popover closes it
     })
     const setIcon = (em) => { commit(() => { const q = pageById(id); q.icon = em; q.updated = nowIso() }); rebuildPop() }
     return h('div', { class: 'rn' },
@@ -74,7 +74,7 @@ function openRenamePop(id, anchor) {
   const el = pop && pop.el.querySelector('.rn-name')
   if (el) el.select()
 }
-/** 다른 부모 아래(끝)로, parentId가 null이면 최상위로 옮긴다. 자기 자신이나 하위 페이지 아래로는 안 된다. */
+/** Move under another parent (at the end), or to the top level if parentId is null. Not under itself or a sub-page. */
 function movePageUnder(id, parentId) {
   const p = pageById(id), t = parentId ? pageById(parentId) : null
   if (!p || (parentId && !t) || (p.parent || null) === (parentId || null)) return false
@@ -86,7 +86,7 @@ function movePageUnder(id, parentId) {
     pages.push(p)
     p.updated = nowIso()
     const d = p.parent !== from && dbPageOf(p.parent)
-    if (d) afterRowInsert(d, p) // 데이터베이스 안으로 옮겨 행이 됐다: ID 번호를 매긴다
+    if (d) afterRowInsert(d, p) // moved into a database and became a row: assign an ID number
     if (t) { S.expanded.add(t.id); lsSet(expandKey(), [...S.expanded]) }
   })
   return true
@@ -109,9 +109,9 @@ function openMovePop(id, anchor) {
     const fill = () => {
       const q = input.value.trim().toLowerCase()
       list = []
-      const topWords = '최상위 top root top level' // i18n-ignore — 입력을 알아듣는 낱말
+      const topWords = '최상위 top root top level' // i18n-ignore — words the input understands
       if (p.parent && (!q || topWords.includes(q))) list.push({ id: null, icon: '⤒', title: tt('Move to top level'), path: '' })
-      // 데이터베이스와 그 행은 사이드바 트리에 없으므로 옮길 곳에서 뺀다
+      // Databases and their rows are not in the sidebar tree, so exclude them as destinations
       for (const t of S.doc.pages) {
         if (banned.has(t.id) || t.id === p.parent || t.db || isRowPage(t)) continue
         const title = t.title || tt('Untitled')

@@ -1,12 +1,12 @@
-// ---- Mermaid 다이어그램 -----------------------------------------------------------
-// 언어가 mermaid인 코드 블록은 미리보기를 함께 보여 준다. 보기 방식은 블록의 mview('code'|'split'|'preview')에 둔다
-// (없으면 편집 모드는 나란히, 보기 모드는 미리보기). 그리기는 이 파일에 든 가벼운 SVG 렌더러가 맡는다:
-// flowchart/graph(방향, 노드 모양, 화살표·라벨, subgraph)와 sequenceDiagram의 자주 쓰는 문법.
-// 더 보기 메뉴에서 "온라인 렌더러"를 켜면(기본 꺼짐, 이 브라우저에만 기억) CDN의 mermaid를 불러와 덧그린다. 실패하면 내장 결과 그대로.
+// ---- Mermaid diagrams -----------------------------------------------------------
+// Code blocks with language mermaid also show preview. View mode in block mview ('code'|'split'|'preview')
+// (absent: edit mode side-by-side, view mode preview). Drawing by lightweight SVG renderer in this file:
+// flowchart/graph (directions, node shapes, arrows·labels, subgraph) and commonly used sequenceDiagram syntax.
+// More-menu "Online renderer" on (default off, remembered in this browser only) loads CDN mermaid and redraws over. Failure keeps built-in result.
 const isMermaid = (b) => b.type === 'code' && str(b.lang).toLowerCase().trim() === 'mermaid'
 const MMD_MODES = [['code', tt('Code')], ['split', tt('Split')], ['preview', tt('Preview')]]
-/** 빈 블록 안내의 예시 코드: 문법은 그대로, 노드 글만 화면 언어로 */
-const MMD_EXAMPLE = { ko: 'graph TD; A[시작] --> B{확인}', zh: 'graph TD; A[开始] --> B{检查}', ja: 'graph TD; A[開始] --> B{確認}' }[UI_LANG] || 'graph TD; A[Start] --> B{Check}' // i18n-ignore — 예시 코드
+/** Example code in empty-block guide: syntax as-is, node text in UI language */
+const MMD_EXAMPLE = { ko: 'graph TD; A[시작] --> B{확인}', zh: 'graph TD; A[开始] --> B{检查}', ja: 'graph TD; A[開始] --> B{確認}' }[UI_LANG] || 'graph TD; A[Start] --> B{Check}' // i18n-ignore — example code
 const MMD_CDN_KEY = 'offidia:mermaid-cdn'
 const MMD_CDN_URL = 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js'
 const mmdCdnOn = () => lsGet(MMD_CDN_KEY, false) === true
@@ -20,14 +20,14 @@ function mermaidAttach(el, b, edit) {
   }
   const bar = h('div', { class: 'mmd-modes' }, MMD_MODES.map(([m, label]) => h('button', { tabindex: '-1', dataset: { m }, onmousedown: (e) => e.preventDefault(), onclick: () => {
     const cur = blockById(b.id) || b
-    if (S.mode === 'edit') commit(() => { cur.mview = m }, { render: false }); else cur.mview = m // 보기 모드: 화면 상태만
+    if (S.mode === 'edit') commit(() => { cur.mview = m }, { render: false }); else cur.mview = m // View mode: screen state only
     b.mview = m
     apply()
   } }, label)))
   body.append(bar, view)
   apply()
 }
-// 입력이 잠시 멈추면 화면의 미리보기를 다시 그린다
+// Redraw screen preview when input pauses briefly
 let mmdTimer = 0
 changeHooks.push(() => { clearTimeout(mmdTimer); mmdTimer = setTimeout(mermaidRefresh, 250) })
 function mermaidRefresh() {
@@ -66,7 +66,7 @@ function mmdLoad() {
     lib.initialize({ startOnLoad: false, securityLevel: 'strict', theme: matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'default' })
     return lib
   })
-  mmdLib.catch(() => setTimeout(() => { mmdLib = null }, 60000)) // 실패하면 1분 뒤에 다시 시도할 수 있게
+  mmdLib.catch(() => setTimeout(() => { mmdLib = null }, 60000)) // On failure, retryable after 1 minute
   return mmdLib
 }
 async function mmdCdnPaint(view, text) {
@@ -75,11 +75,11 @@ async function mmdCdnPaint(view, text) {
     const lib = await mmdLoad()
     const { svg } = await lib.render(id, text)
     if (view._src === text && document.contains(view)) view.innerHTML = svg
-  } catch { /* 내장 렌더러가 그린 결과를 그대로 둔다 */ }
+  } catch { /* Keep built-in renderer result as-is */ }
   for (const junk of [document.getElementById(id), document.getElementById('d' + id)]) if (junk && !ui.page.contains(junk)) junk.remove()
 }
 
-/** 주석·지시문·프런트매터를 걷어낸 줄들 */
+/** Lines with comments·directives·frontmatter stripped */
 function mmdLines(text) {
   const s = str(text).replace(/\r\n?/g, '\n').replace(/^\s*---\n[\s\S]*?\n---[ \t]*\n/, '').replace(/%%\{[\s\S]*?\}%%/g, '')
   return s.split('\n').map((l) => l.replace(/%%.*$/, '').trim()).filter(Boolean)
@@ -99,7 +99,7 @@ function mmdRender(text) {
   return { msg: tt('Unsupported diagram ({kind}).\nThe built-in renderer draws flowchart/graph and sequenceDiagram.', { kind })
     + (mmdCdnOn() ? '' : tt('\nTurn on “Mermaid online renderer” in the More (⋯) menu to draw other syntax too.')) }
 }
-/** 라벨 글: 따옴표를 벗기고 <br>은 줄바꿈으로, 나머지 태그는 버린다. */
+/** Label text: strip quotes, <br> to newline, drop other tags. */
 function mmdLabel(t) {
   t = str(t).trim()
   if (/^"[\s\S]*"$/.test(t)) t = t.slice(1, -1)
@@ -123,7 +123,7 @@ function mmdTextSize(text, px = 14) {
   }
   return { w: Math.ceil(w), h: lines.length * Math.round(px * 1.3), lines }
 }
-/** (x, y)를 가운데로 하는 여러 줄 글 */
+/** (x,y)-centered text    */
 function mmdText(x, y, text, { px = 14, anchor = 'middle', cls = 'mt' } = {}) {
   const lines = String(text).split('\n'), lh = Math.round(px * 1.3)
   const y0 = y - ((lines.length - 1) * lh) / 2
@@ -132,7 +132,7 @@ function mmdText(x, y, text, { px = 14, anchor = 'middle', cls = 'mt' } = {}) {
 }
 const mmdN = (v) => Math.round(v * 10) / 10
 let mmdSeq = 0
-/** 화살촉 정의. id가 문서에서 겹치지 않게 그림마다 번호를 붙인다. */
+/** Arrowhead ids numbered per drawing    */
 function mmdDefs(k) {
   return `<defs><marker id="${k}a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="mh" d="M0 0L10 5L0 10z"/></marker>`
     + `<marker id="${k}o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><circle class="mh open" cx="5" cy="5" r="4"/></marker>`
@@ -144,7 +144,7 @@ const mmdSvg = (x0, y0, w, ht, inner) => `<svg class="mmd-svg" xmlns="http://www
 // flowchart / graph ---------------------------------------------------------
 const MMD_SHAPES = [['([', '])', 'stadium'], ['[[', ']]', 'sub'], ['[(', ')]', 'cyl'], ['((', '))', 'circle'], ['{{', '}}', 'hex'],
   ['[/', '/]', 'para'], ['[\\', '\\]', 'para2'], ['[/', '\\]', 'trap'], ['[\\', '/]', 'trap2'], ['>', ']', 'flag'], ['[', ']', 'rect'], ['(', ')', 'round'], ['{', '}', 'diamond']]
-/** 세미콜론으로 문장 나누기(따옴표 안은 빼고) */
+/** Split sentences by semicolon (excluding inside quotes) */
 function mmdSplit(line) {
   const out = []
   let cur = '', q = false
@@ -174,7 +174,7 @@ function mmdShapeAt(s, i) {
 }
 function mmdEdgeAt(s, i) {
   const t = s.slice(i)
-  // 글이 가운데 있는 꼴: A -- 글 --> B · A == 글 ==> B · A -. 글 .-> B
+  // Centered-text shapes: A -- text --> B · A == text ==> B · A -. text .-> B
   let m = /^(<)?(--|==|-\.)(?![-=.>|])(?![ox]\s)\s*((?:(?!--|==|\.-)[^|])+?)\s*(?:-{2,}|={2,}|\.+-)([>ox])?/.exec(t)
   if (m) return { end: i + m[0].length, label: mmdLabel(m[3]), style: m[2] === '==' ? 'thick' : m[2] === '-.' ? 'dot' : 'solid', head: m[4] || '', tail: m[1] ? '>' : '' }
   m = /^([<ox])?(-{2,}|={2,}|-\.+-|~{3,})([>ox])?(?:\s*\|([^|]*)\|)?/.exec(t)
@@ -188,7 +188,7 @@ function mmdFlowParse(lines, dir) {
   const node = (id, shape, text) => {
     let n = g.nodes.get(id)
     if (!n) { n = { id, shape: 'rect', text: id, sub: null }; g.nodes.set(id, n) }
-    if (stack.length) n.sub = stack[stack.length - 1] // subgraph 안에서 언급하면 그 안의 노드다
+    if (stack.length) n.sub = stack[stack.length - 1] // Mentioned inside subgraph means node in there
     if (shape) { n.shape = shape; n.text = text || id }
     return n
   }
@@ -268,26 +268,26 @@ function mmdShape(n) {
     default: return rect(3)
   }
 }
-/** 층을 나눠 배치하는 단순한 그래프 그리기: 순환 끊기 → 층 매기기 → 층 안 순서(무게중심) → 좌표 → 곡선 */
+/** Layer draw cycle-break→layers→order(barycenter)→coords→curves  */
 function mmdFlowSvg(g) {
   const horiz = g.dir === 'LR' || g.dir === 'RL', flip = g.dir === 'BT' || g.dir === 'RL'
   const nodes = [...g.nodes.values()]
   nodes.forEach((n, i) => { Object.assign(n, mmdNodeSize(n)); n.i = i; n.top = n.sub; while (n.top && n.top.parent) n.top = n.top.parent })
   const E = g.edges.filter((e) => e.from !== e.to).map((e) => ({ e, u: g.nodes.get(e.from).i, v: g.nodes.get(e.to).i, rev: false }))
-  // 1. 순환 끊기: 깊이 우선 탐색에서 되돌아가는 간선은 뒤집어서 층을 매긴다
+  // 1. Cycles:DFS back-edges flipped(layering)
   const outs = nodes.map(() => []), indeg = nodes.map(() => 0)
   for (const x of E) { outs[x.u].push(x); indeg[x.v]++ }
   const mark = nodes.map(() => 0)
   const dfs = (u) => { mark[u] = 1; for (const x of outs[u]) { if (mark[x.v] === 1) x.rev = true; else if (!mark[x.v]) dfs(x.v) } mark[u] = 2 }
   nodes.forEach((n, i) => { if (!indeg[i] && !mark[i]) dfs(i) })
   nodes.forEach((n, i) => { if (!mark[i]) dfs(i) })
-  // 2. 층: 가장 긴 경로
+  // 2. Layers    
   const lo = (x) => (x.rev ? x.v : x.u), hi = (x) => (x.rev ? x.u : x.v)
   const dag = nodes.map(() => []), deg = nodes.map(() => 0), rank = nodes.map(() => 0)
   for (const x of E) { dag[lo(x)].push(hi(x)); deg[hi(x)]++ }
   const queue = nodes.map((n, i) => i).filter((i) => !deg[i])
   for (let q = 0; q < queue.length; q++) { const u = queue[q]; for (const v of dag[u]) { rank[v] = Math.max(rank[v], rank[u] + 1); if (!--deg[v]) queue.push(v) } }
-  // 3. 배치용 노드: 진짜 노드 + 여러 층을 건너는 간선의 꺾임점
+  // 3. Nodes: real + bend points        
   const L = nodes.map((n, i) => ({ n, r: rank[i], sw: horiz ? n.h : n.w, sh: horiz ? n.w : n.h, up: [], down: [], top: n.top, o: 0, x: 0 }))
   for (const x of E) {
     const a = lo(x), b = hi(x)
@@ -301,7 +301,7 @@ function mmdFlowSvg(g) {
   L.forEach((v, i) => layers[v.r].push(i))
   const number = (lay) => lay.forEach((i, k) => { L[i].o = k })
   layers.forEach(number)
-  // 4. 층 안 순서: 이웃 층의 무게중심으로 여러 번 쓸어 정렬. 같은 subgraph의 노드는 붙여 둔다.
+  // 4. In-layer order:barycenter sweeps; same-sub together     
   const subOrd = new Map(g.subs.map((s, i) => [s, i]))
   const avg = (list, f) => list.reduce((s, j) => s + f(L[j]), 0) / list.length
   for (let it = 0; it < 8; it++) {
@@ -319,7 +319,7 @@ function mmdFlowSvg(g) {
       number(lay)
     }
   }
-  // 5. 좌표. 층 안: 순서를 지키며 이웃들의 가운데로 끌어당긴다(왼쪽부터·오른쪽부터 놓은 두 답의 평균).
+  // 5. Coords:pull toward neighbor center,keep order (L/R avg) 
   const SEP = 28, hasLabel = g.edges.some((e) => e.label)
   const labelMax = g.edges.reduce((m, e) => { const s = e.label ? mmdTextSize(e.label, 12) : { w: 0, h: 0 }; return Math.max(m, horiz ? s.w : s.h) }, 0)
   const GAP = Math.max(46, hasLabel ? labelMax + 34 : 0)
@@ -352,12 +352,12 @@ function mmdFlowSvg(g) {
     v.py = horiz ? v.x : ry
     if (v.n) { v.n.x = v.px; v.n.y = v.py }
   }
-  // 6. 그리기
+  // 6.Draw
   const k = 'mmd' + (++mmdSeq), N = mmdN
   const box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }
   const grow = (x0, y0, x1, y1) => { box.x0 = Math.min(box.x0, x0); box.y0 = Math.min(box.y0, y0); box.x1 = Math.max(box.x1, x1); box.y1 = Math.max(box.y1, y1) }
   for (const n of nodes) grow(n.x - n.w / 2, n.y - n.h / 2, n.x + n.w / 2, n.y + n.h / 2)
-  // subgraph 상자: 안쪽 것부터 크기를 정한다
+  // Subgraph sizes inside-out  
   let subsSvg = ''
   const depthOf = (s) => { let d = 0; for (let p = s.parent; p; p = p.parent) d++; return d }
   for (const s of g.subs.slice().sort((a, b) => depthOf(b) - depthOf(a))) {
@@ -386,7 +386,7 @@ function mmdFlowSvg(g) {
       const [ax, ay] = pts[j - 1], [bx, by] = pts[j]
       d += horiz ? `C${N((ax + bx) / 2)} ${N(ay)} ${N((ax + bx) / 2)} ${N(by)} ${N(bx)} ${N(by)}` : `C${N(ax)} ${N((ay + by) / 2)} ${N(bx)} ${N((ay + by) / 2)} ${N(bx)} ${N(by)}`
     }
-    // 뒤집어 놓은 간선은 경로의 시작 쪽이 진짜 도착점이다
+    // Flipped edge start=true dest 
     const endM = x.rev ? e.tail : e.head, startM = x.rev ? e.head : e.tail
     edgesSvg += `<path class="me ${e.style}" d="${d}"${endM ? ` marker-end="url(#${k}${markers[endM]})"` : ''}${startM ? ` marker-start="url(#${k}${markers[startM]})"` : ''}/>`
     if (e.label) {
@@ -396,7 +396,7 @@ function mmdFlowSvg(g) {
       grow(mx - s.w / 2 - 4, my - s.h / 2 - 2, mx + s.w / 2 + 4, my + s.h / 2 + 2)
     }
   }
-  for (const e of g.edges) { // 자기 자신으로 돌아오는 간선
+  for (const e of g.edges) { // Self-loop edge 
     if (e.from !== e.to || e.style === 'none') continue
     const n = g.nodes.get(e.from), rx = n.x + n.w / 2
     edgesSvg += `<path class="me ${e.style}" d="M${N(rx)} ${N(n.y - 8)}C${N(rx + 38)} ${N(n.y - 30)} ${N(rx + 38)} ${N(n.y + 30)} ${N(rx)} ${N(n.y + 8)}"${e.head ? ` marker-end="url(#${k}${markers[e.head]})"` : ''}/>`
@@ -443,7 +443,7 @@ function mmdSeqSvg(d) {
   const headH = Math.max(...P.map((p) => p.h))
   let num = 0
   for (const it of items) if (it.k === 'msg') { if (d.auto) it.text = `${++num}. ${it.text}`; it.size = mmdTextSize(it.text, 13) } else if (it.k === 'note') it.size = mmdTextSize(it.text, 13)
-  // 참여자 사이 간격: 그 사이를 오가는 글이 들어갈 만큼
+  // Actor gap fits crossing labels
   const gap = P.slice(1).map((p, i) => (P[i].w + p.w) / 2 + 24)
   const widen = (a, b, need) => {
     if (a === b || a < 0 || b >= P.length) return

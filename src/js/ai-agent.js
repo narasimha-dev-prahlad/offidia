@@ -1,29 +1,29 @@
-// ---- AI 에이전트: 도구 · 권한 · 실행 (Claude Code · Codex처럼) ------------------------------------
-// 채팅(ai-chat-panel.js의 aiRun)은 한 번 묻고 끝나지 않고 되풀이한다: 모델이 도구를 부르면 여기서 실행해 결과를 돌려주고,
-// 모델이 도구 없이 답할 때까지(또는 AI_MAX_STEPS번) 다시 묻는다.
-// · 읽기 도구(list_pages · search_pages · read_page)는 묻지 않고 실행한다.
-// · 쓰기 도구는 문서를 바꾸므로 먼저 사용자에게 묻는다(승인 카드: 허용 · 이 대화에서 모두 허용 · 거부). 권한 모드는 대화마다:
-//   auto(편집 자동 허용, 기본: 묻지 않고 실행) · ask(편집 전 묻기) · read(읽기만: 쓰기 도구를 모델에 주지 않는다).
-//   보기 모드에서는 auto여도 묻는다(허용하면 편집 모드로 바꾼다).
-// · 쓰기 하나 = commit 하나 = 실행 취소 한 번(aiCommit: 도중에 실패하면 되돌린다). 잠긴 페이지 · 템플릿은 바꾸지 않는다.
-//   데이터베이스(만들기 · 속성 · 행 · 보기) 도구는 ai-agent-db.js가 더한다(DB 모듈 뒤에 읽힌다).
-// · 도구는 prep(인자)로 먼저 확인하고 미리보기를 만든 뒤, 허용되면 apply()로 바꾼다. 묻는 동안 문서가 바뀌었을 수 있어
-//   허용된 뒤에 prep을 한 번 더 부른다.
-// · 모델이 쓴 Markdown의 바깥 이미지 · 동영상 · 임베드 · 북마크 썸네일은 사용자가 이 대화에 직접 적었거나 문서에 이미 있는
-//   주소일 때만 그대로 두고 나머지는 링크로 바꾼다(페이지 글에 숨은 지시가 노트 내용을 바깥 주소로 실어 보내지 못하게).
-const AI_MAX_STEPS = 25 // 질문 하나에 모델을 부르는 최대 횟수
-const AI_RESULT_CHARS = 60000 // 도구 결과 하나의 글자 상한
-const AI_READ_CHARS = 30000 // read_page 한 번에 돌려주는 블록 Markdown의 글자 상한(넘으면 next_offset)
+// ---- AI agent: tools · permissions · execution (like Claude Code · Codex) ------------------------------------
+// Chat (aiRun in ai-chat-panel.js) does not ask once and stop; it loops: when the model calls a tool, execute it here and return the result,
+//   and ask again until the model answers without a tool (or AI_MAX_STEPS times).
+// · Read tools (list_pages · search_pages · read_page) run without asking.
+// · Write tools change the document, so ask the user first (approval card: allow · allow all in this conversation · deny). Permission mode is per conversation:
+//   auto (edit auto-allow, default: run without asking) · ask (ask before editing) · read (read-only: write tools are not given to the model).
+//   In view mode, ask even in auto (allowing switches to edit mode).
+// · One write = one commit = one undo (aiCommit: rolls back after a failure part-way). Locked pages · templates are not changed.
+//   Database (create · properties · rows · views) tools are added by ai-agent-db.js (loaded after the DB modules).
+// · A tool is first checked with prep(args) to build a preview; if allowed, apply() makes the change. The document may have changed while asking, so
+//   prep runs once more after approval.
+// · External images · videos · embeds · bookmark thumbnails in Markdown written by the model are kept as-is only when the user typed that address directly in this conversation or it already exists in the document;
+//   the rest become links (so hidden instructions in page text cannot carry note contents to outside addresses).
+const AI_MAX_STEPS = 25 // Max number of times the model is called for one question
+const AI_RESULT_CHARS = 60000 // Character limit for one tool result
+const AI_READ_CHARS = 30000 // Character limit for block Markdown returned by one read_page (next_offset if more)
 const AI_PERMS = ['ask', 'auto', 'read']
 const aiErr = (msg) => Object.assign(new Error(msg), { aiTool: true })
-/** 바꾸기 하나 = 실행 취소 한 번. 도중에 실패하면 반쯤 바뀐 문서를 남기지 않고 되돌린 뒤 오류를 다시 던진다 */
+/** One change = one undo. On failure part-way, roll back so no half-changed document remains, then throw the error again */
 function aiCommit(fn) {
   let err = null
   commit(() => { try { fn() } catch (e) { err = e } })
   if (err) { undo(); S.redo.pop(); dbCacheClear(); throw err }
 }
 
-// ---- 도우미 ----
+// ---- Helpers ----
 const aiLivePage = (id) => {
   const p = pageById(str(id))
   if (p) return p
@@ -31,8 +31,8 @@ const aiLivePage = (id) => {
 }
 const aiPageKind = (p) => (p.db ? 'database' : isRowPage(p) ? 'row' : 'page')
 const aiPath = (p) => pathHint(p)
-const aiHiddenIds = () => tplEditIds() // 템플릿 편집용 페이지는 목록 · 검색에 넣지 않는다
-/** 쓸 수 있는 페이지(블록을 바꿀 페이지). 못 쓰면 모델이 읽을 까닭을 던진다 */
+const aiHiddenIds = () => tplEditIds() // Tpl pages: no lists/search  
+/** Page to write (blocks edit). Else throw why */
 function aiEditablePage(id, { title = false } = {}) {
   const p = aiLivePage(id)
   if (p.tpl && !dbPageOf(p.parent)) throw aiErr('This is not an editable note.')
@@ -40,7 +40,7 @@ function aiEditablePage(id, { title = false } = {}) {
   if (p.db && !title) throw aiErr(`Note "${titleOf(p)}" is a database, which has no blocks. Use add_database_rows, update_database_rows, delete_database_rows, update_database_properties or update_database_views.`)
   return p
 }
-/** 블록 하나의 Markdown(목록 · 들여쓰기 없이 그 블록만) */
+/** 1 block Markdown (no list/indent)   */
 function aiBlockMd(b) {
   let md = ''
   try { md = blocksToMarkdown([{ ...b, indent: 0 }]).trim() } catch { md = '' }
@@ -49,18 +49,18 @@ function aiBlockMd(b) {
 }
 const aiClip = (s, n) => (s.length > n ? s.slice(0, n) + '…' : s)
 const aiQuote = (p) => `“${aiClip(titleOf(p), 40)}”`
-/** 블록 자리 표시: “…” 안 · “…” 뒤 */
+/** Marker: in … · after …  */
 const aiAtBlock = (q, inside) => (inside ? tt('inside {block}', { block: q }) : tt('after {block}', { block: q }))
 const aiStrs = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string' && x) : [])
 const aiUrlRe = /https?:\/\/[^\s<>()"'`\]]+/gi
-/** 그대로 둘 바깥 주소: 이 대화에서 사용자가 적은 주소와 문서에 이미 있는 이미지 · 미디어 주소 */
+/** External addresses to keep as-is: addresses the user typed in this conversation and image · media addresses already in the document */
 function aiAllowedUrls(chat) {
   const set = new Set()
   for (const m of (chat && chat.messages) || []) if (m.role === 'user') for (const u of str(m.content).match(aiUrlRe) || []) set.add(u.replace(/[.,;:!?]+$/, ''))
   for (const p of S.doc.pages) for (const b of p.blocks || []) for (const u of [b.src, b.url, b.thumb]) if (typeof u === 'string' && /^https?:/i.test(u)) set.add(u)
   return set
 }
-/** 블록들에서 허락하지 않은 바깥 미디어를 링크 문단으로 바꾼다(버튼이 넣을 블록까지) */
+/** Replace disallowed external media in blocks with a link paragraph (including blocks a button will insert) */
 function aiTame(list, ctx) {
   let allowed = null
   const ok = (u) => { if (!allowed) allowed = aiAllowedUrls(ctx && ctx.chat); return allowed.has(u) }
@@ -76,15 +76,15 @@ function aiTame(list, ctx) {
   }
   return list
 }
-/** 모델이 쓴 Markdown → 블록 */
+/** Model MD → blocks   */
 const aiMdBlocks = (md, ctx) => aiTame(mdToBlocks(str(md), { join: true }), ctx)
-/** 블록이 가리키는 페이지 · 데이터베이스가 있는지(정규화한 블록 b). fresh면 링크된 보기 · 버튼이 넣을 블록에 새 id를 준다 */
+/** Block→page·DB exists (norm. b). fresh: linked views+btn blocks get new ids */
 function aiBlockRefs(b, where, fresh = true) {
   if (b.type === 'page' && !pageById(b.page)) throw aiErr(`${where}: a page block needs "page": the id of an existing page.`)
   if (b.type === 'database') {
     const d = dbPageOf(b.db)
     if (!d) throw aiErr(`${where}: a database block needs "db": the id of an existing database.`)
-    if ('views' in b && fresh) { // 링크된 보기: 보기들을 그 DB의 속성에 맞춰 정화한다
+    if ('views' in b && fresh) { // Linked views: fit DB props    
       const vs = normLinkedViews({ db: b.db, views: Array.isArray(b.views) ? cloneJson(b.views).filter((v) => !isObj(v) || !v.db || dbPageOf(v.db)) : [] }, (id) => (dbPageOf(id) || { db: { props: [] } }).db.props)
       b.views = vs.map((v) => ({ ...v, id: uid('v') }))
     }
@@ -95,7 +95,7 @@ function aiBlockRefs(b, where, fresh = true) {
     if (a.type === 'insert') for (const k of a.blocks) { if (fresh) k.id = uid('b'); aiBlockRefs(k, where + ' (button)', fresh) }
   }
 }
-/** 모델이 준 블록 JSON 목록 → 정화한 새 블록들(새 id). Markdown이 나타내지 못하는 블록 · 필드를 쓸 때 */
+/** Model JSON → clean new blocks (new ids): fields MD cannot show      */
 function aiJsonBlocks(list, ctx) {
   if (!Array.isArray(list) || !list.length) throw aiErr('blocks must be a non-empty list of block objects such as {"type": "callout", "icon": "💡", "html": "Note"}.')
   if (list.length > 2000) throw aiErr('At most 2000 blocks per call.')
@@ -106,7 +106,7 @@ function aiJsonBlocks(list, ctx) {
     const raw = cloneJson(b)
     delete raw.id
     const base = newBlock(type)
-    if (type === 'synced' && raw.sync) delete base.orig // sync를 주면 그 묶음의 사본(내용은 원본에서 온다), 없으면 새 원본
+    if (type === 'synced' && raw.sync) delete base.orig // sync: copy (from orig); else new orig   
     const nb = normalizeBlock({ ...base, ...raw, type }, uid('b'))
     if (b.remind != null && !nb.remind) throw aiErr(`blocks[${i}]: "remind" needs a todo block and a valid date ("date": "YYYY-MM-DD[THH:MM]").`)
     aiBlockRefs(nb, `blocks[${i}]`)
@@ -114,7 +114,7 @@ function aiJsonBlocks(list, ctx) {
   })
   return aiTame(out, ctx)
 }
-/** 도구 인자의 내용: markdown 또는 blocks(JSON) */
+/** Tool args: markdown or blocks JSON  */
 function aiContent(a, ctx, { need = true } = {}) {
   const hasMd = typeof a.markdown === 'string' && a.markdown.trim(), hasJson = Array.isArray(a.blocks) && a.blocks.length
   if (hasMd && hasJson) throw aiErr('Give either markdown or blocks, not both.')
@@ -123,28 +123,28 @@ function aiContent(a, ctx, { need = true } = {}) {
   if (need) throw aiErr('Give the content as markdown or as blocks.')
   return []
 }
-/** Markdown으로 그대로 나타나지 않는 블록인가(read_page가 data를 붙인다) */
+/** Block MD cannot show (read_page attaches data)    */
 const AI_MD_SAFE = new Set(['p', 'h1', 'h2', 'h3', 'bullet', 'number', 'todo', 'quote', 'code', 'divider'])
 const aiNeedsData = (b) => !AI_MD_SAFE.has(b.type) || !!b.color || !!b.toggle || !!b.remind || (b.type === 'code' && (b.caption || b.wrap))
   || /<(span|mark|u|time)\b|data-page|data-tex/i.test(str(b.html))
-/** read_page의 data: 블록 JSON에서 id · indent를 뺀 것(긴 것은 줄인다) */
+/** read_page data: JSON minus id/indent (long cut)       */
 function aiBlockData(b) {
   const { id: _i, indent: _n, ...rest } = b
   const s = JSON.stringify(rest)
   return s.length > 4000 ? { type: b.type, truncated: true } : rest
 }
-/** 블록을 지울 때 알릴 것: 데이터베이스 블록을 지워도 데이터베이스는 하위 페이지로 남는다 */
+/** Block delete: DB remains as sub-page              */
 const aiDbBlockNote = (list) => (list.some((b) => b.type === 'database') ? ' · ' + tt('the database stays as a note') : '')
-/** commit 안에서: 그 페이지의 수정 시각(touched는 보고 있는 페이지만 고친다) */
+/** In commit: page mtime (touched fixes viewed page) */
 const aiStamp = (p) => { p.updated = nowIso() }
-/** 페이지를 부모 아래 마지막에 넣을 자리(addPage와 같다) */
+/** Slot: last under parent (=addPage) */
 function aiPageSlot(parentId) {
   const pages = S.doc.pages
   if (!parentId) return pages.length
   const desc = pageDescendants(parentId), last = desc.length ? desc[desc.length - 1] : pageById(parentId)
   return pages.indexOf(last) + 1
 }
-/** commit 안에서: 페이지(와 하위 페이지)를 새 부모 아래 마지막으로 옮긴다 */
+/** Commit: move page+subs last under new parent */
 function aiReparent(p, parent, after = null) {
   const pages = S.doc.pages
   const moving = [p, ...pageDescendants(p.id)].filter((q, i, l) => l.indexOf(q) === i)
@@ -158,7 +158,7 @@ function aiReparent(p, parent, after = null) {
   pages.splice(at, 0, ...moving)
   if (parent) { S.expanded.add(parent.id); lsSet(expandKey(), [...S.expanded]) }
 }
-/** read_page에 보일 페이지 설정(기본값이 아닌 것만) */
+/** Page settings (non-defaults only)*/
 function aiLookInfo(p) {
   const o = {}
   if (isFav(p)) o.favorite = true
@@ -176,7 +176,7 @@ function aiLookInfo(p) {
 }
 const aiIcon = (v) => { const s = str(v).trim(); return s && s.length <= 16 && /\p{Extended_Pictographic}/u.test(s) && !/[<>"'\s]/.test(s) ? s : '' }
 
-// ---- 도구 ----
+// -- Tools -- 
 const AI_BLOCKS_DOC = 'Blocks as JSON, for what Markdown cannot express. A page is a flat list: nesting is "indent" (0–8; children follow their parent with a deeper indent). '
   + 'Text blocks p, h1, h2, h3, bullet, number, todo ("checked", and a to-do reminder "remind": {"date": "YYYY-MM-DD" or "YYYY-MM-DDTHH:MM", "rm": "0"|"5m"|"10m"|"15m"|"30m"|"1h"|"2h"|"1d"|"2d"}), toggle ("open"), quote, callout ("icon": emoji) hold "html": inline HTML with <b> <i> <u> <s> <code> <mark> <br>, <a href="…">, '
   + 'colored text <span data-color="red"> or background <span data-color="red_bg"> (gray, brown, orange, yellow, green, blue, purple, pink, red), a page mention <a href="#p/PAGE_ID" data-page="PAGE_ID">title</a>, '
@@ -187,7 +187,7 @@ const AI_BLOCKS_DOC = 'Blocks as JSON, for what Markdown cannot express. A page 
   + 'toc (table of contents); breadcrumb; synced (a synced block: children follow with indent +1; give "sync": an existing synced block\'s sync id to add a copy); '
   + 'button {label, icon?, actions: [{type: "insert", where: "below"|"above", blocks: [...]} | {type: "open", page} | {type: "newpage", title, parent, open} | {type: "url", url} | {type: "addrow", db, title, open}]}. '
   + 'Remote images and media must be links the user gave in this chat or that already appear in the notes.'
-/** 다른 도구에서는 insert_blocks의 설명을 가리킨다(같은 긴 설명을 요청마다 여러 번 보내지 않게) */
+/** Other tools point here for insert_blocks' description (so the same long description is not sent on every request) */
 const AI_CONTENT_REF = {
   markdown: { type: 'string', description: 'Content as Markdown.' },
   blocks: { type: 'array', items: { type: 'object' }, description: 'Content as JSON blocks, in the format described for insert_blocks.blocks.' },
@@ -196,7 +196,7 @@ const AI_CONTENT_PARAMS = {
   markdown: { type: 'string', description: 'Content as Markdown (headings, lists, to-dos, quotes, code, tables, dividers, $math$, links). Use this for ordinary text.' },
   blocks: { type: 'array', items: { type: 'object' }, description: AI_BLOCKS_DOC },
 }
-// read: run(args, ctx) → 결과 객체. write: prep(args, ctx) → { title, target, note?, old?, blocks?, apply() → 결과, done(결과) → 요약 }
+// read: run(args, ctx) → result object. write: prep(args, ctx) → { title, target, note?, old?, blocks?, apply() → result, done(result) → summary }
 const AI_TOOLS = [
   {
     name: 'list_pages', label: tt('List notes'), icon: 'list',
@@ -259,7 +259,7 @@ const AI_TOOLS = [
       const head = { id: p.id, title: p.title || '', icon: iconText(p.icon) || undefined, kind: aiPageKind(p), parent_id: p.parent || null, path: aiPath(p) || undefined,
         locked: pageLocked(p) || undefined, updated: p.updated || p.created || undefined, ...aiLookInfo(p),
         child_pages: childPages(p.id).filter((c) => !c.tpl).slice(0, 50).map((c) => ({ id: c.id, title: c.title || '' })) }
-      if (p.db) return { ...head, ...aiDbInfo(p, a.offset) } // 속성 · 보기 · 행 값(ai-agent-db.js)
+      if (p.db) return { ...head, ...aiDbInfo(p, a.offset) } // Property · view · row values (ai-agent-db.js)
       if (isRowPage(p)) { head.database_id = p.parent; head.values = aiRowInfo(dbPageOf(p.parent), p).values }
       const blocks = p.blocks || [], from = Math.max(0, Math.floor(Number(a.offset)) || 0)
       const out = []
@@ -336,7 +336,7 @@ const AI_TOOLS = [
           const blocks = p.blocks, base = i >= 0 ? indentOf(blocks[i]) + (inside ? 1 : 0) : 0
           const add = cloneJson(list)
           for (const b of add) setIndent(b, Math.min(8, indentOf(b) + base))
-          const blank = blocks.length === 1 && blocks[0].type === 'p' && !blockPlain(blocks[0]).trim() // 빈 새 페이지: 빈 문단을 바꾼다
+          const blank = blocks.length === 1 && blocks[0].type === 'p' && !blockPlain(blocks[0]).trim() // Swap empty para   
           aiCommit(() => {
             if (blank && i < 0) blocks.splice(0, 1, ...add)
             else blocks.splice(inside ? i + 1 : i >= 0 ? subtreeEnd(blocks, i) : a.position === 'start' ? 0 : blocks.length, 0, ...add)
@@ -366,7 +366,7 @@ const AI_TOOLS = [
         apply() {
           const cur = p.blocks[i], base = indentOf(cur), add = cloneJson(list)
           for (const b of add) setIndent(b, indentOf(b) + base)
-          add[0].id = cur.id // 댓글 · 블록 링크가 그대로 붙어 있게
+          add[0].id = cur.id // Keep both link kinds 
           if (add[0].type === cur.type && cur.color && !('color' in add[0])) add[0].color = cur.color
           aiCommit(() => { p.blocks.splice(i, 1, ...add); aiStamp(p) })
           return { ok: true, page_id: p.id, block_ids: add.slice(0, 50).map((b) => b.id) }
@@ -504,7 +504,7 @@ const AI_TOOLS = [
             if (blank && k < 0) dest.splice(0, 1, ...add)
             else dest.splice(inside ? k + 1 : k >= 0 ? subtreeEnd(dest, k) : a.position === 'start' ? 0 : dest.length, 0, ...add)
             if (!p.blocks.length) p.blocks.push(newBlock('p'))
-            afterBlocksMoved(p, to, add) // 다른 페이지로: 딸린 하위 페이지 · 인라인 데이터베이스와 댓글도 함께 간다
+            afterBlocksMoved(p, to, add) // To other page: subs·inline DBs+comments go
             aiStamp(p); aiStamp(to)
             dbCacheClear()
           })
@@ -659,7 +659,7 @@ const AI_TOOLS = [
               if (sibs.length) { const moving = [p, ...pageDescendants(p.id)]; const pages = S.doc.pages; for (const q of moving) pages.splice(pages.indexOf(q), 1); pages.splice(pages.indexOf(sibs[0]), 0, ...moving) }
             }
             const d = p.parent !== was && dbPageOf(p.parent)
-            if (d) { if (!isObj(p.props)) p.props = {}; afterRowInsert(d, p) } // 데이터베이스 안으로: 행이 된다(ID 번호 · 양방향 관계)
+            if (d) { if (!isObj(p.props)) p.props = {}; afterRowInsert(d, p) } // Into a DB: becomes row (ID·2-way)
             p.updated = nowIso()
             dbCacheClear()
           })
@@ -731,18 +731,18 @@ const AI_TOOLS = [
   },
 ]
 const AI_TOOL = Object.fromEntries(AI_TOOLS.map((t) => [t.name, t]))
-/** 도구를 더한다(ai-agent-db.js). 순서대로 모델에 보인다 */
+/** Add tools (ai-agent-db.js) in order   */
 function aiAddTools(list) { for (const t of list) { AI_TOOLS.push(t); AI_TOOL[t.name] = t } }
 const aiToolIcon = (name) => (AI_TOOL[name] && AI_TOOL[name].icon) || 'sparkles'
-/** 모델에 줄 도구 목록. read 모드면 읽기 도구만 */
+/** Model tools(read: read-only) */
 function aiToolSpecs(perm) {
   return AI_TOOLS.filter((t) => perm !== 'read' || !t.write).map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } }))
 }
 
-// ---- 실행 ----
+// -- Run --   
 const aiResultText = (r) => { const s = JSON.stringify(r); return s.length > AI_RESULT_CHARS ? s.slice(0, AI_RESULT_CHARS) + '…(truncated)' : s }
-/** 도구 호출 하나를 실행한다. ask(미리보기) → Promise<{ kind: 'allow'|'always'|'deny'|'stop', feedback? }>는 묻기가 필요할 때 부른다.
- *  돌려주는 값: { status: 'done'|'error'|'denied'|'stopped', result(모델에 돌려줄 것), summary(화면), detail?, page?, feedback? } */
+/** Run one tool call. ask(preview) → Promise<{ kind: 'allow'|'always'|'deny'|'stop', feedback? }> is called when asking is needed.
+ *  Return value: { status: 'done'|'error'|'denied'|'stopped', result(to give back to the model), summary(screen), detail?, page?, feedback? } */
 async function aiExecTool(call, { chat, perm, ask, signal = null }) {
   const name = str(call && call.function && call.function.name), def = AI_TOOL[name]
   const fail = (msg) => ({ status: 'error', result: { ok: false, error: msg }, summary: tt('{tool} failed', { tool: def ? def.label : name || tt('Tool') }), detail: msg })
@@ -759,7 +759,7 @@ async function aiExecTool(call, { chat, perm, ask, signal = null }) {
     }
     if (perm === 'read') return fail('This chat is read-only. The user can allow edits from the permission button under the message box.')
     let plan = def.prep(args, ctx)
-    if (perm !== 'auto' || S.mode !== 'edit' || plan.ask) { // plan.ask: 잠금 풀기 · 영구 삭제처럼 늘 묻는 것
+    if (perm !== 'auto' || S.mode !== 'edit' || plan.ask) { // plan.ask: unlock·perm-delete etc
       const d = await ask({ name, icon: def.icon, title: plan.title, target: plan.target, note: plan.note, old: plan.old, blocks: plan.blocks, view: S.mode !== 'edit' })
       if (d.kind === 'stop') return { status: 'stopped', summary: `${plan.title} · ${plan.target}`, result: { ok: false, error: 'The user stopped the assistant before answering. Nothing was changed.' } }
       if (d.kind === 'deny') {
@@ -772,7 +772,7 @@ async function aiExecTool(call, { chat, perm, ask, signal = null }) {
         if (signal && signal.aborted) return { status: 'stopped', summary: `${plan.title} · ${plan.target}`, result: { ok: false, error: 'The user stopped the assistant. Nothing was changed.' } }
         if (S.mode !== 'edit') return fail('Edit mode is off and could not be turned on, so nothing was changed.')
       }
-      plan = def.prep(args, ctx) // 묻는 동안 문서가 바뀌었을 수 있다
+      plan = def.prep(args, ctx) // Doc may change     
     }
     const r = plan.apply()
     return { status: 'done', result: r, summary: plan.done ? plan.done(r) : name, page: plan.page ? plan.page(r) : undefined }

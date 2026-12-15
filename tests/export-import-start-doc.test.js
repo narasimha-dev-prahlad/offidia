@@ -1,4 +1,4 @@
-// 시작 문서(파일에 든 실제 문서)로 전체 내보내기 → zip → 다시 가져오기 → 실행 취소, 그리고 인쇄(PDF) 화면.
+// Whole export with the start document (the real document in the file) → zip → import back → undo, and the print (PDF) screen.
 const H = require('./lib/harness'), { ok } = H
 ;(async () => {
   const { browser, page, errs } = await H.open({ viewport: { width: 900, height: 1100 }, edit: true, timeout: 20000 })

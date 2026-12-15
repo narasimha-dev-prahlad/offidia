@@ -1,12 +1,12 @@
-// 노션 가져오기의 속도: 노션 요청 한도(초당 약 3번, NOTION_PACE.gap) 안에서 차례를 비우지 않는다.
-// 확인하는 것: (1) 블록 목록을 앞서 함께 요청한다(응답이 늦어도 다음 요청이 간격대로 나간다) — 동시에 걸린 요청 수
-// (2) 파일(그림 · 첨부 · 아이콘 · 파일 속성)은 뒤에서 받는다 — 느린 파일을 받는 동안에도 블록 요청이 나간다
-// (3) 그래도 결과는 하나씩 읽을 때와 같다: 블록 순서 · 들여쓰기 · 다단 · 행 본문 · 댓글 순서와 자리,
-//     받지 못한 그림 · 첨부 블록과 파일 속성 값은 빠지고(건너뛴 항목에 적힌다) 콜아웃 아이콘은 💡, 그 블록의 댓글은 페이지 댓글로
-// (4) 보기(GET /views/{id})를 함께 묻는다
-// (5) 중단: 뒤에서 받던 파일도 멈추고 문서는 그대로
-// (6) 받을 파일이 밀리면 블록 읽기가 파일이 끝나기를 기다렸다 이어간다(타이머 없이 — 숨은 탭에서 연달아 건 타이머는 1분에 한 번으로 늦춰진다)
-// (7) 그림 굽기(WebP)는 받기와 따로 센다: 오래 굽는 동안에도 받기 · 블록 읽기가 이어간다. 블록 읽기는 맨 앞 파일 주소가 곧 만료될 때만 기다린다
+// Notion import speed: never leaves a turn idle within the Notion request limit (about 3 per second, NOTION_PACE.gap).
+// Checks: (1) block lists are requested ahead together (even if a response is late, the next request goes out at its interval) — number of concurrent requests
+// (2) files (images · attachments · icons · file properties) are fetched in the back — block requests still go out while a slow file downloads
+// (3) the result is still the same as reading one by one: block order · indentation · columns · row body · comment order and position,
+//     undownloaded image/attachment blocks and file property values are omitted (noted in skipped items), callout icon is 💡, and that block's comments become page comments
+// (4) views (GET /views/{id}) are requested together
+// (5) Cancel: background file downloads also stop and the document is unchanged
+// (6) If files to download pile up, block reading waits for files to finish, then continues (no timers — timers set repeatedly in a hidden tab are throttled to once a minute)
+// (7) Image baking (WebP) is counted separately from downloads: downloads and block reading continue while baking takes long. Block reading waits only when the front file URL is about to expire
 const H = require('./lib/harness'), { ok, eq } = H
 const TOKEN = 'ntn_speed_secret'
 const IGNORE = /ERR_NAME_NOT_RESOLVED|ERR_INTERNET_DISCONNECTED|ERR_FILE_NOT_FOUND|status of (401|403|404|429)|ERR_ABORTED|net::ERR_FAILED/
@@ -23,7 +23,7 @@ const rt = (content) => ({ type: 'text', text: { content, link: null }, annotati
 const hosted = (name) => ({ type: 'file', file: { url: S3 + name + '?X-Amz-Signature=abc', expiry_time: '2026-12-12T08:00:00.000Z' } })
 const KIM = U(900)
 
-// ---- 가짜 작업 공간 ----
+// ---- Fake workspace ----
 const HOME = U(1), SUB = U(2), DB = U(10), DS = U(11), R1 = U(20), R2 = U(21), R3 = U(22)
 const BLOCKS = {}, CHILDREN = {}, PAGES = {}
 let seq = 0
@@ -98,7 +98,7 @@ function fakeNotion() {
     N.log.push({ key, at: Date.now() })
     N.inflight++; N.maxInflight = Math.max(N.maxInflight, N.inflight)
     try {
-      if (N.latency) await sleep(N.latency) // 노션의 응답 Time
+      if (N.latency) await sleep(N.latency) // Notion response time
       if (req.headers().authorization !== 'Bearer ' + TOKEN) return err(route, 401, 'unauthorized')
       let m
       if (key === 'GET /v1/users/me') return json(route, 200, ME)
@@ -124,7 +124,7 @@ function fakeNotion() {
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, HEAD' } })
     N.log.push({ key: 'S3 ' + name, at: Date.now() })
     const types = { 'slow.png': 'image/png', 'page-icon.png': 'image/png', 'cover.png': 'image/png', 'doc.pdf': 'application/pdf', 'a.txt': 'text/plain' }
-    if (name === 'slow.png') { N.slowAt[0] = Date.now(); await (N.slowHold || sleep(2500)); N.slowAt[1] = Date.now() } // 느린 File: 받는 동안에도 Blocks 요청이 나가야 한다
+    if (name === 'slow.png') { N.slowAt[0] = Date.now(); await (N.slowHold || sleep(2500)); N.slowAt[1] = Date.now() } // Slow file: Blocks requests must still go out while it downloads
     if (!types[name]) return route.fulfill({ status: 403, headers: { 'access-control-allow-origin': '*', 'content-type': 'application/xml' }, body: '<Error><Code>AccessDenied</Code></Error>' })
     return route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'content-type': types[name] }, body: /png$/.test(name) ? PNG : name === 'doc.pdf' ? Buffer.from('%PDF-1.4 test') : Buffer.from('hello') })
   }
@@ -146,7 +146,7 @@ function fakeNotion() {
   await ev(`NOTION_PACE.gap = ${GAP}`)
   N.latency = LAT
 
-  // ---- 가져오기(댓글 포함) ----
+  // ---- Import (including comments) ----
   const t0 = Date.now()
   const pRun = page.evaluate(({ tok, id }) => window.offidia.importNotion({ token: tok, only: [id], images: 'none' }), { tok: TOKEN, id: HOME })
   await modalTitle('Notion import complete')
@@ -156,21 +156,21 @@ function fakeNotion() {
   const res = await pRun
   ok(res && res.pages === 2 && res.databases === 1 && res.rows === 3, 'import: pages, database and rows', res)
 
-  // (1) 블록 목록 · 보기 · 댓글을 앞서 함께 묻는다: 응답이 늦어도(LAT) 요청이 간격(GAP)대로 겹쳐 나간다
+  // (1) Block lists, views, and comments are requested ahead together: even if responses are late (LAT), requests overlap at their interval (GAP)
   const api = N.log.filter((x) => !x.key.startsWith('S3 '))
   ok(N.maxInflight >= 3, 'speed: several Notion requests are in flight at once (read-ahead)', { maxInflight: N.maxInflight })
-  // 블록 목록 요청 사이의 간격: 하나씩 기다리면 응답 시간(LAT) 이상, 앞서 읽으면 요청 간격(GAP) 가까이
+  // Gap between block-list requests: waiting one by one takes at least the response time (LAT); reading ahead gets close to the request gap (GAP)
   const kids = api.filter((x) => /\/children$/.test(x.key)), gaps = kids.slice(1).map((x, i) => x.at - kids[i].at).sort((a, b) => a - b)
   const median = gaps[gaps.length >> 1]
   ok(median < LAT / 2, 'speed: block lists did not wait one by one', { median, LAT, GAP, lists: kids.length, took, requests: api.length })
   const views = api.filter((x) => /^GET \/v1\/views\//.test(x.key)).map((x) => x.at)
   ok(views.length === 4 && views[3] - views[0] < 3 * LAT, 'speed: views are asked together', views.map((t) => t - views[0]))
 
-  // (2) 느린 그림을 받는 동안에도 블록 요청이 나갔다
+  // (2) A block request went out even while a slow image was downloading
   const during = api.filter((x) => x.at > N.slowAt[0] + 50 && x.at < N.slowAt[1] - 50)
   ok(N.slowAt[1] > N.slowAt[0] && during.length >= 3, 'speed: Notion requests go on while a slow file downloads', { during: during.length, hold: N.slowAt[1] - N.slowAt[0] })
 
-  // (3) 결과는 하나씩 읽을 때와 같다
+  // (3) The result matches reading one by one
   const d = await doc()
   const home = d.pages.find((p) => p.title === 'Home'), sub = d.pages.find((p) => p.title === 'Sub')
   const txt = (b) => (b.html || '').replace(/<[^>]+>/g, '')
@@ -202,8 +202,8 @@ function fakeNotion() {
   const cms = (home.comments || []).map((c) => [c.block ? (home.blocks.find((b) => b.id === c.block) || {}).type + ':' + txt(home.blocks.find((b) => b.id === c.block) || {}) : 'page', c.items.map((i) => i.text).join('|')])
   eq('comments: page and block comments in place; the broken image\'s comment moves to the page', cms, [['page', 'page note'], ['toggle:T1', 'on T1'], ['toggle:T2', 'on T2'], ['page', 'on broken image']])
 
-  // (6) 받을 파일이 밀릴 때(fileQueue): 블록 읽기는 파일이 끝나기를 기다렸다가 이어간다 — 타이머로 다시 보지 않는다(숨은 탭에서도).
-  //     숨은 탭처럼(document.hidden) 진행 창도 그릴 틈을 기다리지 않는다
+  // (6) When files to download pile up (fileQueue): block reading waits for files to finish, then continues — it does not re-check with a timer (not even in a hidden tab).
+  //     Like in a hidden tab (document.hidden), it does not wait for a chance to paint the progress window either
   await page.evaluate(() => Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }))
   await ev('NOTION_PACE.files = 1; NOTION_PACE.fileQueue = 1')
   N.latency = 50
@@ -218,7 +218,7 @@ function fakeNotion() {
   await page.evaluate(() => { delete document.hidden })
   await ev('NOTION_PACE.files = 4; NOTION_PACE.fileQueue = 2000')
 
-  // (7) 굽기(WebP)는 받기와 따로: 그림 하나를 오래 굽는 동안에도 다른 파일을 받고 블록을 읽는다(굽기는 하나씩)
+  // (7) Baking (WebP) is separate from downloads: while one image bakes long, other files download and blocks are read (baking is one at a time)
   await ev(`NOTION_PACE.bake = 1; globalThis.__bk = []; globalThis.__shrink0 = notionShrink
     notionShrink = async (C, b, label) => { const t = Date.now(); await new Promise((r) => setTimeout(r, 1500)); __bk.push([t, Date.now(), label]); return '' }`)
   N.log.length = 0
@@ -234,14 +234,14 @@ function fakeNotion() {
   ok(bk.every((x, i) => i === 0 || x[0] >= bk[i - 1][1] - 5), 'bake: one at a time (NOTION_PACE.bake = 1)', bk.map((x) => [x[0] - bk[0][0], x[1] - bk[0][0]]))
   ok(s3In.length >= 2 && apiIn.length >= 2, 'bake: other files download and blocks are read while an image bakes', { s3In, api: apiIn.length })
   await ev('notionShrink = __shrink0; NOTION_PACE.bake = 2')
-  // 파일 주소가 만료되는 시각(S3 서명) · 블록 읽기가 기다리는 때(맨 앞 파일 주소가 곧 만료된다)
+  // When a file URL expires (S3 signature) · when block reading waits (the front file URL is about to expire)
   eq('expiry: from the S3 signature', await ev(`notionDue('https://s3/a.png?X-Amz-Date=20261213T083000Z&X-Amz-Expires=3600&X-Amz-Signature=x')`), Date.UTC(2026, 11, 13, 9, 30, 0))
   ok(await ev(`notionDue('https://s3/a.png') === Infinity && notionDue('https://s3/a.png?X-Amz-Signature=x') > Date.now() + 3500e3`), 'expiry: unsigned never, signed without date in an hour')
   eq('backpressure: waits only when the oldest waiting file expires soon', await ev(`[
     notionFull({ dl: { q: [{ due: Date.now() + 40 * 60000 }] } }), notionFull({ dl: { q: [{ due: Date.now() + 5 * 60000 }] } }),
     notionFull({ dl: { q: [] } }), notionFull({ dl: { q: Array.from({ length: NOTION_PACE.fileQueue }, () => ({ due: Infinity })) } })]`), [false, true, false, true])
 
-  // (5) 중단: 느린 파일을 받는 중에 중단하면 문서는 그대로고 진행 창이 닫힌다
+  // (5) Cancel: cancelling while a slow file downloads leaves the document unchanged and closes the progress window
   const before = (await doc()).pages.length
   let release
   N.slowHold = new Promise((r) => { release = r })

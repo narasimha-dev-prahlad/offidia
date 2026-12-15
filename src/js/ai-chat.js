@@ -1,25 +1,25 @@
-// ---- AI 채팅: 이 페이지에 대해 묻고 작업 맡기기 (노션 AI 채팅처럼) — 맥락 · 요청 · 기록 ---------------------
-// 화면과 되풀이(에이전트 루프)는 ai-chat-panel.js, 도구 · 권한은 ai-agent.js. 프로바이더 · 키 · 모델은 ai-providers.js 설정(aiProvider)을 쓴다.
-// · 맥락: 지금 페이지(페이지를 옮기면 따라간다 · 뺄 수 있다)와 @로 더한 페이지. 보낼 때 그 페이지들을 Markdown으로 바꿔
-//   시스템 메시지에 싣는다. 페이지 내용은 자료일 뿐 지시가 아니라고 못 박는다(글 속에 숨은 지시를 따르지 않게).
-// · 요청: OpenAI는 Responses API(POST {base}/responses, store: false — 생각 항목은 암호화된 채 받아 같은 질문의 다음 단계에 돌려준다),
-//   OpenRouter · CommandCode는 Chat Completions(POST {base}/chat/completions — reasoning_details를 같은 식으로 돌려준다). 모두 stream: true(SSE), tools(함수 호출).
-//   Responses API를 받지 않는 OpenAI 모델은 Chat Completions로, 스트리밍을 막아 둔 모델이면 stream 없이, 도구를 못 쓰는 모델이면 tools 없이 한 번 더.
-// · 기록: 문서(docId)마다 이 브라우저의 localStorage에 둔다. 파일 · 내보내기에는 들어가지 않는다.
-//   모양: [{ id, title, created, updated, perm?, messages: [메시지] }]
-//   메시지: { role: 'user', content, at, ctx?: [{id, title}] }
+// ---- AI chat: ask about this page, delegate work (like Notion AI chat) — context · request · history ---------------------
+// Screen and looping (agent loop) in ai-chat-panel.js; tools · permissions in ai-agent.js. Provider · key · model use ai-providers.js settings (aiProvider).
+// · Context: current page (follows page moves · removable) and pages added with @. On send, convert those pages to Markdown and
+//   put in system message. Pin down page contents are data, not instructions (so hidden instructions in text are not followed).
+// · Request: OpenAI uses Responses API (POST {base}/responses, store: false — reasoning items received encrypted, returned in next step of same question),
+//   OpenRouter · CommandCode use Chat Completions (POST {base}/chat/completions — reasoning_details returned same way). All stream: true (SSE), tools (function calls).
+//   OpenAI models without Responses API retry via Chat Completions; stream-blocked models without stream; no-tool models without tools.
+// · History: per document (docId) in this browser localStorage. Not in files · exports.
+//   Shape: [{ id, title, created, updated, perm?, messages: [message] }]
+//   Message: { role: 'user', content, at, ctx?: [{id, title}] }
 //         | { role: 'assistant', content, at, model?, error?, stopped?, note?, tool_calls?: [{ id, type, function: { name, arguments } }] }
-//         | { role: 'tool', tool_call_id, name, content(모델에 돌려준 JSON), status, summary, detail?, page?, feedback? }
+//         | { role: 'tool', tool_call_id, name, content (JSON returned to model), status, summary, detail?, page?, feedback? }
 const AI_UI_KEY = 'offidia:ai-chat-ui' // { mode: 'float'|'side', w }
-const AI_DEFAULT_MODEL = { openai: 'gpt-5-mini', openrouter: 'openrouter/auto', commandcode: 'deepseek/deepseek-v4.1-flash' } // 설정에서 모델을 비워 두었을 때
+const AI_DEFAULT_MODEL = { openai: 'gpt-5-mini', openrouter: 'openrouter/auto', commandcode: 'deepseek/deepseek-v4.1-flash' } // When model left empty in settings
 const AI_MAX_CHATS = 30
-const AI_PAGE_CHARS = 40000, AI_CTX_CHARS = 120000 // 페이지 하나 · 맥락 전체의 글자 상한(넘으면 앞부분만)
-const AI_HISTORY = 40 // 함께 보내는 지난 메시지 수(지금 질문의 단계들은 이보다 많아도 모두 보낸다)
-const AI_NOPARALLEL = new Set() // parallel_tool_calls를 거부해 빼고 보낸 provider:model(이 탭 동안만)
+const AI_PAGE_CHARS = 40000, AI_CTX_CHARS = 120000 // Char limit for one page · whole context (front part only if exceeded)
+const AI_HISTORY = 40 // Number of past messages sent together (current question steps all sent even if more)
+const AI_NOPARALLEL = new Set() // provider:model excluded after parallel_tool_calls rejected (this tab only)
 const aiChatsKey = () => 'offidia:ai-chats:' + S.doc.docId
 const aiModelOf = (p) => (p && (p.model || AI_DEFAULT_MODEL[p.id])) || ''
 
-// ---- 기록 ----
+// ---- History ----
 function aiLoadChats() {
   const v = lsGet(aiChatsKey(), [])
   return (Array.isArray(v) ? v : []).filter((c) => isObj(c) && typeof c.id === 'string' && Array.isArray(c.messages))
@@ -28,7 +28,7 @@ function aiLoadChats() {
         .map((m) => ({ ...m, content: str(m.content), ...(m.role === 'assistant' && m.tool_calls ? { tool_calls: aiCleanCalls(m.tool_calls) } : null) })) }))
 }
 function aiStoreChats(list) { const sliced = list.slice(0, AI_MAX_CHATS); lsSet(aiChatsKey(), sliced.length ? sliced : null); mongoSyncChats(sliced) }
-/** 대화 하나를 맨 앞에 저장한다(메시지가 없으면 빼기만) */
+/** Save one conversation at front (removes it if no messages) */
 function aiSaveChat(chat) {
   const list = aiLoadChats().filter((c) => c.id !== chat.id)
   if (chat.messages.length) list.unshift(chat)
@@ -36,24 +36,24 @@ function aiSaveChat(chat) {
 }
 function aiDeleteChat(id) { aiStoreChats(aiLoadChats().filter((c) => c.id !== id)) }
 const aiNewChat = (perm = 'auto') => ({ id: uid('chat'), title: '', created: nowIso(), updated: nowIso(), perm, messages: [] })
-/** 도구 호출 목록을 모양대로(이름이 있는 것만, id가 없으면 만든다) */
+/** Tool-call list in shape (only named ones; creates id if absent) */
 function aiCleanCalls(list) {
   return (Array.isArray(list) ? list : []).filter((c) => isObj(c) && isObj(c.function) && str(c.function.name))
     .map((c) => ({ id: str(c.id) || uid('call'), type: 'function', function: { name: str(c.function.name), arguments: str(c.function.arguments) } }))
 }
-/** 기록 → API 메시지. 실패한 응답은 빼고, 도구 호출마다 결과를 바로 뒤에 짝지어 둔다(결과가 없으면 '중단됨'으로 채운다).
- *  지난 질문들의 긴 도구 결과는 줄인다. 넘치면 오래된 것부터 빼되 사용자 메시지에서 시작하고, 지금 질문의 단계는 모두 둔다. */
+/** History → API messages. Failed responses are dropped; each tool call is paired with its result right after it ('중단됨' fills a missing result).
+ *  Long tool results from earlier questions are shortened. On overflow, drop from the oldest, starting at a user message, keeping all steps of the current question. */
 function aiApiMessages(list, { reasoning = '' } = {}) {
   let out = []
   let lastUser = -1
   list.forEach((m, i) => { if (m.role === 'user') lastUser = i })
   list.forEach((m, i) => {
     if (m.role === 'user') { out.push({ role: 'user', content: m.content }); return }
-    if (m.role !== 'assistant') return // 도구 결과는 그 호출과 함께 넣는다
+    if (m.role !== 'assistant') return // Tool result goes with its call
     const calls = aiCleanCalls(m.tool_calls)
     if (!calls.length && (m.error || !m.content)) return
-    // 이번 질문 안의 도구 호출에는 받은 생각을 그대로 돌려준다(Gemini 생각 서명 · 생각하는 모델의 도구 이어 쓰기).
-    // OpenRouter: reasoning_details 필드. OpenAI(Responses): 받은 항목들(_items — 보내기 전에 Responses 입력으로 바꾼다)
+    // Return received reasoning as-is to tool calls in this question (Gemini thought signatures · thinking-model tool continuation).
+    // OpenRouter: reasoning_details field. OpenAI (Responses): received items (_items — converted to Responses input before sending)
     const turn = i > lastUser && calls.length
     const rd = turn && reasoning === 'openrouter' && Array.isArray(m.reasoning_details) && m.reasoning_details.length ? { reasoning_details: m.reasoning_details }
       : turn && reasoning === 'openai' && Array.isArray(m.resp_items) && m.resp_items.length ? { _items: m.resp_items } : null
@@ -73,13 +73,13 @@ function aiApiMessages(list, { reasoning = '' } = {}) {
   return out
 }
 
-// ---- 맥락 ----
+// ---- Context ----
 function aiPageText(p) {
   let md = ''
   try { md = pageToMarkdown(p) } catch { md = '# ' + (p.title || tt('Untitled')) + '\n\n' + (p.blocks || []).map(blockPlain).join('\n') }
   return md.length > AI_PAGE_CHARS ? md.slice(0, AI_PAGE_CHARS) + '\n\n' + tt('…(truncated: the note is long, so only the beginning was sent)') : md
 }
-/** 시스템 메시지: 역할 · 말투 · 날짜 · 도구 쓰는 법과 맥락 페이지들. tools: null(도구 없음) | 'ask' | 'auto' | 'read' */
+/** System message: role · tone · date · how to use tools, and context pages. tools: null (no tools) | 'ask' | 'auto' | 'read' */
 function aiSystemPrompt(pages, tools = null) {
   const today = new Date().toLocaleDateString(UI_LOCALE, { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' })
   const out = [
@@ -118,30 +118,30 @@ function aiSystemPrompt(pages, tools = null) {
   return out.join('\n')
 }
 
-// ---- 요청 ----
+// -- Request  
 const aiFail = (msg, status = 0) => Object.assign(new Error(msg), { status })
 async function aiReadError(r) {
   let data = null
-  try { data = await r.json() } catch { /* 본문이 JSON이 아님 */ }
+  try { data = await r.json() } catch { /* Body not JSON*/ }
   const msg = aiErrorMsg(data)
   let text = aiErrorText({ status: r.status, data })
-  // 모델 이름이 틀린 듯할 때만 설정을 가리킨다(오류 글에 'model'이 들었다고 다 그런 것은 아니다)
+  // Only if model name seems wrong, point to settings        
   if ((r.status === 404 && !/endpoint|tool|polic/i.test(msg)) || /(model|모델)\b[^.]{0,40}\b(not found|does not exist|not exist|invalid|unknown|not available)|\b(invalid|unknown) model|no such model|not a valid model/i.test(msg))
     text += ' — ' + tt('Check the model name in AI provider settings')
   return { status: r.status, msg, text }
 }
-/** 대화 요청 하나(에이전트 루프의 한 단계). onDelta(글 조각)로 받은 만큼 넘기고, 끝나면 { text, toolCalls, noTools, toolsOk, reasoning }를 돌려준다.
- *  reasoning: OpenRouter의 reasoning_details(생각 블록 · Gemini 생각 서명). 도구 호출을 이어 갈 때 그 호출과 함께 돌려줘야 하는 모델이 있다.
- *  tools를 주면 함수 호출을 받는다(스트림에서는 조각으로 오므로 index마다 이어 붙인다). 도구를 못 쓰는 모델이면 tools 없이 다시
- *  보내고 noTools: true, 받아 주었으면 toolsOk: true. 실패하면 사람이 읽을 메시지를 담은 Error를 던진다. */
+/** One chat request (one agent-loop step). Passes through whatever onDelta(text fragments) receives and returns { text, toolCalls, noTools, toolsOk, reasoning } when done.
+ *  reasoning: OpenRouter reasoning_details (thinking block · Gemini thought signature). Some models need it returned with the tool call.
+ *  With tools it accepts function calls (streamed in fragments, so join per index). A model that cannot use tools is retried
+ *  without tools (noTools: true); toolsOk: true once accepted. On failure throws an Error with a human-readable message. */
 async function aiChatStream(p, model, messages, opts) {
   if (p.id === 'openai' && !AI_CHAT_ONLY.has(model)) {
     try { return await aiResponsesStream(p, model, messages, opts) } catch (e) { if (!e || !e.noResponses) throw e }
-    AI_CHAT_ONLY.add(model) // 이 탭에서는 이 모델을 Chat Completions로 부른다
+    AI_CHAT_ONLY.add(model) // This tab: via Chat Completions    
   }
   return aiCompletionsStream(p, model, messages.map(({ _items, ...m }) => m), opts)
 }
-/** Chat Completions 한 번(OpenRouter, 그리고 Responses API를 받지 않는 OpenAI 모델) */
+/** Chat Completions once (OpenRouter; OpenAI w/o Responses API)         */
 async function aiCompletionsStream(p, model, messages, { signal, onDelta, tools = null }) {
   let stream = true, useTools = !!(tools && tools.length), noTools = false, par = !AI_NOPARALLEL.has(p.id + ':' + model)
   const send = () => fetch(p.base + '/chat/completions', { method: 'POST', headers: aiHeaders(p), body: JSON.stringify({ model, messages, stream, ...(useTools ? { tools } : null), ...(useTools && par ? { parallel_tool_calls: true } : null) }),
@@ -152,9 +152,9 @@ async function aiCompletionsStream(p, model, messages, { signal, onDelta, tools 
       r = await send()
       if (r.ok) break
       const err = await aiReadError(r)
-      if (tries < 3 && useTools && par && (r.status === 400 || r.status === 404) && /parallel/i.test(err.msg)) { par = false; AI_NOPARALLEL.add(p.id + ':' + model); continue } // 병렬 호출을 모르는 모델: 플래그만 뺀다
-      if (tries < 3 && useTools && (r.status === 400 || r.status === 404) && AI_NOTOOLS_RE.test(err.msg)) { useTools = false; noTools = true; continue } // 도구를 못 쓰는 모델
-      if (tries < 3 && stream && r.status === 400 && /stream/i.test(err.msg)) { stream = false; continue } // 스트리밍을 막아 둔 모델(조직 인증 전 등)
+      if (tries < 3 && useTools && par && (r.status === 400 || r.status === 404) && /parallel/i.test(err.msg)) { par = false; AI_NOPARALLEL.add(p.id + ':' + model); continue } // No-parallel: flag off 
+      if (tries < 3 && useTools && (r.status === 400 || r.status === 404) && AI_NOTOOLS_RE.test(err.msg)) { useTools = false; noTools = true; continue } // No-tool    
+      if (tries < 3 && stream && r.status === 400 && /stream/i.test(err.msg)) { stream = false; continue } // Stream-blocked model    
       throw aiFail(err.text, err.status)
     }
   } catch (e) {
@@ -169,7 +169,7 @@ async function aiCompletionsStream(p, model, messages, { signal, onDelta, tools 
     for (const d of list) {
       if (!isObj(d)) continue
       let i = Number.isInteger(d.index) ? d.index : calls.length
-      if (calls[i] && d.id && calls[i].id && d.id !== calls[i].id) i = calls.length // index 없이 통째로 오는 프로바이더
+      if (calls[i] && d.id && calls[i].id && d.id !== calls[i].id) i = calls.length // Bulk, no index       
       const c = calls[i] || (calls[i] = { id: '', type: 'function', function: { name: '', arguments: '' } })
       if (d.id) c.id = str(d.id)
       const f = isObj(d.function) ? d.function : {}
@@ -179,7 +179,7 @@ async function aiCompletionsStream(p, model, messages, { signal, onDelta, tools 
     }
   }
   const reasoning = []
-  const addReasoning = (list) => { // 스트림에서는 조각으로 온다: 같은 index · type이면 글(text · summary · data)을 이어 붙인다
+  const addReasoning = (list) => { // Stream pieces: same index·type concat text parts                  
     if (!Array.isArray(list)) return
     for (const d of list) {
       if (!isObj(d) || typeof d.type !== 'string') continue
@@ -204,7 +204,7 @@ async function aiCompletionsStream(p, model, messages, { signal, onDelta, tools 
   }
   const reader = r.body.getReader(), dec = new TextDecoder()
   let buf = ''
-  const line = (raw) => { // SSE 한 줄. ':' 로 시작하는 줄은 주석(OpenRouter의 처리 중 알림)
+  const line = (raw) => { // SSE line ':' = comment (OpenRouter busy note) 
     if (!raw.startsWith('data:')) return false
     const d = raw.slice(5).trim()
     if (d === '[DONE]') return true
@@ -229,11 +229,11 @@ async function aiCompletionsStream(p, model, messages, { signal, onDelta, tools 
 }
 
 // ---- OpenAI Responses API ----
-// Chat Completions는 최신 추론 모델에서 함수 도구를 받지 않거나(-pro 등은 아예 받지 않는다) 생각을 단계 사이에 이어 주지 못한다.
-// 그래서 OpenAI는 Responses API로 부른다: 서버에 대화를 두지 않고(store: false) 단계마다 지금까지의 항목을 다시 보내며,
-// 생각 항목은 암호화된 채로 받아(include) 같은 질문의 다음 단계에 그대로 돌려준다. 이 API를 받지 않는 모델이면 noResponses 오류.
-const AI_CHAT_ONLY = new Set() // Responses API를 받지 않아 Chat Completions로 부르는 OpenAI 모델(이 탭에서)
-/** Chat Completions 모양의 메시지 → Responses 입력 항목. _items(이번 질문에서 받은 항목들)가 있으면 그대로 넣는다 */
+// ChatComp: latest reasoning rejects tools (esp -pro); no step-thought carry         
+// Hence OpenAI→Responses: serverless(store:false), resend items per step,           
+// encrypted reasoning items (include) returned next step. No-API→noResponses err      
+const AI_CHAT_ONLY = new Set() // OpenAI model w/o Responses API→ChatComp (this tab)         
+/** ChatComp-shaped msgs → Responses input items. _items present: as-is             */
 function aiResponsesInput(messages) {
   const out = []
   for (const m of messages) {
@@ -248,7 +248,7 @@ function aiResponsesInput(messages) {
   }
   return out
 }
-/** 대화 요청 하나를 Responses API로. 돌려주는 모양은 aiCompletionsStream과 같고, 도구를 부르면 받은 항목들(items)을 함께 준다 */
+/** One request via Responses API. Same shape as aiCompletionsStream;tool calls return items */
 async function aiResponsesStream(p, model, messages, { signal, onDelta, tools = null }) {
   let stream = true, useTools = !!(tools && tools.length), noTools = false, include = true, par = !AI_NOPARALLEL.has(p.id + ':' + model)
   const input = aiResponsesInput(messages)
@@ -262,10 +262,10 @@ async function aiResponsesStream(p, model, messages, { signal, onDelta, tools = 
       if (r.ok) break
       const err = await aiReadError(r)
       const bad = r.status === 400 || r.status === 404
-      if (tries < 4 && useTools && par && bad && /parallel/i.test(err.msg)) { par = false; AI_NOPARALLEL.add(p.id + ':' + model); continue } // 병렬 호출을 모르는 모델: 플래그만 뺀다
-      if (tries < 4 && useTools && bad && AI_NOTOOLS_RE.test(err.msg)) { useTools = false; noTools = true; continue } // 도구를 못 쓰는 모델
-      if (tries < 4 && stream && r.status === 400 && /stream/i.test(err.msg)) { stream = false; continue } // 스트리밍을 막아 둔 모델(조직 인증 전 등)
-      if (tries < 4 && include && r.status === 400 && /encrypted_content|reasoning\.|\binclude\b/i.test(err.msg)) { include = false; continue } // 생각 항목을 주지 않는 모델
+      if (tries < 4 && useTools && par && bad && /parallel/i.test(err.msg)) { par = false; AI_NOPARALLEL.add(p.id + ':' + model); continue } // No-parallel: flag off 
+      if (tries < 4 && useTools && bad && AI_NOTOOLS_RE.test(err.msg)) { useTools = false; noTools = true; continue } // No-tool    
+      if (tries < 4 && stream && r.status === 400 && /stream/i.test(err.msg)) { stream = false; continue } // Stream-blocked model    
+      if (tries < 4 && include && r.status === 400 && /encrypted_content|reasoning\.|\binclude\b/i.test(err.msg)) { include = false; continue } // No thoughts    
       if (bad && AI_NO_RESPONSES_RE.test(err.msg)) throw Object.assign(aiFail(err.text, err.status), { noResponses: true })
       throw aiFail(err.text, err.status)
     }
@@ -274,7 +274,7 @@ async function aiResponsesStream(p, model, messages, { signal, onDelta, tools = 
     throw aiFail(navigator.onLine === false ? tt("You're offline") : tt("Couldn't connect (check your network, firewall, or browser extensions)"))
   }
   let text = '', final = null
-  const got = [] // output_item.done으로 받은 항목(끝 이벤트가 없을 때 쓴다)
+  const got = [] // Items via output_item.done(no end event)
   const addText = (t) => { if (typeof t === 'string' && t) { text += t; onDelta(t) } }
   const fail = (m) => aiFail(str(m) || tt('The provider returned an error'))
   const finish = () => {
@@ -302,7 +302,7 @@ async function aiResponsesStream(p, model, messages, { signal, onDelta, tools = 
   const reader = r.body.getReader(), dec = new TextDecoder()
   let buf = ''
   const line = (raw) => {
-    if (!raw.startsWith('data:')) return // event: 줄은 data의 type과 같다
+    if (!raw.startsWith('data:')) return // event: = data type      
     const d = raw.slice(5).trim()
     if (!d || d === '[DONE]') return
     let j
@@ -317,12 +317,12 @@ async function aiResponsesStream(p, model, messages, { signal, onDelta, tools = 
   }
 }
 
-// ---- 응답 글 → 화면 ----
+// Reply→screen       
 const AI_MD_DROP = 'script,style,iframe,object,embed,img,picture,video,audio,source,link,meta,form,input,button,textarea,select,svg,math,template'
-/** 응답 Markdown을 그린다: 붙여넣기와 같은 변환(mdToBlocks)으로 블록을 만들고 내보내기 HTML(blocksToHtml)로 보인다.
- *  이미지는 불러오지 않고 링크로만(응답에 섞인 주소로 글이 새 나가지 않게). 바깥 링크는 새 탭. */
+/** Render response Markdown: build blocks with the same conversion as paste (mdToBlocks) and display as export HTML (blocksToHtml).
+ *  Images are not loaded, links only (so addresses mixed into the response do not leak out). External links open in a new tab. */
 function aiFillMd(el, md) { aiFillBlocks(el, mdToBlocks(md, { join: true })) }
-/** 블록들을 채팅 안에 읽기 전용으로 그린다(승인 카드의 미리보기도 이것으로). 넘겨받은 블록은 바꾸지 않는다 */
+/** Blocks drawn read-only in chat; inputs untouched            */
 function aiFillBlocks(el, list) {
   const blocks = cloneJson(list)
   for (const b of blocks) {
@@ -346,8 +346,8 @@ function aiFillBlocks(el, list) {
   decorateMath(el, false)
 }
 
-// ---- 페이지에 추가 ----
-/** 지금 페이지에 넣을 수 있나: 못 넣으면 까닭 */
+// -- Add to page --
+/** Addable here? Else reason */
 function aiInsertBlocked() {
   const p = curPage()
   if (!p) return tt('No note is open')
@@ -356,7 +356,7 @@ function aiInsertBlocked() {
   if (pageLocked(p)) return tt('This note is locked')
   return ''
 }
-/** 응답을 블록으로 바꿔 마지막으로 글을 고치던 블록 뒤(없으면 페이지 끝)에 넣는다. 실행 취소 한 번. */
+/** Reply→blocks after last-edited block (else end). 1 undo.  */
 function aiInsertToPage(md, at = null) {
   const why = aiInsertBlocked()
   if (why) { toast(why); return null }

@@ -1,5 +1,5 @@
-// ---- 색 ---------------------------------------------------------------------
-// 키(gray…)는 문서에 저장되는 색 이름, 값은 화면 이름
+// ---- Color ---------------------------------------------------------------------
+// Keys (gray…) are color names stored in the document; values are display names
 const COLOR_LABEL = { gray: tt('Gray'), brown: tt('Brown'), orange: tt('Orange'), yellow: tt('Yellow'), green: tt('Green'), blue: tt('Blue'), purple: tt('Purple'), pink: tt('Pink'), red: tt('Red') }
 function colorItems(apply) {
   const swatch = (style) => h('span', { style: 'font-weight:600;border-radius:3px;padding:0 5px;' + style }, 'A')
@@ -15,7 +15,7 @@ function setBlockColor(ids, c) {
   commit(() => { for (const id of ids) { const b = blockById(id); if (!b) continue; if (c) b.color = c; else delete b.color } })
   if (BS.ids.length) focusSink()
 }
-/** node를 조상 anc 밖으로 빼낸다: anc를 앞·뒤 조각으로 나누고 node를 감싼 가운데 껍데기만 벗긴다. */
+/** Lift node out of ancestor anc: split anc into front/back pieces and unwrap only the middle shell wrapping node. */
 function liftOut(node, anc) {
   const r = document.createRange()
   r.setStart(anc, 0)
@@ -29,7 +29,7 @@ function liftOut(node, anc) {
   if (keep(after)) { const x = anc.cloneNode(false); x.append(after); anc.after(x) }
   anc.replaceWith(...anc.childNodes)
 }
-/** 고른 글자에 색을 준다. 한 글자에는 색이 하나: 안팎의 다른 색은 걷어낸다. ''이면 색을 지운다. */
+/** Apply a color to the selected text. One color per character: strip other colors inside and outside. '' clears the color. */
 function applyInlineColor(c) {
   const el = selectionEditable(), sel = getSelection()
   if (!el || !sel.rangeCount || sel.isCollapsed) return
@@ -61,14 +61,14 @@ function openTurnMenu(id, anchor) {
     .map((it) => ({ label: it.label + (it.t === b.type && !b.toggle ? '  ✓' : ''), icon: it.icon, action: () => turnInto([id], it.t, { focusText: true }) })),
   ...TOGGLE_TURNS.map((it) => ({ label: it.label + (it.t === b.type && b.toggle ? '  ✓' : ''), icon: it.icon, action: () => turnIntoToggleHeading([id], it.t, { focusText: true }) })), pageTurnItem(() => [id])], { keyboard: true })
 }
-/** 블록 종류를 바꾼다. 하나를 글 편집 중에 바꿀 때만 캐럿을 그 블록에 둔다. */
+/** Change block type. Only when changing one block while editing its text, keep the caret in that block. */
 function turnInto(ids, t, { focusText = false } = {}) {
   const list = ids.map((id) => blockById(id)).filter((b) => b && b.type !== t)
   if (!list.length) return
   commit(() => { for (const b of list) convertBlock(b, t) },
     { focus: focusText && ids.length === 1 && (isRich(t) || t === 'code') ? [ids[0], 'end'] : null })
 }
-/** 전환 목록(블록 메뉴 · Ctrl+/ · 전환 메뉴)에 덧붙는 종류: 토글 제목 1~3 */
+/** Types added to the turn list (block menu · Ctrl+/ · turn menu): toggle headings 1-3 */
 const TOGGLE_TURNS = [1, 2, 3].map((n) => ({ t: 'h' + n, label: tt('Toggle heading {n}', { n }), icon: '▸H' + n, kw: `toggle heading h${n} 토글 제목 접기 헤딩` }))
 function turnIntoToggleHeading(ids, t, { focusText = false } = {}) {
   const list = ids.map((id) => blockById(id)).filter((b) => b && (isRich(b.type) || b.type === 'code') && !(b.type === t && b.toggle))
@@ -77,24 +77,24 @@ function turnIntoToggleHeading(ids, t, { focusText = false } = {}) {
     { focus: focusText && ids.length === 1 ? [ids[0], 'end'] : null })
 }
 
-// ---- 슬래시 색 명령 ------------------------------------------------------------
-// /빨강 · /파랑 배경 · /red · /red background · /기본 · /红色 · /蓝色背景 · /默认 · /赤 · /青の背景 · /デフォルト — 지금 블록의 글자 색·배경 색을 바꾼다.
-// 항목은 블록 메뉴·블록 명령(Ctrl+/)과 같은 colorItems()에서 얻고, 여기서는 이름으로 찾는 법만 더한다.
-// 입력을 알아듣는 낱말(번역하지 않는다). 영어 색 이름은 키(red…)로 받는다
+// ---- Slash color commands ------------------------------------------------------------
+// /빨강 · /파랑 배경 · /red · /red background · /기본 · /红色 · /蓝色背景 · /默认 · /赤 · /青の背景 · /デフォルト — change the current block's text/background color.
+// Items come from the same colorItems() as the block menu and block command (Ctrl+/); here only lookup by name is added.
+// Words the input understands (not translated). English color names are accepted as keys (red…)
 const COLOR_ALIAS = { gray: '회색 그레이 grey 灰色 グレー 灰', brown: '갈색 브라운 棕色 褐色 ブラウン 茶色 茶', orange: '주황 주황색 오렌지 橙色 オレンジ 橙', // i18n-ignore
   yellow: '노랑 노란색 노란 옐로 黄色 イエロー 黄', green: '초록 초록색 녹색 그린 绿色 緑 緑色 グリーン', blue: '파랑 파란색 파란 블루 蓝色 青 青色 ブルー', // i18n-ignore
   purple: '보라 보라색 퍼플 紫色 紫 パープル', pink: '분홍 분홍색 핑크 粉色 粉红色 ピンク 桃色', red: '빨강 빨간색 빨간 레드 红色 赤 赤色 レッド' } // i18n-ignore
-/** 슬래시 메뉴 항목에 색 명령을 붙인다. 색 이름을 정확히 쳤으면(/빨강, /red) 색을 맨 위에 둔다. */
+/** Attach color commands to slash menu items. If a color name was typed exactly (/빨강, /red), put the color first. */
 function withColorSlash(q, ctx, base) {
   q = q.trim().toLowerCase().replace(/\s+/g, ' ')
   const all = []
   colorItems((c) => applyColorSlash(c, ctx)).filter((it) => !it.section).forEach((it, i) => {
-    // colorItems의 순서: 기본, 글자 색 9개, 배경 색 9개
+    // colorItems order: Default, 9 text colors, 9 background colors
     const name = i ? COLOR_NAMES[(i - 1) % COLOR_NAMES.length] : '', bg = i > COLOR_NAMES.length
-    const own = name ? [name, ...COLOR_ALIAS[name].split(' ')] : ['기본', '기본 색', 'default', 'none', '색 지우기', '색 없음', '默认', '默认颜色', '清除颜色', '无颜色', 'デフォルト', '既定', '色なし', '色をクリア'] // i18n-ignore — 입력 낱말
-    const names = bg ? [...own.flatMap((n) => [n + ' 배경', n + '배경', n + ' background', n + ' bg', n + '背景', n + ' 背景', n + 'の背景', n + '背景色']), name + '_bg'] : own // i18n-ignore — 입력 낱말
+    const own = name ? [name, ...COLOR_ALIAS[name].split(' ')] : ['기본', '기본 색', 'default', 'none', '색 지우기', '색 없음', '默认', '默认颜色', '清除颜色', '无颜色', 'デフォルト', '既定', '色なし', '色をクリア'] // i18n-ignore — input words
+    const names = bg ? [...own.flatMap((n) => [n + ' 배경', n + '배경', n + ' background', n + ' bg', n + '背景', n + ' 背景', n + 'の背景', n + '背景色']), name + '_bg'] : own // i18n-ignore — input words
     const hint = name ? (bg ? tt('Background color') : tt('Text color')) : tt('Clear text and background color')
-    const generic = bg ? ['색', 'color', '배경', 'background', 'bg', '颜色', '背景', '背景色', '色'] : ['색', 'color', '글자 색', '颜色', '文字颜色', '色', '文字色'] // i18n-ignore — 입력 낱말
+    const generic = bg ? ['색', 'color', '배경', 'background', 'bg', '颜色', '背景', '背景色', '色'] : ['색', 'color', '글자 색', '颜色', '文字颜色', '色', '文字色'] // i18n-ignore — input words
     all.push({ item: { ...it, hint }, names, generic })
   })
   const hit = q ? all.filter((x) => x.names.some((n) => n.includes(q)) || x.generic.some((g) => g.startsWith(q))) : all
