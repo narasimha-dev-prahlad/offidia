@@ -109,6 +109,7 @@ function openMoreMenu(anchor) {
   if (trashMoreMenu(anchor)) return
   openMenu(anchor.getBoundingClientRect(), [
     ...pageLookItems(anchor),
+    ...pageToolItems(curPage(), S.mode === 'edit' && !pageLocked(curPage()), anchor),
     { section: tt('페이지', null, 'menu') },
     moreMenuFav(),
     { label: tt('페이지 검색'), icon: '🔍', hint: 'Ctrl+P', action: openSearch },

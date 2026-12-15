@@ -2,7 +2,7 @@
 /* 모바일: 모든 팝업·모달·메뉴를 하단 시트로 */
 @media (max-width:760px){.modal-back{align-items:end;padding:0}.modal{width:100%;max-width:none;border-radius:16px 16px 0 0;max-height:92dvh;overflow-y:auto}.modal.xp.ipv{width:100%;height:92dvh}.modal::before,.menu::before,.dbpop::before{content:'';display:block;width:36px;height:4px;border-radius:2px;background:var(--line);margin:0 auto 10px;flex:none}.menu,.dbpop{left:8px!important;right:8px!important;top:auto!important;bottom:8px!important;width:auto!important;min-width:0!important;max-width:none!important;border-radius:16px;max-height:70dvh;overflow-y:auto}}
 @media print{.sidebar,.topbar,.banner,.gutter{display:none!important}.scroller{overflow:visible}.page{padding:0}}
-@media print{#app{display:block;height:auto;overflow:visible}.page{max-width:none}.page-tools,.menu,.toast,.modal-back,.drop-cover{display:none!important}}
+@media print{#app{display:block;height:auto;overflow:visible}.page{max-width:none}.menu,.toast,.modal-back,.drop-cover{display:none!important}}
 /* 인쇄 다듬기: 배경색(콜아웃·코드·색 블록·알약)을 그대로 찍고, 떠 있는 창·빈 자리 안내·편집 도구는 뺀다 */
 @media print{*{-webkit-print-color-adjust:exact;print-color-adjust:exact}html,body{height:auto}.main{display:block}.dbpop,.fmtbar,.add-hint,.backlinks,.cm-page,.db-tab:not(.on),.db-gut,.db-full,.remind-banner{display:none!important}.db-table,.db-table.selable{margin-left:0;overflow:visible}.db-table.selable>.db-add-row,.db-table.selable>.db-count,.db-table.selable>.db-empty{margin-left:0}.blk[data-type=callout],.blk[data-type=image],.blk[data-type=equation],.blk[data-type=quote],.db-tr,.db-card,.db-gcard,.tbl tr{break-inside:avoid}.blk[data-type=h1],.blk[data-type=h2],.blk[data-type=h3]{break-after:avoid}}
 /* 내보내기 → PDF: 화면의 앱 대신 인쇄용 사본(.print-root)만 찍는다 */

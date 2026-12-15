@@ -72,8 +72,8 @@ const ok = H.check
   fs.writeFileSync(path.join(dir, 'pic.png'), Buffer.from(png, 'base64'))
 
   // ---- 커버 ----
-  await page.hover('.page-title')
-  await page.click('.page-tools button:has-text("커버 추가")')
+  await page.locator('.topbar button[title="더 보기"]').click()
+  await page.locator('.menu .item', { hasText: '커버 추가' }).click()
   let p = await cur()
   ok('커버 추가 → 무작위 기본 커버', /^preset:/.test(p.cover), p.cover)
   await page.waitForSelector('figure.page-cover', { state: 'visible', timeout: 2000 }).catch(() => {}) // 움직임을 켜면 높이 0에서 펼쳐진다

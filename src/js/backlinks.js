@@ -9,8 +9,8 @@ function backlinksOf(id) {
     (b.type === 'page' && b.page === id && target.parent !== p.id) ||
     blockHtmls(b).some((s) => s.includes(needle) || s.includes(`href="#p/${id}/b/`))))
 }
-// 접혀 있으면 제목 위 단추 줄의 "백링크 N개"(blToolButton) 하나뿐이고, 펼치면 그 단추가 제목 아래 목록의 머리로 내려간다.
-// 두 단추는 같은 움직임 열쇠(bl-btn)라 펼치고 접을 때 서로의 자리로 미끄러진다(motion.js 자리 옮김).
+// 접혀 있으면 ⋯ 메뉴에 "백링크 N개"(blToolItem) 하나뿐이고, 펼치면 그 단추는 제목 아래 목록의 머리가 된다.
+// 목록 머리와 ⋯ 메뉴 항목은 같은 움직임 열쇠(bl-btn)다(motion.js 자리 옮김).
 const BL_OPEN = new Set()
 let blTurn = null // 막 펼치거나 접은 { id, open }: 그 그리기에서 표시(›)가 돌고 목록이 차례로 떠오른다
 function blToggle(p) {
@@ -28,11 +28,11 @@ function blButton(p, n, { open = false, fixed = false, cls }) {
   return h('button', { class: cls, type: 'button', dataset: { mo: 'bl-btn' }, title: tt('이 페이지를 링크한 페이지'), onclick: fixed ? null : () => blToggle(p) },
     h('span', { class: 'bl-ic' }, svgIcon('arrow-down-left')), tt('백링크 {n}개', { n }), tw)
 }
-/** 제목 위 단추 줄의 "백링크 N개": 접혀 있을 때만 */
-function blToolButton(p) {
+/** ⋯ 메뉴의 "백링크 N개": 접혀 있을 때만 */
+function blToolItem(p) {
   if (p.backlinks === 'off' || p.backlinks === 'open' || BL_OPEN.has(p.id)) return null
   const n = backlinksOf(p.id).length
-  return n ? blButton(p, n, { cls: 'bl-tool' }) : null
+  return n ? { label: tt('백링크 {n}개', { n }), icon: 'arrow-down-left', action: () => blToggle(p) } : null
 }
 /** 제목 아래 펼친 목록(펼쳐 두기로 정했거나 단추로 펼쳤을 때) */
 function renderBacklinks(p) {

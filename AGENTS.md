@@ -42,7 +42,7 @@ Order inside `src/js/order.txt` is execution order — when in doubt, grep the s
 ## Reminders & to-dos (Task 2)
 
 - Inline date chip in any block: `<time data-date="YYYY-MM-DD[THH:MM]" data-remind="1d">` (`mention-date.js`).
-- Whole page (note or to-do page): `page.remind = {date, rm}` — chip under the title (`todo-remind.js: pageRemindEl`, rendered in `view-page.js`).
+- Whole page (note or to-do page): `page.remind = {date, rm}` — item in the topbar ⋯ menu (`todo-remind.js: pageRemindItem`, via `pageToolItems` in `view-page.js`). Page-head actions (icon/cover/comment/reminder/backlinks) live there, not in a row above the title.
 - One to-do: `todo` block field `block.remind = {date, rm}` — badge on the block + block-menu item (`todo-remind.js`, `ui-block-menu.js`). Checked to-dos are done: struck through, badge hidden, no reminder.
 - New to-do page: sidebar `+` menu (`view-shell.js: openSideNewMenu`) → `createTodoPage` in `todo-remind.js` (normal page, todo blocks only, no database).
 - Collection/due logic: `collectReminders()` / `checkReminders()` in `mention-date.js` — all three sources feed the same inbox/banner/notification.

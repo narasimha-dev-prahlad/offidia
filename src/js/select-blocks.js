@@ -250,7 +250,7 @@ function blockToggleClickId(e) {
   if (!toggle || S.mode !== 'edit' || pageLocked() || e.target.closest('.db,input,button,select,textarea')) return null
   return e.target.closest('.blk')?.dataset.id
 }
-const NO_RUBBER = 'input,button,a,select,textarea,summary,[contenteditable],figure,img,.c-icon,.lang,.page-icon,.page-tools,.add-hint,.db,.db-props,.backlinks,[data-norubber]'
+const NO_RUBBER = 'input,button,a,select,textarea,summary,[contenteditable],figure,img,.c-icon,.lang,.page-icon,.add-hint,.db,.db-props,.backlinks,[data-norubber]'
 function rubberOk(t) { return t.nodeType === 1 && ui.scroller.contains(t) && !t.closest(NO_RUBBER) }
 /** 블록 안에서 시작한 글자 선택이 다른 블록에 닿으면 블록 선택으로 바꾼다(편집 영역은 블록마다 따로라서). */
 function watchTextDrag(id) {

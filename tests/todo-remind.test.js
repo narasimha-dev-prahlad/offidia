@@ -46,8 +46,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-todo-remind', ti
     ok(await ev(() => !!document.querySelector('.blk[data-id=t1] .todo-remind-badge')), 'todo badge shown')
     ok(await ev(() => !document.querySelector('.blk[data-id=t2] .todo-remind-badge')), 'checked todo: no badge')
     ok(!(await ev(() => document.querySelector('.blocks').innerText)).includes('null'), 'no "null" text from empty badge')
-    ok(await ev(() => !!document.querySelector('.remind-chip')), 'page remind chip shown')
-    ok(await ev(() => { const c = document.querySelector('.remind-chip'); return c && !!c.closest('.page-tools') && !document.querySelector('.page-head > .remind-chip') }), 'page reminder in tools row, not under title')
+    ok(await ev(() => !document.querySelector('.page-tools')), 'tools row hidden from head')
     // 체크 → 취소선(done) + 배지 사라짐 + 알림 제외
     await ev(() => { const cb = document.querySelector('.blk[data-id=t1] input[type=checkbox]'); cb.click() }); await w(300)
     const t1 = (await pg('p1')).blocks.find((b) => b.id === 't1')
@@ -69,8 +68,10 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-todo-remind', ti
     await ev(() => { const b = [...document.querySelectorAll('.remindpop button')].find((x) => /적용|Apply/i.test(x.textContent)); b.click() }); await w(300)
     const t3 = (await pg('p1')).blocks.find((b) => b.id === 't3')
     ok(t3.remind && t3.remind.date === '2026-12-25', 'todo reminder set from block menu', t3.remind)
-    // 페이지 알림 팝오버로 바꾸기
-    await ev(() => document.querySelector('.remind-chip').click()); await w(250)
+    // 페이지 알림 팝오버로 바꾸기 (⋯ 메뉴 → 알림 항목)
+    await page.locator('.topbar button[title="더 보기"]').click(); await w(250)
+    ok(await ev(() => [...document.querySelectorAll('.menu .item')].some((e) => /알림:/.test(e.textContent))), 'page reminder item in more menu')
+    await ev(() => { const it = [...document.querySelectorAll('.menu *')].find((e) => e.children.length === 0 && /알림:/.test(e.textContent)); it.closest('[class*=mi], button, [role=menuitem]').click() }); await w(250)
     ok(await ev(() => !!document.querySelector('.remindpop')), 'page remind popover opens')
     await page.fill('.remindpop .remind-date', '2026-12-26'); await w(120)
     await ev(() => { const b = [...document.querySelectorAll('.remindpop button')].find((x) => /적용|Apply/i.test(x.textContent)); b.click() }); await w(300)

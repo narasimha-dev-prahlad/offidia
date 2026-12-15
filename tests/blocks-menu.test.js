@@ -95,7 +95,9 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-doc', title: 'T'
   await page.waitForTimeout(200)
   ok(await page.evaluate(() => location.hash) === '#p/pA' && await page.locator('.blk[data-id="b1"].blk-flash').count() === 1, 'mention click jumps to block')
   // 백링크
-  ok(await page.locator('.page-tools .bl-tool').count() === 1, 'backlink from block mention')
+  await page.locator('.topbar button[title="더 보기"]').click()
+  ok(await page.locator('.menu .item', { hasText: '백링크 1개' }).count() === 1, 'backlink from block mention')
+  await page.keyboard.press('Escape')
 
   // ---- 옮기기 ----
   await hoverHandle('b8')
@@ -209,10 +211,10 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-doc', title: 'T'
   A = await pg('pA')
   ok(A.blocks[0].html.includes('data-comment') && A.blocks[0].html.endsWith('oo!!') && A.comments.some((t) => t.inline), 'typing keeps marks', A.blocks[0].html)
 
-  // ---- 페이지 토론: 제목 위 "댓글 추가" → 제목 아래 칸이 열리고 초점이 간다 ----
+  // ---- 페이지 토론: ⋯ 메뉴 "댓글 추가" → 제목 아래 칸이 열리고 초점이 간다 ----
   ok(await page.locator('.cm-page').count() === 0, 'page discussion: no composer until asked')
-  await page.hover('.page-title')
-  await page.click('.page-tools button:has-text("댓글 추가")')
+  await page.locator('.topbar button[title="더 보기"]').click()
+  await page.locator('.menu .item', { hasText: '댓글 추가' }).click()
   ok(await page.evaluate(() => !!document.activeElement.closest('.cm-page > .cm-compose')), 'page discussion: composer opens focused')
   await page.keyboard.type('page talk')
   await page.keyboard.press('Enter')

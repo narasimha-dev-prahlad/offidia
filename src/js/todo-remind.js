@@ -50,14 +50,13 @@ function openRemindPop(anchor, cur, apply) {
         cur && popBtn(tt('알림 지우기'), () => { closePop(); apply(null) }, 'danger')))
   }, { cls: 'remindpop', focus: '.remind-date' })
 }
-/** 제목 위 단추 줄의 페이지 알림(view-page.js pageTools): 없으면 "추가" 단추, 있으면 날짜 칩. 누르면 고치기·지우기. */
-function pageRemindEl(p, edit) {
+/** ⋯ 메뉴의 페이지 알림 항목(view-page.js pageToolItems): 없으면 "추가", 있으면 날짜. 보기 모드에서는 날짜만 보인다. */
+function pageRemindItem(p, edit, anchor) {
   const rm = cleanRemind(p.remind)
   if (!rm && !edit) return null
-  const due = rm && remindAt(rm.date, rm.rm) <= new Date()
-  const label = rm ? '🔔 ' + dateLabel(rm.date) + ' · ' + tt('알림: {when}', { when: remindText(rm.date, rm.rm) }) : withIcon('bell', tt('페이지 알림 추가'))
-  return h('button', { class: 'remind-chip ' + (rm ? 'set' : 'add') + (due ? ' due' : ''), type: 'button', dataset: { mo: 'remind' }, title: rm ? fmtDate(rm.date) : '',
-    onclick: edit ? (e) => openRemindPop(e.currentTarget, rm, (v) => { commit(() => { if (v) p.remind = v; else delete p.remind }); checkReminders() }) : null }, label)
+  const label = rm ? tt('알림: {when}', { when: dateLabel(rm.date) }) : tt('페이지 알림 추가')
+  if (!edit) return { label, icon: 'bell', hint: remindText(rm.date, rm.rm), off: true }
+  return { label, icon: 'bell', hint: rm ? remindText(rm.date, rm.rm) : '', action: () => openRemindPop(anchor, rm, (v) => { commit(() => { const q = pageById(p.id); if (!q) return; if (v) q.remind = v; else delete q.remind }); checkReminders() }) }
 }
 /** 할 일 블록의 알림 배지. 체크하면(완료) 보이지 않는다. */
 function todoRemindBadge(b, edit) {
