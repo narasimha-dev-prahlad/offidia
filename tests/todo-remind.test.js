@@ -9,7 +9,7 @@ const today = ymd(now), tomorrow = ymd(new Date(now.getFullYear(), now.getMonth(
 const DOC = { format: 'offidia/notes', version: 1, docId: 'test-todo-remind', title: 'T', home: 'p1', pages: [
   { id: 'p1', title: 'Notes', icon: '', parent: null, remind: { date: today, rm: '0' }, blocks: [
     { id: 't1', type: 'todo', html: 'Call mom', remind: { date: tomorrow, rm: '1d' } },
-    { id: 't2', type: 'todo', html: 'Done thing', checked: true, remind: { date: yest, rm: '0' } },
+    { id: 't2', type: 'todo', html: 'Done thing <time data-date="2026-12-25" data-remind="0">x</time>', checked: true, remind: { date: yest, rm: '0' } },
     { id: 't3', type: 'todo', html: 'Plain task' },
     { id: 'b1', type: 'p', html: 'note', remind: { date: tomorrow, rm: '0' } },
   ] },
@@ -46,6 +46,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-todo-remind', ti
     ok(await ev(() => !!document.querySelector('.blk[data-id=t1] .todo-remind-badge')), 'todo badge shown')
     ok(await ev(() => !document.querySelector('.blk[data-id=t2] .todo-remind-badge')), 'checked todo: no badge')
     ok(!(await ev(() => document.querySelector('.blocks').innerText)).includes('null'), 'no "null" text from empty badge')
+    ok(await ev(() => getComputedStyle(document.querySelector('.blk[data-id=t2] time[data-date]'), '::after').content === 'none'), 'checked todo: chip has no reminder bell')
     ok(await ev(() => !document.querySelector('.page-tools')), 'tools row hidden from head')
     // 체크 → 취소선(done) + 배지 사라짐 + 알림 제외
     await ev(() => { const cb = document.querySelector('.blk[data-id=t1] input[type=checkbox]'); cb.click() }); await w(300)
@@ -103,6 +104,22 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-todo-remind', ti
     const made = await iev("(() => AI_TOOLS.find((x) => x.name === 'create_page').prep({ title: 'AI todos', remind: { date: '2027-02-01', rm: '1d' }, blocks: [{ type: 'todo', html: 'AI task', remind: { date: '2027-01-15', rm: '0' } }] }).apply())()")
     const mp = (await doc()).pages.find((p) => p.id === made.page_id)
     ok(mp && mp.remind.date === '2027-02-01' && mp.blocks[0].remind.date === '2027-01-15', 'AI create_page: page+todo reminders', mp && [mp.remind, mp.blocks[0].remind])
+    // AI 회귀: 잘못된 remind는 성공으로 삼키지 않는다
+    const aiIns = await iev("(() => { try { AI_TOOLS.find((x) => x.name === 'insert_blocks').prep({ page_id: 'p1', blocks: [{ type: 'todo', html: 'x', remind: { date: 'not-a-date', rm: '0' } }] }); return 'no-throw' } catch (e) { return e.message } })()")
+    ok(/remind/.test(aiIns), 'AI insert: bad remind date rejected', aiIns)
+    const aiRm = await iev("(() => { try { AI_TOOLS.find((x) => x.name === 'set_reminder').prep({ page_id: 'p1', date: '2027-01-01', rm: '9x' }); return 'no-throw' } catch (e) { return e.message } })()")
+    ok(/rm/.test(aiRm), 'AI set_reminder: bad rm rejected', aiRm)
+    // 구조화 알림 + 같은 날짜 칩이 한 할 일에 있으면 알림은 하나
+    const dupMade = await iev("(() => AI_TOOLS.find((x) => x.name === 'insert_blocks').prep({ page_id: 'p1', blocks: [{ type: 'todo', html: 'Dup task <time data-date=\"2027-01-10\" data-remind=\"0\">x</time>', remind: { date: '2027-01-10', rm: '0' } }] }).apply())()")
+    const dupCount = await iev(`collectReminders().filter((r) => r.blockId === '${dupMade.block_ids[0]}').length`)
+    ok(dupCount === 1, 'structured + chip same date: one reminder', dupCount)
+    // 내보내기에도 구조화 알림이 남는다
+    ok(await iev("blocksToMarkdown([{ id: 'x', type: 'todo', html: 'x', remind: { date: '2027-01-10', rm: '0' } }]).includes('2027-01-10')"), 'markdown export keeps todo reminder date')
+    ok(await iev("exportBlocksHtml([{ id: 'x', type: 'todo', html: 'x', remind: { date: '2027-01-10', rm: '0' } }], { link: (id) => '#p/' + id }).includes('data-date=\"2027-01-10\"')"), 'html export keeps todo reminder chip')
+    // prep 뒤 문서가 바뀌면(set_reminder) 오래된 객체에 쓰지 않고 실패한다 (마지막: 문서를 갈아끼운다)
+    const stale = await iev("(() => { const t = AI_TOOLS.find((x) => x.name === 'set_reminder'); const w2 = t.prep({ page_id: 'p1', date: '2027-03-01' }); window.offidia.loadDoc(JSON.stringify({ format: 'offidia/notes', version: 1, docId: 'stale1', title: 'T', home: 'p1', pages: [{ id: 'p1', title: 'Fresh', parent: null, blocks: [] }] })); try { return w2.apply() } catch (e) { return e.message } })()")
+    const fresh = (await doc()).pages.find((p) => p.id === 'p1')
+    ok(fresh.remind && fresh.remind.date === '2027-03-01', 'AI set_reminder: applies to reloaded page object', [stale, fresh.remind])
   } catch (e) { console.log('EXC ' + e.stack) }
   ok(!errors.length, 'no console errors', errors)
   await browser.close()

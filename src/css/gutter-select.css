@@ -35,6 +35,8 @@ body.sel-dragging .page,body.sel-dragging .page *,body.block-dragging .page,body
 .editing .blk[data-type=callout] .c-icon:hover{background:var(--hover)}
 .blk[data-type=todo] .marker input{width:16px;height:16px;margin:4px 0 0;cursor:pointer;accent-color:var(--accent)}
 .blk[data-type=todo].done .txt{text-decoration:line-through;color:var(--faint)}
+.blk[data-type=todo].done .txt time[data-date]{color:var(--faint)}
+.blk[data-type=todo].done .txt time[data-date]::after{content:none}
 .blk[data-type=toggle] .marker{cursor:pointer;border-radius:4px;font-size:12px;padding-top:6px;color:var(--fg);transition:transform .12s}
 .blk[data-type=toggle] .marker:hover{background:var(--hover)}
 .blk[data-type=toggle].open .marker{transform:rotate(90deg)}
