@@ -433,27 +433,52 @@ async function aiRun(p, pages) {
     if (AC.chat === chat) aiRender(); else aiPaintSend()
   }
 }
-/** 한 단계의 도구 호출들을 차례로 실행하고 결과(tool 메시지)를 붙인다. 이어서 모델에 물을지(true) 돌려준다.
- *  거부되면 나머지는 건너뛴다(거부하며 남긴 말이 있으면 이어서 묻고, 없으면 멈춘다). 멈추면 나머지는 중단됨으로 채운다. */
+/** 한 단계의 도구 호출들을 실행하고 결과(tool 메시지)를 붙인다. 이어서 모델에 물을지(true) 돌려준다.
+ *  읽기 호출은 연속 구간끼리 모아 한꺼번에 실행한다(최대 10개씩). 쓰기 호출은 구간을 끊고 하나씩 순서대로 실행한다
+ *  (미리보기에서 잡은 자리와 실행 취소가 호출끼리 얽히지 않게; 묻지도 하나씩). 거부되면 나머지는 건너뛴다
+ *  (거부하며 남긴 말이 있으면 이어서 묻고, 없으면 멈춘다). 멈추면 나머지는 중단됨으로 채운다. */
 async function aiRunTools(chat, msg, ctl) {
   let skip = '', go = true
-  for (const call of msg.tool_calls) {
+  const runOne = async (call) => {
     const def = AI_TOOL[call.function.name]
     const res = { role: 'tool', tool_call_id: call.id, name: call.function.name, content: '', at: nowIso(), status: 'run' }
     chat.messages.push(res)
-    const stopped = ctl && ctl.signal.aborted
-    if (skip || stopped) {
-      Object.assign(res, { status: stopped ? 'stopped' : 'skipped', summary: def ? def.label : call.function.name,
-        content: JSON.stringify({ ok: false, error: stopped ? 'The user stopped the assistant.' : 'Skipped because the user denied an earlier action.' }) })
-      continue
+    try {
+      const stopped = ctl && ctl.signal.aborted
+      if (skip || stopped) {
+        Object.assign(res, { status: stopped ? 'stopped' : 'skipped', summary: def ? def.label : call.function.name,
+          content: JSON.stringify({ ok: false, error: stopped ? 'The user stopped the assistant.' : 'Skipped because the user denied an earlier action.' }) })
+        return
+      }
+      const out = await aiExecTool(call, { chat, perm: AI_PERMS.includes(chat.perm) ? chat.perm : 'ask', ask: (a) => aiAsk(chat, res, a, ctl), signal: ctl && ctl.signal })
+      delete res.ask
+      Object.assign(res, { status: out.status, content: aiResultText(out.result), summary: out.summary,
+        ...(out.detail ? { detail: out.detail } : null), ...(out.page ? { page: out.page } : null), ...(out.feedback ? { feedback: out.feedback } : null) })
+      if (out.status === 'denied') { skip = 'denied'; if (!out.feedback) go = false }
+      if (out.status === 'stopped') { skip = 'stopped'; go = false }
+    } catch (e) {
+      delete res.ask
+      Object.assign(res, { status: 'error', summary: tt('{tool} 실패', { tool: def ? def.label : call.function.name }),
+        content: JSON.stringify({ ok: false, error: 'The tool failed: ' + ((e && e.message) || 'unknown error') }) })
     }
-    const out = await aiExecTool(call, { chat, perm: AI_PERMS.includes(chat.perm) ? chat.perm : 'ask', ask: (a) => aiAsk(chat, res, a, ctl), signal: ctl && ctl.signal })
-    delete res.ask
-    Object.assign(res, { status: out.status, content: aiResultText(out.result), summary: out.summary,
-      ...(out.detail ? { detail: out.detail } : null), ...(out.page ? { page: out.page } : null), ...(out.feedback ? { feedback: out.feedback } : null) })
-    if (out.status === 'denied') { skip = 'denied'; if (!out.feedback) go = false }
-    if (out.status === 'stopped') { skip = 'stopped'; go = false }
-    if (AC.chat === chat) aiRender()
+  }
+  let batch = []
+  const flush = async () => {
+    const runs = batch; batch = []
+    for (let i = 0; i < runs.length; i += 10) await Promise.all(runs.slice(i, i + 10).map(runOne))
+    if (runs.length && AC.chat === chat) aiRender()
+  }
+  try {
+    for (const call of msg.tool_calls) {
+      const def = AI_TOOL[call.function.name]
+      if (def && !def.write && !skip) { batch.push(call); continue }
+      await flush()
+      await runOne(call)
+      if (AC.chat === chat) aiRender()
+    }
+    await flush()
+  } finally { // 실행이 끝나기 전에 죽어도 빈 결과로 두지 않는다(호출과 결과의 짝을 맞춘다)
+    for (const m of chat.messages) if (m.role === 'tool' && m.status === 'run') { delete m.ask; Object.assign(m, { status: 'stopped', content: JSON.stringify({ ok: false, error: 'Interrupted before this tool ran.' }) }) }
   }
   if (ctl && ctl.signal.aborted) { go = false; msg.stopped = true }
   return go

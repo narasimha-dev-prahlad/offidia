@@ -226,6 +226,35 @@ const KEY = 'sk-test-openai-1234567890abcd'
     [['done', 'done w'], ['denied w'], ['done w', 'done w'], ['denied w']])
   eq('history: perm restored with the chat', await page.locator('.ai-perm-btn').textContent(), '편집 자동 허용')
 
+  // ---- 9b. 한 턴의 여러 읽기 호출: parallel_tool_calls를 보내고, 배치가 한 번에 실행돼 한 번만 더 묻는다 ----
+  const nreq9 = reqs.length
+  queue = [
+    { calls: [['search_pages', { query: '회의록' }], ['read_page', { page_id: 'p-start' }], ['read_page', { page_id: made.id }]] },
+    { text: '찾았습니다.' },
+  ]
+  await send('회의록이 어디 있어? 페이지를 읽어 봐')
+  await idle()
+  eq('batch: three reads in one turn → one follow-up request', reqs.length, nreq9 + 2)
+  ok(reqs[nreq9]._raw && reqs[nreq9]._raw.parallel_tool_calls === true, 'batch: parallel_tool_calls sent', reqs[nreq9]._raw && reqs[nreq9]._raw.parallel_tool_calls)
+  ok(/same turn/.test(reqs[nreq9].messages[0].content), 'batch: system prompt says to batch independent reads in one turn', reqs[nreq9].messages[0].content.slice(0, 300))
+  const asst9 = reqs[nreq9 + 1].messages.find((m) => m.role === 'assistant' && m.tool_calls)
+  const tm9 = toolMsgs(reqs[nreq9 + 1])
+  eq('batch: calls paired with results in order', tm9.map((t) => t.id), asst9.tool_calls.map((c) => c.id))
+  ok(tm9[0].r.results.some((x) => x.id === made.id) && tm9[1].r.title === '시작하기' && tm9[2].r.title === '회의록', 'batch: all three read results returned', tm9.map((t) => t.r.title || t.r.results))
+
+  // ---- 9c. parallel_tool_calls를 거부하는 모델: 빼고 다시 보내고 그 모델은 기억한다 ----
+  const nreq9c = reqs.length
+  queue = [
+    { error: [400, "'parallel_tool_calls' is not supported with this model."], ifTools: true },
+    { calls: [['list_pages', {}]] },
+    { text: '목록을 봤습니다.' },
+  ]
+  await send('페이지 목록 보여 줘')
+  await idle()
+  eq('parallel reject: resent without the flag, loop continues', reqs.length, nreq9c + 3)
+  ok(reqs[nreq9c]._raw.parallel_tool_calls === true && reqs[nreq9c + 1]._raw.parallel_tool_calls === undefined && !!reqs[nreq9c + 1].tools, 'parallel reject: retry drops parallel_tool_calls, keeps tools', [reqs[nreq9c]._raw.parallel_tool_calls, reqs[nreq9c + 1]._raw.parallel_tool_calls])
+  ok(/목록을 봤습니다/.test(await page.locator('.ai-a:last-child .ai-md').last().textContent()), 'parallel reject: final answer shown')
+
   // ---- 10. 도구를 못 쓰는 모델: tools 없이 다시 보내고 알려 준다 ----
   await page.click('.ai-ib[title="새 채팅"]')
   queue = [{ error: [400, "'tools' is not supported with this model."], ifTools: true }, { text: '대화만 할 수 있어요.' }]

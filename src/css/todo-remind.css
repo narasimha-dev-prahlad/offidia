@@ -1,5 +1,8 @@
-/* 페이지·할 일 알림(todo-remind.js): 페이지 머리 칩, 할 일 배지, 알림 팝오버 */
-.page-remind{margin-top:6px}
+/* 페이지·할 일 알림(todo-remind.js): 제목 위 단추 줄의 알림, 할 일 배지, 알림 팝오버 */
+.page-tools .remind-chip{min-height:0}
+.page-tools .remind-chip.set{opacity:1;color:var(--muted)}
+.page-tools .remind-chip.set:hover{color:var(--fg)}
+.page-tools .remind-chip.due{color:var(--danger)}
 .remind-chip{border:1px solid var(--line);background:var(--hover);color:var(--muted);border-radius:999px;padding:3px 10px;font:inherit;font-size:12.5px;cursor:pointer;min-height:28px}
 .remind-chip:hover{color:var(--fg)}
 .remind-chip.due{color:var(--danger);border-color:var(--danger)}
@@ -10,3 +13,6 @@
 .remind-pop .remind-date{width:100%;font:inherit;color:var(--fg);background:var(--side);border:1px solid var(--line);border-radius:6px;padding:5px 8px;margin:2px 0 6px}
 .remind-pop .remind-time{width:76px;font:inherit;color:var(--fg);background:var(--side);border:1px solid var(--line);border-radius:6px;padding:3px 6px;margin-left:auto}
 .remind-pop label.row{display:flex;align-items:center;gap:6px;min-height:32px}
+.remind-pop .acts{gap:6px}
+.remind-pop .acts .pb.primary{background:var(--accent);border:1px solid var(--accent);color:#fff;border-radius:6px;text-align:center;font-weight:600;min-height:34px;padding:6px 14px}
+.remind-pop .acts .pb.primary:hover{background:var(--accent);filter:brightness(.92);color:#fff}

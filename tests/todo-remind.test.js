@@ -47,6 +47,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-todo-remind', ti
     ok(await ev(() => !document.querySelector('.blk[data-id=t2] .todo-remind-badge')), 'checked todo: no badge')
     ok(!(await ev(() => document.querySelector('.blocks').innerText)).includes('null'), 'no "null" text from empty badge')
     ok(await ev(() => !!document.querySelector('.remind-chip')), 'page remind chip shown')
+    ok(await ev(() => { const c = document.querySelector('.remind-chip'); return c && !!c.closest('.page-tools') && !document.querySelector('.page-head > .remind-chip') }), 'page reminder in tools row, not under title')
     // 체크 → 취소선(done) + 배지 사라짐 + 알림 제외
     await ev(() => { const cb = document.querySelector('.blk[data-id=t1] input[type=checkbox]'); cb.click() }); await w(300)
     const t1 = (await pg('p1')).blocks.find((b) => b.id === 't1')
@@ -62,6 +63,8 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-todo-remind', ti
     ok(/reminder|알림/i.test(menuText), 'block menu has reminder item', menuText.slice(0, 200))
     await ev(() => { const it = [...document.querySelectorAll('.menu *')].find((e) => e.children.length === 0 && /reminder|알림/i.test(e.textContent)); it.closest('[class*=mi], button, [role=menuitem]').click() }); await w(300)
     ok(await ev(() => !!document.querySelector('.remindpop')), 'remind popover opens')
+    ok(await ev(() => { const lb = document.querySelector('.remindpop .row .lb'); return lb && lb.offsetHeight <= 28 }), 'reminder label single line (icon + word)', await ev(() => document.querySelector('.remindpop .row .lb')?.offsetHeight))
+    ok(await ev(() => { const b = [...document.querySelectorAll('.remindpop .acts .pb')].find((x) => /적용|Apply/i.test(x.textContent)); return b && b.classList.contains('primary') && getComputedStyle(b).backgroundColor !== 'rgba(0, 0, 0, 0)' }), 'apply is a filled button')
     await page.fill('.remindpop .remind-date', '2026-12-25'); await w(120)
     await ev(() => { const b = [...document.querySelectorAll('.remindpop button')].find((x) => /적용|Apply/i.test(x.textContent)); b.click() }); await w(300)
     const t3 = (await pg('p1')).blocks.find((b) => b.id === 't3')

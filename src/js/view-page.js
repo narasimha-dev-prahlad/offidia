@@ -59,7 +59,6 @@ function renderPageBody() {
   if (edit) title.contentEditable = 'plaintext-only'
   head.append(title)
   if (p.updated && !p.db) { const ed = pageEditor(p); head.append(h('div', { class: 'page-meta', dataset: { mo: 'meta' } }, tt('마지막 수정 {time}', { time: new Date(p.updated).toLocaleString(UI_LOCALE) }), ed ? [' · ', personChip(ed, 'sm')] : null)) }
-  const prEl = pageRemindEl(p, edit); if (prEl) head.append(prEl) // 페이지 알림 칩(todo-remind.js)
   const backlinks = renderBacklinks(p)
   if (backlinks) head.append(backlinks)
   const discussion = cmRenderPageDiscussion(p, edit)
@@ -80,7 +79,7 @@ function renderPageBody() {
   if (owner) appendTemplateHint(p, owner, edit)
   renderTplHint(p, edit)
 }
-/** 제목 위 단추 줄: 아이콘 추가 · 커버 추가 · 댓글 추가 · 백링크. 머리에 마우스를 올렸을 때만 보인다(CSS).
+/** 제목 위 단추 줄: 아이콘 추가 · 커버 추가 · 댓글 추가 · 페이지 알림 · 백링크. 머리에 마우스를 올렸을 때만 보인다(CSS).
  *  편집 모드에서는 비어 있어도 자리를 지킨다(단추가 생기고 없어져도 제목이 움직이지 않게). 아이콘이 있으면 아이콘을 눌러 피커의 '제거'로 지운다. */
 function pageTools(p, edit, pickIcon) {
   const btn = (key, icon, label, onclick) => h('button', { type: 'button', dataset: { mo: 'tool:' + key }, onclick }, withIcon(icon, label))
@@ -88,6 +87,7 @@ function pageTools(p, edit, pickIcon) {
     edit && !p.icon && btn('icon', 'smile-plus', tt('아이콘 추가'), (e) => pickIcon(e.currentTarget)),
     edit && !p.cover && btn('cover', 'image', tt('커버 추가'), () => commit(() => { p.cover = randomCover() })),
     edit && cmPageComposeOn(p) && btn('comment', 'message-square', tt('댓글 추가'), () => cmOpenPageCompose(p.id)),
+    pageRemindEl(p, edit),
     blToolButton(p),
   ].filter(Boolean)
   if (!kids.length && S.mode !== 'edit') return null

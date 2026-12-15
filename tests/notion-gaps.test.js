@@ -194,9 +194,9 @@ const ENEX = `<?xml version="1.0" encoding="UTF-8"?>
   await load({ format: 'offidia/notes', version: 1, title: 't', home: 'a', pages: [
     { id: 'a', title: 'A', parent: null, blocks: [{ id: 'ab', type: 'p', html: '본문' }] },
     { id: 'b', title: 'B', parent: null, blocks: [{ id: 'bb', type: 'p', html: '<a href="#p/a" data-page="a">A</a> 링크' }] }] })
-  // 제목 위 단추 줄: 아이콘 추가 · 커버 추가 · 댓글 추가 · 백링크가 한 줄에, 머리(제목 근처)에 마우스를 올렸을 때만 보인다
+  // 제목 위 단추 줄: 아이콘 추가 · 커버 추가 · 댓글 추가 · 페이지 알림 · 백링크가 한 줄에, 머리(제목 근처)에 마우스를 올렸을 때만 보인다
   const toolsShown = () => ev(() => [...document.querySelectorAll('.page-head .page-tools button')].map((b) => getComputedStyle(b).opacity === '1'))
-  eq('단추 줄: 한 줄에 모두', await ev(() => [...document.querySelectorAll('.page-head .page-tools button')].map((b) => b.textContent.trim())), ['아이콘 추가', '커버 추가', '댓글 추가', '백링크 1개'])
+  eq('단추 줄: 한 줄에 모두', await ev(() => [...document.querySelectorAll('.page-head .page-tools button')].map((b) => b.textContent.trim())), ['아이콘 추가', '커버 추가', '댓글 추가', '페이지 알림 추가', '백링크 1개'])
   await page.mouse.move(5, 890); await page.waitForTimeout(250)
   ok((await toolsShown()).every((v) => !v), '단추 줄: 평소에는 숨김')
   await page.hover('.blk[data-id="ab"] .txt'); await page.waitForTimeout(250)
