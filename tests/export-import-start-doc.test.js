@@ -11,7 +11,7 @@ const H = require('./lib/harness'), { ok } = H
       const files = window.offidia.exportFiles({ format, scope: 'all' })
       const zip = await window.offidia.zip(files)
       const p = window.offidia.importFiles([new File([zip], 'all.zip')])
-      const t = setInterval(() => { const b = [...document.querySelectorAll('.modal .acts button')].find((x) => x.textContent === '확인'); if (b) b.click() }, 50)
+      const t = setInterval(() => { const b = [...document.querySelectorAll('.modal .acts button')].find((x) => x.textContent === 'OK'); if (b) b.click() }, 50)
       const res = await p
       clearInterval(t)
       return { files: files.length, names: files.map((f) => f.name).slice(0, 5), res: res && { ...res, skipped: (res.skipped || []).slice(0, 5) }, pages: window.offidia.doc().pages.length }

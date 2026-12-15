@@ -27,8 +27,7 @@ no server, no install, no account, no subscription.
 </div>
 
 > [!NOTE]
-> The interface comes in English, Korean, Simplified Chinese and Japanese. It follows your browser's language; to switch, click the notebook
-> name at the bottom of the sidebar and choose **Language**.
+> The interface is in English only.
 
 ## Why offidia
 

@@ -1,4 +1,4 @@
-// offidia 문서에서 가져오기(import-offidia.js): 가져오기 대화상자의 "offidia에서…" → 파일 고르기 → 페이지 나무에서 고르기 → 합치기.
+// offidia 문서에서 가져오기(import-offidia.js): 가져오기 대화상자의 "From offidia…" → 파일 고르기 → 페이지 나무에서 고르기 → 합치기.
 // 고른 페이지와 그 하위(데이터베이스는 행 · 행 템플릿까지)만 들어오고, 겹치는 id는 새로 짓는다. 고르지 않은 페이지를 가리키던 것은 정리한다:
 // 멘션 → 글자(지금 문서의 같은 id 페이지로 이어지지 않게), 하위 페이지 줄 · 링크된 보기 → 뺀다, 관계형 → 행 제목을 적은 텍스트(롤업은 뺀다),
 // 버튼의 페이지 → 비운다. 페이지 템플릿 · 사용자 이모지는 고르면 함께. 실행 취소 한 번. 스크립트 API(importOffidia)의 only · parent,
@@ -16,7 +16,7 @@ const OTHER = { format: 'offidia/notes', version: 1, docId: 'other-doc', title: 
       { id: 'a2', type: 'page', page: 'p-demo' },
       { id: 'a3', type: 'page', page: 'p-books' },
       { id: 'a4', type: 'database', db: 'D1' },
-      { id: 'a5', type: 'database', db: 'D2' }, // 링크된 보기(원본은 다른 곳)
+      { id: 'a5', type: 'database', db: 'D2' }, // Linked view(Original은 What’s different)
       { id: 'a6', type: 'button', label: 'Go', actions: [{ type: 'open', page: 'p-books' }, { type: 'open', page: 'p-demo' }] },
     ] },
     { id: 'p-demo', title: 'Bee', icon: '🐝', parent: 'p-start', blocks: [{ id: 'b1', type: 'p', html: 'bee body' }, { id: 'b2', type: 'image', src: 'asset:img-b', caption: '' }] },
@@ -57,15 +57,15 @@ const html = (d) => `<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>$
 
   // ---- 대화상자 → 파일 고르기 → 고르기 화면 ----
   await ev('openImportDialog()')
-  await title('가져오기')
-  ok(await page.isVisible('.modal .acts button:has-text("offidia에서…")'), 'dialog: has the “offidia에서…” button')
-  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('.modal .acts button:has-text("offidia에서…")')])
+  await title('Import')
+  ok(await page.isVisible('.modal .acts button:has-text("From offidia…")'), 'dialog: has the “offidia에서…” button')
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('.modal .acts button:has-text("From offidia…")')])
   ok(/\.html/.test(await chooser.element().getAttribute('accept')) && !(await chooser.isMultiple()), 'file: one offidia .html (or .json)')
   await chooser.setFiles({ name: 'other.html', mimeType: 'text/html', buffer: Buffer.from(html(OTHER)) })
-  await title('offidia 문서에서 가져올 페이지')
+  await title('Pages to import from an offidia document')
   eq('picker: page tree without database rows (small trees start open)', await visible(), ['Alpha', 'Bee', 'Ex', 'Tasks', 'Sources', 'Zed'])
-  ok(await page.evaluate(() => /other\.html · “Other Notes”의 페이지 6개/.test(document.querySelector('.oi-modal .x-note').textContent)), 'picker: names the file and document')
-  eq('picker: kinds — rows of a database, subpages of a page', [await page.textContent(row('Tasks') + ' .ni-kind'), await page.textContent(row('Alpha') + ' .ni-kind')], ['행 2개', '하위 3개'])
+  ok(await page.evaluate(() => /other\.html · 6 pages in “Other Notes”/.test(document.querySelector('.oi-modal .x-note').textContent)), 'picker: names the file and document')
+  eq('picker: kinds — rows of a database, subpages of a page', [await page.textContent(row('Tasks') + ' .ni-kind'), await page.textContent(row('Alpha') + ' .ni-kind')], ['2 rows', '3 subpages'])
   ok(await page.isVisible('.oi-tpl') && await page.isVisible('.oi-emoji') && !(await page.isChecked('.oi-tpl')) && !(await page.isChecked('.oi-emoji')), 'picker: templates · emojis are offered, off by default')
   ok(!(await page.$('.oi-same')), 'picker: no same-document note for another document')
   // 접고 펼치기
@@ -78,25 +78,25 @@ const html = (d) => `<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>$
   await page.click(row('Zed') + ' input')
   ok(await page.evaluate(() => { const b = [...document.querySelectorAll('.oi-list .ni-item')].find((x) => x.querySelector('.ni-name').textContent === 'Alpha').querySelector('input'); return b.checked && b.indeterminate }),
     'picker: a page with an unpicked subpage shows as partly picked')
-  eq('picker: count', await page.textContent('.oi-modal .ni-all span'), '3 / 6개 고름')
-  await page.click('.oi-modal .ni-all input') // 일부 고름 → 모두 켜기
-  eq('picker: “all” from partly picked picks everything', await page.textContent('.oi-modal .ni-all span'), '6 / 6개 고름')
-  await page.click('.oi-modal .ni-all input') // 모두 끄기 → 가져오기 단추 꺼짐
+  eq('picker: count', await page.textContent('.oi-modal .ni-all span'), '3 of 6 selected')
+  await page.click('.oi-modal .ni-all input') // 일부 고름 → All turn on
+  eq('picker: “all” from partly picked picks everything', await page.textContent('.oi-modal .ni-all span'), '6 of 6 selected')
+  await page.click('.oi-modal .ni-all input') // All turn off → Import 단추 Off
   ok(await page.isDisabled('.oi-modal .acts .primary'), 'picker: nothing picked → the import button is off')
-  await page.click('.oi-modal .ni-all input') // 모두 켜기
+  await page.click('.oi-modal .ni-all input') // All turn on
   ok(!(await page.isDisabled('.oi-modal .acts .primary')), 'picker: … and on again')
-  await page.click(row('Alpha') + ' input') // Alpha와 그 하위 끄기
-  eq('picker: unpicking a page unpicks its subpages', await page.textContent('.oi-modal .ni-all span'), '2 / 6개 고름')
+  await page.click(row('Alpha') + ' input') // Alpha와 그 하위 turn off
+  eq('picker: unpicking a page unpicks its subpages', await page.textContent('.oi-modal .ni-all span'), '2 of 6 selected')
   await page.click(row('Alpha') + ' input')
   for (const n of ['Ex', 'Sources', 'Zed']) await page.click(row(n) + ' input')
   await page.check('.oi-tpl')
   await page.check('.oi-emoji')
   await page.click('.oi-modal .acts .primary')
-  await title('가져오기 완료')
+  await title('Import complete')
   const sum = await page.textContent('.modal')
-  ok(/페이지 2개/.test(sum) && /데이터베이스 1개\(행 2개\)/.test(sum) && /페이지 템플릿 1개/.test(sum) && /사용자 이모지 1개/.test(sum), 'result: counts', sum)
-  ok(/“Link”/.test(sum) && /롤업 “Linked”/.test(sum) && /링크된 보기/.test(sum), 'result: lists what was changed (relation → text, rollup, linked view)')
-  await page.click('.modal .acts button:has-text("확인")')
+  ok(/2 pages/.test(sum) && /1 database \(2 rows\)/.test(sum) && /1 page template/.test(sum) && /Added 1 custom emoji/.test(sum), 'result: counts', sum)
+  ok(/“Link”/.test(sum) && /Rollup “Linked”/.test(sum) && /Linked view/.test(sum), 'result: lists what was changed (relation → text, rollup, linked view)')
+  await page.click('.modal .acts button:has-text("OK")')
   await page.waitForTimeout(200)
 
   // ---- 들어온 것 ----
@@ -106,7 +106,7 @@ const html = (d) => `<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>$
   const A = by('Alpha'), B = by('Bee'), D1 = by('Tasks'), R1 = by('Task one'), TT = by('Task template')
   eq('pages: only the picked ones and the database inside', neu.map((p) => p.title).sort(), ['Alpha', 'Bee', 'Task one', 'Task template', 'Task two', 'Tasks'])
   ok(A && A.id !== 'p-start' && B.id !== 'p-demo' && !A.parent && B.parent === A.id && D1.parent === A.id && R1.parent === D1.id, 'ids: clashing ids are new, parents follow', neu.map((p) => [p.title, p.id, p.parent]))
-  const same = (p) => { const { updated: _u, ...rest } = p; return JSON.stringify(rest) } // 변경 시각은 지금 페이지에 찍힌다
+  const same = (p) => { const { updated: _u, ...rest } = p; return JSON.stringify(rest) } // 변경 시각은 Current page에 찍힌다
   const mine = d1.pages.filter((p) => d0.pages.some((q) => q.id === p.id))
   const drift = mine.map((p) => H.diff(same(p), same(d0.pages.find((q) => q.id === p.id)))).filter(Boolean)
   ok(mine.length === d0.pages.length && !drift.length, 'open document: its own pages are untouched', drift)
@@ -136,7 +136,7 @@ const html = (d) => `<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>$
   await page.keyboard.press('Control+Shift+z'); await page.waitForTimeout(250)
 
   // ---- 스크립트 API: only · parent(넣을 곳 끝에 페이지 줄) ----
-  const autoOk = () => page.evaluate(() => { window.__t = setInterval(() => { const b = [...document.querySelectorAll('.modal .acts button')].find((x) => x.textContent === '확인'); if (b) b.click() }, 50) })
+  const autoOk = () => page.evaluate(() => { window.__t = setInterval(() => { const b = [...document.querySelectorAll('.modal .acts button')].find((x) => x.textContent === 'OK'); if (b) b.click() }, 50) })
   await autoOk()
   const host = d0.pages.find((p) => p.id === 'p-start')
   const r2 = await page.evaluate(([t, parent]) => window.offidia.importOffidia(t, { only: ['z', 'D2'], parent }).finally(() => clearInterval(window.__t)), [html(OTHER), host.id])
@@ -155,45 +155,45 @@ const html = (d) => `<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>$
     dt.items.add(new File(['# Side note\n\nhello'], 'side.md', { type: 'text/markdown' }))
     document.querySelector('.page').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }))
   }, html(OTHER))
-  await title('offidia 문서에서 가져올 페이지')
+  await title('Pages to import from an offidia document')
   ok(/dropped\.html/.test(await page.textContent('.oi-modal .x-note')) && (await doc()).pages.length === nD, 'drop: an offidia file opens the picker instead of merging everything')
-  await page.click('.oi-modal .ni-all input') // 모두 끄기
+  await page.click('.oi-modal .ni-all input') // All turn off
   await page.click(row('Zed') + ' input')
   await page.click('.oi-modal .acts .primary')
-  await title('가져오기 완료')
-  ok(/페이지 1개/.test(await page.textContent('.modal')), 'drop: only the picked page comes in')
-  await page.click('.modal .acts button:has-text("확인")')
+  await title('Import complete')
+  ok(/1 page/.test(await page.textContent('.modal')), 'drop: only the picked page comes in')
+  await page.click('.modal .acts button:has-text("OK")')
   await page.waitForFunction(() => window.offidia.doc().pages.some((p) => p.title === 'Side note'), null, { timeout: 15000 })
-  await title('가져오기 완료')
-  await page.click('.modal .acts button:has-text("확인")')
+  await title('Import complete')
+  await page.click('.modal .acts button:has-text("OK")')
   const dD = await doc()
   eq('drop: … then the other dropped file is imported', dD.pages.slice(nD).map((p) => p.title).sort(), ['Side note', 'Zed'])
 
   // ---- 파일 선택…: offidia 문서는 고르기 창으로(취소하면 그대로) ----
   await ev('openImportDialog()')
-  await title('가져오기')
-  const [ch2] = await Promise.all([page.waitForEvent('filechooser'), page.click('.modal .acts button:has-text("파일 선택…")')])
+  await title('Import')
+  const [ch2] = await Promise.all([page.waitForEvent('filechooser'), page.click('.modal .acts button:has-text("Choose file…")')])
   await ch2.setFiles({ name: 'picked.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(OTHER)) })
-  await title('offidia 문서에서 가져올 페이지')
+  await title('Pages to import from an offidia document')
   ok(/picked\.json/.test(await page.textContent('.oi-modal .x-note')), 'file select: an offidia JSON opens the picker too')
-  await page.click('.modal .acts button:has-text("취소")')
+  await page.click('.modal .acts button:has-text("Cancel")')
   await page.waitForTimeout(200)
   eq('file select: cancel imports nothing', (await doc()).pages.length, dD.pages.length)
   // 보통 HTML은 예전처럼 한 페이지로
   await page.evaluate(() => { const dt = new DataTransfer(); dt.items.add(new File(['<html><head><title>Web page</title></head><body><p>web body</p></body></html>'], 'web.html', { type: 'text/html' })); document.querySelector('.page').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt })) })
-  await title('가져오기 완료')
-  await page.click('.modal .acts button:has-text("확인")')
+  await title('Import complete')
+  await page.click('.modal .acts button:has-text("OK")')
   ok((await doc()).pages.some((p) => p.title === 'Web page' && /web body/.test(JSON.stringify(p.blocks))), 'drop: a plain HTML page is imported as a page, without the picker')
 
   // ---- offidia 문서가 아닌 파일 · 같은 문서 ----
   await page.evaluate(() => window.__ev('offidiaImportFile(new File(["<html><body>hi</body></html>"], "plain.html"))'))
-  await page.waitForFunction(() => /plain\.html을 열지 못했습니다: offidia 문서가 아닙니다/.test((document.querySelector('.toast') || {}).textContent || ''))
+  await page.waitForFunction(() => /Couldn.t open plain\.html: Not an offidia document/.test((document.querySelector('.toast') || {}).textContent || ''))
   ok(!(await page.$('.modal-back')), 'not offidia: a toast, no dialog')
   const nS = (await doc()).pages.length
   await page.evaluate(() => { window.__p = window.__ev('offidiaImportFile(new File([window.offidia.serialize()], "same.html"))') })
-  await title('offidia 문서에서 가져올 페이지')
+  await title('Pages to import from an offidia document')
   ok(await page.isVisible('.oi-same'), 'same document: says the picked pages will be duplicated')
-  await page.click('.modal .acts button:has-text("취소")')
+  await page.click('.modal .acts button:has-text("Cancel")')
   eq('same document: cancel changes nothing', [(await page.evaluate(() => window.__p)), (await doc()).pages.length], [null, nS])
 
   ok(!T.errs.length, 'no console errors', T.errs.slice(0, 5))

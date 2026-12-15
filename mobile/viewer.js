@@ -1,7 +1,7 @@
 'use strict'
 
 window.offidiaMobile = (() => {
-  const { App, Filesystem, Preferences, CapacitorHttp, OffidiaCredentials } = window.Capacitor.Plugins
+  const { App, Filesystem, Preferences, CapacitorHttp, OffidiaCredentials, PushNotifications, LocalNotifications } = window.Capacitor.Plugins
   const storage = { directory: 'DATA', encoding: 'utf8' }
   const indexKey = 'offidia-library'
   let state = { documents: [], active: null, settings: {}, auto: true }
@@ -11,7 +11,35 @@ window.offidiaMobile = (() => {
   const active = () => state.documents.find(doc => doc.id === state.active)
   const filePath = (snapshot) => 'library/' + snapshot + '.json'
   let startupError
-  const prepare = Preferences.get({ key: indexKey }).then(({ value }) => {
+  const otaUrl = 'https://offidia.advancequiz.cloud/mobile/ota.json'
+  const otaKey = 'offidia-ota'
+  const verCmp = (a, b) => {
+    const pa = String(a).split(/[.-]/).map((n) => parseInt(n, 10) || 0)
+    const pb = String(b).split(/[.-]/).map((n) => parseInt(n, 10) || 0)
+    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+      const d = (pa[i] || 0) - (pb[i] || 0)
+      if (d) return d > 0 ? 1 : -1
+    }
+    return 0
+  }
+  async function checkOta() {
+    try {
+      if (!window.__OFFIDIA_VERSION || !CapacitorHttp) return false
+      const res = await CapacitorHttp.request({ method: 'GET', url: otaUrl, responseType: 'json', connectTimeout: 5000, readTimeout: 8000 })
+      if (res?.status !== 200 || !res.data?.version || !res.data?.url) return false
+      if (verCmp(res.data.version, window.__OFFIDIA_VERSION) <= 0) return false
+      const saved = await Preferences.get({ key: otaKey })
+      if (saved?.value === res.data.version) return false
+      const file = await CapacitorHttp.request({ method: 'GET', url: res.data.url, responseType: 'text', connectTimeout: 8000, readTimeout: 30000 })
+      if (file?.status !== 200 || typeof file.data !== 'string' || !file.data.includes('offidiaMobile')) return false
+      await Filesystem.writeFile({ ...storage, path: 'ota/index.html', data: file.data, recursive: true })
+      await Preferences.set({ key: otaKey, value: res.data.version })
+      const { uri } = await Filesystem.getUri({ ...storage, path: 'ota/index.html' })
+      window.location.replace(window.Capacitor.convertFileSrc(uri))
+      return true
+    } catch { return false }
+  }
+  const loadIndex = Preferences.get({ key: indexKey }).then(({ value }) => {
     if (!value) return
     state = JSON.parse(value)
     for (const [key, setting] of Object.entries(state.settings ?? {})) {
@@ -19,6 +47,7 @@ window.offidiaMobile = (() => {
       else localStorage.setItem(key, JSON.stringify(setting))
     }
   }).catch(error => { startupError = error })
+  const prepare = loadIndex.then(checkOta).then((updated) => updated ? new Promise(() => {}) : undefined).catch(error => { startupError = error })
 
   async function commit(next) {
     await Preferences.set({ key: indexKey, value: JSON.stringify(next) })
@@ -52,7 +81,7 @@ window.offidiaMobile = (() => {
   async function save(record, doc, select = false, render = true) {
     const snapshot = crypto.randomUUID()
     await Filesystem.writeFile({ ...storage, path: filePath(snapshot), data: JSON.stringify(doc), recursive: true })
-    const next = { ...record, snapshot, title: record.customTitle || doc.title || '제목 없음' }
+    const next = { ...record, snapshot, title: record.customTitle || doc.title || 'Untitled' }
     try {
       await replace(next, select)
     } catch (error) {
@@ -67,7 +96,7 @@ window.offidiaMobile = (() => {
     const url = new URL(value)
     const loopback = url.hostname === '127.0.0.1' && url.protocol === 'http:'
     if ((!loopback && url.protocol !== 'https:') || url.username || url.password || url.hash) {
-      throw new Error('HTTPS 문서 주소를 입력하세요. 사용자 이름과 비밀번호는 아래에 입력하세요.')
+      throw new Error('Enter an HTTPS document URL. Enter the username and password below.')
     }
     return url
   }
@@ -76,7 +105,7 @@ window.offidiaMobile = (() => {
     const url = endpoint(record.url)
     const secret = credentials ?? (record.auth ? await OffidiaCredentials.get({ id: record.id }) : null)
     if (secret?.username) {
-      if (url.protocol !== 'https:') throw new Error('인증이 필요한 WebDAV는 HTTPS로 연결하세요.')
+      if (url.protocol !== 'https:') throw new Error('Connect WebDAV that requires authentication over HTTPS.')
       headers.Authorization = 'Basic ' + btoa(Array.from(new TextEncoder().encode(secret.username + ':' + secret.password), byte => String.fromCharCode(byte)).join(''))
     }
     let response
@@ -86,9 +115,9 @@ window.offidiaMobile = (() => {
         connectTimeout: 8000, readTimeout: 12000, disableRedirects: true,
       })
     } catch {
-      throw new Error('동기화 서버에 연결할 수 없습니다. 보관한 문서는 오프라인에서 열 수 있습니다.')
+      throw new Error('Cannot reach the sync server. Archived documents can be opened offline.')
     }
-    if (response.status === 401 || response.status === 403) throw new Error('WebDAV 인증을 확인하세요. 연결을 해제한 뒤 다시 연결할 수 있습니다.')
+    if (response.status === 401 || response.status === 403) throw new Error('Check WebDAV authentication. Disconnect, then connect again.')
     return response
   }
 
@@ -100,28 +129,28 @@ window.offidiaMobile = (() => {
     if (record.etag) headers['If-None-Match'] = record.etag
     const response = await request(record, 'GET', headers, undefined, credentials)
     if (response.status === 304) return null
-    if (response.status !== 200) throw new Error('동기화 실패 (HTTP ' + response.status + ')')
+    if (response.status !== 200) throw new Error('Sync failed (HTTP ' + response.status + ')')
     const name = /\.json$/i.test(url.pathname) ? 'remote.json' : 'remote.html'
     const data = typeof response.data === 'string' ? response.data : JSON.stringify(response.data)
     const doc = await renderer.parse(name, data)
-    if (record.docId && record.docId !== doc.docId) throw new Error('서버 주소에서 다른 Offidia 문서가 반환되었습니다.')
+    if (record.docId && record.docId !== doc.docId) throw new Error('The server URL returned a different Offidia document.')
     return { doc, etag: responseEtag(response), shell: data }
   }
 
   async function pushRemote(record) {
     const previous = await fetchRemote({ ...record, etag: undefined })
     if (!record.etag || record.etag.startsWith('W/') || record.etag !== previous.etag) {
-      throw new Error('서버 버전을 확인할 수 없거나 다른 곳에서 수정했습니다. 기기의 변경 내용은 보관했습니다.')
+      throw new Error('Could not verify the server version, or it was changed elsewhere. Your changes on this device were kept.')
     }
     const doc = await read(record)
     const json = /\.json$/i.test(endpoint(record.url).pathname)
     const data = json ? JSON.stringify(doc) : renderer.portable(previous.shell, doc)
-    if (!data) throw new Error('서버 문서 형식을 유지할 수 없어 업로드를 중단했습니다.')
+    if (!data) throw new Error('Upload stopped because the server document format could not be preserved.')
     const response = await request(record, 'PUT', {
       'If-Match': record.etag,
       'Content-Type': json ? 'application/json; charset=utf-8' : 'text/html; charset=utf-8',
     }, data)
-    if (response.status < 200 || response.status >= 300) throw new Error('업로드 실패 (HTTP ' + response.status + '). 기기의 변경 내용은 보관했습니다.')
+    if (response.status < 200 || response.status >= 300) throw new Error('Upload failed (HTTP ' + response.status + '). Your changes on this device were kept.')
     await mutate(async () => {
       const current = state.documents.find(doc => doc.id === record.id)
       if (current?.url !== record.url || !current.pending) return
@@ -178,26 +207,26 @@ window.offidiaMobile = (() => {
     const username = h('input', { type: 'text', autocomplete: 'username' })
     const password = h('input', { type: 'password', autocomplete: 'current-password' })
     const body = h('div', { class: 'x-form cl-form' },
-      h('label', { class: 'cl-field' }, h('span', null, '문서 URL'), url),
-      h('label', { class: 'cl-field' }, h('span', null, '사용자 이름'), username),
-      h('label', { class: 'cl-field' }, h('span', null, '비밀번호'), password))
-    if (!await modal({ title: 'WebDAV 문서 연결', body,
+      h('label', { class: 'cl-field' }, h('span', null, 'Document URL'), url),
+      h('label', { class: 'cl-field' }, h('span', null, 'Username'), username),
+      h('label', { class: 'cl-field' }, h('span', null, 'Password'), password))
+    if (!await modal({ title: 'Connect WebDAV document', body,
       actions: [{ label: tt('취소') }, { label: tt('연결'), value: true, primary: true }] })) return
     const credentials = { username: username.value.trim(), password: password.value }
     password.value = ''
     try {
       const href = endpoint(url.value.trim()).href
-      if (state.documents.some(doc => doc.url === href)) throw new Error('이미 연결된 문서입니다.')
+      if (state.documents.some(doc => doc.url === href)) throw new Error('This document is already connected.')
       const local = localId ? state.documents.find(doc => doc.id === localId && !doc.url) : null
-      if (localId && !local) throw new Error('연결할 기기 문서를 찾을 수 없습니다.')
+      if (localId && !local) throw new Error('Could not find the device document to connect.')
       const id = localId || crypto.randomUUID()
       const auth = !!credentials.username
-      if (auth && new URL(href).protocol !== 'https:') throw new Error('인증이 필요한 WebDAV는 HTTPS로 연결하세요.')
+      if (auth && new URL(href).protocol !== 'https:') throw new Error('Connect WebDAV that requires authentication over HTTPS.')
       const { doc, etag } = await fetchRemote({ url: href, docId: local?.docId }, credentials)
       await mutate(async () => {
         const current = localId ? state.documents.find(entry => entry.id === localId && !entry.url) : null
-        if ((localId && !current) || state.documents.some(entry => entry.url === href)) throw new Error('문서의 연결 상태가 변경되었습니다.')
-        if (current?.editedLocally) throw new Error('기기에서 편집한 문서가 있습니다. 원격 문서를 별도로 열어 내용을 확인하세요.')
+        if ((localId && !current) || state.documents.some(entry => entry.url === href)) throw new Error('The document connection state changed.')
+        if (current?.editedLocally) throw new Error('A document has edits on this device. Open the remote document separately to check its contents.')
         if (auth) await OffidiaCredentials.set({ id, ...credentials })
         try {
           await save({ ...current, id, url: href, auth, docId: doc.docId, etag }, doc, true)
@@ -206,7 +235,7 @@ window.offidiaMobile = (() => {
           throw error
         }
       })
-      toast('WebDAV 문서를 연결했습니다.')
+      toast('Connected the WebDAV document.')
     } catch (error) { showError(error) }
   }
 
@@ -238,7 +267,7 @@ window.offidiaMobile = (() => {
     const record = state.documents.find(doc => doc.id === id)
     if (!record) return
     const { modal, tt } = renderer
-    const label = record.url ? 'WebDAV 연결 해제' : '기기에서 삭제'
+    const label = record.url ? 'Disconnect WebDAV' : 'Delete from device'
     if (!await modal({ title: label, body: record.title,
       actions: [{ label: tt('취소') }, { label, value: true, danger: true }] })) return
     await run(async () => {
@@ -256,6 +285,56 @@ window.offidiaMobile = (() => {
       await discard(current.snapshot)
       if (!state.active) renderer.open(renderer.demo)
     })
+  }
+
+  const pushReady = { done: false }
+  const hashId = (key) => { let h = 0; for (const c of String(key)) h = (h * 31 + c.charCodeAt(0)) | 0; return (Math.abs(h) % 2147483000) + 1 }
+  async function setupPush() {
+    if (pushReady.done || !PushNotifications) return
+    pushReady.done = true
+    try {
+      if (PushNotifications.createChannel) await PushNotifications.createChannel({ id: 'reminders', name: 'Reminders', description: 'Reminder notifications', importance: 5, sound: 'default', visibility: 1 })
+      const perm = await PushNotifications.requestPermissions()
+      if (perm && perm.receive !== 'granted') return
+      await PushNotifications.addListener('registration', ({ value }) => { try { localStorage.setItem('offidia:fcm-token', JSON.stringify(value)) } catch {} })
+      await PushNotifications.addListener('registrationError', () => {})
+      await PushNotifications.addListener('pushNotificationActionPerformed', (action) => {
+        const pageId = action?.notification?.data?.pageId
+        if (pageId) location.hash = '#p/' + encodeURIComponent(pageId)
+      })
+      await PushNotifications.register()
+    } catch {}
+  }
+  let localListening = false
+  async function rescheduleLocal() {
+    if (!LocalNotifications || !renderer?.reminders) return
+    try {
+      if (!localListening) {
+        localListening = true
+        await LocalNotifications.addListener('localNotificationActionPerformed', (e) => {
+          const pageId = e?.notification?.extra?.pageId
+          if (pageId) location.hash = '#p/' + encodeURIComponent(pageId)
+        })
+      }
+      const perm = await LocalNotifications.checkPermissions?.()
+      if (!perm || perm.display !== 'granted') {
+        const asked = await LocalNotifications.requestPermissions()
+        if (!asked || asked.display !== 'granted') return
+      }
+      const pending = await LocalNotifications.getPending()
+      if (pending?.notifications?.length) await LocalNotifications.cancel({ notifications: pending.notifications.map((n) => ({ id: n.id })) })
+      const now = Date.now()
+      const list = (renderer.reminders() || []).filter((r) => r && Number.isFinite(r.at) && r.at > now - 60000).slice(0, 64)
+      if (!list.length) return
+      await LocalNotifications.schedule({ notifications: list.map((r) => ({
+        id: hashId(r.key),
+        title: '🔔 ' + (r.pageTitle || 'Offidia'),
+        body: r.text || '',
+        channelId: 'reminders',
+        extra: { key: r.key, pageId: r.pageId || null, blockId: r.blockId || null },
+        schedule: { at: new Date(Math.max(r.at, now + 1000)), allowWhileIdle: true },
+      })) })
+    } catch {}
   }
 
   return {
@@ -276,6 +355,7 @@ window.offidiaMobile = (() => {
         .then(() => renderer.setMode('edit')).catch(showError)
     },
     changed() {
+      void rescheduleLocal()
       const edit = renderer.current()
       const id = active()?.id
       void run(async () => {
@@ -295,20 +375,20 @@ window.offidiaMobile = (() => {
     },
     async downloadCopy() {
       const response = await fetch('desktop.html')
-      if (!response.ok) throw new Error('내보낼 HTML을 읽을 수 없습니다.')
+      if (!response.ok) throw new Error('Could not read the HTML to export.')
       const shell = await response.text()
       renderer.download(renderer.portable(shell, await renderer.parse('local.json', renderer.current().body)))
     },
     documentMenu() {
       const record = active()
       return [
-        { section: '기기 문서' },
+        { section: 'On this device' },
         ...state.documents.map(doc => ({
           label: doc.title, icon: doc.url ? 'cloud' : 'file-text', checked: doc.id === state.active,
           action: () => showDocument(doc.id),
         })),
-        record && { label: '기기 목록의 이름 바꾸기…', icon: '✎', action: () => rename(record.id) },
-        record && !record.url && { label: '기기에서 삭제', icon: 'trash-2', action: () => remove(record.id) },
+        record && { label: 'Rename in device list…', icon: '✎', action: () => rename(record.id) },
+        record && !record.url && { label: 'Delete from device', icon: 'trash-2', action: () => remove(record.id) },
       ]
     },
     connectionMenu() {
@@ -317,15 +397,15 @@ window.offidiaMobile = (() => {
       const linked = state.documents.some(doc => doc.url)
       return [
         { label: 'Dropbox / Google Drive…', icon: 'cloud', action: renderer.connectCloud },
-        { label: '파일을 새 문서로 열기…', icon: 'download', action: importFile },
-        { label: 'WebDAV 문서 연결…', icon: 'cloud', action: () => connect() },
-        record && !record.url && { label: '이 문서를 WebDAV에 연결…', icon: 'cloud', action: () => connect(record.id) },
-        record?.url && { label: 'WebDAV 연결 해제', icon: 'trash-2', action: () => remove(record.id) },
+        { label: 'Open file as new document…', icon: 'download', action: importFile },
+        { label: 'Connect WebDAV document…', icon: 'cloud', action: () => connect() },
+        record && !record.url && { label: 'Connect this document to WebDAV…', icon: 'cloud', action: () => connect(record.id) },
+        record?.url && { label: 'Disconnect WebDAV', icon: 'trash-2', action: () => remove(record.id) },
         linked && { section: tt('동기화') },
-        linked && { label: '지금 동기화', icon: 'cloud', action: async () => {
-          try { await refresh(); renderer.toast('동기화했습니다.') } catch (error) { showError(error) }
+        linked && { label: 'Sync now', icon: 'cloud', action: async () => {
+          try { await refresh(); renderer.toast('Synced.') } catch (error) { showError(error) }
         } },
-        linked && { label: '자동 동기화', checked: state.auto, action: () => run(() => commit({ ...state, auto: !state.auto })) },
+        linked && { label: 'Auto sync', checked: state.auto, action: () => run(() => commit({ ...state, auto: !state.auto })) },
       ]
     },
     rememberSetting(key, value) {
@@ -354,8 +434,11 @@ window.offidiaMobile = (() => {
       const autoSync = () => {
         if (state.auto && !pendingRefresh && state.documents.some(doc => doc.url)) void refresh().catch(showError)
       }
-      await App.addListener('appStateChange', ({ isActive }) => { if (isActive) autoSync() })
+      await App.addListener('appStateChange', ({ isActive }) => { if (isActive) { autoSync(); void rescheduleLocal() } })
       window.addEventListener('online', autoSync)
+      void setupPush()
+      void rescheduleLocal()
+      setInterval(() => { if (!document.hidden) void rescheduleLocal() }, 60000)
       setInterval(() => { if (!document.hidden && navigator.onLine) autoSync() }, 30000)
       autoSync()
     }

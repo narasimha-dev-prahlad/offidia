@@ -98,7 +98,7 @@ function fakeNotion() {
     N.log.push({ key, at: Date.now() })
     N.inflight++; N.maxInflight = Math.max(N.maxInflight, N.inflight)
     try {
-      if (N.latency) await sleep(N.latency) // 노션의 응답 시간
+      if (N.latency) await sleep(N.latency) // 노션의 응답 Time
       if (req.headers().authorization !== 'Bearer ' + TOKEN) return err(route, 401, 'unauthorized')
       let m
       if (key === 'GET /v1/users/me') return json(route, 200, ME)
@@ -124,7 +124,7 @@ function fakeNotion() {
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, HEAD' } })
     N.log.push({ key: 'S3 ' + name, at: Date.now() })
     const types = { 'slow.png': 'image/png', 'page-icon.png': 'image/png', 'cover.png': 'image/png', 'doc.pdf': 'application/pdf', 'a.txt': 'text/plain' }
-    if (name === 'slow.png') { N.slowAt[0] = Date.now(); await (N.slowHold || sleep(2500)); N.slowAt[1] = Date.now() } // 느린 파일: 받는 동안에도 블록 요청이 나가야 한다
+    if (name === 'slow.png') { N.slowAt[0] = Date.now(); await (N.slowHold || sleep(2500)); N.slowAt[1] = Date.now() } // 느린 File: 받는 동안에도 Blocks 요청이 나가야 한다
     if (!types[name]) return route.fulfill({ status: 403, headers: { 'access-control-allow-origin': '*', 'content-type': 'application/xml' }, body: '<Error><Code>AccessDenied</Code></Error>' })
     return route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'content-type': types[name] }, body: /png$/.test(name) ? PNG : name === 'doc.pdf' ? Buffer.from('%PDF-1.4 test') : Buffer.from('hello') })
   }
@@ -149,10 +149,10 @@ function fakeNotion() {
   // ---- 가져오기(댓글 포함) ----
   const t0 = Date.now()
   const pRun = page.evaluate(({ tok, id }) => window.offidia.importNotion({ token: tok, only: [id], images: 'none' }), { tok: TOKEN, id: HOME })
-  await modalTitle('노션 가져오기 완료')
+  await modalTitle('Notion import complete')
   const took = Date.now() - t0
   const summary = await page.textContent('.modal')
-  await btn('확인').click()
+  await btn('OK').click()
   const res = await pRun
   ok(res && res.pages === 2 && res.databases === 1 && res.rows === 3, 'import: pages, database and rows', res)
 
@@ -209,8 +209,8 @@ function fakeNotion() {
   N.latency = 50
   await ev(`NOTION_PACE.gap = 30`)
   const pBack = page.evaluate(({ tok, id }) => window.offidia.importNotion({ token: tok, only: [id], images: 'none', comments: false, resume: false }), { tok: TOKEN, id: HOME })
-  await modalTitle('노션 가져오기 완료')
-  await btn('확인').click()
+  await modalTitle('Notion import complete')
+  await btn('OK').click()
   const rBack = await pBack
   const homes = (await doc()).pages.filter((p) => p.title === 'Home'), home2 = homes[homes.length - 1]
   ok(rBack && rBack.pages === 2 && homes.length === 2, 'backpressure: one file at a time still finishes', rBack)
@@ -223,8 +223,8 @@ function fakeNotion() {
     notionShrink = async (C, b, label) => { const t = Date.now(); await new Promise((r) => setTimeout(r, 1500)); __bk.push([t, Date.now(), label]); return '' }`)
   N.log.length = 0
   const pBake = page.evaluate(({ tok, id }) => window.offidia.importNotion({ token: tok, only: [id], images: 'none', comments: false, resume: false }), { tok: TOKEN, id: HOME })
-  await modalTitle('노션 가져오기 완료')
-  await btn('확인').click()
+  await modalTitle('Notion import complete')
+  await btn('OK').click()
   const rBake = await pBake
   const bk = await ev('__bk')
   const first = bk.length ? bk.reduce((a, x) => (x[0] < a[0] ? x : a)) : [0, 0]
@@ -248,9 +248,9 @@ function fakeNotion() {
   N.latency = 50
   await ev(`NOTION_PACE.gap = 30`)
   const pStop = page.evaluate(({ tok, id }) => window.offidia.importNotion({ token: tok, only: [id], images: 'none', comments: false, resume: false }), { tok: TOKEN, id: HOME })
-  await page.waitForFunction(() => /파일을 받는 중/.test((document.querySelector('.modal') || {}).textContent || ''), null, { timeout: 30000 })
+  await page.waitForFunction(() => /Downloading files/.test((document.querySelector('.modal') || {}).textContent || ''), null, { timeout: 30000 })
   ok(true, 'cancel: waits for the slow file after reading the blocks')
-  await page.locator('.modal button', { hasText: /중단|취소/ }).first().click()
+  await page.locator('.modal button', { hasText: /Stop|Cancel/ }).first().click()
   const stopped = await pStop
   release()
   eq('cancel: returns null', stopped, null)

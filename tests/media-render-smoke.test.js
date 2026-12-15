@@ -26,10 +26,10 @@ const fs = require('fs'), path = require('path')
   {
     const { ctx, page } = await newPage({ viewport: { width: 1100, height: 900 } })
     await page.evaluate(() => window.offidia.loadDoc({ format: 'offidia/notes', pages: [{ id: 'p1', title: 't', blocks: [{ id: 'a', type: 'p', html: '' }] }] }))
-    await page.click('[data-edit="a"]'); await page.keyboard.type('/파일')
+    await page.click('[data-edit="a"]'); await page.keyboard.type('/File')
     await page.waitForSelector('.menu .item')
     const items = await page.$$eval('.menu .item .lb', (e) => e.map((x) => x.textContent))
-    ok(items.length >= 1 && items[0].includes('파일'), 'slash /파일 lists the file block first', items)
+    ok(items.length >= 1 && items[0].includes('File'), 'slash /File lists the file block first', items)
     await page.keyboard.press('Enter'); await page.waitForSelector('.modal .acts')
     const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.click('.modal .acts button:nth-child(2)')])
     await fc.setFiles(path.join(DIR, 'memo.zip'))
@@ -46,7 +46,7 @@ const fs = require('fs'), path = require('path')
   const BLOCKS = [
     { id: 'b1', type: 'bookmark', url: 'https://www.youtube.com/watch?v=jNQXAC9IVRw' },
     { id: 'b2', type: 'bookmark', url: 'https://en.wikipedia.org/wiki/Notion_(productivity_software)' },
-    { id: 'b4', type: 'bookmark', url: 'https://example.com/a/long/path?x=1', title: '직접 넣은 제목', desc: '직접 넣은 설명이 여기에 두 줄까지 보입니다.', thumb: 'https://example.com/thumb.png' },
+    { id: 'b4', type: 'bookmark', url: 'https://example.com/a/long/path?x=1', title: '직접 넣은 Title', desc: '직접 넣은 Description이 여기에 두 줄까지 보입니다.', thumb: 'https://example.com/thumb.png' },
     { id: 'e1', type: 'embed', url: 'https://www.youtube.com/watch?v=jNQXAC9IVRw', caption: '유튜브' },
     { id: 'e2', type: 'embed', url: 'https://www.google.com/maps/place/Seoul+Station/@37.5547,126.9707,17z', height: 260 },
     { id: 'e3', type: 'embed', url: 'https://maps.app.goo.gl/abc' },
@@ -56,12 +56,12 @@ const fs = require('fs'), path = require('path')
   ]
   for (const scheme of ['light', 'dark']) {
     const { ctx, page } = await newPage({ viewport: { width: 1100, height: 2100 }, colorScheme: scheme })
-    ok(await page.evaluate((bl) => window.offidia.loadDoc({ format: 'offidia/notes', pages: [{ id: 'p1', title: '미디어', blocks: bl }] }), BLOCKS), `${scheme}: loadDoc with media blocks`)
+    ok(await page.evaluate((bl) => window.offidia.loadDoc({ format: 'offidia/notes', pages: [{ id: 'p1', title: 'Media', blocks: bl }] }), BLOCKS), `${scheme}: loadDoc with media blocks`)
     await page.waitForTimeout(600)
     const r = await page.evaluate((ids) => ids.map((id) => { const el = document.querySelector(`.blk[data-id="${id}"]`); return { id, h: el ? Math.round(el.getBoundingClientRect().height) : -1, type: el && el.dataset.type } }), BLOCKS.map((b) => b.id))
     ok(r.every((x) => x.h > 10), `${scheme}: every media block is drawn`, r.filter((x) => !(x.h > 10)))
     const st = await page.evaluate(() => ({
-      title: /직접 넣은 제목/.test(document.querySelector('.blk[data-id="b4"]').textContent), cap: /유튜브/.test(document.querySelector('.blk[data-id="e1"]').textContent),
+      title: /직접 넣은 Title/.test(document.querySelector('.blk[data-id="b4"]').textContent), cap: /유튜브/.test(document.querySelector('.blk[data-id="e1"]').textContent),
       poster: (document.querySelector('.blk[data-id="e1"] .md-poster') || {}).href || null, frame: (document.querySelector('.blk[data-id="e2"] iframe') || { getAttribute: () => null }).getAttribute('src'),
       audio: !!document.querySelector('.blk[data-id="a1"] audio'), file: /memo\.zip/.test(document.querySelector('.blk[data-id="f1"]').textContent),
       types: [...new Set(window.offidia.doc().pages[0].blocks.map((b) => b.type))].join(),

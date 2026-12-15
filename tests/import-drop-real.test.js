@@ -1,6 +1,6 @@
 // 디스크의 파일 · 폴더를 창에 끌어다 놓기(CDP Input.dispatchDragEvent — 탐색기에서 끌어 놓는 것과 같은 진짜 항목).
 // 페이지는 파일(file://)로 연다: Chrome은 여기서 폴더의 옛 읽기(readEntries)를 EncodingError로 막으므로 폴더 핸들(getAsFileSystemHandle)로 읽어야 한다.
-// - 폴더: "폴더 선택…"과 같이 폴더 나무 · 링크 · 그림까지 가져온다
+// - 폴더: "Choose folder…"과 같이 폴더 나무 · 링크 · 그림까지 가져온다
 // - offidia 문서(.html): 통째로 합치지 않고 고르기 창을 띄운다 — 파일에 직접 쓸 수 없는 브라우저(아래 앞쪽)와 쓸 수 있는 브라우저(뒤쪽, 편집 중) 모두
 // - 쓸 수 있는 브라우저에서 보통 HTML은 연결 대신 페이지로 가져온다
 const H = require('./lib/harness'), { ok, eq } = H
@@ -38,19 +38,19 @@ const WEB = put('web.html', '<html><head><title>Web page</title></head><body><p>
   ok(await page.evaluate(() => location.protocol === 'file:'), 'setup: the page is a local file')
   const n0 = (await doc(page)).pages.length
   await drop(page, [path.join(ROOT, 'Notes')])
-  await title(page, '가져오기 완료')
+  await title(page, 'Import complete')
   const sum = await page.textContent('.modal')
-  await page.click('.modal .acts button:has-text("확인")')
+  await page.click('.modal .acts button:has-text("OK")')
   const d1 = await doc(page)
   const by = (t) => d1.pages.find((p) => p.title === t)
-  ok(/페이지 4개/.test(sum) && /이미지 1개/.test(sum), 'folder drop: imported like “폴더 선택…”', sum)
+  ok(/Imported 4 pages/.test(sum) && /1 image/.test(sum), 'folder drop: imported like “Choose folder…”', sum)
   ok(by('Notes') && by('One').parent === by('Notes').id && by('Two').parent === by('Sub').id && by('Sub').parent === by('Notes').id, 'folder drop: the folder tree is kept', d1.pages.slice(n0).map((p) => [p.title, p.parent]))
   ok(JSON.stringify(by('One').blocks).includes(`data-page=\\"${by('Two').id}\\"`) && by('One').blocks.some((b) => b.type === 'image' && b.src.startsWith('asset:')), 'folder drop: links and images inside the folder work')
   ok(!d1.pages.some((p) => p.title === 'HEAD'), 'folder drop: hidden folders (.git) are skipped')
   await drop(page, [DOCFILE])
-  await title(page, 'offidia 문서에서 가져올 페이지')
+  await title(page, 'Pages to import from an offidia document')
   ok(/other-notes\.html/.test(await page.textContent('.oi-modal .x-note')) && (await doc(page)).pages.length === d1.pages.length, 'offidia file drop (no file access): the picker opens, nothing merged yet')
-  await page.click('.modal .acts button:has-text("취소")')
+  await page.click('.modal .acts button:has-text("Cancel")')
   ok(!T.errs.length, 'no console errors (no file access)', T.errs.slice(0, 5))
   await T.browser.close()
 
@@ -62,19 +62,19 @@ const WEB = put('web.html', '<html><head><title>Web page</title></head><body><p>
   await pg.goto(H.url(H.copy('fsa.html', 'empty+hook')))
   await pg.waitForFunction(() => !!window.offidia)
   ok(await pg.evaluate(() => typeof window.showOpenFilePicker === 'function'), 'setup: file access is available')
-  await pg.evaluate(() => window.__ev("setMode('edit')")) // 파일 선택 창 없이 편집 모드로(저장은 하지 않는다)
+  await pg.evaluate(() => window.__ev("setMode('edit')")) // File Select 창 없이 Edit 모드로(save은 하지 않는다)
   await pg.waitForSelector('body.editing')
   await drop(pg, [DOCFILE])
-  await title(pg, 'offidia 문서에서 가져올 페이지')
+  await title(pg, 'Pages to import from an offidia document')
   ok(!(await pg.$('.oi-same')), 'offidia file drop (file access, editing): another document opens the picker instead of connecting')
   await pg.click('.oi-modal .acts .primary')
-  await title(pg, '가져오기 완료')
-  await pg.click('.modal .acts button:has-text("확인")')
+  await title(pg, 'Import complete')
+  await pg.click('.modal .acts button:has-text("OK")')
   const d2 = await doc(pg)
   ok(d2.pages.some((p) => p.title === 'Dropped Home') && d2.pages.some((p) => p.title === 'Dropped Kid') && await pg.evaluate(() => !window.offidia.status().connected), 'offidia file drop (file access): pages imported, the file is not connected')
   await drop(pg, [WEB])
-  await title(pg, '가져오기 완료')
-  await pg.click('.modal .acts button:has-text("확인")')
+  await title(pg, 'Import complete')
+  await pg.click('.modal .acts button:has-text("OK")')
   ok((await doc(pg)).pages.some((p) => p.title === 'Web page'), 'plain HTML drop (file access, editing): imported as a page')
   ok(!errs.length, 'no console errors (file access)', errs.slice(0, 5))
   await B.close(); process.exit(H.fails() ? 1 : 0)

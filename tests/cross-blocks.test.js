@@ -10,15 +10,15 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm6', title: 'X', home
     blocks: [
       { id: 'bc', type: 'breadcrumb' },
       { id: 'toc', type: 'toc' },
-      { id: 'h1', type: 'h1', html: '첫 제목', toggle: true },
+      { id: 'h1', type: 'h1', html: '첫 Title', toggle: true },
       { id: 'h1k', type: 'p', html: 'hidden kid kiwi', indent: 1 },
-      { id: 'tb', type: 'table', hrow: true, rows: [['이름', '값'], ['<span data-comment="cmT">zebra</span> cell', '<a href="#p/other" data-page="other">다른 곳</a> <span data-tex="x^2">x^2</span>'], ['<a href="#p/other/b/o1" data-page="other" data-block="o1">o</a>', 'plain']] },
+      { id: 'tb', type: 'table', hrow: true, rows: [['Name', 'Value'], ['<span data-comment="cmT">zebra</span> cell', '<a href="#p/other" data-page="other">What’s different</a> <span data-tex="x^2">x^2</span>'], ['<a href="#p/other/b/o1" data-page="other" data-block="o1">o</a>', 'plain']] },
       { id: 'cs', type: 'columns' },
       { id: 'c1', type: 'column', indent: 1 },
       { id: 'ck1', type: 'p', html: 'left col', indent: 2 },
       { id: 'ck2', type: 'bookmark', url: 'https://example.com/x', title: 'BM', indent: 2 },
       { id: 'c2', type: 'column', indent: 1 },
-      { id: 'ck3', type: 'h2', html: '오른쪽 제목', indent: 2 },
+      { id: 'ck3', type: 'h2', html: '오른쪽 Title', indent: 2 },
       { id: 'ck4', type: 'todo', html: 'right todo', indent: 2 },
       { id: 'eq', type: 'equation', tex: '\\frac{a}{b}' },
       { id: 's1', type: 'synced', sync: 'g1', orig: true },
@@ -33,9 +33,9 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm6', title: 'X', home
       { id: 'pz', type: 'p', html: 'last para' },
       { id: 'dbb', type: 'database', db: 'db1' },
     ] },
-  { id: 'other', title: '다른 곳', parent: null, blocks: [{ id: 'o1', type: 'p', html: 'other text' }, { id: 's3', type: 'synced', sync: 'g1' }] },
-  { id: 'lockp', title: '잠금', parent: null, locked: true, blocks: [{ id: 'lt', type: 'table', rows: [['L1', 'L2']] }, { id: 'lp', type: 'p', html: 'math <span data-tex="y">y</span>' }, { id: 'lh', type: 'h2', html: '잠긴 토글', toggle: true }, { id: 'lhk', type: 'p', html: 'locked kid', indent: 1 }, { id: 'ltoc', type: 'toc' }] },
-  { id: 'db1', title: 'DB', parent: 'home', blocks: [], db: { props: [{ id: 'title', name: '이름', type: 'title' }], views: [V('v1', 'table')] } },
+  { id: 'other', title: 'What’s different', parent: null, blocks: [{ id: 'o1', type: 'p', html: 'other text' }, { id: 's3', type: 'synced', sync: 'g1' }] },
+  { id: 'lockp', title: 'Lock', parent: null, locked: true, blocks: [{ id: 'lt', type: 'table', rows: [['L1', 'L2']] }, { id: 'lp', type: 'p', html: 'math <span data-tex="y">y</span>' }, { id: 'lh', type: 'h2', html: '잠긴 Toggle', toggle: true }, { id: 'lhk', type: 'p', html: 'locked kid', indent: 1 }, { id: 'ltoc', type: 'toc' }] },
+  { id: 'db1', title: 'DB', parent: 'home', blocks: [], db: { props: [{ id: 'title', name: 'Name', type: 'title' }], views: [V('v1', 'table')] } },
   { id: 'r1', title: '행1', parent: 'db1', props: {}, blocks: [{ id: 'rt', type: 'table', rows: [['peekcell', 'b']] }, { id: 'rcs', type: 'columns' }, { id: 'rc1', type: 'column', indent: 1 }, { id: 'rk1', type: 'p', html: 'peek left', indent: 2 }, { id: 'rc2', type: 'column', indent: 1 }, { id: 'rk2', type: 'equation', tex: 'z', indent: 2 }] },
 ] }
 ;(async () => {
@@ -112,11 +112,11 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm6', title: 'X', home
     ok(!!t1 !== !!t2, 'Ctrl+Alt+T toggles toggle headings too', [t1, t2])
     // Ctrl+/ 블록 명령에 토글 제목 전환
     await page.click('[data-edit="pz"]'); await page.keyboard.press('Control+/'); await w(200)
-    await page.keyboard.type('토글 제목 2'); await w(200)
+    await page.keyboard.type('Toggle Heading 2'); await w(200)
     const cmdItems = await ev(() => [...document.querySelectorAll('.menu .mi, .menu [role=menuitem], .menu .item')].map((x) => x.textContent))
     await page.keyboard.press('Enter'); await w(300)
     const pz = (await pg('home')).blocks.find((b) => b.id === 'pz')
-    ok(pz.type === 'h2' && pz.toggle === true, 'Ctrl+/ → 토글 제목 2 turns block into toggle heading', [cmdItems, pz])
+    ok(pz.type === 'h2' && pz.toggle === true, 'Ctrl+/ → Toggle Heading 2 turns block into toggle heading', [cmdItems, pz])
     await page.keyboard.press('Control+z'); await w(300)
     // Ctrl+Shift+E: 인라인 수식
     await page.click('[data-edit="pz"]')
@@ -129,13 +129,13 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm6', title: 'X', home
     await page.keyboard.press('Control+z'); await w(200)
     // 단축키 도움말
     await page.keyboard.press('Control+Shift+/'); await w(300)
-    ok(await ev(() => { const t = (document.querySelector('.keys') || {}).textContent || ''; return t.includes('Ctrl+Shift+E') && t.includes('토글(목록·제목)') }), 'shortcut help lists inline math + toggle heading')
+    ok(await ev(() => { const t = (document.querySelector('.keys') || {}).textContent || ''; return t.includes('Ctrl+Shift+E') && t.includes('Expand toggle (list/heading)') }), 'shortcut help lists inline math + toggle heading')
     await page.keyboard.press('Escape'); await w(200)
     // ---- 6. 슬래시 메뉴: 구획과 양쪽 항목
     await page.click('[data-edit="pz"]'); await page.keyboard.press('End'); await page.keyboard.press('Enter'); await page.keyboard.type('/'); await w(300)
     const sl = await ev(() => document.querySelector('.menu') ? document.querySelector('.menu').innerText : '')
-    ok(['기본 블록', '미디어', '고급 블록', '데이터베이스', '웹 북마크', '버튼', '동기화 블록', '토글 제목 1', '표', '2열', '목차', '이동 경로', '블록 수식', '타임라인 보기', '링크된 데이터베이스 보기'].every((x) => sl.includes(x)), 'slash menu: sections + items from both sides', sl.replace(/\n+/g, ' | ').slice(0, 1200))
-    await page.keyboard.type('표'); await w(200); await page.keyboard.press('Escape'); await w(100)
+    ok(['Basic blocks', 'Media', 'Advanced blocks', 'Database', 'Web bookmark', 'Button', 'Synced block', 'Toggle heading 1', 'Table', '2 columns', 'Table of contents', 'Breadcrumb', 'Block equation', 'Timeline view', 'Linked view of database'].every((x) => sl.includes(x)), 'slash menu: sections + items from both sides', sl.replace(/\n+/g, ' | ').slice(0, 1200))
+    await page.keyboard.type('Table'); await w(200); await page.keyboard.press('Escape'); await w(100)
     await page.keyboard.press('Control+z'); await page.keyboard.press('Control+z'); await w(300)
     // ---- 7. 블록 옮기기(다른 페이지로): 열 안의 블록, 다단 전체 / 페이지로 전환
     await E(`(() => { const b = curPage().blocks, i = b.findIndex((x) => x.id === 'ck4'); moveBlocksToPage([[i, i + 1]], 'other') })()`); await w(300)
@@ -156,7 +156,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm6', title: 'X', home
     await E(`blocksToPage(['h1'])`); await w(300)
     home = await pg('home')
     const hb = home.blocks.find((b) => b.id === 'h1'), np = (await doc()).pages.find((p) => p.id === hb.page)
-    ok(hb.type === 'page' && !('toggle' in hb) && np && np.title === '첫 제목' && np.blocks.some((b) => b.id === 'h1k'), 'toggle heading → page (kids become body)', [hb, np && np.blocks])
+    ok(hb.type === 'page' && !('toggle' in hb) && np && np.title === '첫 Title' && np.blocks.some((b) => b.id === 'h1k'), 'toggle heading → page (kids become body)', [hb, np && np.blocks])
     await page.keyboard.press('Control+z'); await w(300)
     // ---- 8. 검색·단어 수
     ok((await E(`blockPlain(blockById('tb'))`)).includes('zebra') && (await E(`blockPlain(blockById('eq'))`)).includes('frac'), 'blockPlain: table cells + equation tex', await E(`blockPlain(blockById('tb'))`))
@@ -177,7 +177,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm6', title: 'X', home
     const h1 = JSON.parse(await E(`JSON.stringify(htmlToBlocks('<table><tr><th>h</th><th>i</th></tr><tr><td>1</td><td><b>2</b></td></tr></table>').map((b) => ({ t: b.type, rows: b.rows, hrow: b.hrow })))`))
     ok(h1.length === 1 && h1[0].t === 'table' && h1[0].hrow && h1[0].rows[1][1] === '<b>2</b>', 'htmlToBlocks: <table> → table block', h1)
     const mdOut = await E(`blocksToMarkdown(curPage().blocks)`)
-    ok(mdOut.includes('| 이름 | 값 |') && mdOut.includes('$$') && mdOut.includes('$x^2$') && mdOut.includes('left col') && mdOut.includes('sync left') && !mdOut.includes('undefined'), 'blocksToMarkdown: table, equation, inline math, column content, synced content', mdOut.slice(0, 700))
+    ok(mdOut.includes('| Name | Value |') && mdOut.includes('$$') && mdOut.includes('$x^2$') && mdOut.includes('left col') && mdOut.includes('sync left') && !mdOut.includes('undefined'), 'blocksToMarkdown: table, equation, inline math, column content, synced content', mdOut.slice(0, 700))
     const htOut = await E(`blocksToHtml(curPage().blocks)`)
     ok(htOut.includes('<table>') && htOut.includes('<math') && htOut.includes('left col') && !htOut.includes('undefined'), 'blocksToHtml', htOut.slice(0, 400))
     const xh = await E(`exportBlocksHtml(curPage().blocks, { images: true, link: () => null, page: curPage() })`)
@@ -185,7 +185,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm6', title: 'X', home
     const css = await E(`exportCss()`)
     ok(css.includes('.column-list') && css.includes('simple-table') && css.includes('.equation'), 'export CSS covers new blocks')
     const exFiles = await E(`JSON.stringify(exportBuild({ format: 'md', scope: 'page', images: true, csv: false }).map((f) => [f.name, typeof f.data === 'string' ? f.data.slice(0, 2000) : 'bin']))`)
-    ok(exFiles.includes('| 이름 | 값 |') && exFiles.includes('홈') , 'export build (md) includes table', exFiles.slice(0, 500))
+    ok(exFiles.includes('| Name | Value |') && exFiles.includes('홈') , 'export build (md) includes table', exFiles.slice(0, 500))
     // ---- 10. 가져오기: 표 칸 안 멘션·블록 링크 id 재매핑, 다단 구조 유지
     const imp = JSON.parse(await E(`JSON.stringify(importMergeDoc(normalizeDoc({ format: 'offidia/notes', version: 1, pages: [
       { id: 'home', title: '겹침', parent: null, blocks: [{ id: 'tb', type: 'table', rows: [['<a href="#p/home" data-page="home">me</a>', '<a href="#p/home/b/ck1" data-page="home" data-block="ck1">blk</a>']] }, { id: 'cs', type: 'columns' }, { id: 'c1', type: 'column', indent: 1 }, { id: 'ck1', type: 'p', html: 'L', indent: 2 }, { id: 'c2', type: 'column', indent: 1 }, { id: 'zz9', type: 'p', html: 'R', indent: 2 }] }] }), null))`))

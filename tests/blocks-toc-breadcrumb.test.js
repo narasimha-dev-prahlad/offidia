@@ -28,15 +28,15 @@ const { H, open, check, fails } = require('./lib/blocks-env')
     bl = await blocks(); check('paste from column at top level', bl[1].html === 'y2' && !bl[1].indent, types(bl))
     // slash 2열 on non-empty block
     await load([{ id: 'a', type: 'p', html: 'keep' }])
-    await page.click('[data-edit="a"]'); await page.keyboard.press('End'); await page.keyboard.type(' /2열'); await page.keyboard.press('Enter')
+    await page.click('[data-edit="a"]'); await page.keyboard.press('End'); await page.keyboard.type(' /2 columns'); await page.keyboard.press('Enter')
     bl = await blocks(); check('slash cols on non-empty', types(bl) === 'p columns column:1 p:2 column:1 p:2' && bl[0].html.trim() === 'keep', types(bl) + JSON.stringify(bl[0]))
     // inline math via slash
     await load([{ id: 'a', type: 'p', html: 'ab' }])
-    await page.click('[data-edit="a"]'); await page.keyboard.press('End'); await page.keyboard.type(' /인라인 수식'); await page.keyboard.press('Enter')
+    await page.click('[data-edit="a"]'); await page.keyboard.press('End'); await page.keyboard.type(' /Inline equation'); await page.keyboard.press('Enter')
     await page.waitForSelector('.texpop textarea'); await page.keyboard.type('\\pi r^2'); await page.keyboard.press('Enter'); await page.keyboard.type('.')
     bl = await blocks(); check('slash inline math', bl[0].html === 'ab <span data-tex="\\pi r^2">\\pi r^2</span>.', bl[0].html)
     // toc/breadcrumb slash
-    await page.keyboard.press('Enter'); await page.keyboard.type('/목차'); await page.keyboard.press('Enter'); await page.keyboard.type('/이동 경로'); await page.keyboard.press('Enter')
+    await page.keyboard.press('Enter'); await page.keyboard.type('/Table of contents'); await page.keyboard.press('Enter'); await page.keyboard.type('/Breadcrumb'); await page.keyboard.press('Enter')
     bl = await blocks(); check('slash toc & breadcrumb', types(bl) === 'p toc breadcrumb p', types(bl))
   } catch (e) { console.log('EXC', e.stack); check('no exception', false) }
   check('no console errors', errors.length === 0, errors)

@@ -23,12 +23,12 @@ const doc = {
       ] }] },
     { id: 'db1', title: '프로젝트', parent: 'home', blocks: [], db: {
       defaultTemplate: 't1',
-      props: [{ id: 'title', name: '이름', type: 'title' },
-        { id: 'c-st', name: '상태', type: 'status', options: [opt('s1', '시작 전'), opt('s2', '진행 중', 'blue'), opt('s3', '완료', 'green')] },
-        { id: 'c-tag', name: '태그', type: 'multi_select', options: [opt('t1', '빨강', 'red'), opt('t2', '파랑', 'blue')] },
+      props: [{ id: 'title', name: 'Name', type: 'title' },
+        { id: 'c-st', name: 'Status', type: 'status', options: [opt('s1', 'Not started'), opt('s2', 'In progress', 'blue'), opt('s3', 'Done', 'green')] },
+        { id: 'c-tag', name: 'Tags', type: 'multi_select', options: [opt('t1', 'Red', 'red'), opt('t2', 'Blue', 'blue')] },
         { id: 'c-n', name: '금액', type: 'number', format: 'comma' },
-        { id: 'c-d', name: '날짜', type: 'date' },
-        { id: 'c-ck', name: '확인', type: 'checkbox' },
+        { id: 'c-d', name: 'Date', type: 'date' },
+        { id: 'c-ck', name: 'OK', type: 'checkbox' },
         { id: 'c-t', name: '메모', type: 'text' }],
       views: [V('v1', 'table', { group: 'c-st', calc: { 'c-n': 'sum' } })] } },
     ...[
@@ -39,7 +39,7 @@ const doc = {
       ['r5', '마', { 'c-n': 5, 'c-t': 'cherry' }],
       ['r6', '바', { 'c-st': 's1', 'c-n': -30, 'c-d': D0(-3) }],
     ].map(([id, title, props]) => ({ id, title, parent: 'db1', blocks: [], props, created: '2026-12-01T00:00:00.000Z' })),
-    { id: 't1', title: '기본 템플릿', parent: 'db1', tpl: true, props: { 'c-n': 999, 'c-t': 'tplmemo', 'c-d': D0(1) }, blocks: [{ id: 'tb1', type: 'p', html: 'TPLBODY' }], created: '2026-12-01T00:00:00.000Z' },
+    { id: 't1', title: 'Built-in templates', parent: 'db1', tpl: true, props: { 'c-n': 999, 'c-t': 'tplmemo', 'c-d': D0(1) }, blocks: [{ id: 'tb1', type: 'p', html: 'TPLBODY' }], created: '2026-12-01T00:00:00.000Z' },
   ], assets: {},
 }
 let browser
@@ -63,39 +63,39 @@ const errs = []
   const O = '.db:not(.linked)', L = '.db.linked'
   const setSel = async (label, value) => { await page.locator(`.dbpop label.row:has(.lb:text-is("${label}")) select`).selectOption(value); await w() }
   const esc = async () => { await page.keyboard.press('Escape'); await w() }
-  const closePeek = async () => { if (await page.$('.peek')) { await page.click('.peek-bar button[title^="닫기"]'); await w() } }
+  const closePeek = async () => { if (await page.$('.peek')) { await page.click('.peek-bar button[title^="Close"]'); await w() } }
   const ltab = async (id) => { await page.click(`${L} .db-tab[data-view="${id}"]`); await w(120) }
   const X = async (sel) => (await page.locator(sel).first().boundingBox()).x
 
-  console.log('# 1. 그룹화된 표 × 선택·열 순서·옆 창·템플릿')
-  ok(await page.locator(`${O} .db-tr[data-row]`).count() === 6, '원본 표: 행 6 (템플릿 제외)')
+  console.log('# 1. Group된 표 × Select·열 reordered·Side peek·Templates')
+  ok(await page.locator(`${O} .db-tr[data-row]`).count() === 6, 'Original 표: 행 6 (Templates 제외)')
   const gh = await page.locator(`${O} .db-grp > .db-gh`).allInnerTexts()
-  ok(gh.length === 4 && /시작 전\s*2/.test(gh[0]) && /진행 중\s*2/.test(gh[1]) && /완료\s*1/.test(gh[2]) && /없음\s*1/.test(gh[3]), '그룹 개수(템플릿 제외): ' + JSON.stringify(gh))
-  ok((await page.locator(`${O} .db-calc:not(.grp) .db-tf[data-prop="c-n"] b`).innerText()) === '1,575', '전체 합계 1,575 (템플릿 999 제외): ' + await page.locator(`${O} .db-calc:not(.grp) .db-tf[data-prop="c-n"] b`).innerText())
-  ok(await page.locator(`${O} .db-tr[data-row] .db-ck input`).count() === 6, '그룹 안 행마다 체크박스')
+  ok(gh.length === 4 && /Not started\s*2/.test(gh[0]) && /In progress\s*2/.test(gh[1]) && /Done\s*1/.test(gh[2]) && /No Status\s*1/.test(gh[3]), 'Group Count(Templates 제외): ' + JSON.stringify(gh))
+  ok((await page.locator(`${O} .db-calc:not(.grp) .db-tf[data-prop="c-n"] b`).innerText()) === '1,575', 'Total Total 1,575 (Templates 999 제외): ' + await page.locator(`${O} .db-calc:not(.grp) .db-tf[data-prop="c-n"] b`).innerText())
+  ok(await page.locator(`${O} .db-tr[data-row] .db-ck input`).count() === 6, 'Group 안 행마다 Checkbox')
   const guts = await page.$$eval(`${O} .db-table .db-tr`, (els) => els.map((e) => e.querySelectorAll(':scope > .db-gut').length))
-  ok(guts.every((n) => n === 2), '머리글·행·계산 줄 모두 왼쪽 칸 2개: ' + guts.join(''))
+  ok(guts.every((n) => n === 2), '머리글·행·Calculate 줄 All 왼쪽 칸 2개: ' + guts.join(''))
   const xTd = await X(`${O} .db-tr[data-row="r1"] .db-td[data-prop="c-n"]`), xGrp = await X(`${O} .db-calc.grp .db-tf[data-prop="c-n"]`), xTot = await X(`${O} .db-calc:not(.grp) .db-tf[data-prop="c-n"]`), xTh = await X(`${O} .db-th[data-prop="c-n"]`)
-  ok(Math.abs(xTd - xGrp) < 1 && Math.abs(xTd - xTot) < 1 && Math.abs(xTd - xTh) < 1, `계산 줄 정렬 td=${xTd} grp=${xGrp} tot=${xTot} th=${xTh}`)
+  ok(Math.abs(xTd - xGrp) < 1 && Math.abs(xTd - xTot) < 1 && Math.abs(xTd - xTh) < 1, `Calculate 줄 Sort td=${xTd} grp=${xGrp} tot=${xTot} th=${xTh}`)
   const xGh = await X(`${O} .db-grp > .db-gh .tg`), xTitle = await X(`${O} .db-th[data-prop="title"]`)
-  ok(Math.abs(xGh - xTitle) <= 4, `그룹 머리글 여백 gh=${xGh} title=${xTitle}`)
+  ok(Math.abs(xGh - xTitle) <= 4, `Group 머리글 여백 gh=${xGh} title=${xTitle}`)
   // 선택 + Shift 범위(그룹을 넘어)
   await page.click(`${O} .db-tr[data-row="r1"] .db-ck input`, { force: true }); await w()
   await page.click(`${O} .db-tr[data-row="r3"] .db-ck input`, { force: true, modifiers: ['Shift'] }); await w()
   const sel = await page.$$eval(`${O} .db-tr.sel`, (els) => els.map((e) => e.dataset.row))
-  ok(sel.join() === 'r1,r6,r2,r3', 'Shift 범위(화면 순서, 그룹 넘어): ' + sel.join())
+  ok(sel.join() === 'r1,r6,r2,r3', 'Shift Scope(화면 reordered, Group 넘어): ' + sel.join())
   await page.screenshot({ path: path.join(H.dir, 'x1-a.png'), clip: { x: 250, y: 200, width: 1250, height: 1300 } })
-  ok(/4개 선택됨/.test(await page.locator('.db-selbar').innerText()), '작업 막대 4개')
+  ok(/4 selected/.test(await page.locator('.db-selbar').innerText()), 'Task 막대 4개')
   // 일괄 속성 편집 → 그룹 이동
-  await page.click('.db-selbar button:has-text("속성 편집")'); await w()
-  await page.click('.menu .item:has-text("상태")'); await w()
-  await page.click('.dbpop .bpop .oi:has-text("완료")'); await w(120)
-  ok((await rows()).filter((r) => r.props['c-st'] === 's3').length === 5, '일괄 편집 → 완료 5')
-  ok(/완료\s*5/.test((await page.locator(`${O} .db-grp > .db-gh`).allInnerTexts()).join('|')), '그룹 다시 묶임')
+  await page.click('.db-selbar button:has-text("Edit property")'); await w()
+  await page.click('.menu .item:has-text("Status")'); await w()
+  await page.click('.dbpop .bpop .oi:has-text("Done")'); await w(120)
+  ok((await rows()).filter((r) => r.props['c-st'] === 's3').length === 5, '일괄 Edit → Done 5')
+  ok(/Done\s*5/.test((await page.locator(`${O} .db-grp > .db-gh`).allInnerTexts()).join('|')), 'Group 다시 묶임')
   await page.keyboard.press('Control+z'); await w(120)
-  ok((await rows()).filter((r) => r.props['c-st'] === 's3').length === 1, '일괄 편집 실행 취소')
+  ok((await rows()).filter((r) => r.props['c-st'] === 's3').length === 1, '일괄 Edit 실행 Cancel')
   if (await page.$('.db-selbar button.x')) { await page.click('.db-selbar button.x'); await w() }
-  ok(!(await page.$('.db-selbar')), '선택 해제')
+  ok(!(await page.$('.db-selbar')), 'Select 해제')
   // 열 순서 끌기(그룹화된 표)
   const drag = async (fromSel, toSel, toX = 0.2) => {
     const a = await page.locator(fromSel).first().boundingBox(), b = await page.locator(toSel).first().boundingBox()
@@ -104,101 +104,101 @@ const errs = []
     await page.mouse.move(b.x + b.width * toX, b.y + b.height / 2, { steps: 6 }); await page.mouse.up(); await w(120)
   }
   await drag(`${O} .db-th[data-prop="c-n"] .pn`, `${O} .db-th[data-prop="c-st"]`)
-  ok(((await dbv('v1')).order || []).slice(0, 3).join() === 'title,c-n,c-st', '열 순서 저장: ' + JSON.stringify((await dbv('v1')).order))
+  ok(((await dbv('v1')).order || []).slice(0, 3).join() === 'title,c-n,c-st', '열 reordered save: ' + JSON.stringify((await dbv('v1')).order))
   const calcOrder = await page.$$eval(`${O} .db-calc.grp`, (els) => Array.from(els[0].querySelectorAll('.db-tf')).map((e) => e.dataset.prop).slice(0, 3).join())
-  ok(calcOrder === 'title,c-n,c-st', '계산 줄도 같은 열 순서: ' + calcOrder)
-  ok(await page.locator(`${O} .db-grp`).count() === 4 && !(await page.$('.dbpop')), '끌기 뒤 그룹 유지·메뉴 안 열림')
+  ok(calcOrder === 'title,c-n,c-st', 'Calculate 줄도 같은 열 reordered: ' + calcOrder)
+  ok(await page.locator(`${O} .db-grp`).count() === 4 && !(await page.$('.dbpop')), '끌기 뒤 Group 유지·메뉴 안 열림')
   // 그룹 머리글 + → 그룹 값 + 기본 템플릿
   let n0 = (await rows()).length
   await page.locator(`${O} .db-grp[data-g="s2"] > .db-gh .ga`).click({ force: true }); await w(150)
   let all = await rows(), nr = all.find((r) => !/^r\d$/.test(r.id))
   ok(all.length === n0 + 1 && nr && nr.props['c-st'] === 's2' && nr.props['c-n'] === 999 && nr.props['c-t'] === 'tplmemo' && nr.blocks.length === 1 && nr.blocks[0].html === 'TPLBODY' && nr.blocks[0].id !== 'tb1',
-    '그룹 + : 그룹 값(s2) + 기본 템플릿 값·본문: ' + JSON.stringify(nr && { p: nr.props, b: nr.blocks }))
-  ok(await page.$(`${O} .db-cell-input`), '새 행 제목 칸 편집 시작')
+    'Group + : Group 값(s2) + Built-in templates 값·본문: ' + JSON.stringify(nr && { p: nr.props, b: nr.blocks }))
+  ok(await page.$(`${O} .db-cell-input`), '새 행 Title 칸 Edit Starts with')
   await page.keyboard.type('새행'); await page.keyboard.press('Enter'); await w(); await esc()
   const newId = nr.id
   // 옆 창
   await page.hover(`${O} .db-tr[data-row="r1"] .db-td.title`)
   await page.click(`${O} .db-tr[data-row="r1"] .db-open`); await w(120)
-  ok(await page.$('.peek.side') && (await page.textContent('.peek .page-title')) === '가', '그룹화된 표에서 옆 창 열기')
-  ok(/^1 \/ 7$/.test(await page.textContent('.peek-bar .pos')), '창의 위치(템플릿 제외 7행): ' + await page.textContent('.peek-bar .pos'))
+  ok(await page.$('.peek.side') && (await page.textContent('.peek .page-title')) === '가', 'Group된 표에서 Side peek Open')
+  ok(/^1 \/ 7$/.test(await page.textContent('.peek-bar .pos')), '창의 위치(Templates 제외 7행): ' + await page.textContent('.peek-bar .pos'))
   await closePeek()
 
-  console.log('# 2. 링크된 보기 × 그룹·계산·필터')
-  ok(await page.locator(`${L} .db-tr[data-row]`).count() === 7 && await page.locator(`${L} .db-grp`).count() === 0, '링크된 표: 7행, 그룹 없음')
-  await page.click(`${L} .db-more`); await page.click('.dbpop [data-setting="group"]'); await w(); await setSel('기준', 'c-ck'); await esc()
-  ok((await lv('lv1')).group === 'c-ck' && (await dbv('v1')).group === 'c-st', '그룹 설정은 링크된 보기에만 저장')
+  console.log('# 2. Linked view × Group·Calculate·Filter')
+  ok(await page.locator(`${L} .db-tr[data-row]`).count() === 7 && await page.locator(`${L} .db-grp`).count() === 0, 'Link된 표: 7행, No grouping')
+  await page.click(`${L} .db-more`); await page.click('.dbpop [data-setting="group"]'); await w(); await setSel('Group by', 'c-ck'); await esc()
+  ok((await lv('lv1')).group === 'c-ck' && (await dbv('v1')).group === 'c-st', 'Group update settings은 Linked view에만 save')
   ok(await page.locator(`${L} .db-grp`).count() === 2 && await page.locator(`${O} .db-grp`).count() === 4, '화면도 각각')
   await page.click(`${L} .db-calc:not(.grp) .db-tf[data-prop="c-n"]`); await w()
-  await page.click('.menu .item:has-text("평균")'); await w()
-  ok((await lv('lv1')).calc['c-n'] === 'average' && (await dbv('v1')).calc['c-n'] === 'sum', '계산도 링크된 보기에만')
+  await page.click('.menu .item:has-text("Average")'); await w()
+  ok((await lv('lv1')).calc['c-n'] === 'average' && (await dbv('v1')).calc['c-n'] === 'sum', 'Calculate도 Linked view에만')
   // 그룹 접기(편집 모드 = 보기에 저장)
   await page.locator(`${L} .db-grp > .db-gh .tg`).first().click(); await w()
-  ok(((await lv('lv1')).groupCfg || {}).collapsed && !(await dbv('v1')).groupCfg, '접기 상태도 링크된 보기에 저장: ' + JSON.stringify((await lv('lv1')).groupCfg))
+  ok(((await lv('lv1')).groupCfg || {}).collapsed && !(await dbv('v1')).groupCfg, 'Collapse Status도 Linked view에 save: ' + JSON.stringify((await lv('lv1')).groupCfg))
   await page.locator(`${L} .db-grp > .db-gh .tg`).first().click(); await w()
   // 링크된 표의 선택(그룹 안) → 원본 화면에도 칠해짐
   await page.click(`${L} .db-tr[data-row="r2"] .db-ck input`, { force: true }); await w()
-  ok(await page.locator('.db-tr.sel[data-row="r2"]').count() === 2, '같은 DB의 두 화면 모두 선택 표시')
+  ok(await page.locator('.db-tr.sel[data-row="r2"]').count() === 2, '같은 DB의 두 화면 Select all Show')
   await page.click('.db-selbar button.x'); await w()
   // 필터 묶음(또는)이 든 링크된 목록 + 그룹
   await ltab('lv5')
   const lis = await page.$$eval(`${L} .db-li[data-row]`, (els) => els.map((e) => e.dataset.row).sort())
-  ok(lis.join() === 'r3,r4', '링크된 목록: 필터 묶음(완료 또는 >1000) → r3,r4: ' + lis.join())
-  ok(await page.locator(`${L} .db-chip.grp`).count() === 1, '묶음 칩')
+  ok(lis.join() === 'r3,r4', 'Link된 List: Filter Group by(Done or >1000) → r3,r4: ' + lis.join())
+  ok(await page.locator(`${L} .db-chip.grp`).count() === 1, 'Group by 칩')
   await page.click(`${L} .db-li[data-row="r4"]`, { modifiers: ['Control'] }); await w()
-  ok(await page.locator(`${L} .db-li.sel`).count() === 1 && await page.$('.db-selbar'), '그룹화된 목록 Ctrl+클릭 선택')
+  ok(await page.locator(`${L} .db-li.sel`).count() === 1 && await page.$('.db-selbar'), 'Group된 List Ctrl+클릭 Select')
   await page.click('.db-selbar button.x'); await w()
   await page.click(`${L} .db-li[data-row="r4"] .lt`); await w(120)
-  ok(await page.$('.peek.side') && (await page.textContent('.peek .page-title')) === '라', '그룹화된 목록 → 옆 창')
-  ok(/^\d \/ 2$/.test(await page.textContent('.peek-bar .pos')), '창의 이전/다음은 링크된 보기의 필터를 따른다: ' + await page.textContent('.peek-bar .pos'))
+  ok(await page.$('.peek.side') && (await page.textContent('.peek .page-title')) === '라', 'Group된 List → Side peek')
+  ok(/^\d \/ 2$/.test(await page.textContent('.peek-bar .pos')), '창의 Previous/Next은 Linked view의 Filter를 따른다: ' + await page.textContent('.peek-bar .pos'))
   await closePeek()
   // 보드(가로 줄)
   await ltab('lv6')
-  ok(await page.locator(`${L} .db-lane`).count() === 2, '링크된 보드 가로 줄 2')
+  ok(await page.locator(`${L} .db-lane`).count() === 2, 'Link된 Board 가로 줄 2')
   await page.click(`${L} .db-card[data-row="r1"]`, { modifiers: ['Control'] }); await w()
   await page.click(`${L} .db-card[data-row="r2"]`, { modifiers: ['Shift'] }); await w()
-  ok(await page.locator(`${L} .db-card.sel`).count() >= 2, '보드 가로 줄에서 Ctrl/Shift 선택: ' + await page.locator(`${L} .db-card.sel`).count())
+  ok(await page.locator(`${L} .db-card.sel`).count() >= 2, 'Board 가로 줄에서 Ctrl/Shift Select: ' + await page.locator(`${L} .db-card.sel`).count())
   await page.click('.db-selbar button.x'); await w()
   await page.click(`${L} .db-card[data-row="r1"] .ct`); await w(150)
-  ok(await page.$('.peek.side'), '보드 카드 → 옆 창'); await closePeek()
+  ok(await page.$('.peek.side'), 'Board 카드 → Side peek'); await closePeek()
   // 갤러리(그룹) + 가운데 창
   await ltab('lv7')
-  ok(await page.locator(`${L} .db-grp`).count() >= 3, '링크된 갤러리 그룹')
+  ok(await page.locator(`${L} .db-grp`).count() >= 3, 'Link된 Gallery Group')
   await page.click(`${L} .db-gcard[data-row="r2"] .ct`); await w(150)
-  ok(await page.$('.peek.center'), '갤러리(열기 방식: 가운데 창) → 가운데 창'); await closePeek()
+  ok(await page.$('.peek.center'), 'Gallery(Open pages in: Center peek) → Center peek'); await closePeek()
 
-  console.log('# 3. 링크된 보기 × 차트·타임라인·양식 × 열기·템플릿')
+  console.log('# 3. Linked view × Chart·Timeline·Form × Open·Templates')
   await ltab('lv2')
-  ok(await page.$(`${L} .ch-svg`), '링크된 차트 그려짐')
+  ok(await page.$(`${L} .ch-svg`), 'Link된 Chart 그려짐')
   await page.locator(`${L} .ch-bar`).first().click({ force: true }); await w(120)
   const links = await page.locator('.dbpop .rowlink[data-row]').count()
-  ok(links > 0 && !(await page.$('.dbpop .rowlink[data-row="t1"]')), '차트 행 목록(data-row, 템플릿 없음): ' + links)
+  ok(links > 0 && !(await page.$('.dbpop .rowlink[data-row="t1"]')), 'Chart 행 List(data-row, Templates None): ' + links)
   await page.locator('.dbpop .rowlink[data-row]').first().click(); await w(150)
-  ok(await page.$('.peek.side'), '차트 행 목록 → 옆 창(전체 페이지로 가지 않음)')
-  ok((await page.evaluate(() => location.hash)) === '#p/home', '주소는 그대로'); await closePeek()
+  ok(await page.$('.peek.side'), 'Chart 행 List → Side peek(Full page로 가지 않음)')
+  ok((await page.evaluate(() => location.hash)) === '#p/home', 'URL는 그대로'); await closePeek()
   // 차트 설정이 링크된 보기에 저장
   await page.click(`${L} .db-more`); await w()
   const vpTxt = await page.locator('.dbpop .vpop').innerText()
-  ok(/레이아웃/.test(vpTxt) && !/속성 표시/.test(vpTxt) && /CSV 합치기/.test(vpTxt), '차트 보기 설정: 레이아웃 있음 · 속성 표시 없음 · CSV 합치기 있음')
+  ok(/Layout/.test(vpTxt) && !/Property visibility/.test(vpTxt) && /Merge CSV/.test(vpTxt), 'Chart view update settings: Layout 있음 · Property visibility None · CSV 합치기 있음')
   await page.click('.dbpop [data-setting="layout"]')
-  ok(await page.locator('.dbpop label:has-text("열기 방식")').isVisible(), '차트 레이아웃에서 열기 방식 설정')
+  ok(await page.locator('.dbpop label:has-text("Open pages in")').isVisible(), 'Chart Layout에서 Open pages in update settings')
   const cols = await page.locator('.dbpop .vpop .layouts').first().evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(' ').length)
-  ok(cols === 4 && await page.locator('.dbpop .vpop .layouts').first().locator('.lay').count() === 9, '레이아웃 9개(피드 포함), 4열: ' + cols)
+  ok(cols === 4 && await page.locator('.dbpop .vpop .layouts').first().locator('.lay').count() === 9, 'Layout 9개(Feed Contains), 4열: ' + cols)
   await page.locator('.dbpop .vpop .layouts').nth(1).locator('button').nth(1).click(); await w()
-  ok(JSON.stringify((await lv('lv2')).chart) !== JSON.stringify(doc.pages[0].blocks[2].views[1].chart), '차트 설정 변경이 링크된 보기에 저장: ' + JSON.stringify((await lv('lv2')).chart).slice(0, 80))
+  ok(JSON.stringify((await lv('lv2')).chart) !== JSON.stringify(doc.pages[0].blocks[2].views[1].chart), 'Chart update settings 변경이 Linked view에 save: ' + JSON.stringify((await lv('lv2')).chart).slice(0, 80))
   await esc()
   // 타임라인
   await ltab('lv3')
   const bars = await page.$$eval(`${L} .tl-barx`, (els) => els.map((e) => e.dataset.row))
-  ok(bars.length === 6 && !bars.includes('t1'), '타임라인 막대 6(템플릿 날짜가 있어도 막대 없음, 새 행은 템플릿 날짜): ' + bars.join())
+  ok(bars.length === 6 && !bars.includes('t1'), 'Timeline 막대 6(Templates Date가 있어도 막대 None, 새 행은 Templates Date): ' + bars.join())
   await page.click(`${L} .db-more`)
-  ok(!(await page.$(`${L} .db-group`)) && await page.$('.dbpop [data-setting="group"]'), '타임라인 그룹화는 보기 설정에서 열기')
+  ok(!(await page.$(`${L} .db-group`)) && await page.$('.dbpop [data-setting="group"]'), 'Timeline Group는 View settings에서 Open')
   await page.click('.dbpop [data-setting="group"]'); await w()
-  ok(!/하위 그룹/.test(await page.locator('.dbpop').innerText()), '타임라인 그룹 팝오버: 하위 그룹 없음')
-  await setSel('기준', 'c-st'); await esc()
-  ok((await lv('lv3')).group === 'c-st' && await page.locator(`${L} .tl-g`).count() === 4, '타임라인 그룹 4: ' + await page.locator(`${L} .tl-g`).count())
+  ok(!/Sub-group/.test(await page.locator('.dbpop').innerText()), 'Timeline Group 팝오버: Sub-group None')
+  await setSel('Group by', 'c-st'); await esc()
+  ok((await lv('lv3')).group === 'c-st' && await page.locator(`${L} .tl-g`).count() === 4, 'Timeline Group 4: ' + await page.locator(`${L} .tl-g`).count())
   await page.locator(`${L} .tl-g .tg`).first().click(); await w(120)
-  ok((((await lv('lv3')).groupCfg || {}).collapsed || []).join() === 's1' && await page.locator(`${L} .tl-barx[data-row="r1"]`).count() === 0, '타임라인 그룹 접기')
+  ok((((await lv('lv3')).groupCfg || {}).collapsed || []).join() === 's1' && await page.locator(`${L} .tl-barx[data-row="r1"]`).count() === 0, 'Timeline Group Collapse')
   await page.locator(`${L} .tl-g .tg`).first().click(); await w(120)
   // 빈 곳 클릭 → 날짜 + 그룹 값 + 템플릿
   n0 = (await rows()).length
@@ -206,82 +206,82 @@ const errs = []
   await page.mouse.click(scb.x + scb.width / 2, tb.y + tb.height / 2); await w(150)
   all = await rows(); const tr = all.find((r) => !/^r\d$/.test(r.id) && r.id !== newId)
   ok(all.length === n0 + 1 && tr && tr.props['c-st'] === 's1' && /^\d{4}-\d\d-\d\d$/.test(tr.props['c-d']) && tr.props['c-d'] !== D0(1) && tr.props['c-n'] === 999 && tr.blocks[0] && tr.blocks[0].html === 'TPLBODY',
-    '타임라인 빈 곳: 누른 날짜(템플릿 날짜보다 우선) + 그룹 값 + 템플릿: ' + JSON.stringify(tr && tr.props))
+    'Timeline 빈 곳: 누른 Date(Templates Date보다 우선) + Group 값 + Templates: ' + JSON.stringify(tr && tr.props))
   await esc(); await closePeek()
   // 막대: Ctrl+클릭 선택, 클릭 → 옆 창
   const bb = await page.locator(`${L} .tl-barx[data-row="r1"]`).boundingBox()
   await page.keyboard.down('Control'); await page.mouse.click(bb.x + bb.width / 2, bb.y + bb.height / 2); await page.keyboard.up('Control'); await w()
-  ok(await page.locator(`${L} .tl-row.sel[data-row="r1"]`).count() === 1 && await page.$('.db-selbar'), '타임라인 막대 Ctrl+클릭 → 선택')
+  ok(await page.locator(`${L} .tl-row.sel[data-row="r1"]`).count() === 1 && await page.$('.db-selbar'), 'Timeline 막대 Ctrl+클릭 → Select')
   await page.click('.db-selbar button.x'); await w()
   await page.mouse.click(bb.x + bb.width / 2, bb.y + bb.height / 2); await w(150)
-  ok(await page.$('.peek.side') && (await page.textContent('.peek .page-title')) === '가', '타임라인 막대 클릭 → 옆 창'); await closePeek()
+  ok(await page.$('.peek.side') && (await page.textContent('.peek .page-title')) === '가', 'Timeline 막대 클릭 → Side peek'); await closePeek()
   await page.screenshot({ path: path.join(H.dir, 'x1-b.png'), clip: { x: 250, y: 200, width: 1250, height: 1700 } })
   // 타임라인 보기 설정
   await page.click(`${L} .db-more`); await w()
   const tlTxt = await page.locator('.dbpop .vpop').innerText()
-  ok(/그룹화/.test(tlTxt) && /상태/.test(tlTxt) && !/속성 표시/.test(tlTxt), '타임라인 보기 설정 항목')
+  ok(/Group/.test(tlTxt) && /Status/.test(tlTxt) && !/Property visibility/.test(tlTxt), 'Timeline view update settings 항목')
   await page.click('.dbpop [data-setting="layout"]')
-  ok(await page.locator('.dbpop label:has-text("날짜 기준")').isVisible(), '타임라인 날짜 기준은 레이아웃에서 설정')
+  ok(await page.locator('.dbpop label:has-text("Date field")').isVisible(), 'Timeline Date field은 Layout에서 update settings')
   await esc()
   // 양식
   await ltab('lv4')
   if (await page.$(`${L} .fm-mode[data-mode="fill"]`)) { await page.click(`${L} .fm-mode[data-mode="fill"]`); await w(120) }
   n0 = (await rows()).length
-  await page.locator(`${L} .fm-field[data-prop="title"] input`).fill('양식행'); await w()
+  await page.locator(`${L} .fm-field[data-prop="title"] input`).fill('Form행'); await w()
   await page.click(`${L} .fm-submit`); await w(200)
-  all = await rows(); const fr = all.find((r) => r.title === '양식행')
-  ok(all.length === n0 + 1 && fr && fr.props['c-n'] === 999 && fr.blocks[0] && fr.blocks[0].html === 'TPLBODY', '양식 제출 → 행 + 기본 템플릿: ' + JSON.stringify(fr && fr.props))
-  ok(await page.$(`${L} .fm-done button[data-row="${fr && fr.id}"]`), '"추가된 행 열기"에 data-row')
+  all = await rows(); const fr = all.find((r) => r.title === 'Form행')
+  ok(all.length === n0 + 1 && fr && fr.props['c-n'] === 999 && fr.blocks[0] && fr.blocks[0].html === 'TPLBODY', 'Form Submit → 행 + Built-in templates: ' + JSON.stringify(fr && fr.props))
+  ok(await page.$(`${L} .fm-done button[data-row="${fr && fr.id}"]`), '"Open the new row"에 data-row')
   await page.click(`${L} .fm-done button[data-row]`); await w(150)
-  ok(await page.$('.peek.side') && (await page.textContent('.peek .page-title')) === '양식행', '추가된 행 열기 → 옆 창'); await closePeek()
+  ok(await page.$('.peek.side') && (await page.textContent('.peek .page-title')) === 'Form행', 'Open the new row → Side peek'); await closePeek()
 
-  console.log('# 4. 속성·옵션 삭제가 링크된 보기까지 정리')
+  console.log('# 4. Properties·Delete option가 Linked view까지 정리')
   await ltab('lv5')
   await page.click(`${O} .db-th[data-prop="c-st"] .pn`); await w(120)
   await page.click('.dbpop .property-status-settings')
   await page.click('.dbpop .status-option[data-opt="s3"]')
   await page.click('.dbpop .status-option-detail .status-delete'); await w(120)
   let f5 = (await lv('lv5')).filters
-  ok(f5.length === 1 && f5[0].items.length === 1 && f5[0].items[0].prop === 'c-n', '옵션 삭제 → 링크된 보기의 필터 묶음에서 그 조건만 빠짐: ' + JSON.stringify(f5))
-  await page.click('.dbpop .pb.danger:has-text("속성 삭제")'); await w(200)
+  ok(f5.length === 1 && f5[0].items.length === 1 && f5[0].items[0].prop === 'c-n', 'Delete option → Linked view의 Filter Group by에서 그 Where만 빠짐: ' + JSON.stringify(f5))
+  await page.click('.dbpop .pb.danger:has-text("Delete property")'); await w(200)
   const d2 = await D(), lvs = d2.pages.find((p) => p.id === 'home').blocks.find((b) => b.id === 'bl').views
-  ok(lvs.every((v) => v.group !== 'c-st' && v.subGroup !== 'c-st') && !lvs.find((v) => v.id === 'lv3').groupCfg, '속성 삭제 → 링크된 보기의 그룹·그룹 설정 정리')
-  ok(!lvs.find((v) => v.id === 'lv2').chart.x || lvs.find((v) => v.id === 'lv2').chart.x !== 'c-st', '차트 x축 정리: ' + JSON.stringify(lvs.find((v) => v.id === 'lv2').chart))
-  ok(!(await dbv('v1')).group && !((await dbv('v1')).order || []).includes('c-st') || !(await dbv('v1')).group, '원본 보기 그룹 정리')
+  ok(lvs.every((v) => v.group !== 'c-st' && v.subGroup !== 'c-st') && !lvs.find((v) => v.id === 'lv3').groupCfg, 'Properties Delete → Linked view의 Group·Group update settings 정리')
+  ok(!lvs.find((v) => v.id === 'lv2').chart.x || lvs.find((v) => v.id === 'lv2').chart.x !== 'c-st', 'Chart x축 정리: ' + JSON.stringify(lvs.find((v) => v.id === 'lv2').chart))
+  ok(!(await dbv('v1')).group && !((await dbv('v1')).order || []).includes('c-st') || !(await dbv('v1')).group, 'Original Views Group 정리')
   for (const id of ['lv1', 'lv2', 'lv3', 'lv4', 'lv5', 'lv6', 'lv7']) { await ltab(id) }
-  ok(errs.length === 0, '속성 삭제 뒤 모든 링크된 보기 렌더 오류 없음')
+  ok(errs.length === 0, 'Properties Delete 뒤 모든 Linked view 렌더 오류 None')
   await page.keyboard.press('Control+z'); await w(150); await page.keyboard.press('Control+z'); await w(150)
-  ok((await lv('lv6')).group === 'c-st' && (await lv('lv5')).filters[0].items.length === 2 && (await dbv('v1')).group === 'c-st', '실행 취소 2번 → 복원')
+  ok((await lv('lv6')).group === 'c-st' && (await lv('lv5')).filters[0].items.length === 2 && (await dbv('v1')).group === 'c-st', '실행 Cancel 2번 → Restore')
 
-  console.log('# 5. 보기 설정 순서 · 저장 왕복 · 보기 모드')
+  console.log('# 5. View settings reordered · save 왕복 · Views 모드')
   await ltab('lv1')
   await page.click(`${L} .db-more`); await w()
   const t = await page.locator('.dbpop .vpop').innerText()
-  const idx = ['레이아웃', '속성 표시', '필터', '정렬', '그룹화', '보기 복제', 'CSV로 내보내기', 'CSV 합치기'].map((k) => t.indexOf(k))
-  ok(idx.every((i, k) => i >= 0 && (k === 0 || i > idx[k - 1])), '보기 설정 순서: 레이아웃 → 속성 표시 → 필터 → 정렬 → 그룹화 → 복제 → CSV: ' + idx.join())
+  const idx = ['Layout', 'Property visibility', 'Filter', 'Sort', 'Group', 'Duplicate view', 'Export as CSV', 'Merge CSV'].map((k) => t.indexOf(k))
+  ok(idx.every((i, k) => i >= 0 && (k === 0 || i > idx[k - 1])), 'View settings reordered: Layout → Property visibility → Filter → Sort → Group → Duplicate → CSV: ' + idx.join())
   await page.click('.dbpop [data-setting="visibility"]')
-  ok(await page.locator('.dbpop .vpop .ptog .grip').count() === 6, '속성 표시 줄의 순서 손잡이')
+  ok(await page.locator('.dbpop .vpop .ptog .grip').count() === 6, 'Property visibility 줄의 reordered 손잡이')
   await esc()
   const before = JSON.stringify((await D()).pages.find((p) => p.id === 'home').blocks.find((b) => b.id === 'bl').views)
   const ser = await page.evaluate(() => window.offidia.serialize())
-  ok(ser.startsWith('<!DOCTYPE html>') && ser.includes('"lv3"') && ser.includes('"defaultTemplate"') && ser.includes('"tpl"'), 'serialize에 링크된 보기·템플릿')
+  ok(ser.startsWith('<!DOCTYPE html>') && ser.includes('"lv3"') && ser.includes('"defaultTemplate"') && ser.includes('"tpl"'), 'serialize에 Linked view·Templates')
   ok(await page.evaluate(() => window.offidia.loadDoc(window.offidia.doc())), 'loadDoc 왕복')
   const after = JSON.stringify((await D()).pages.find((p) => p.id === 'home').blocks.find((b) => b.id === 'bl').views)
-  ok(before === after, '링크된 보기(그룹·계산·차트·타임라인·필터 묶음) 정규화 왕복 동일')
+  ok(before === after, 'Linked view(Group·Calculate·Chart·Timeline·Filter Group by) 정규화 왕복 동일')
   if (before !== after) console.log(before, '\n', after)
   await page.evaluate(() => { location.hash = '#p/home' }); await w(120)
   await page.evaluate(() => window.offidia.setMode('view')); await w(150)
-  ok(await page.locator(`${O} .db-ck`).count() === 0 && await page.locator(`${O} .db-grp`).count() === 4, '보기 모드: 체크박스 없음, 그룹 유지')
+  ok(await page.locator(`${O} .db-ck`).count() === 0 && await page.locator(`${O} .db-grp`).count() === 4, 'Views 모드: Checkbox None, Group 유지')
   const xv = await X(`${O} .db-tr[data-row="r1"] .db-td[data-prop="c-n"]`), xvc = await X(`${O} .db-calc:not(.grp) .db-tf[data-prop="c-n"]`)
-  ok(Math.abs(xv - xvc) < 1, '보기 모드 계산 줄 정렬')
+  ok(Math.abs(xv - xvc) < 1, 'Views 모드 Calculate 줄 Sort')
   await page.click(`${O} .db-tr[data-row="r2"] .db-td.title`); await w(150)
-  ok(await page.$('.peek.side'), '보기 모드: 그룹화된 표 제목 클릭 → 옆 창'); await page.keyboard.press('Escape'); await w()
+  ok(await page.$('.peek.side'), 'Views 모드: Group된 표 Title 클릭 → Side peek'); await page.keyboard.press('Escape'); await w()
   for (const id of ['lv2', 'lv3', 'lv4', 'lv5', 'lv6', 'lv7']) { await ltab(id) }
   await page.click(`${L} .db-gcard[data-row="r1"]`); await w(150)
-  ok(await page.$('.peek.center'), '보기 모드 갤러리 → 가운데 창'); await page.keyboard.press('Escape'); await w()
+  ok(await page.$('.peek.center'), 'Views 모드 Gallery → Center peek'); await page.keyboard.press('Escape'); await w()
   await ltab('lv3')
   await page.locator(`${L} .tl-barx[data-row="r1"]`).click({ force: true }); await w(150)
-  ok(await page.$('.peek.side'), '보기 모드 타임라인 막대 → 옆 창'); await page.keyboard.press('Escape'); await w()
+  ok(await page.$('.peek.side'), 'Views 모드 Timeline 막대 → Side peek'); await page.keyboard.press('Escape'); await w()
   await page.screenshot({ path: path.join(H.dir, 'x1-end.png') })
 
   ok(errs.length === 0, '콘솔 오류 0 ' + errs.join('\n'))

@@ -20,10 +20,10 @@ function buildShell() {
   ui.sideScroll = h('div', { class: 'side-scroll' })
   ui.favBtn = h('button', { class: 'tb-btn fav-btn', onclick: () => toggleFav(S.pageId) }, svgIcon('star'))
   ui.remindBadge = h('span', { class: 'remind-count', hidden: true, 'aria-hidden': 'true' })
-  ui.remindBtn = h('button', { class: 'tb-btn remind-btn', type: 'button', title: tt('수신함'), 'aria-haspopup': 'menu',
-    onclick: (e) => openReminderList(e.currentTarget) }, svgIcon('inbox'), ui.remindBadge)
+  ui.remindBtn = h('button', { class: 'tb-btn remind-btn bell-btn', type: 'button', title: tt('수신함'), 'aria-haspopup': 'menu',
+    onclick: (e) => openReminderList(e.currentTarget) }, svgIcon('bell'), ui.remindBadge)
   ui.sidebar = h('aside', { class: 'sidebar' },
-    h('div', { class: 'side-header' }, ui.remindBtn,
+    h('div', { class: 'side-header' },
       h('button', { class: 'tb-btn side-new', type: 'button', title: tt('신규'), 'aria-haspopup': 'menu',
         onclick: (e) => openSideNewMenu(e.currentTarget) }, svgIcon('square-pen'))),
     h('button', { class: 'side-btn', onclick: openSearch }, sideIcon('🔍'), tt('검색'), h('span', { style: 'margin-left:auto;font-size:12px;color:var(--faint)' }, shortcutLabel('Ctrl+P'))),
@@ -51,6 +51,7 @@ function buildShell() {
       (ui.updBadge = h('button', { class: 'upd-badge', type: 'button', hidden: true, onclick: () => openUpdateDialog() })), // 새 버전 알림(app-update.js)
       ui.status,
       ui.favBtn,
+      ui.remindBtn,
       h('button', { class: 'tb-btn', title: tt('더 보기'), onclick: (e) => openMoreMenu(e.currentTarget) }, svgIcon('ellipsis')),
       ui.discardBtn,
       ui.modeBtn),

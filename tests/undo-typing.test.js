@@ -25,9 +25,9 @@ const H = require('./lib/harness'), { ok } = H
 
   // 글이 있던 블록 끝에 입력 → 실행 취소
   await fresh()
-  await page.click('.blk[data-id="b2"] .txt'); await page.keyboard.press('End'); await page.keyboard.type(' 추가'); await page.waitForTimeout(1200)
+  await page.click('.blk[data-id="b2"] .txt'); await page.keyboard.press('End'); await page.keyboard.type(' Add'); await page.waitForTimeout(1200)
   h = await html()
-  ok(h[1] === '끝 글 추가', 'append reaches model', h)
+  ok(h[1] === '끝 글 Add', 'append reaches model', h)
   await undo(); h = await html()
   ok(h[1] === '끝 글' && h[0] === '', 'existing text: undo after appending restores the original text', h)
 
@@ -74,8 +74,8 @@ const H = require('./lib/harness'), { ok } = H
   const q = () => T2.page.evaluate(() => { const b = window.offidia.doc().pages.find((p) => p.id === 'p-demo').blocks.find((b) => b.type === 'quote'); return b && b.html })
   const q0 = await q()
   ok(typeof q0 === 'string' && q0.length > 0, 'start doc: quote block present', q0)
-  await T2.page.locator('.blk[data-type="quote"] .txt').first().click(); await T2.page.keyboard.press('End'); await T2.page.keyboard.type(' 추가'); await T2.page.waitForTimeout(1200)
-  ok((await q()) === q0 + ' 추가', 'start doc: append reaches model', await q())
+  await T2.page.locator('.blk[data-type="quote"] .txt').first().click(); await T2.page.keyboard.press('End'); await T2.page.keyboard.type(' Add'); await T2.page.waitForTimeout(1200)
+  ok((await q()) === q0 + ' Add', 'start doc: append reaches model', await q())
   await T2.page.keyboard.press('Control+z'); await T2.page.waitForTimeout(100)
   ok((await q()) === q0, 'start doc: undo after appending restores the quote', await q())
 

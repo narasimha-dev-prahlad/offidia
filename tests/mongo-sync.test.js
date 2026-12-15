@@ -89,7 +89,7 @@ const apiText = async (p) => { const r = await fetch(base + p); return r.text() 
     ok(JSON.stringify(body).includes('MONGO-MARK-B'), 'conflict: losing page content survives in the version', body)
   }
   ok(await until(async () => JSON.stringify(await B.doc()).includes('MONGO-MARK-A')), 'sync: clean device silently reloads the new revision')
-  ok(!(await B.page.evaluate(() => { const b = document.querySelector('.banner'); return b && !b.hidden && b.textContent.includes('저장되지 않은') })), 'no prompt: no unsaved-changes banner in server mode')
+  ok(!(await B.page.evaluate(() => { const b = document.querySelector('.banner'); return b && !b.hidden && b.textContent.includes('save되지 않은') })), 'no prompt: no unsaved-changes banner in server mode')
 
   // ---- 4. 버전: 저장 → 서버 왕복 → 새로고침 → 복원 ----
   const snapId = await A.x(`window.offidia.history.save('${homeId}')`)

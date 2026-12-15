@@ -20,7 +20,7 @@ const T0 = '2026-01-02T03:04:05.000Z', T1E = '2026-02-03T04:05:06.000Z'
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const U = (n) => `${String(n).padStart(8, '0')}-0000-4000-8000-${String(n).padStart(12, '0')}`
 const dl = (id) => String(id).replace(/-/g, '')
-const KIM = U(900), LEE = U(901), GUEST = U(902), H1 = U(50) // 구성원: Kim · Lee는 작업 공간 구성원(GET /users), Guest는 손님(멘션 글자 · 댓글 표시 이름으로만 이름을 안다)
+const KIM = U(900), LEE = U(901), GUEST = U(902), H1 = U(50) // Members: Kim · Lee는 Task 공간 Members(GET /users), Guest는 손님(멘션 Text · Comment Show Name으로만 Name을 안다)
 
 // ---- 가짜 노션 작업 공간 ----
 const HOME = U(1), CHILD = U(2), COLPAGE = U(3), LOOSE = U(4)
@@ -196,14 +196,14 @@ V(DB_TASKS, DS_TASKS, 'By project', 'table', { group_by: { type: 'relation', pro
 V(DB_TASKS, DS_TASKS, 'Places', 'map', {})
 V(DB_TASKS, DS_TASKS, 'Plan', 'timeline', { date_property_id: 'du', preference: { zoom_level: 'week' }, show_table: true, table_properties: [{ property_id: 'st%3A', visible: true }, { property_id: 'title', visible: true }] })
 V(DB_PROJ, DS_PROJ, 'Projects', 'table', {})
-V(DB_PROJ, DS_TASKS, 'Tasks of projects', 'table', {}) // 다른 데이터베이스(Tasks)를 비추는 보기
+V(DB_PROJ, DS_TASKS, 'Tasks of projects', 'table', {}) // 다른 Databases(Tasks)를 비추는 Views
 V(DB_LINK, DS_TASKS, 'Open tasks', 'table', {}, { filter: { property: 'Status', status: { does_not_equal: 'Done' } }, sorts: [{ property: 'Name', direction: 'ascending' }] })
 V(DB_LINK, DS_PROJ, 'Project list', 'list', { properties: [{ property_id: 'tk', visible: true }] })
 V(DB_LINK2, DS_HIDDEN, 'Secret', 'table', {})
 V(DB_NOTES, DS_NOTES, 'All notes', 'table', {})
 const SEARCH = [PAGES[dl(HOME)], PAGES[dl(CHILD)], DSS[dl(DS_TASKS)], PAGES[dl(COLPAGE)], PAGES[dl(LOOSE)], ...ROWS_TASKS, DSS[dl(DS_PROJ)], ...ROWS_PROJ, DSS[dl(DS_GHOST)]]
 const ME = { object: 'user', id: U(800), type: 'bot', name: 'offidia import', bot: { owner: { type: 'workspace', workspace: true }, workspace_name: 'Test WS' } }
-const USERS = [ // 손님(GUEST)은 목록에 없다
+const USERS = [ // 손님(GUEST)은 List에 없다
   { object: 'user', id: KIM, type: 'person', name: 'Kim', avatar_url: 'https://example.com/kim.png', person: { email: 'kim@example.com' } },
   { object: 'user', id: LEE, type: 'person', name: 'Lee', avatar_url: null, person: { email: 'lee@example.com' } }, ME]
 // 댓글(GET /comments?block_id): 페이지 토론(답글 하나), 제목 블록의 토론(손님 · 첨부만 있는 답글), 행의 댓글. 블록 id로 물어야 블록 댓글이 온다
@@ -283,33 +283,33 @@ function fakeNotion() {
 
   // ---- 대화상자: 가져오기 › 노션에서… › 시크릿(틀림 → 다시) › 고르기 ----
   await ev('openImportDialog()')
-  await btn('노션에서').click()
+  await btn('From Notion').click()
   await page.waitForSelector('.modal .ni-token')
   ok(await page.$eval('.ni-keep', (e) => !e.checked), 'token dialog: remember is off by default')
   await page.fill('.ni-token', 'ntn_wrong')
-  await btn('다음').click()
+  await btn('Next').click()
   await page.waitForSelector('.modal .cl-keyerr')
-  ok(/시크릿/.test(await page.textContent('.modal .cl-keyerr')), 'wrong secret: dialog comes back with the reason', await page.textContent('.modal .cl-keyerr'))
+  ok(/secret/i.test(await page.textContent('.modal .cl-keyerr')), 'wrong secret: dialog comes back with the reason', await page.textContent('.modal .cl-keyerr'))
   eq('wrong secret: nothing remembered', await page.evaluate(() => localStorage.getItem('offidia:notion')), null)
   await page.fill('.ni-token', TOKEN)
   await page.check('.ni-keep')
   await page.press('.ni-token', 'Enter')
   await page.waitForSelector('.modal .ni-list')
   const items = await page.$$eval('.ni-item', (els) => els.map((e) => [e.querySelector('.ni-name').textContent, e.querySelector('.ni-kind').textContent]))
-  eq('pick: only top-level items (pages under blocks, rows and inline DBs are inside them)', items, [['Home', '페이지'], ['Loose', '페이지'], ['Projects', '데이터베이스']])
+  eq('pick: only top-level items (pages under blocks, rows and inline DBs are inside them)', items, [['Home', 'Page'], ['Loose', 'Page'], ['Projects', 'Database']])
   ok(/Test WS/.test(await page.textContent('.modal .ni-form')), 'pick: shows the workspace name')
   ok(N.log.some((x) => x.key === `GET /v1/blocks/${dl(col2.id)}`), 'scan: resolves a page whose parent is a column block')
-  await btn('가져오기').click()
-  await modalTitle('노션 가져오기 완료')
+  await btn('Import').click()
+  await modalTitle('Notion import complete')
   const summary = await page.textContent('.modal')
-  ok(/페이지 4개/.test(summary) && /데이터베이스 3개\(행 5개\)/.test(summary) && /파일 4개/.test(summary) && /구성원 3명/.test(summary) && /댓글 5개/.test(summary), 'summary: counts pages · databases · rows · files · members · comments', summary)
-  ok(/댓글 첨부 파일 1개/.test(summary) && !/사용자 정보 읽기 권한/.test(summary), 'summary: comment attachment not imported · no missing-capability note', summary)
+  ok(/4 pages/.test(summary) && /3 databases \(5 rows\)/.test(summary) && /4 files/.test(summary) && /3 members/.test(summary) && /5 comments/.test(summary), 'summary: counts pages · databases · rows · files · members · comments', summary)
+  ok(/1 comment attachment was not imported/.test(summary) && !/cannot read user information/.test(summary), 'summary: comment attachment not imported · no missing-capability note', summary)
   ok(/form/.test(summary) && /expired\.bin/.test(summary) && /Btn/.test(summary), 'summary: lists skipped block · failed file · button property', summary)
-  ok(/노션 기본 아이콘 2개/.test(summary) && /qqzx-blorp/.test(summary), 'summary: counts native icons and lists the one with no match', summary)
-  ok(/Places.*map 보기는 표 보기로/.test(summary) && /Board.*옮기지 못한 조건이 있습니다\(필터\)/.test(summary), 'summary: view type fallback · dropped filter condition', summary)
-  ok(/Tasks of projects.*다른 데이터베이스를 보여 주는 보기/.test(summary), 'summary: a view of another database inside a database is listed', summary)
-  ok(/Child › 링크된 보기 — 원본 데이터베이스를 읽지 못했습니다/.test(summary), 'summary: linked view whose source is not shared', summary)
-  await btn('확인').click()
+  ok(/2 built-in Notion icons were replaced/.test(summary) && /qqzx-blorp/.test(summary), 'summary: counts native icons and lists the one with no match', summary)
+  ok(/Tasks › View “Places” — Notion's map view was imported as a Table view/.test(summary) && /Some conditions of Tasks › View “Board” couldn't be imported \(Filter\)/.test(summary), 'summary: view type fallback · dropped filter condition', summary)
+  ok(/Projects › View “Tasks of projects” — views that show another database couldn't be imported/.test(summary), 'summary: a view of another database inside a database is listed', summary)
+  ok(/Child › Linked view — couldn't read the source database/.test(summary), 'summary: linked view whose source is not shared', summary)
+  await btn('OK').click()
 
   // ---- 요청 ----
   const api = N.log.filter((x) => !x.key.startsWith('S3 '))
@@ -437,7 +437,7 @@ function fakeNotion() {
   const thr = (p) => (p.comments || []).map((t) => [t.block || '', t.items.map((c) => [c.text, c.by, c.created])])
   eq('comments: page discussion with its reply in time order · heading block discussion (guest, attachment only)', thr(home),
     [['', [['Looks good', who('Kim').id, '2026-01-03T00:00:00.000Z'], ['Thanks!', who('Lee').id, '2026-01-04T00:00:00.000Z']]],
-      [h1.id, [['Rename this?', who('Guest').id, '2026-01-05T00:00:00.000Z'], ['(첨부 파일)', who('Kim').id, '2026-01-06T00:00:00.000Z']]]])
+      [h1.id, [['Rename this?', who('Guest').id, '2026-01-05T00:00:00.000Z'], ['(attachment)', who('Kim').id, '2026-01-06T00:00:00.000Z']]]])
   eq('comments: on a database row', thr(r1), [['', [['Row note', who('Lee').id, '2026-01-07T00:00:00.000Z']]]])
   ok(N.log.some((x) => x.key === 'GET /v1/comments') && !thr(child).length, 'comments: asked per page and block · none where Notion has none')
 
@@ -460,7 +460,7 @@ function fakeNotion() {
   await page.evaluate((id) => { location.hash = '#p/' + id }, tasks.id)
   await page.waitForTimeout(300)
   ok(await page.evaluate(() => document.querySelectorAll('.db-table .db-tr[data-row]').length === 2), 'render: the first view filters its rows (due after a week ago or not done)', await page.evaluate(() => document.querySelectorAll('.db-table .db-tr[data-row]').length))
-  ok(/1주 전/.test(await page.evaluate(() => document.querySelector('.db').textContent)), 'render: the relative date shows in the filter bar')
+  ok(await page.evaluate(() => [...document.querySelectorAll('.db-chip')].some((e) => /1 week ago/.test(e.title + ' ' + e.textContent))), 'render: the relative date shows in the filter bar')
   ok(await page.evaluate(() => [...document.querySelectorAll('.db-table .db-tr[data-row] .person .pn')].some((s) => s.textContent === 'Kim')), 'render: person cells show the member chip')
   await page.evaluate((id) => { location.hash = '#p/' + id }, child.id)
   await page.waitForTimeout(300)
@@ -474,11 +474,11 @@ function fakeNotion() {
   eq('linked view: the tab is found under its own source', await page.evaluate(({ db, v }) => [!!window.__ev(`viewOf(${JSON.stringify(db)}, ${JSON.stringify(v)})`), window.__ev(`dbAllViews(dbPageOf(${JSON.stringify(db)})).some((x) => x.id === ${JSON.stringify(v)})`), window.__ev(`viewKey(${JSON.stringify(db)}, ${JSON.stringify(v)})`)], { db: projects.id, v: plId }),
     [true, true, lks[0].id])
   await page.click('.blocks .db[data-lk] .db-tab.add')
-  await page.click('.menu .item:has-text("보드")')
+  await page.click('.menu .item:has-text("Board")')
   await page.waitForTimeout(200)
   const added = (await doc()).pages.find((p) => p.id === child.id).blocks.find((b) => b.id === lks[0].id).views
   eq('linked view: a view added on that tab gets its source', added.map((v) => [v.type, v.db || null]), [['table', null], ['list', projects.id], ['board', projects.id]])
-  eq('render: the added tab shows that source', (await lkState())[0].slice(0, 3), [projects.id, 'Projects', ['Open tasks', 'Project list', '*보드']])
+  eq('render: the added tab shows that source', (await lkState())[0].slice(0, 3), [projects.id, 'Projects', ['Open tasks', 'Project list', '*Board']])
   await page.keyboard.press('Control+z'); await page.waitForTimeout(200)
   await page.click('.blocks .db[data-lk] .db-tab[data-view]:first-child')
   await page.waitForTimeout(200)
@@ -490,7 +490,7 @@ function fakeNotion() {
   await ev('void notionImportFlow()')
   await page.waitForSelector('.modal .ni-token')
   eq('secret: next time the dialog is filled in', await page.evaluate(() => [document.querySelector('.ni-token').value, document.querySelector('.ni-keep').checked]), [TOKEN, true])
-  await btn('취소').click()
+  await btn('Cancel').click()
 
   // ---- 실행 취소 한 번 ----
   await page.evaluate(() => document.activeElement && document.activeElement.blur())
@@ -503,8 +503,8 @@ function fakeNotion() {
   const homeId = home.id
   const pApi = page.evaluate(({ tok, id, parent }) => window.offidia.importNotion({ token: tok, only: [id], parent }), { tok: TOKEN, id: LOOSE, parent: homeId })
   await page.evaluate((id) => { location.hash = '#p/' + id }, homeId)
-  await modalTitle('노션 가져오기 완료')
-  await btn('확인').click()
+  await modalTitle('Notion import complete')
+  await btn('OK').click()
   const res = await pApi
   ok(res && res.pages === 1 && res.databases === 0 && res.icons === 1 && res.requests > 0, 'api: importNotion({ only }) imports just that page', res)
   const d2 = await doc(), looses = d2.pages.filter((p) => p.title === 'Loose')
@@ -517,16 +517,16 @@ function fakeNotion() {
   // 남은 시간: 페이지(10초씩) · 행(1초씩) 따로 잰 평균 × 남은 수. 끝날 시각은 천천히 따라가고 글은 3초마다
   const TC = await page.evaluate(() => new Date(2026, 0, 1, 15, 0).getTime())
   await ev(`window.__eta = { n: 20, est: 70, estK: { page: 30, row: 40 }, nK: { page: 10, row: 10 }, rate: { page: [100000, 10], row: [10000, 10] }, replayed: 0, eta: { end: 0, at: 0, shown: 0, text: '' } }`)
-  const clock = (ms) => page.evaluate((t) => new Date(t).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' }), ms)
-  eq('eta: pages and rows are timed apart → time left and clock time', await ev(`notionEta(window.__eta, ${TC})`), `20 / 70개 · 남은 시간 약 4분 · ${await clock(TC + 230000)}쯤 끝남`)
+  const clock = (ms) => page.evaluate((t) => new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }), ms)
+  eq('eta: pages and rows are timed apart → time left and clock time', await ev(`notionEta(window.__eta, ${TC})`), `20 / 70 · About 4 min left · done around ${await clock(TC + 230000)}`)
   await ev('window.__eta.rate.row = [100000, 10]') // 행이 갑자기 열 배 느려짐 → 목표는 20 × 10초 + 30 × 10초 ≈ 8분
-  eq('eta: the text holds for 3 seconds', await ev(`notionEta(window.__eta, ${TC + 1000})`), `20 / 70개 · 남은 시간 약 4분 · ${await clock(TC + 230000)}쯤 끝남`)
-  ok(/남은 시간 약 4분 · /.test(await ev(`notionEta(window.__eta, ${TC + 3000})`)), 'eta: a sudden change does not jump the estimate at once', await ev('window.__eta.eta.text'))
-  ok(/남은 시간 약 8분 · /.test(await ev(`notionEta(window.__eta, ${TC + 300000})`)), 'eta: it settles on the new pace', await ev('window.__eta.eta.text'))
-  eq('eta: too few items yet', await ev('notionEta({ n: 3, est: 9, estK: { page: 9, row: 0 }, nK: { page: 3, row: 0 }, rate: { page: [3, 2], row: [0, 0] }, replayed: 0, eta: {} })'), '3 / 9개 · 남은 시간을 재는 중…')
-  eq('eta: while reusing saved responses', await ev('notionEta({ n: 3, est: 9, estK: { page: 9, row: 0 }, nK: { page: 3, row: 0 }, rate: { page: [0, 0], row: [0, 0] }, replayed: 40, eta: {} })'), '3 / 9개 · 읽어 둔 응답 40개를 다시 쓰는 중(이어서 가져오기)')
-  eq('eta: past the estimate', await ev('notionEta({ n: 12, est: 9, rate: { page: [0, 0], row: [0, 0] }, replayed: 0, eta: {} })'), '12 / 12개 · 거의 다 읽었습니다')
-  eq('eta: durations are rounded more when long', await ev('[20000, 5, 23, 90, 125, 120].map((m) => notionDur(m > 1000 ? m : m * 60000))'), ['1분 안', '5분', '25분', '1시간 30분', '2시간 10분', '2시간'])
+  eq('eta: the text holds for 3 seconds', await ev(`notionEta(window.__eta, ${TC + 1000})`), `20 / 70 · About 4 min left · done around ${await clock(TC + 230000)}`)
+  ok(/About 4 min left · /.test(await ev(`notionEta(window.__eta, ${TC + 3000})`)), 'eta: a sudden change does not jump the estimate at once', await ev('window.__eta.eta.text'))
+  ok(/About 8 min left · /.test(await ev(`notionEta(window.__eta, ${TC + 300000})`)), 'eta: it settles on the new pace', await ev('window.__eta.eta.text'))
+  eq('eta: too few items yet', await ev('notionEta({ n: 3, est: 9, estK: { page: 9, row: 0 }, nK: { page: 3, row: 0 }, rate: { page: [3, 2], row: [0, 0] }, replayed: 0, eta: {} })'), '3 / 9 · Estimating time left…')
+  eq('eta: while reusing saved responses', await ev('notionEta({ n: 3, est: 9, estK: { page: 9, row: 0 }, nK: { page: 3, row: 0 }, rate: { page: [0, 0], row: [0, 0] }, replayed: 40, eta: {} })'), '3 / 9 · Reusing 40 saved responses (resuming)')
+  eq('eta: past the estimate', await ev('notionEta({ n: 12, est: 9, rate: { page: [0, 0], row: [0, 0] }, replayed: 0, eta: {} })'), '12 / 12 · Almost done reading')
+  eq('eta: durations are rounded more when long', await ev('[20000, 5, 23, 90, 125, 120].map((m) => notionDur(m > 1000 ? m : m * 60000))'), ['under a minute', '5 min', '25 min', '1 h 30 min', '2 h 10 min', '2 h'])
   const staleCase = (exp, files) => ev(`notionStale({ results: [{ image: { file: { url: 'https://s3.example/x.png?sig=1', expiry_time: '${exp}' } } }] }, new Set(${JSON.stringify(files)}))`)
   eq('resume: a saved response with an expired file link is asked again unless that file was saved', [await staleCase('2000-01-01T00:00:00Z', []), await staleCase('2000-01-01T00:00:00Z', ['https://s3.example/x.png']), await staleCase('2999-01-01T00:00:00Z', [])], [true, false, false])
 
@@ -549,15 +549,15 @@ function fakeNotion() {
   N.delay.set(QKEY, 3000)
   let mark = N.log.length
   const pCancel = page.evaluate(({ tok, id }) => window.offidia.importNotion({ token: tok, only: [id] }), { tok: TOKEN, id: HOME })
-  await page.waitForFunction(() => [...document.querySelectorAll('.modal h2')].some((h) => h.textContent === '노션에서 가져오는 중'))
+  await page.waitForFunction(() => [...document.querySelectorAll('.modal h2')].some((h) => h.textContent === 'Importing from Notion'))
   for (let i = 0; i < 200 && !N.log.slice(mark).some((x) => x.key === QKEY); i++) await sleep(25)
   const eta = await page.evaluate(() => (document.querySelector('.modal .x-eta') || {}).textContent || '')
-  ok(/^\d+ \/ 8개 · /.test(eta), 'eta: shown under the bar, counting the pages · data sources · rows under the picked page (8)', eta)
-  ok(await btn('중단').count() === 1, 'stop: the button says stop (resumable)')
-  await btn('중단').click()
+  ok(/^\d+ \/ 8 · /.test(eta), 'eta: shown under the bar, counting the pages · data sources · rows under the picked page (8)', eta)
+  ok(await btn('Stop').count() === 1, 'stop: the button says stop (resumable)')
+  await btn('Stop').click()
   eq('stop: importNotion resolves null', await pCancel, null)
   eq('stop: document unchanged', (await doc()).pages.length, n2)
-  ok(/중단.*이어서/.test(await toastText()), 'stop: says it can resume', await toastText())
+  ok(/stopped.*resume/.test(await toastText()), 'stop: says it can resume', await toastText())
   ok(!(await page.$('.modal-back')), 'stop: no dialog left open')
   const kept = await idbCount()
   ok(kept && kept.run === 1 && kept.res > 10 && kept.file >= 2, 'stop: responses · files · the run are kept in IndexedDB', kept)
@@ -566,24 +566,24 @@ function fakeNotion() {
 
   // ---- 고르기 화면: 지난번 가져오기를 되살린다(시작하지 않고 닫아도 남는다) ----
   await ev('openImportDialog()')
-  await btn('노션에서').click()
+  await btn('From Notion').click()
   await page.waitForSelector('.modal .ni-token')
   await page.press('.ni-token', 'Enter')
   await page.waitForSelector('.modal .ni-list')
   const again = await page.evaluate(() => [document.querySelector('.ni-again') ? document.querySelector('.ni-again').textContent : '', !!(document.querySelector('.ni-resume') || {}).checked,
     [...document.querySelectorAll('.ni-item input')].map((x) => x.checked)])
-  ok(/중단한 가져오기가 있습니다/.test(again[0]) && /\d+ \/ 8개까지 읽었습니다/.test(again[0]) && /읽어 둔 응답 \d+개 · 파일 \d+개/.test(again[0]), 'pick: tells about the stopped import and how far it got', again[0])
+  ok(/An import stopped on/.test(again[0]) && /\d+ of 8 items were read/.test(again[0]) && /\d+ saved responses and \d+ files/.test(again[0]), 'pick: tells about the stopped import and how far it got', again[0])
   eq('pick: resume is on, and the stopped import\'s items are picked', [again[1], again[2]], [true, [true, false, false]])
-  await btn('취소').click()
+  await btn('Cancel').click()
   eq('pick: closing it keeps what was read', (await idbCount()).run, 1)
 
   // ---- 이어서 가져오기 ----
   mark = N.log.length
   const pRes = page.evaluate(({ tok, id }) => window.offidia.importNotion({ token: tok, only: [id] }), { tok: TOKEN, id: HOME })
-  await modalTitle('노션 가져오기 완료')
-  await btn('확인').click()
+  await modalTitle('Notion import complete')
+  await btn('OK').click()
   const resumed = await pRes, resumedApi = apiSince(mark)
-  const viewKeys = firstRun.filter((k) => /^GET \/v1\/views\/\w/.test(k)) // 보기 하나씩(목록은 로그 키에 데이터베이스 id가 없어 뺀다)
+  const viewKeys = firstRun.filter((k) => /^GET \/v1\/views\/\w/.test(k)) // Views 하나씩(List은 로그 키에 Databases id가 없어 뺀다)
   ok(viewKeys.length >= 7 && viewKeys.every((k) => !resumedApi.includes(k)), 'resume: what was read before the stop is not asked again', viewKeys.filter((k) => resumedApi.includes(k)))
   ok(resumedApi.includes(QKEY), 'resume: goes on from where it stopped')
   for (let i = 0; i < 40 && (await idbCount()).res; i++) await sleep(50)
@@ -592,8 +592,8 @@ function fakeNotion() {
   // ---- 처음부터 다시: 결과가 같다 ----
   mark = N.log.length
   const pFresh = page.evaluate(({ tok, id }) => window.offidia.importNotion({ token: tok, only: [id] }), { tok: TOKEN, id: HOME })
-  await modalTitle('노션 가져오기 완료')
-  await btn('확인').click()
+  await modalTitle('Notion import complete')
+  await btn('OK').click()
   const fresh = await pFresh, freshApi = apiSince(mark)
   ok(resumedApi.length < freshApi.length - 10, 'resume: far fewer Notion requests than a full import', [resumedApi.length, freshApi.length])
   const counts = (r) => r && [r.pages, r.databases, r.rows, r.files, r.icons, r.skipped.length]
@@ -608,7 +608,7 @@ function fakeNotion() {
   const nBefore = (await doc()).pages.length
   N.delay.set(QKEY, 2500)
   const pFold = page.evaluate(({ tok, id }) => window.offidia.importNotion({ token: tok, only: [id] }), { tok: TOKEN, id: HOME })
-  await page.waitForFunction(() => [...document.querySelectorAll('.modal h2')].some((h) => h.textContent === '노션에서 가져오는 중'))
+  await page.waitForFunction(() => [...document.querySelectorAll('.modal h2')].some((h) => h.textContent === 'Importing from Notion'))
   await page.click('.modal .imp-fold')
   ok(!(await page.$('.modal-back')) && await page.isVisible('.imp-pill'), 'fold: the window becomes a small bar and the document is usable')
   eq('fold: a second import while one runs is refused and shows the running one', await page.evaluate((tok) => window.offidia.importNotion({ token: tok }), TOKEN), null)
@@ -642,8 +642,8 @@ function fakeNotion() {
   const folded = await pFold
   eq('fold: importNotion resolves when done, with the same result', counts(folded), counts(fresh))
   await page.click('.imp-pill .imp-main')
-  await modalTitle('노션 가져오기 완료')
-  await btn('열기').click()
+  await modalTitle('Notion import complete')
+  await btn('Open').click()
   await page.waitForTimeout(200)
   const at = await page.evaluate(() => location.hash.slice(3))
   ok(at !== homeId && (await doc()).pages.find((p) => p.id === at && p.title === 'Home'), 'fold: the result lets you open the imported page', at)

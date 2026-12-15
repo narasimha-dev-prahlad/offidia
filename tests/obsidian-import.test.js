@@ -7,7 +7,7 @@ const H = require('./lib/harness'), { ok, eq } = H
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
 const b64 = (s) => Buffer.from(s).toString('base64')
 const HOME = `---
-aliases: [시작, Start]
+aliases: [Starts with, Start]
 tags: [a]
 ---
 # Welcome
@@ -17,7 +17,7 @@ Code \`[[not a link]]\` and \`==not==\`.
 
 > [!warning] 조심
 > 첫 줄 **굵게**
-> - 목록 하나
+> - List 하나
 > > [!tip]
 > > 안쪽 팁
 
@@ -26,7 +26,7 @@ Code \`[[not a link]]\` and \`==not==\`.
 
 > [!info]
 
-> 그냥 인용
+> 그냥 Quote
 
 Text with image ![[pic.png|120]] inline.
 ![[pic.png]]
@@ -54,7 +54,7 @@ const VAULT = {
   'Vault/.obsidian/workspace.json': b64('{}'),
   'Vault/.trash/Old.md': b64('# Old'),
   'Vault/Home.md': b64(HOME),
-  'Vault/Beta.md': b64('# Beta\nBeta body links back to [[Start|처음]].'),
+  'Vault/Beta.md': b64('# Beta\nBeta body links back to [[Start|Earliest]].'),
   'Vault/Projects/Projects.md': b64('Projects index: [[Alpha]]'),
   'Vault/Projects/Alpha.md': b64('# Different heading\nalpha body\n\n![[attachments/pic.png]]'),
   'Vault/Projects/Sub/Gamma.md': b64('Gamma finds [[Alpha]] by name.'),
@@ -72,8 +72,8 @@ const VAULT = {
   const { page } = T
   const ev = (s) => page.evaluate((x) => window.__ev(x), s)
   const doc = () => page.evaluate(() => window.offidia.doc())
-  // 가져오기 결과 창이 뜨면 "확인"을 눌러 닫는다
-  const closer = () => page.evaluate(() => { window.__closer = setInterval(() => { const b = [...document.querySelectorAll('.modal .acts button')].find((x) => x.textContent === '확인'); if (b) b.click() }, 50) })
+  // 가져오기 결과 창이 뜨면 "OK"을 눌러 닫는다
+  const closer = () => page.evaluate(() => { window.__closer = setInterval(() => { const b = [...document.querySelectorAll('.modal .acts button')].find((x) => x.textContent === 'OK'); if (b) b.click() }, 50) })
   await closer()
   const n0 = (await doc()).pages.length
 
@@ -88,8 +88,8 @@ const VAULT = {
   }, VAULT)
   eq('folder: counts (the chosen folder is a page too)', r1 && [r1.pages, r1.images, r1.files, r1.obsidian], [9, 1, 2, true])
   const sk = (r1 && r1.skipped) || []
-  ok(sk.length === 3 && sk.some((s) => /Board\.canvas — 옵시디언 캔버스는/.test(s)) && sk.some((s) => /Drawing\.excalidraw\.md — Excalidraw/.test(s)) &&
-    sk.some((s) => /^첨부 1개는 .*unused\.bin$/.test(s)), 'folder: canvas · Excalidraw · unused attachment are reported, .obsidian/.trash silently skipped', sk)
+  ok(sk.length === 3 && sk.some((s) => /Board\.canvas — Obsidian canvases could not be imported/.test(s)) && sk.some((s) => /Drawing\.excalidraw\.md — Excalidraw drawings can't be imported/.test(s)) &&
+    sk.some((s) => /^1 attachments aren't used by any note and were not imported: .*unused\.bin$/.test(s)), 'folder: canvas · Excalidraw · unused attachment are reported, .obsidian/.trash silently skipped', sk)
   const d1 = await doc()
   const fresh = d1.pages.slice(n0)
   const P = (t) => fresh.find((p) => p.title === t)
@@ -112,11 +112,11 @@ const VAULT = {
   const c1 = B[call]
   eq('callout: icon · color · title', [c1.icon, c1.color, c1.html], ['icon:triangle-exclamation-point:orange', 'orange_bg', '<b>조심</b>'])
   eq('callout: body is indented under it (nested callout without a title takes its first line)', B.slice(call + 1, call + 4).map((b) => [b.type, b.indent || 0, b.html, b.icon || '']),
-    [['p', 1, '첫 줄 <b>굵게</b>', ''], ['bullet', 1, '목록 하나', ''], ['callout', 1, '안쪽 팁', 'icon:flame:green']])
+    [['p', 1, '첫 줄 <b>굵게</b>', ''], ['bullet', 1, 'List 하나', ''], ['callout', 1, '안쪽 팁', 'icon:flame:green']])
   const c2 = B[call + 4], c3 = B[call + 6]
   eq('callout: folded marker, alias type, empty body', [c2.type, c2.icon, c2.html, B[call + 5].html, B[call + 5].indent, c3.type, c3.icon, c3.html],
     ['callout', 'icon:circle-question-mark:yellow', '<b>접힌 질문</b>', '답변', 1, 'callout', 'icon:info:blue', 'Info'])
-  eq('plain quote stays a quote', [B[call + 7].type, B[call + 7].html], ['quote', '그냥 인용'])
+  eq('plain quote stays a quote', [B[call + 7].type, B[call + 7].html], ['quote', '그냥 Quote'])
   const rest = B.slice(call + 8)
   eq('embeds: inline image is split out, width, pdf, audio, note embeds → mentions', rest.slice(0, 9).map((b) => b.type), ['p', 'image', 'p', 'image', 'pdf', 'audio', 'p', 'p', 'code'])
   const img = rest[1], img2 = rest[3], pdf = rest[4], mp3 = rest[5]
@@ -201,8 +201,8 @@ const VAULT = {
   await page.evaluate(() => clearInterval(window.__closer))
   await ev('openImportDialog()')
   await page.waitForSelector('.modal .acts')
-  ok(await page.evaluate(() => [...document.querySelectorAll('.modal .acts button')].some((b) => b.textContent === '폴더 선택…') && /옵시디언 볼트/.test(document.querySelector('.modal').textContent)), 'dialog: folder button and Obsidian line')
-  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('.modal .acts button:has-text("폴더 선택…")')])
+  ok(await page.evaluate(() => [...document.querySelectorAll('.modal .acts button')].some((b) => b.textContent === 'Choose folder…') && /Obsidian vault/.test(document.querySelector('.modal').textContent)), 'dialog: folder button and Obsidian line')
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('.modal .acts button:has-text("Choose folder…")')])
   ok(await chooser.element().evaluate((el) => el.hasAttribute('webkitdirectory') && el.webkitdirectory), 'dialog: folder picker opens a directory chooser')
 
   ok(!T.errs.length, 'no console errors', T.errs.slice(0, 5))

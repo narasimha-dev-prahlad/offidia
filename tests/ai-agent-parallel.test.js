@@ -16,9 +16,9 @@ const H = require('./lib/harness'), { ok, eq } = H
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors })
     const body = JSON.parse(req.postData() || '{}')
     reqs.push(body)
-    let r = queue[0] || { text: '(대본 없음)' }
+    let r = queue[0] || { text: '(대본 None)' }
     if (r.error && (!r.ifTools || body.tools)) { queue.shift(); return route.fulfill({ status: r.error[0], headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify({ error: { message: r.error[1] } }) }) }
-    if (r.error) { queue.shift(); r = queue[0] || { text: '(대본 없음)' } }
+    if (r.error) { queue.shift(); r = queue[0] || { text: '(대본 None)' } }
     queue.shift()
     const calls = (r.calls || []).map(([name, args]) => ({ id: 'call_' + ++seq, name, args: JSON.stringify(args) }))
     let sse = ''
@@ -41,10 +41,10 @@ const H = require('./lib/harness'), { ok, eq } = H
   // ---- 1. 한 턴의 여러 읽기 호출(검색 + 다른 오프셋으로 읽기 둘) → 한 번만 더 묻고 결과가 순서대로 짝지어진다 ----
   const n1 = reqs.length
   queue = [
-    { calls: [['search_pages', { query: '시작' }], ['read_page', { page_id: 'p-start', offset: 0 }], ['read_page', { page_id: 'p-start', offset: 2 }]] },
+    { calls: [['search_pages', { query: 'Starts with' }], ['read_page', { page_id: 'p-start', offset: 0 }], ['read_page', { page_id: 'p-start', offset: 2 }]] },
     { text: '찾았습니다.' },
   ]
-  await send('시작 페이지를 찾아서 읽어 봐')
+  await send('Starts with Page를 찾아서 읽어 봐')
   await idle()
   eq('batch: three reads in one turn, one follow-up request', reqs.length, n1 + 2)
   ok(reqs[n1].parallel_tool_calls === true, 'batch: parallel_tool_calls sent', reqs[n1].parallel_tool_calls)
@@ -59,22 +59,22 @@ const H = require('./lib/harness'), { ok, eq } = H
   queue = [
     { error: [400, "'parallel_tool_calls' is not supported with this model."], ifTools: true },
     { calls: [['list_pages', {}]] },
-    { text: '목록을 봤습니다.' },
+    { text: 'List을 봤습니다.' },
   ]
-  await send('페이지 목록 보여 줘')
+  await send('Page List 보여 줘')
   await idle()
   eq('parallel reject: resent without flag, loop continues', reqs.length, n2 + 3)
   ok((reqs[n2] || {}).parallel_tool_calls === true && (reqs[n2 + 1] || {}).parallel_tool_calls === undefined && !!(reqs[n2 + 1] || {}).tools, 'parallel reject: retry drops only parallel_tool_calls, keeps tools', [(reqs[n2] || {}).parallel_tool_calls, (reqs[n2 + 1] || {}).parallel_tool_calls])
-  ok(/목록을 봤습니다/.test(await page.locator('.ai-a:last-child .ai-md').last().textContent()), 'parallel reject: final answer shown')
+  ok(/List을 봤습니다/.test(await page.locator('.ai-a:last-child .ai-md').last().textContent()), 'parallel reject: final answer shown')
 
   // ---- 3. 같은 턴의 쓰기 둘: 거부하면 둘째는 건너뛰고(실행 금지) 이어 묻지 않는다 ----
   const firstBlock = await ev("pageById('p-start').blocks[0].id")
   const before3 = await ev("blockPlain(pageById('p-start').blocks[0])")
   const n3 = reqs.length
-  queue = [{ calls: [['update_block', { page_id: 'p-start', block_id: firstBlock, markdown: '## 바뀐 제목' }], ['delete_page', { page_id: 'p-start' }]] }]
-  await send('제목 바꾸고 이 페이지 지워 줘')
+  queue = [{ calls: [['update_block', { page_id: 'p-start', block_id: firstBlock, markdown: '## 바뀐 Title' }], ['delete_page', { page_id: 'p-start' }]] }]
+  await send('Title 바꾸고 이 Page 지워 줘')
   await page.waitForSelector('.ai-ask')
-  await page.click('.ai-ask-b:has-text("거부")')
+  await page.click('.ai-ask-b:has-text("Deny")')
   await idle()
   const steps3 = await stepTexts()
   ok(steps3.length === 2 && /^denied/.test(steps3[0]) && /^skipped/.test(steps3[1]), 'segment: denied write skips later write in same turn', steps3)
@@ -88,29 +88,29 @@ const H = require('./lib/harness'), { ok, eq } = H
     { calls: Array.from({ length: 12 }, (_, i) => ['read_page', { page_id: 'p-start', offset: i }]) },
     { text: '다 읽었습니다.' },
   ]
-  await send('페이지를 끝까지 읽어 봐')
+  await send('Page를 끝까지 읽어 봐')
   await idle()
   eq('chunk: 12 reads, one follow-up request', reqs.length, n4 + 2)
   const asst4 = [...reqs[n4 + 1].messages].reverse().find((m) => m.role === 'assistant' && m.tool_calls)
   const tm4 = toolMsgs(reqs[n4 + 1]).slice(-12)
   eq('chunk: all 12 paired in order', tm4.map((t) => t.id), asst4.tool_calls.map((c) => c.id))
-  ok(tm4.every((t) => t.r.title === '시작하기'), 'chunk: every read returned the page')
+  ok(tm4.every((t) => t.r.title === 'Getting started'), 'chunk: every read returned the page')
 
   // ---- 5. 읽기 → 쓰기 한 턴: 읽기가 먼저 끝난 뒤 묻고, 둘 다 순서대로 기록된다 ----
   const blk5 = await ev("pageById('p-start').blocks[0].id")
   const n5 = reqs.length
   queue = [
-    { calls: [['read_page', { page_id: 'p-start' }], ['update_block', { page_id: 'p-start', block_id: blk5, markdown: '## 바뀐 제목' }]] },
+    { calls: [['read_page', { page_id: 'p-start' }], ['update_block', { page_id: 'p-start', block_id: blk5, markdown: '## 바뀐 Title' }]] },
     { text: '바꿨습니다.' },
   ]
-  await send('읽고 나서 제목을 바꿔 줘')
+  await send('읽고 나서 Title을 바꿔 줘')
   await page.waitForSelector('.ai-ask')
   await page.keyboard.press('Enter')
   await idle()
   eq('order: read+write in one turn, one follow-up', reqs.length, n5 + 2)
   const tm5 = toolMsgs(reqs[n5 + 1]).slice(-2)
-  ok(tm5.length === 2 && tm5[0].r.title === '시작하기' && tm5[1].r.ok === true, 'order: read result before write result, both applied', tm5.map((t) => t.r.title || t.r.ok))
-  eq('order: block changed', await ev("blockPlain(pageById('p-start').blocks[0])"), '바뀐 제목')
+  ok(tm5.length === 2 && tm5[0].r.title === 'Getting started' && tm5[1].r.ok === true, 'order: read result before write result, both applied', tm5.map((t) => t.r.title || t.r.ok))
+  eq('order: block changed', await ev("blockPlain(pageById('p-start').blocks[0])"), '바뀐 Title')
 
   // ---- 6. 거부하며 말 남기기: 그 턴은 건너뛰되 루프는 이어진다(go=true) ----
   const n6 = reqs.length
@@ -118,16 +118,16 @@ const H = require('./lib/harness'), { ok, eq } = H
     { calls: [['update_block', { page_id: 'p-start', block_id: blk5, markdown: '## 또 바꾸기' }]] },
     { text: '알겠습니다. 그대로 두겠습니다.' },
   ]
-  await send('제목을 또 바꿔 줘')
+  await send('Title을 또 바꿔 줘')
   await page.waitForSelector('.ai-ask')
   await page.click('.ai-input')
-  await page.keyboard.type('제목은 그대로 둬')
+  await page.keyboard.type('Title은 그대로 둬')
   await page.keyboard.press('Enter')
   await idle()
   eq('deny-feedback: loop continues to the model', reqs.length, n6 + 2)
   const den6 = toolMsgs(reqs[n6 + 1]).pop()
-  ok(den6.r.ok === false && den6.r.denied === true && /제목은 그대로 둬/.test(den6.r.message), 'deny-feedback: feedback sent as tool result', den6.r)
-  eq('deny-feedback: block unchanged', await ev("blockPlain(pageById('p-start').blocks[0])"), '바뀐 제목')
+  ok(den6.r.ok === false && den6.r.denied === true && /Title은 그대로 둬/.test(den6.r.message), 'deny-feedback: feedback sent as tool result', den6.r)
+  eq('deny-feedback: block unchanged', await ev("blockPlain(pageById('p-start').blocks[0])"), '바뀐 Title')
 
   ok(!errs.length, 'no console errors', errs.slice(0, 5))
   await H.closeAll(); process.exit(H.fails() ? 1 : 0)

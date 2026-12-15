@@ -19,21 +19,21 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
   await page.evaluate(() => {
     const B = (id, type, html, extra) => Object.assign({ id, type }, html != null ? { html } : {}, extra || {})
     window.offidia.loadDoc({ format: window.offidia.doc().format, version: 1, title: '테스트', home: 'p-start', pages: [
-      { id: 'p-start', title: '시작하기', icon: '👋', parent: null, blocks: [B('s1', 'p', '첫 줄'), B('s2', 'p', '둘째 줄')] },
-      { id: 'p-demo', title: '블록 둘러보기', icon: '🧩', parent: 'p-start', blocks: [B('d1', 'p', '<b>굵게</b>'), B('d2', 'quote', '단순한 것이 오래 간다.'), { id: 'd3', type: 'database', db: 'p-books' }] },
-      { id: 'p-books', title: '읽을 책', icon: '', parent: 'p-demo', blocks: [], db: {
+      { id: 'p-start', title: 'Getting started', icon: '👋', parent: null, blocks: [B('s1', 'p', '첫 줄'), B('s2', 'p', 'Second 줄')] },
+      { id: 'p-demo', title: 'Block tour', icon: '🧩', parent: 'p-start', blocks: [B('d1', 'p', '<b>굵게</b>'), B('d2', 'quote', 'Simple things last.'), { id: 'd3', type: 'database', db: 'p-books' }] },
+      { id: 'p-books', title: 'Books to read', icon: '', parent: 'p-demo', blocks: [], db: {
         props: [
-          { id: 'title', name: '이름', type: 'title' },
-          { id: 'c-state', name: '상태', type: 'status', options: [{ id: 'o-todo', name: '읽을 예정', color: 'default' }, { id: 'o-doing', name: '읽는 중', color: 'blue' }, { id: 'o-done', name: '다 읽음', color: 'green' }] },
-          { id: 'c-tags', name: '분야', type: 'multi_select', options: [{ id: 'o-sci', name: '과학', color: 'purple' }, { id: 'o-essay', name: '에세이', color: 'orange' }, { id: 'o-dev', name: '개발', color: 'blue' }] },
-          { id: 'c-score', name: '평점', type: 'number' },
-          { id: 'c-date', name: '시작한 날', type: 'date' },
+          { id: 'title', name: 'Name', type: 'title' },
+          { id: 'c-state', name: 'Status', type: 'status', options: [{ id: 'o-todo', name: 'To read', color: 'default' }, { id: 'o-doing', name: 'Reading', color: 'blue' }, { id: 'o-done', name: 'Finished', color: 'green' }] },
+          { id: 'c-tags', name: 'Genre', type: 'multi_select', options: [{ id: 'o-sci', name: 'Science', color: 'purple' }, { id: 'o-essay', name: 'Essay', color: 'orange' }, { id: 'o-dev', name: 'Programming', color: 'blue' }] },
+          { id: 'c-score', name: 'Rating', type: 'number' },
+          { id: 'c-date', name: 'Started', type: 'date' },
         ],
-        views: [{ id: 'v-table', name: '표', type: 'table' }, { id: 'v-board', name: '보드', type: 'board', group: 'c-state' }, { id: 'v-cal', name: '캘린더', type: 'calendar', date: 'c-date' }],
+        views: [{ id: 'v-table', name: 'Table', type: 'table' }, { id: 'v-board', name: 'Board', type: 'board', group: 'c-state' }, { id: 'v-cal', name: 'Calendar', type: 'calendar', date: 'c-date' }],
       } },
-      { id: 'p-book1', title: '요리의 과학', icon: '🍳', parent: 'p-books', props: { 'c-state': 'o-doing', 'c-tags': ['o-sci'], 'c-score': 4, 'c-date': '2026-12-11' }, blocks: [B('r1', 'p', '행은 페이지입니다.')] },
-      { id: 'p-book2', title: '느리게 걷기', icon: '', parent: 'p-books', props: { 'c-state': 'o-done', 'c-tags': ['o-essay'], 'c-score': 5 }, blocks: [] },
-      { id: 'p-book3', title: '작은 프로그램의 설계', icon: '', parent: 'p-books', props: { 'c-state': 'o-todo', 'c-tags': ['o-dev', 'o-sci'] }, blocks: [] },
+      { id: 'p-book1', title: 'The Science of Cooking', icon: '🍳', parent: 'p-books', props: { 'c-state': 'o-doing', 'c-tags': ['o-sci'], 'c-score': 4, 'c-date': '2026-12-11' }, blocks: [B('r1', 'p', '행은 Page입니다.')] },
+      { id: 'p-book2', title: 'Walking Slowly', icon: '', parent: 'p-books', props: { 'c-state': 'o-done', 'c-tags': ['o-essay'], 'c-score': 5 }, blocks: [] },
+      { id: 'p-book3', title: 'Designing Small Programs', icon: '', parent: 'p-books', props: { 'c-state': 'o-todo', 'c-tags': ['o-dev', 'o-sci'] }, blocks: [] },
     ] })
     location.hash = '#p/p-demo'
   })
@@ -57,23 +57,23 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
   await page.click('.peek .blocks .txt')
   await shot('s2-side')
   ok((await page.locator('.peek').count()) === 1 && (await page.locator('.peek .blocks .txt').count()) >= 1, 'row opens in the side peek with its blocks')
-  await page.click('.peek-bar button:has-text("가운데 창")'); await sleep(60)
+  await page.click('.peek-bar button:has-text("Center peek")'); await sleep(60)
   await shot('s3-center')
   ok((await page.locator('.peek').count()) === 1, 'center peek shows the row')
-  await page.click('.peek-bar button[title^="닫기"]'); await sleep(60)
+  await page.click('.peek-bar button[title^="Close"]'); await sleep(60)
   ok((await page.locator('.peek').count()) === 0, 'peek closes')
-  await page.click('.db-new-more'); await page.click('.dbpop .pb:has-text("새 템플릿")'); await sleep(80)
+  await page.click('.db-new-more'); await page.click('.dbpop .pb:has-text("New template")'); await sleep(80)
   ok((await page.locator('.peek').count()) === 1 && (await doc()).pages.some((p) => p.parent === 'p-books' && p.tpl), 'new template opens in the peek and is stored as a template row')
-  await page.click('.peek-bar button[title^="닫기"]'); await sleep(60)
+  await page.click('.peek-bar button[title^="Close"]'); await sleep(60)
   await page.click('.db-new-more'); await sleep(50)
   await shot('s4-tplmenu')
   ok((await page.locator('.dbpop .pb').count()) >= 2, 'template menu lists the template')
   await page.keyboard.press('Escape')
   await page.click('.db-more'); await sleep(50)
   await shot('s5-viewsettings')
-  ok((await page.locator('.dbpop .pb:has-text("CSV 합치기")').count()) === 1, 'view settings menu has CSV merge')
-  fs.writeFileSync(path.join(H.dir, 'merge.csv'), '\uFEFF이름,평점,상태,메모,쪽수\n요리의 과학,5,다 읽음,재밌음,320\n새로운 책,2,보류,,100\n')
-  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('.dbpop .pb:has-text("CSV 합치기")')])
+  ok((await page.locator('.dbpop .pb:has-text("Merge CSV")').count()) === 1, 'view settings menu has CSV merge')
+  fs.writeFileSync(path.join(H.dir, 'merge.csv'), '\uFEFFName,Rating,Status,메모,쪽수\nThe Science of Cooking,5,Finished,재밌음,320\n새로운 책,2,보류,,100\n')
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('.dbpop .pb:has-text("Merge CSV")')])
   await chooser.setFiles(path.join(H.dir, 'merge.csv'))
   await page.waitForSelector('.modal .csvm')
   await shot('s6-csv')

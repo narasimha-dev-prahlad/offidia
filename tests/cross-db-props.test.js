@@ -6,27 +6,27 @@ const V = (id, type, extra = {}) => ({ id, name: id, type, sorts: [], filters: [
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
 const DOC = { format: 'offidia/notes', version: 1, docId: 'm7', title: 'X', home: 'home', assets: { a1: PNG, f1: 'data:application/pdf;base64,JVBERi0xLjQK' }, pages: [
   { id: 'home', title: '홈', parent: null, blocks: [{ id: 'b1', type: 'database', db: 'A' }, { id: 'b2', type: 'database', db: 'A', views: [V('lv1', 'table', { filters: [{ prop: 'fx', op: 'gt', value: '5' }], calc: { fx: 'sum' } }), V('lv2', 'gallery', { cover: 'fl' })] }, { id: 'b3', type: 'database', db: 'P' }] },
-  { id: 'A', title: '작업', parent: 'home', blocks: [], db: {
-    props: [{ id: 'title', name: '이름', type: 'title' },
-      { id: 'st', name: '상태', type: 'status', options: [{ id: 'o1', name: '대기', color: 'default', group: 'todo' }, { id: 'o2', name: '진행', color: 'blue', group: 'doing' }, { id: 'o3', name: '검토', color: 'yellow', group: 'doing' }, { id: 'o4', name: '끝', color: 'green', group: 'done' }] },
-      { id: 'dt', name: '기간', type: 'date' }, { id: 'n', name: '수', type: 'number' },
+  { id: 'A', title: 'Tasks', parent: 'home', blocks: [], db: {
+    props: [{ id: 'title', name: 'Name', type: 'title' },
+      { id: 'st', name: 'Status', type: 'status', options: [{ id: 'o1', name: '대기', color: 'default', group: 'todo' }, { id: 'o2', name: '진행', color: 'blue', group: 'doing' }, { id: 'o3', name: '검토', color: 'yellow', group: 'doing' }, { id: 'o4', name: '끝', color: 'green', group: 'done' }] },
+      { id: 'dt', name: 'Span', type: 'date' }, { id: 'n', name: '수', type: 'number' },
       { id: 'fx', name: '두배', type: 'formula', expr: 'prop("수") * 2' },
-      { id: 'fd', name: '끝날', type: 'formula', expr: 'dateEnd(prop("기간"))' },
+      { id: 'fd', name: '끝날', type: 'formula', expr: 'dateEnd(prop("Span"))' },
       { id: 'fc', name: '큰가', type: 'formula', expr: 'prop("수") >= 3' },
       { id: 'rel', name: '프로젝트', type: 'relation', db: 'P', pair: 'back' },
       { id: 'ru', name: '예산', type: 'rollup', rel: 'rel', target: 'bud', calc: 'sum' },
-      { id: 'fl', name: '첨부', type: 'files' }, { id: 'bt', name: '완료하기', type: 'button', action: { kind: 'set', sets: [{ prop: 'st', value: 'o4' }] } },
-      { id: 'bo', name: '열기', type: 'button', action: { kind: 'open' } },
+      { id: 'fl', name: 'attachment', type: 'files' }, { id: 'bt', name: 'Done하기', type: 'button', action: { kind: 'set', sets: [{ prop: 'st', value: 'o4' }] } },
+      { id: 'bo', name: 'Open', type: 'button', action: { kind: 'open' } },
       { id: 'uid', name: 'ID', type: 'unique_id', prefix: 'T', next: 4 }],
     views: [V('v1', 'table'), V('vb', 'board', { group: 'st', byGroup: true }), V('vg', 'gallery'), V('vt', 'timeline', { date: 'dt' }), V('vc', 'calendar', { date: 'dt' }), V('vf', 'form'), V('vch', 'chart', { chart: { kind: 'bar', x: 'st', byGroup: true } }), V('vl', 'list', { group: 'rel' })] } },
   { id: 'r1', title: '하나', parent: 'A', cover: 'asset:a1', props: { st: 'o1', dt: '2026-03-01/2026-03-05', n: 1, rel: ['p1'], fl: [{ name: 'doc.pdf', src: 'asset:f1' }, { name: 'pic.png', src: 'asset:a1' }], uid: 1 }, blocks: [] },
   { id: 'r2', title: '둘', parent: 'A', props: { st: 'o2', dt: '2026-03-10', n: 3, rel: ['p1', 'p2'], uid: 2 }, blocks: [{ id: 'r2b', type: 'p', html: 'body text' }] },
   { id: 'r3', title: '셋', parent: 'A', props: { st: 'o3', dt: { start: '2026-04-01', end: '2026-04-03' }, n: 5, uid: 3 }, blocks: [] },
   { id: 'tp', title: '틀', parent: 'A', tpl: true, props: { st: 'o2', n: 9, rel: ['p2'], uid: 77, fl: [{ name: 'pic.png', src: 'asset:a1' }] }, blocks: [{ id: 'tpb', type: 'p', html: 'from template' }] },
-  { id: 'P', title: '프로젝트', parent: 'home', blocks: [], db: { props: [{ id: 'title', name: '이름', type: 'title' }, { id: 'bud', name: '예산', type: 'number' }, { id: 'back', name: '작업', type: 'relation', db: 'A', pair: 'rel' }], views: [V('pv', 'table')] } },
+  { id: 'P', title: '프로젝트', parent: 'home', blocks: [], db: { props: [{ id: 'title', name: 'Name', type: 'title' }, { id: 'bud', name: '예산', type: 'number' }, { id: 'back', name: 'Task', type: 'relation', db: 'A', pair: 'rel' }], views: [V('pv', 'table')] } },
   { id: 'p1', title: '알파', parent: 'P', props: { bud: 100, back: ['r1', 'r2'] }, blocks: [] },
   { id: 'p2', title: '베타', parent: 'P', props: { bud: 50, back: ['r2'] }, blocks: [] },
-  { id: 'L', title: '잠금 DB', parent: 'home', locked: true, blocks: [], db: { props: [{ id: 'title', name: '이름', type: 'title' }, { id: 'ck', name: '체크', type: 'checkbox' }, { id: 'bt', name: '체크하기', type: 'button', action: { kind: 'set', sets: [{ prop: 'ck', value: 'true' }] } }, { id: 'lr', name: '관계', type: 'relation', db: 'P' }], views: [V('lv', 'table')] } },
+  { id: 'L', title: 'Lock DB', parent: 'home', locked: true, blocks: [], db: { props: [{ id: 'title', name: 'Name', type: 'title' }, { id: 'ck', name: 'Checked', type: 'checkbox' }, { id: 'bt', name: 'Checked하기', type: 'button', action: { kind: 'set', sets: [{ prop: 'ck', value: 'true' }] } }, { id: 'lr', name: '관계', type: 'relation', db: 'P' }], views: [V('lv', 'table')] } },
   { id: 'l1', title: '잠긴 행', parent: 'L', props: {}, blocks: [] },
 ] }
 ;(async () => {
@@ -92,7 +92,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm7', title: 'X', home
     ok(sg.map((g) => g[0]).join() === 'g:todo,g:doing,g:done' && sg[1][1] === 2, 'group by status group', sg)
     await setView('A', 'vb')
     const bd = await ev(() => ({ cols: [...document.querySelectorAll('.db[data-db="A"] .db-col')].map((c) => c.dataset.col), heads: [...document.querySelectorAll('.db[data-db="A"] .db-col .db-col-h')].map((x) => x.textContent), pill: !!document.querySelector('.db[data-db="A"] .db-card .cp.t-status .pill') }))
-    ok(bd.cols.filter(Boolean).join() === 'g:todo,g:doing,g:done' && bd.heads.length >= 3 && bd.heads.some((x) => x.includes('할 일')) && bd.heads.some((x) => x.includes('진행 중')) && bd.pill && true || false, 'board v2', bd)
+    ok(bd.cols.filter(Boolean).join() === 'g:todo,g:doing,g:done' && bd.heads.length >= 3 && bd.heads.some((x) => x.includes('To-do')) && bd.heads.some((x) => x.includes('In progress')) && bd.pill && true || false, 'board v2', bd)
     ok(bd.heads.length >= 3 && bd.pill, 'board by status group: 3 columns, card shows the status option', bd)
     await E(`dbCommit(() => groupDrop(dbPageOf('A'), viewOf('A', 'vb'), pageById('r1'), { g: 'g:done' }, { g: 'g:todo' }))`)
     ok((await pg('r1')).props.st === 'o4', 'board drop into status group sets first option of that group', (await pg('r1')).props)
@@ -103,7 +103,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm7', title: 'X', home
     const r1a = await pg('r1'); ok(!('fx' in r1a.props) && !('uid2' in r1a.props), 'group drag on formula group writes nothing', r1a.props)
     // 차트: 상태 그룹·관계형·파일
     const ck = await J(`[chartKeys(pageById('r2'), ${P('st')}, 'month', true), chartKeys(pageById('r2'), ${P('rel')}, 'month').length, chartKeys(pageById('r1'), ${P('fl')}, 'month').length, chartKeys(pageById('r3'), ${P('fc')}, 'month').length]`)
-    ok(JSON.stringify(ck[0]).includes('진행 중') && ck[1] === 2 && ck[2] >= 1 && ck[3] === 1, 'chartKeys: status group, relation per target, files, checkbox formula', ck)
+    ok(JSON.stringify(ck[0]).includes('In progress') && ck[1] === 2 && ck[2] >= 1 && ck[3] === 1, 'chartKeys: status group, relation per target, files, checkbox formula', ck)
     await setView('A', 'vch'); ok(await ev(() => !!document.querySelector('.db[data-db="A"] svg')) , 'chart view renders (status group X)')
     // ---- 갤러리 미리보기: 페이지 커버 / 파일 속성 하나의 설정
     await setView('A', 'vg')
@@ -162,7 +162,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm7', title: 'X', home
     ok(!(await pg('p1')).props.back.includes(dup[0]) && !(await pg('p1')).props.back.includes(fr.id) && !((await pg('p2')).props.back || []).includes(nr[0]), 'emptying the trash purges relation ids', [(await pg('p1')).props, (await pg('p2')).props])
     // ---- 12. 속성 삭제·이름 바꾸기: 링크된 보기·수식
     await E(`commit(() => renameProp(dbPageOf('A'), ${P('n')}, '수량'))`)
-    ok((await pg('A')).db.props.find((p) => p.id === 'fx').expr.includes('prop("수량")') && await E(`valNum(pageById('r3'), ${P('fx')})`) === 10, 'renameProp rewrites formula prop("이름")', (await pg('A')).db.props.find((p) => p.id === 'fx'))
+    ok((await pg('A')).db.props.find((p) => p.id === 'fx').expr.includes('prop("수량")') && await E(`valNum(pageById('r3'), ${P('fx')})`) === 10, 'renameProp rewrites formula prop("Name")', (await pg('A')).db.props.find((p) => p.id === 'fx'))
     await E(`deleteProp('A', 'fl')`); await w(300)
     const lv2 = (await pg('home')).blocks.find((b) => b.id === 'b2').views[1]
     ok(!('cover' in lv2) && !(await pg('r1')).props.fl && !((await pg('tp')).props || {}).fl, 'deleteProp: linked view cover cleared, values removed (rows + templates)', [lv2, (await pg('tp')).props])
@@ -199,16 +199,16 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm7', title: 'X', home
     // ---- 13. 내보내기·가져오기
     await goTo('A')
     const csv = await E(`csvOf('A', 'v1')`), csvAll = await E(`exportCsvAll(dbPageOf('A'))`)
-    ok(csv.includes('2026-03-01 → 2026-03-05') && csv.includes('"알파, 베타"') && csv.includes('T-1') && !csv.split('\r\n')[0].includes('완료하기') && csvAll.includes('2026-03-01 → 2026-03-05') && !csvAll.split('\r\n')[0].includes('완료하기') && csvAll.includes('doc.pdf'), 'CSV export: range, relation titles, unique id, files; no button column', [csv.slice(0, 400), csvAll.slice(0, 300)])
+    ok(csv.includes('2026-03-01 → 2026-03-05') && csv.includes('"알파, 베타"') && csv.includes('T-1') && !csv.split('\r\n')[0].includes('Done하기') && csvAll.includes('2026-03-01 → 2026-03-05') && !csvAll.split('\r\n')[0].includes('Done하기') && csvAll.includes('doc.pdf'), 'CSV export: range, relation titles, unique id, files; no button column', [csv.slice(0, 400), csvAll.slice(0, 300)])
     const xh = await E(`exportPageHtml(dbPageOf('A'), { images: true, link: (id) => '#x-' + id })`)
-    ok(xh.includes('href="#x-p1"') && xh.includes('data:application/pdf') && !xh.includes('완료하기') && !xh.includes('[object'), 'HTML export of DB: relation links, file-prop asset embedded, no button column', xh.slice(0, 600))
+    ok(xh.includes('href="#x-p1"') && xh.includes('data:application/pdf') && !xh.includes('Done하기') && !xh.includes('[object'), 'HTML export of DB: relation links, file-prop asset embedded, no button column', xh.slice(0, 600))
     const xr = await E(`exportPageHtml(pageById('r1'), { images: true, link: () => null })`)
     ok(xr.includes('doc.pdf') && xr.includes('T-1') && !xr.includes('[object'), 'HTML export of a row: properties incl. files/id', xr.slice(0, 500))
     const zip = await J(`exportBuild({ format: 'md', scope: 'subtree', images: true, csv: false }).map((f) => [f.name, typeof f.data === 'string' ? f.data.slice(0, 600) : 'bin'])`)
     ok(zip.some((f) => f[1] === 'bin' && /\.pdf$/.test(f[0])) && zip.some((f) => typeof f[1] === 'string' && /\[doc\.pdf\]\(/.test(f[1])), 'MD export zip includes file-property asset and links it', zip.map((f) => f[0]))
     // importMergeDoc: 관계 id·대상 DB·자산 키 재매핑
     const imp = await J(`(() => { const src = JSON.parse(JSON.stringify(S.doc)); const before = Object.keys(S.doc.assets).length; const out = importMergeDoc(normalizeDoc(src), null); return { pages: out.map((p) => ({ id: p.id, title: p.title, parent: p.parent, props: p.props, db: p.db && p.db.props.filter((x) => x.type === 'relation').map((x) => [x.id, x.db, x.pair]) })), assets: Object.keys(S.doc.assets).length - before } })()`)
-    const iA = imp.pages.find((p) => p.title === '작업'), iP = imp.pages.find((p) => p.title === '프로젝트'), ir1 = imp.pages.find((p) => p.title === '하나'), ip1 = imp.pages.find((p) => p.title === '알파')
+    const iA = imp.pages.find((p) => p.title === 'Tasks'), iP = imp.pages.find((p) => p.title === '프로젝트'), ir1 = imp.pages.find((p) => p.title === '하나'), ip1 = imp.pages.find((p) => p.title === '알파')
     ok(iA.id !== 'A' && iA.db[0][1] === iP.id && iP.db[0][1] === iA.id && ir1.parent === iA.id && ir1.props.rel.join() === ip1.id && ip1.props.back.includes(ir1.id) && ir1.props.fl.every((f) => f.src.startsWith('asset:')), 'importMergeDoc: relation target DB + row ids remapped; file assets resolved', [iA, iP, ir1, ip1, imp.assets])
     // 직렬화 왕복
     ok(await ev(() => { const a = offidia.serialize(); const before = JSON.stringify(offidia.doc().pages); offidia.loadDoc(a); return before === JSON.stringify(offidia.doc().pages) }), 'serialize → loadDoc roundtrip identical')

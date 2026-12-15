@@ -51,7 +51,7 @@ window.__putImages = (imgs, svg) => {
   ok(!small.includes(TAG) && /"assets": \{/.test(small), 'small: assets stay inside the document JSON (no asset blocks)')
 
   // ---- 2. 큰 문서: 자산 블록에, Blob으로 쓴다 ----
-  await ev('DOC_LIMIT.inline = 100') // 작은 그림 넷(합쳐 수백 자)도 큰 문서로
+  await ev('DOC_LIMIT.inline = 100') // 작은 Images 넷(합쳐 수백 자)도 큰 Document로
   await page.evaluate(([svg]) => window.__putImages({}, svg), [SVG])
   eq('big: attached to a fake file', await ev(`adopt(__mkFile('big.html', pristineShell()), false)`), true)
   await ev('flush()')
@@ -84,8 +84,8 @@ window.__putImages = (imgs, svg) => {
   const shown = () => P2.evaluate((ks) => { const d = window.offidia.doc(); return ks.filter((k) => [...document.querySelectorAll('.page img')].some((i) => i.src === d.assets[k] && i.complete && i.naturalWidth > 0)).length }, keys)
   await P2.waitForFunction(async () => true).then(() => P2.waitForTimeout(300))
   eq('reopen: all four images render (svg too)', await shown(), 4)
-  await P2.evaluate(() => window.__ev('DOC_LIMIT.inline = 100')) // 이 페이지(시작 상한)에서도 큰 문서로 쓰게
-  const again = await P2.evaluate(() => window.offidia.serialize()) // 핸들 없이: 부팅 때 복제한 셸에
+  await P2.evaluate(() => window.__ev('DOC_LIMIT.inline = 100')) // 이 Page(Starts with 상한)에서도 큰 Document로 쓰게
+  const again = await P2.evaluate(() => window.offidia.serialize()) // 핸들 없이: 부팅 때 Duplicate한 셸에
   eq('reopen: saving without a handle writes each asset block once', count(again, TAG), 4)
   ok(again === big, 'reopen: … and the same bytes as the file it came from', H.diff(again, big))
   ok(!errs2.length, 'reopen: no console errors', errs2)
@@ -106,7 +106,7 @@ window.__putImages = (imgs, svg) => {
     const plain = await readDocFile(new Blob(['<html><body>' + 'x'.repeat(500) + '</body></html>']))
     DOC_READ.whole = 64e6; DOC_READ.chunk = 16 << 20
     return { out, keys: Object.keys(want.assets).sort(), noAssets: [noAssets.body === want.body, Object.keys(noAssets.assets).length], plain: plain.body }
-  })`)(html), big.replace('"title": "', '"title": "한글 제목 '))
+  })`)(html), big.replace('"title": "', '"title": "한글 Title '))
   eq('scan: chunked reading matches reading as one string (LF and CRLF, several chunk sizes)', scan.out, [true, true, true, true])
   eq('scan: finds every asset', scan.keys, keys.slice().sort())
   eq('scan: assets:false skips the asset blocks', scan.noAssets, [true, 0])
@@ -118,14 +118,14 @@ window.__putImages = (imgs, svg) => {
   await page.evaluate(async ([p]) => { const t = await window.__ev('__text()'); window.__ev('__st').data = new Blob([t.replace(/data-key="img-red">[^<]*/, 'data-key="img-red">' + p)]); window.__ev('__st').mod += 1000 }, [purple])
   await page.waitForFunction((p) => window.__ev('S.doc.assets["img-red"]') === p, purple, { timeout: 8000 }).catch(() => {})
   eq('external: an asset block changed on disk is loaded', await ev('S.doc.assets["img-red"] === ' + JSON.stringify(purple)), true)
-  ok(/파일에서 바뀐 내용을 불러왔습니다/.test(await page.textContent('.toast')), 'external: toast says it was loaded')
+  ok(/Loaded changes from the file/.test(await page.textContent('.toast')), 'external: toast says it was loaded')
   await page.evaluate(async () => { const t = await window.__ev('__text()'); window.__ev('__st').data = new Blob([t.replace(/"title": "[^"]*"/, '"title": "EXT-TITLE"')]); window.__ev('__st').mod += 1000 })
   await page.waitForFunction(() => window.__ev('S.doc.title') === 'EXT-TITLE', null, { timeout: 8000 }).catch(() => {})
   eq('external: a document-only edit keeps every asset', await ev(`[S.doc.title, ${JSON.stringify(keys)}.every((k) => !!S.doc.assets[k])]`), ['EXT-TITLE', true])
   await page.evaluate(async () => { const t = await window.__ev('__text()'); window.__ev('__st').data = new Blob([t.replace('</head>', '<!-- NEW-CODE --></head>')]); window.__ev('__st').mod += 1000 })
   await page.waitForFunction(() => window.__ev('F.shell').includes('NEW-CODE'), null, { timeout: 8000 }).catch(() => {})
   ok(await ev(`F.shell.includes('NEW-CODE') && !F.shell.includes(${JSON.stringify(TAG)})`), 'external: an app-code change is taken as the new shell (no asset blocks in it)')
-  ok(/앱 코드가 바뀌었습니다/.test(await page.textContent('.toast')), 'external: toast says the app code changed')
+  ok(/app code in the file has changed/.test(await page.textContent('.toast')), 'external: toast says the app code changed')
 
   // ---- 6. 충돌: 여기에도 변경이 있으면 묻고, 파일 쪽을 고르면 그 자산으로 ----
   const teal = png(0, 128, 128)
@@ -162,13 +162,13 @@ window.__putImages = (imgs, svg) => {
   ok(await ev(`F.shell.includes('NEW-APP') && extractDocBlock(F.shell) === ''`), 'update: the new shell is remembered (empty document block)')
 
   // ---- 9. 다른 offidia 문서에서 가져오기: 큰 형식의 파일도 자산과 함께 ----
-  const P3 = await T.ctx.newPage() // 파일 선택 창이 없는 컨텍스트: 편집 모드가 묻지 않고 켜진다
+  const P3 = await T.ctx.newPage() // File Select 창이 없는 컨Text: Edit 모드가 묻지 않고 켜진다
   const file3 = H.copy('import-into.html', 'empty+hook')
   await P3.goto(H.url(file3))
   await P3.waitForFunction(() => !!window.offidia)
   await P3.evaluate(() => { window.offidia.setMode('edit'); window.__ev('DOC_READ.whole = 100; DOC_READ.chunk = 333') })
   const imp = await P3.evaluate(async (html) => {
-    const t = setInterval(() => { const b = [...document.querySelectorAll('.modal .acts button')].find((x) => x.textContent === '확인'); if (b) b.click() }, 50) // 넣기 전 확인
+    const t = setInterval(() => { const b = [...document.querySelectorAll('.modal .acts button')].find((x) => x.textContent === 'OK'); if (b) b.click() }, 50) // 넣기 전 OK
     const r = await window.offidia.importOffidia(new File([html], 'big.html'), {}).finally(() => clearInterval(t))
     const d = window.offidia.doc(), vals = Object.values(d.assets)
     return { ok: !!r, n: vals.length, svg: vals.some((v) => v.startsWith('data:image/svg+xml,%3Csvg')), png: vals.filter((v) => v.startsWith('data:image/png')).length }

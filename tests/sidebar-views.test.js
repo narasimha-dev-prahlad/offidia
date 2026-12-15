@@ -32,7 +32,7 @@ const errs = []
   await page.click('.tree .tnode[data-id="p-books"] .tw')
   t = await tree(); books = t.find((n) => n.id === 'p-books')
   let vs = await views()
-  ok(vs.map((n) => n.t).join() === '표,보드,캘린더', 'views listed under the database', vs.map((n) => n.t).join())
+  ok(vs.map((n) => n.t).join() === 'Table,Board,Calendar', 'views listed under the database', vs.map((n) => n.t).join())
   ok(vs.every((n) => n.db === 'p-books' && n.d === books.d + 1 && !n.id && !n.tw), 'view rows are one level in, no page id', JSON.stringify(vs))
   ok(t.findIndex((n) => n.id === 'p-books') + 1 === t.findIndex((n) => n.view === 'v-table'), 'views follow the database row')
   ok(vs.filter((n) => n.on).map((n) => n.view).join() === 'v-table' && !books.on, 'current view marked, database row not', JSON.stringify(t.filter((n) => n.on)))
@@ -87,7 +87,7 @@ const errs = []
 
   // 보기를 더하면(문서 변경) 사이드바에도 바로 나온다
   await page.click('.page .db .db-tab.add')
-  await page.locator('.menu .item').filter({ hasText: /^\s*목록\s*$/ }).click()
+  await page.locator('.menu .item').filter({ hasText: /^\s*List\s*$/ }).click()
   await page.waitForTimeout(100)
   vs = await views()
   ok(vs.length === 4 && vs[3].on && vs[3].view === await onTab(), 'added view appears and is marked', JSON.stringify(vs))

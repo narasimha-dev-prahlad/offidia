@@ -9,9 +9,9 @@ const { open, check, fails } = require('./lib/blocks-env')
     // HTML 표 붙여넣기
     await load([{ id: 'a', type: 'p', html: '' }])
     await page.click('[data-edit="a"]')
-    await paste({ 'text/html': '<table><thead><tr><th>이름</th><th>값</th></tr></thead><tbody><tr><td><b>a</b></td><td><p>1</p><p>2</p></td></tr><tr><td colspan="2" style="background:#fdebec">merged</td></tr></tbody></table><p>tail</p>', 'text/plain': 'x' })
+    await paste({ 'text/html': '<table><thead><tr><th>Name</th><th>값</th></tr></thead><tbody><tr><td><b>a</b></td><td><p>1</p><p>2</p></td></tr><tr><td colspan="2" style="background:#fdebec">merged</td></tr></tbody></table><p>tail</p>', 'text/plain': 'x' })
     let bl = await blocks()
-    check('paste html table', bl[0].type === 'table' && bl[0].hrow && JSON.stringify(bl[0].rows) === JSON.stringify([['이름', '값'], ['<b>a</b>', '1<br>2'], ['merged', '']]) && bl[0].bg[2][0] === 'red_bg' && bl[1].html === 'tail', bl)
+    check('paste html table', bl[0].type === 'table' && bl[0].hrow && JSON.stringify(bl[0].rows) === JSON.stringify([['Name', '값'], ['<b>a</b>', '1<br>2'], ['merged', '']]) && bl[0].bg[2][0] === 'red_bg' && bl[1].html === 'tail', bl)
     // Markdown 표 + 수식 붙여넣기
     await load([{ id: 'a', type: 'p', html: '' }])
     await page.click('[data-edit="a"]')
@@ -22,10 +22,10 @@ const { open, check, fails } = require('./lib/blocks-env')
     check('paste md inline math', bl[3].html === 'inline <span data-tex="x^2">x^2</span> and <span data-tex="y*z*w">y*z*w</span> costs $5 and $10', bl[3].html)
     // Markdown 내보내기
     const md = await page.evaluate(() => { const els = [...document.querySelectorAll('.menu')]; return null })
-    await page.click('.tb-btn[title="더 보기"]'); await page.click('.menu .item:has-text("Markdown으로 복사")')
+    await page.click('.tb-btn[title="More"]'); await page.click('.menu .item:has-text("Copy page as Markdown")')
     await page.waitForTimeout(100)
     const clipRaw = await page.evaluate(() => navigator.clipboard.readText()).catch((e) => 'ERR ' + e.message)
-    const clip = clipRaw.replace(/\r\n/g, '\n') // Windows 클립보드는 줄 끝을 CRLF 로 돌려준다
+    const clip = clipRaw.replace(/\r\n/g, '\n') // Windows 클립Board는 줄 끝을 CRLF 로 돌려준다
     console.log('--- md export ---\n' + clip + '\n-----')
     check('md export table', clip.includes('| A | B |\n| --- | --- |\n| **x** | y \\| z |\n| $a_1$ | `c` |') && clip.includes('$$\n\\frac{1}{2}\n$$') && clip.includes('$x^2$'), clip)
     // md 왕복: 내보낸 것을 다시 붙여넣기
@@ -96,17 +96,17 @@ const { open, check, fails } = require('./lib/blocks-env')
     await load([{ id: 'h', type: 'h1', html: 'Head' }, { id: 'c', type: 'p', html: 'child', indent: 1 }])
     await page.click('[data-edit="h"]'); await page.keyboard.press('Escape')
     await page.hover('.blk[data-id="h"]'); await page.waitForSelector('.gutter:not([hidden])'); await page.click('.g-handle')
-    await page.click('.menu .item:has-text("토글 제목으로")')
+    await page.click('.menu .item:has-text("Turn into toggle heading")')
     bl = await blocks(); check('menu → toggle heading', bl[0].toggle && bl[0].open, bl[0])
     // 종류 전환: 토글 제목 h1 → h3 유지
     await page.click('[data-edit="h"]'); await page.keyboard.press('Control+Alt+3')
     bl = await blocks(); check('turn h1→h3 keeps toggle', bl[0].type === 'h3' && bl[0].toggle && bl[0].open, bl[0])
     await page.keyboard.press('Control+Alt+0'); bl = await blocks(); check('turn → p drops toggle', bl[0].type === 'p' && !bl[0].toggle && !bl[0].open, bl[0])
     // 보기 모드 + 다크 스크린샷
-    await load([{ id: 'bc', type: 'breadcrumb' }, { id: 'toc', type: 'toc' }, { id: 'h', type: 'h1', html: '제목 하나', toggle: true, open: true }, { id: 'c', type: 'p', html: '토글 제목의 자식 <span data-tex="e^{i\\pi}+1=0">e^{i\\pi}+1=0</span>', indent: 1 },
-      { id: 'h2', type: 'h2', html: '둘째', toggle: true }, { id: 'hid', type: 'p', html: 'hidden', indent: 1 },
+    await load([{ id: 'bc', type: 'breadcrumb' }, { id: 'toc', type: 'toc' }, { id: 'h', type: 'h1', html: 'Title 하나', toggle: true, open: true }, { id: 'c', type: 'p', html: 'Toggle Title의 자식 <span data-tex="e^{i\\pi}+1=0">e^{i\\pi}+1=0</span>', indent: 1 },
+      { id: 'h2', type: 'h2', html: 'Second', toggle: true }, { id: 'hid', type: 'p', html: 'hidden', indent: 1 },
       { id: 't', type: 'table', hrow: true, hcol: true, rows: [['', '월', '화'], ['오전', '<b>회의</b>', ''], ['오후', '', '<i>코딩</i>']], bg: [['', '', ''], ['', 'yellow_bg', ''], ['', '', 'red']] },
-      { id: 'c0', type: 'columns' }, { id: 'c1', type: 'column', indent: 1, w: 1.4 }, { id: 'x', type: 'callout', html: '왼쪽 열', indent: 2, icon: '💡' }, { id: 'x2', type: 'bullet', html: '목록', indent: 2 }, { id: 'x3', type: 'bullet', html: '중첩', indent: 3 },
+      { id: 'c0', type: 'columns' }, { id: 'c1', type: 'column', indent: 1, w: 1.4 }, { id: 'x', type: 'callout', html: '왼쪽 열', indent: 2, icon: '💡' }, { id: 'x2', type: 'bullet', html: 'List', indent: 2 }, { id: 'x3', type: 'bullet', html: '중첩', indent: 3 },
       { id: 'c2', type: 'column', indent: 1, w: 0.6 }, { id: 'y', type: 'number', html: '하나', indent: 2 }, { id: 'y2', type: 'number', html: '둘', indent: 2 }, { id: 'e', type: 'equation', tex: '\\sum_{k=1}^{n} k^2 = \\frac{n(n+1)(2n+1)}{6}', indent: 2 },
       { id: 'z', type: 'p', html: '끝' }])
     await page.screenshot({ path: 'all-edit-dark.png' })

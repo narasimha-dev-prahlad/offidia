@@ -1,5 +1,5 @@
 // 문서 나누기(doc-split.js)와 가져온 그림 줄이기(import-image.js).
-//  - 그림: PNG → WebP(긴 변 · 화질), 움직이는 GIF → 움직이는 WebP(장면 · 시간 · 반복 그대로, 마지막 장면이 원본과 거의 같다), APNG · 작은 그림 · '줄이지 않기'는 그대로
+//  - 그림: PNG → WebP(긴 변 · 화질), 움직이는 GIF → 움직이는 WebP(장면 · 시간 · 반복 그대로, 마지막 장면이 원본과 거의 같다), APNG · 작은 그림 · 'Don\'t reduce'는 그대로
 //  - 편집 중: 문서 메뉴의 나누기 → 알맞게 골라 둠 → 더 골라 새 문서 둘(폴더의 같은 이름은 덮어쓰지 않음) → 새 문서의 페이지 · 자산 · 돌아오는 링크,
 //    이 문서의 안내 페이지(같은 id) · 옮긴 하위를 가리키던 링크 → 파일 링크 · 인라인 데이터베이스 → 페이지 줄, 실행 취소
 //  - 가득 참: 넣으면 넘는 그림은 넣지 않고 묻는다, 크기 때문에 저장이 실패하면(RangeError) 묻고 다시 시도하지 않는다 · 상태 표시
@@ -38,7 +38,7 @@ const para = (r) => B('paragraph', { rich_text: Array.isArray(r) ? r : [rt(r)], 
 const img = (name) => B('image', { caption: [], ...hosted(name) })
 const page = (id, parent, title) => ({ object: 'page', id, parent, created_time: T0, last_edited_time: T0, in_trash: false, icon: null, cover: null, properties: { title: { id: 'title', type: 'title', title: [rt(title)] } } })
 const ATT = {}
-const KIM = U(900), LEE = U(901) // 구성원: 행의 사람 속성 — Shot 1 · 2는 Kim, 3 · 4는 Lee
+const KIM = U(900), LEE = U(901) // Members: 행의 Person Properties — Shot 1 · 2는 Kim, 3 · 4는 Lee
 const USERS = [{ object: 'user', id: KIM, type: 'person', name: 'Kim', avatar_url: null, person: { email: 'kim@example.com' } }, { object: 'user', id: LEE, type: 'person', name: 'Lee', avatar_url: null, person: {} }]
 const ROWS = [1, 2, 3, 4].map((i) => {
   const id = U(30 + i), name = `att${i}.bin`
@@ -48,7 +48,7 @@ const ROWS = [1, 2, 3, 4].map((i) => {
 })
 const PAGES = { [dl(BOOK)]: page(BOOK, { type: 'workspace', workspace: true }, 'Book'), [dl(CH1)]: page(CH1, { type: 'page_id', page_id: BOOK }, 'Ch1'), [dl(CH2)]: page(CH2, { type: 'page_id', page_id: BOOK }, 'Ch2') }
 for (const r of ROWS) PAGES[dl(r.id)] = r
-PAGES[dl(BIG)] = page(BIG, { type: 'workspace', workspace: true }, 'Big') // 검색에는 없다: only로만 가져온다
+PAGES[dl(BIG)] = page(BIG, { type: 'workspace', workspace: true }, 'Big') // Search에는 없다: only로만 가져온다
 const CHILDREN = {
   [dl(BOOK)]: [para('Book intro'), img('hero.png'), B('child_page', { title: 'Ch1' }), B('child_page', { title: 'Ch2' }), B('child_database', { title: 'Shots' })],
   [dl(CH1)]: [para([rt('See '), men(CH2, 'Ch2')]), img('anim.gif')],
@@ -198,18 +198,18 @@ function fakeNotion() {
   await pg.evaluate(() => { window.__dir['Alpha.html'] = 'existing' })
   void ev('openDocumentMenu(document.body)')
   await pg.waitForSelector('.doc-menu')
-  ok(await pg.locator('.doc-menu', { hasText: '문서 나누기…' }).count() === 1, 'edit: the document menu has "Split document…"')
-  await pg.locator('.doc-menu .mi, .doc-menu button, .doc-menu [role=menuitem]', { hasText: '문서 나누기…' }).first().click()
-  await modalTitle('문서 나누기')
+  ok(await pg.locator('.doc-menu', { hasText: 'Split document…' }).count() === 1, 'edit: the document menu has "Split document…"')
+  await pg.locator('.doc-menu .mi, .doc-menu button, .doc-menu [role=menuitem]', { hasText: 'Split document…' }).first().click()
+  await modalTitle('Split document')
   const picked = () => pg.evaluate(() => [...document.querySelectorAll('.sp-list .ni-item')].map((l) => [l.querySelector('.ni-name').textContent, l.querySelector('input').checked, l.querySelector('input').disabled]))
   const auto = await picked()
   ok(auto.some(([n, c]) => n === 'Alpha' && c) && !auto.some(([n, c]) => n === 'Home' && c), 'pick: Alpha (the largest) is picked, Home is not', auto)
-  ok(/이 문서에 남는 크기: .+ \/ .+/.test(await pg.textContent('.sp-sum')) && /새 문서 1개로 옮깁니다/.test(await pg.textContent('.sp-sum')) && !/null/.test(await pg.textContent('.sp-sum')), 'pick: the summary shows what stays and one new document (and nothing else)', await pg.textContent('.sp-sum'))
+  ok(/Left in this document: .+ \/ .+/.test(await pg.textContent('.sp-sum')) && /Moves to 1 new documents:/.test(await pg.textContent('.sp-sum')) && !/null/.test(await pg.textContent('.sp-sum')), 'pick: the summary shows what stays and one new document (and nothing else)', await pg.textContent('.sp-sum'))
   // Files DB도 옮긴다 → 새 문서 둘
   await pg.locator('.sp-list .ni-item', { hasText: 'Files DB' }).locator('input').check()
-  ok(/새 문서 2개로 옮깁니다/.test(await pg.textContent('.sp-sum')), 'pick: picking Files DB too makes two new documents', await pg.textContent('.sp-sum'))
-  await btn('폴더를 골라 저장…').click()
-  await modalTitle('문서를 나눴습니다')
+  ok(/Moves to 2 new documents:/.test(await pg.textContent('.sp-sum')), 'pick: picking Files DB too makes two new documents', await pg.textContent('.sp-sum'))
+  await btn('Choose folder and save…').click()
+  await modalTitle('Document split')
   const files = await pg.evaluate(() => Object.keys(window.__dir).sort())
   eq('write: two files in the folder, the existing Alpha.html is not overwritten', [files, await pg.evaluate(() => window.__dir['Alpha.html'])], [['Alpha 2.html', 'Alpha.html', 'Files DB.html'], 'existing'])
   ok(await pg.evaluate(() => window.__dirOpts && window.__dirOpts.mode === 'readwrite'), 'write: asks for a folder it can write')
@@ -229,7 +229,7 @@ function fakeNotion() {
   eq('this doc: the inline database became a page line to the notice', home.blocks.find((b) => b.id === 'b-h3') && [home.blocks.find((b) => b.id === 'b-h3').type, home.blocks.find((b) => b.id === 'b-h3').page], ['page', 'p-db'])
   const lenAfter = await pg.evaluate(() => window.offidia.docText().length)
   ok(lenAfter < 200000, 'this doc: much smaller now (the moved images and files are not saved)', [lenBefore, lenAfter])
-  await btn('확인').click()
+  await btn('OK').click()
   await pg.evaluate(() => document.activeElement && document.activeElement.blur())
   await pg.keyboard.press('Control+z'); await sleep(250)
   eq('undo: brings the moved pages back', (await doc()).pages.length, 8)
@@ -239,9 +239,9 @@ function fakeNotion() {
   // ---- 가득 참: 넣지 않고 묻는다 ----
   await ev(`DOC_LIMIT.max = docSizeExact() + 1000`)
   const got = await pg.evaluate(async (b) => { const u = Uint8Array.from(atob(b), (c) => c.charCodeAt(0)); return window.__ev('fileToAsset')(new Blob([u], { type: 'image/png' })) }, b64(HERO))
-  await modalTitle('문서가 가득 찼습니다')
-  ok(got === '' && /넣지 않았습니다/.test(await pg.textContent('.modal')), 'full: an image that would go over is not added, and it asks to split', got)
-  await btn('나중에').click()
+  await modalTitle('Document is full')
+  ok(got === '' && /was not added/.test(await pg.textContent('.modal')), 'full: an image that would go over is not added, and it asks to split', got)
+  await btn('Later').click()
   // ---- 크기 때문에 저장이 실패하면 ----
   await ev('DOC_LIMIT.max = 470e6')
   await pg.evaluate(() => {
@@ -252,36 +252,36 @@ function fakeNotion() {
       createWritable: async () => { let buf = ''; window.__writes++; return { write: async (s) => { buf += s }, abort: async () => {}, close: async () => { disks['mine.html'].text = buf; disks['mine.html'].mod += 1000 } } } }
   })
   ok(await pg.evaluate(() => window.offidia.attachHandle(window.__fh)), 'save: connected to a fake file')
-  await ev(`window.__dt = docTextOf; docTextOf = () => { throw new RangeError('Invalid string length') }`) // 저장(docOut)이 문서 JSON을 만드는 곳
+  await ev(`window.__dt = docTextOf; docTextOf = () => { throw new RangeError('Invalid string length') }`) // save(docOut)이 Document JSON을 만드는 곳
   await ev(`commit(() => { pageById(S.doc.home).blocks.push(newBlock('p', { html: 'more' })) })`)
-  await modalTitle('문서가 가득 찼습니다')
-  ok(/저장하지 못했습니다/.test(await pg.textContent('.modal')), 'save: a save that fails for size asks to split')
-  await btn('나중에').click()
+  await modalTitle('Document is full')
+  ok(/could not be saved/.test(await pg.textContent('.modal')), 'save: a save that fails for size asks to split')
+  await btn('Later').click()
   await sleep(1500)
-  ok(/너무 커서 저장하지 못함/.test(await pg.textContent('.status')), 'save: the status says so (click to split)', await pg.textContent('.status'))
+  ok(/Too large to save · Click to split/.test(await pg.textContent('.status')), 'save: the status says so (click to split)', await pg.textContent('.status'))
   ok(!(await pg.$('.modal-back')), 'save: it does not retry and ask again')
   await pg.click('.status')
-  await modalTitle('문서 나누기')
-  await btn('취소').click()
+  await modalTitle('Split document')
+  await btn('Cancel').click()
   await ev(`docTextOf = window.__dt`)
   await ev(`disconnect(true)`)
 
   // ---- 노션: 나눠서 가져오기 ----
   await ev('NOTION_PACE.gap = 0')
-  await ev('DOC_LIMIT.max = 1.75e6; DOC_LIMIT.part = 0.7') // 새 문서 하나에 행 셋(약 1.23M자)은 안 들어간다
+  await ev('DOC_LIMIT.max = 1.75e6; DOC_LIMIT.part = 0.7') // New document 하나에 행 셋(약 1.23M자)은 안 들어간다
   await pg.evaluate(() => { for (const k of Object.keys(window.__dir)) delete window.__dir[k] })
   const pRun = pg.evaluate((tok) => window.offidia.importNotion({ token: tok, images: 'small' }), TOKEN).catch((e) => ({ error: String(e) }))
-  await modalTitle('나눠서 가져오기', 60000)
+  await modalTitle('Import in parts', 60000)
   await pg.locator('.sp-list .ni-item', { hasText: 'Shots' }).locator('.oi-tw').click()
   const ipick = await picked()
   eq('notion pick: Book, the chapters and the database stay, the rows that do not fit move', ipick.map(([n, c]) => n + (c ? ' →' : '')), ['Book', 'Ch1', 'Ch2', 'Shots', 'Shot 1 →', 'Shot 2 →', 'Shot 3 →', 'Shot 4 →'])
-  ok(/노션에서 읽은 것이/.test(await pg.textContent('.sp-modal')), 'notion pick: says it is larger than this document')
-  await pg.locator('.sp-list .ni-item', { hasText: 'Shot 4' }).locator('input').uncheck() // 하나는 이 문서에 남긴다
-  ok(/새 문서 2개로 옮깁니다/.test(await pg.textContent('.sp-sum')) && !(await btn('폴더를 골라 저장…').isDisabled()), 'notion pick: keeping Shot 4 here still fits; three rows need two new documents', await pg.textContent('.sp-sum'))
+  ok(/What was read from Notion is/.test(await pg.textContent('.sp-modal')), 'notion pick: says it is larger than this document')
+  await pg.locator('.sp-list .ni-item', { hasText: 'Shot 4' }).locator('input').uncheck() // 하나는 이 Document에 남긴다
+  ok(/Moves to 2 new documents:/.test(await pg.textContent('.sp-sum')) && !(await btn('Choose folder and save…').isDisabled()), 'notion pick: keeping Shot 4 here still fits; three rows need two new documents', await pg.textContent('.sp-sum'))
   const rowsMoved = 3
-  await btn('폴더를 골라 저장…').click()
-  await modalTitle('노션 가져오기 완료', 60000)
-  await btn('확인').click()
+  await btn('Choose folder and save…').click()
+  await modalTitle('Notion import complete', 60000)
+  await btn('OK').click()
   const res = await pRun
   eq('notion: split into two new documents named after the database', res && res.split, ['Shots.html', 'Shots (2).html'])
   const nd = await doc()
@@ -331,7 +331,7 @@ function fakeNotion() {
   let mark = N.log.length
   const pStop = pg.evaluate((tok) => window.offidia.importNotion({ token: tok, images: 'keep' }), TOKEN)
   for (let i = 0; i < 400 && !N.log.slice(mark).includes(QKEY); i++) await sleep(25)
-  await btn('중단').click()
+  await btn('Stop').click()
   eq('resume: stopping resolves null', await pStop, null)
   const kept = await idb()
   const heroRec = kept.find((r) => r.k.endsWith('/hero.png'))
@@ -344,8 +344,8 @@ function fakeNotion() {
   const mid = await idb(), heroNow = mid.find((r) => r.k.endsWith('/hero.png'))
   ok(heroNow && heroNow.lv === 'small' && /^data:image\/webp/.test(heroNow.data), 'resume: the stored image is reduced on the way and stored again (not reduced twice later)', heroNow)
   ok(!N.log.slice(mark).includes('S3 hero.png'), 'resume: the image was not downloaded again')
-  await modalTitle('노션 가져오기 완료', 60000)
-  await btn('확인').click()
+  await modalTitle('Notion import complete', 60000)
+  await btn('OK').click()
   const res2 = await pRes
   ok(res2 && !res2.split && res2.files >= 8, 'resume: it fits now, so no split', res2 && [res2.split, res2.files])
   N.delay.delete(QKEY)
@@ -363,16 +363,16 @@ function fakeNotion() {
       if (name !== 'huge.bin' && name !== 'gone.bin') return orig.apply(this, arguments)
       const r = (window.__reqs[name] = { aborted: false, read: false })
       if (o && o.signal) o.signal.addEventListener('abort', () => { r.aborted = true })
-      const body = new ReadableStream({ pull() { r.read = true; return new Promise(() => {}) } }, { highWaterMark: 0 }) // 끝나지 않는 본문(멈춘 연결). 읽으려 할 때만 pull
+      const body = new ReadableStream({ pull() { r.read = true; return new Promise(() => {}) } }, { highWaterMark: 0 }) // 끝나지 않는 본문(멈춘 Connections). 읽으려 할 때만 pull
       return Promise.resolve(name === 'huge.bin' ? new Response(body, { status: 200, headers: { 'Content-Length': String(25 * 1024 * 1024), 'Content-Type': 'application/octet-stream' } })
         : new Response(body, { status: 403 }))
     }
   })
   const pBig = pg.evaluate(([tok, id]) => window.offidia.importNotion({ token: tok, only: [id] }), [TOKEN, BIG])
-  await modalTitle('노션 가져오기 완료', 30000)
-  await btn('확인').click()
+  await modalTitle('Notion import complete', 30000)
+  await btn('OK').click()
   const res3 = await pBig
-  ok(res3 && res3.skipped.some((x) => /huge\.bin.* — .*커서 담지 않았습니다/.test(x)) && res3.skipped.some((x) => /gone\.bin.* — .*내려받지 못했습니다/.test(x)) && res3.files === 1, 'big: the too-big file and the failed one are skipped, the image comes in', res3 && [res3.skipped, res3.files])
+  ok(res3 && res3.skipped.some((x) => /huge\.bin.* — .*left out because it's too large/.test(x)) && res3.skipped.some((x) => /gone\.bin.* — .*couldn't download the file uploaded to Notion/.test(x)) && res3.files === 1, 'big: the too-big file and the failed one are skipped, the image comes in', res3 && [res3.skipped, res3.files])
   eq('big: neither body was read, and both requests were cut off', await pg.evaluate(() => window.__reqs), { 'huge.bin': { aborted: true, read: false }, 'gone.bin': { aborted: true, read: false } })
 
   ok(!T.errs.length, 'no console errors', T.errs.slice(0, 5))

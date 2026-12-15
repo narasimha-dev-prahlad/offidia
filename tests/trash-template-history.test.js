@@ -17,7 +17,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-w06', title: 'T'
     { id: 'c4', type: 'p', html: 'see <a href="#p/pD" data-page="pD">Delta</a>' },
   ] },
   { id: 'pD', title: 'Delta', icon: '', parent: 'pC', blocks: [{ id: 'd1', type: 'p', html: 'delta body' }] },
-  { id: 'db1', title: 'Tasks', icon: '', parent: 'pA', blocks: [], db: { props: [{ id: 'title', name: '이름', type: 'title' }, { id: 'n', name: 'N', type: 'number' }], views: [{ id: 'v1', name: '표', type: 'table', calc: { n: 'sum' } }] } },
+  { id: 'db1', title: 'Tasks', icon: '', parent: 'pA', blocks: [], db: { props: [{ id: 'title', name: 'Name', type: 'title' }, { id: 'n', name: 'N', type: 'number' }], views: [{ id: 'v1', name: '표', type: 'table', calc: { n: 'sum' } }] } },
   { id: 'r1', title: 'row1', icon: '', parent: 'db1', props: { n: 1 }, blocks: [] },
   { id: 'r2', title: 'row2', icon: '', parent: 'db1', props: { n: 2 }, blocks: [] },
   { id: 'r3', title: 'row3', icon: '', parent: 'db1', props: { n: 4 }, blocks: [] },
@@ -50,23 +50,23 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-w06', title: 'T'
 
     // ---------- 휴지통: 사이드바 메뉴로 삭제 ----------
     if (!(await page.$('.tree .tnode[data-id="pC"]'))) { await page.click('.tree .tnode[data-id="pA"] .tw'); await w() }
-    await page.hover('.tree .tnode[data-id="pC"]'); await page.click('.tree .tnode[data-id="pC"] .ta button[title="페이지 메뉴"]'); await w()
-    ok(await page.$$eval('.menu .mi, .menu [role=menuitem], .menu div', (els) => els.some((e) => e.textContent.trim().startsWith('🧩') || e.textContent.includes('페이지 템플릿으로 저장'))), 'page menu has 템플릿으로 저장')
-    await page.getByText('삭제', { exact: true }).last().click(); await w(300)
+    await page.hover('.tree .tnode[data-id="pC"]'); await page.click('.tree .tnode[data-id="pC"] .ta button[title="Page menu"]'); await w()
+    ok(await page.$$eval('.menu .mi, .menu [role=menuitem], .menu div', (els) => els.some((e) => e.textContent.trim().startsWith('🧩') || e.textContent.includes('Save as page template'))), 'page menu has Saved as template')
+    await page.getByText('Delete', { exact: true }).last().click(); await w(300)
     let d = await doc()
     ok(!d.pages.some((p) => p.id === 'pC' || p.id === 'pD') && d.trash && d.trash.length === 1 && d.trash[0].pages.length === 2 && d.trash[0].from === 'pA' && !!d.trash[0].at, 'page+subpage moved to trash (no modal)', d.trash)
     ok(!(await page.$('.modal-back')), 'no confirm modal')
-    ok(await ev(() => { const t = document.querySelector('.toast'); return !!t && !t.hidden && !!t.querySelector('.toast-act') }), 'toast with 되돌리기')
+    ok(await ev(() => { const t = document.querySelector('.toast'); return !!t && !t.hidden && !!t.querySelector('.toast-act') }), 'toast with Undo')
     ok(await ev(() => offidia.isTrashed('pC') && offidia.isTrashed('pD') && !offidia.isTrashed('pA') && !offidia.livePages().includes('pC')), 'isTrashed / livePages')
     ok(!(await page.$('.tree .tnode[data-id="pC"]')), 'tree hides trashed')
     ok(await ev(() => { const a = document.querySelector('[data-edit="a1"] a[data-page]'); return !!a && a.classList.contains('missing') }), 'mention marked missing')
-    ok(await ev(() => document.querySelector('.blk[data-id="a2"]').textContent.includes('삭제된 페이지')), 'page block shows 삭제된 페이지', await ev(() => document.querySelector('.blk[data-id="a2"]').textContent))
+    ok(await ev(() => document.querySelector('.blk[data-id="a2"]').textContent.includes('Deleted page')), 'page block shows Deleted page', await ev(() => document.querySelector('.blk[data-id="a2"]').textContent))
     await page.keyboard.press('Control+p'); await page.keyboard.type('zebraword'); await w(150)
     ok(await ev(() => [...document.querySelectorAll('.search .res')].every((e) => !e.textContent.includes('Charlie'))), 'search excludes trashed')
     await page.keyboard.press('Escape'); await w(100)
     // mention candidates
     await page.click('[data-edit="a4"]'); await page.keyboard.press('End'); await page.keyboard.type(' @Char'); await w(200)
-    ok(await ev(() => { const m = document.querySelector('.menu'); return !m || !/Charlie/.test([...m.querySelectorAll('.mi,[data-i],div')].filter((e) => !e.textContent.includes('새 페이지')).map((e) => e.textContent).join('|').replace(/“Char” 새 페이지/g, '')) }), 'mention candidates exclude trashed')
+    ok(await ev(() => { const m = document.querySelector('.menu'); return !m || !/Charlie/.test([...m.querySelectorAll('.mi,[data-i],div')].filter((e) => !e.textContent.includes('New page')).map((e) => e.textContent).join('|').replace(/“Char” New page/g, '')) }), 'mention candidates exclude trashed')
     for (let i = 0; i < 6; i++) await page.keyboard.press('Backspace'); await w(1200)
     ok((await doc()).pages.find((p) => p.id === 'pA').blocks.map((b) => b.id + (b.html || '')).join().endsWith('a4tail'), 'a4 intact', (await doc()).pages.find((p) => p.id === 'pA').blocks.map((b) => b.id + ':' + b.html))
     // serialize round trip
@@ -80,8 +80,8 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-w06', title: 'T'
     ok(await ev(() => !document.querySelector('.page [contenteditable="true"], .page [contenteditable="plaintext-only"]') && document.querySelector('.page .x-ro').textContent.includes('zebraword')), 'trash view read-only with content')
     await shot('s-trashview')
     // ⋯ menu in trash view
-    await page.click('.topbar .tb-btn[title="더 보기"]'); await w(150)
-    ok(await ev(() => document.querySelector('.menu').textContent.includes('휴지통에 있는 페이지') && document.querySelector('.menu').textContent.includes('복원')), 'trash view more menu')
+    await page.click('.topbar .tb-btn[title="More"]'); await w(150)
+    ok(await ev(() => document.querySelector('.menu').textContent.includes('Page in trash') && document.querySelector('.menu').textContent.includes('Restore')), 'trash view more menu')
     await page.keyboard.press('Escape'); await w(100)
     // typing does nothing
     const before = await ev(() => offidia.docText())
@@ -104,15 +104,15 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-w06', title: 'T'
     await goto('pA')
     await ev(() => offidia.trash.add('pC')); await w(200)
     await page.click('.toast .toast-act'); await w(300)
-    d = await doc(); ok(!d.trash && d.pages.some((p) => p.id === 'pD'), 'toast 되돌리기 restores')
+    d = await doc(); ok(!d.trash && d.pages.some((p) => p.id === 'pD'), 'toast Undo restores')
     // ---------- 부모가 없으면 최상위 ----------
     await ev(() => offidia.trash.add('pD')); await ev(() => offidia.trash.add('pC')); await w(200)
     d = await doc(); const eD = d.trash.find((t) => t.root === 'pD')
     await ev((id) => offidia.trash.restore(id), eD.id); await w(200)
     d = await doc(); ok(d.pages.find((p) => p.id === 'pD').parent === null, 'orphan restore goes to top level')
     // trash panel UI
-    await page.click('.ws-name'); await page.click('.doc-menu .item:has-text("휴지통…")'); await w(200)
-    ok(await ev(() => document.querySelectorAll('.modal.xp .xp-row').length === 1 && document.querySelector('.modal.xp .xp-row').textContent.includes('Charlie') && document.querySelector('.modal.xp .xp-row').textContent.includes('원래 위치: Alpha')), 'trash panel lists entry with origin', await ev(() => document.querySelector('.modal.xp').textContent))
+    await page.click('.ws-name'); await page.click('.doc-menu .item:has-text("Trash…")'); await w(200)
+    ok(await ev(() => document.querySelectorAll('.modal.xp .xp-row').length === 1 && document.querySelector('.modal.xp .xp-row').textContent.includes('Charlie') && document.querySelector('.modal.xp .xp-row').textContent.includes('Originally in: Alpha')), 'trash panel lists entry with origin', await ev(() => document.querySelector('.modal.xp').textContent))
     await shot('s-trash')
     await page.fill('.modal.xp input[type=search]', 'nomatch'); await w(100)
     ok(await ev(() => document.querySelectorAll('.modal.xp .xp-row').length === 0), 'trash search filters')
@@ -138,18 +138,18 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-w06', title: 'T'
     for (const r of ['r1', 'r2']) { await page.hover(`.db[data-db="db1"] .db-tr[data-row="${r}"]`); await page.click(`.db[data-db="db1"] .db-tr[data-row="${r}"] .db-ck input`, { force: true }).catch((e) => console.log('ck fail', e.message.slice(0, 80))) }
     await w(150)
     const selN = await ev(() => document.querySelector('.db-selbar') ? document.querySelector('.db-selbar').textContent : '')
-    if (/2개/.test(selN)) { await page.click('.db-selbar button.danger'); await w(300) } else { H.bump(); console.log('FAIL row select via checkbox (' + selN + ')') }
+    if (/2 selected/.test(selN)) { await page.click('.db-selbar button.danger'); await w(300) } else { H.bump(); console.log('FAIL row select via checkbox (' + selN + ')') }
     d = await doc()
     ok(d.trash && d.trash.length === 2 && d.pages.filter((p) => p.parent === 'db1').length === 1, 'rows to trash (one entry each)', d.trash && d.trash.map((t) => t.root))
     ok(!/7/.test((await sum()).slice(-40)) , 'calc excludes trashed rows', (await sum()).slice(-80))
-    ok(await ev(() => document.querySelector('.toast').textContent.includes('2개 행')), 'bulk toast')
+    ok(await ev(() => document.querySelector('.toast').textContent.includes('2 rows')), 'bulk toast')
     await page.click('.toast .toast-act'); await w(300)
     d = await doc()
     ok(!d.trash && d.pages.filter((p) => p.parent === 'db1').map((p) => p.id).join() === 'r1,r2,r3', 'rows restored in order', d.pages.filter((p) => p.parent === 'db1').map((p) => p.id))
     // delete the DB's host page → rows included
     await ev(() => offidia.trash.add('db1')); await w(200)
     d = await doc(); ok(d.trash[0].pages.length === 4, 'db + rows in one entry')
-    ok(await ev(() => document.querySelector('.blk[data-id="a3"]').textContent.includes('삭제된 데이터베이스')), 'db block shows 삭제된 데이터베이스')
+    ok(await ev(() => document.querySelector('.blk[data-id="a3"]').textContent.includes('Deleted database')), 'db block shows Deleted database')
     await goto('db1'); ok(await ev(() => !!document.querySelector('.x-banner') && document.querySelector('.page').textContent.includes('row2')), 'trashed db view lists rows')
     await ev((id) => offidia.trash.restore(id), d.trash[0].id); await w(200)
 
@@ -176,38 +176,38 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-w06', title: 'T'
     d = await doc(); ok(new Set(d.pages.map((p) => p.id)).size === d.pages.length && new Set(d.pages.flatMap((p) => p.blocks.map((b) => b.id))).size === d.pages.flatMap((p) => p.blocks).length, 'all ids unique after 2nd instantiate')
     await ev((id) => offidia.trash.add(id), again); await w(100)
     // builtin + UI panel
-    await page.click('.ws-name'); await page.click('.doc-menu .item:has-text("페이지 템플릿…")'); await w(200)
-    ok(await ev(() => { const t = document.querySelector('.modal.xp').textContent; return ['회의록', '할 일 목록', '일기', '프로젝트 계획', '읽기 목록'].every((x) => t.includes(x)) && !!document.querySelector('.modal.xp .xp-name') }), 'template panel: mine + builtins')
+    await page.click('.ws-name'); await page.click('.doc-menu .item:has-text("Page templates…")'); await w(200)
+    ok(await ev(() => { const t = document.querySelector('.modal.xp').textContent; return ['Meeting notes', 'To-do list', 'Journal', 'Project plan', 'Reading list'].every((x) => t.includes(x)) && !!document.querySelector('.modal.xp .xp-name') }), 'template panel: mine + builtins')
     await shot('s-templates')
     await page.click('.modal.xp .xp-row[data-tpl="builtin:project"] .xb.primary'); await w(400)
     d = await doc()
 
     const curId = (await hash()).slice(3), pj = d.pages.find((p) => p.id === curId)
-    ok(pj && pj.title === '프로젝트 계획' && d.pages.some((p) => p.parent === curId && p.db) && d.pages.some((p) => p.parent === curId && p.title === '회의 메모'), 'builtin project template creates db + subpage', pj && pj.title)
+    ok(pj && pj.title === 'Project plan' && d.pages.some((p) => p.parent === curId && p.db) && d.pages.some((p) => p.parent === curId && p.title === 'Meeting log'), 'builtin project template creates db + subpage', pj && pj.title)
     ok(await ev(() => !!document.querySelector('.page .db')), 'project page renders db')
     // blank page hint
-    await page.click('.side-new'); await page.click('.side-new-menu .item:has-text("새 페이지")'); await w(300)
+    await page.click('.side-new'); await page.click('.side-new-menu .item:has-text("New page")'); await w(300)
     ok(!!(await page.$('.page .tpl-hint')), 'blank page shows template hint')
     await shot('s-hint')
-    await page.click('.tpl-hint .tpl-chips button:has-text("회의록")'); await w(300)
+    await page.click('.tpl-hint .tpl-chips button:has-text("Meeting notes")'); await w(300)
     d = await doc(); const h2 = await hash(); const cur2 = d.pages.find((p) => p.id === location_hash(h2))
-    ok(cur2 && cur2.title === '회의록' && cur2.blocks.length > 5 && !(await page.$('.page .tpl-hint')), 'hint chip fills page', cur2 && cur2.blocks.length)
+    ok(cur2 && cur2.title === 'Meeting notes' && cur2.blocks.length > 5 && !(await page.$('.page .tpl-hint')), 'hint chip fills page', cur2 && { title: cur2.title, n: cur2.blocks.length, hint: !!(await page.$('.page .tpl-hint')) })
     // hint disappears on typing
-    await page.click('.side-new'); await page.click('.side-new-menu .item:has-text("새 페이지")'); await w(300)
+    await page.click('.side-new'); await page.click('.side-new-menu .item:has-text("New page")'); await w(300)
     await page.keyboard.press('Enter'); await page.keyboard.type('hello'); await w(200)
     ok(!(await page.$('.page .tpl-hint')), 'hint goes away when typing')
     // slash /템플릿
-    await page.keyboard.press('Enter'); await page.keyboard.type('/템플릿'); await w(300)
+    await page.keyboard.press('Enter'); await page.keyboard.type('/Templates'); await w(300)
     await page.keyboard.press('Enter'); await w(300)
-    ok(await ev(() => !!document.querySelector('.modal.xp') && document.querySelector('.modal.xp').textContent.includes('여기에 넣기')), 'slash 템플릿 opens picker')
+    ok(await ev(() => !!document.querySelector('.modal.xp') && document.querySelector('.modal.xp').textContent.includes('Insert here')), 'slash Templates opens picker')
     await page.click('.modal.xp .xp-row[data-tpl="builtin:todo"] .xb.primary'); await w(300)
     d = await doc(); const h3 = await hash(); const cur3 = d.pages.find((p) => p.id === location_hash(h3))
-    ok(cur3 && cur3.blocks[0].html === 'hello' && cur3.blocks.some((b) => b.type === 'todo') && cur3.blocks.some((b) => b.html === '오늘'), 'slash inserts template blocks', cur3 && cur3.blocks.map((b) => b.type + ':' + (b.html || '')).slice(0, 5))
+    ok(cur3 && cur3.blocks[0].html === 'hello' && cur3.blocks.some((b) => b.type === 'todo') && cur3.blocks.some((b) => b.html === 'Today'), 'slash inserts template blocks', cur3 && cur3.blocks.map((b) => b.type + ':' + (b.html || '')).slice(0, 5))
     // rename / edit / delete
     ok(await ev((id) => offidia.templates.rename(id, 'Alpha tpl'), tplId), 'rename template')
-    await page.click('.ws-name'); await page.click('.doc-menu .item:has-text("페이지 템플릿…")'); await w(200)
+    await page.click('.ws-name'); await page.click('.doc-menu .item:has-text("Page templates…")'); await w(200)
     ok(await ev(() => document.querySelector('.modal.xp .xp-name').value === 'Alpha tpl'), 'renamed shown')
-    await page.click(`.modal.xp .xp-row[data-tpl="${tplId}"] .xb:has-text("편집")`); await w(400)
+    await page.click(`.modal.xp .xp-row[data-tpl="${tplId}"] .xb:has-text("Edit")`); await w(400)
     ok(!!(await page.$('.page .x-banner.tpl')), 'template edit banner')
     const workId = location_hash(await hash())
     await page.click('.page [data-edit="title"]'); await page.keyboard.press('End'); await page.keyboard.type(' v2'); await w(1200)
@@ -232,7 +232,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-w06', title: 'T'
     await page.keyboard.press('Control+Alt+h'); await w(400)
     ok(!!(await page.$('.modal.xp.wide .hist')), 'history panel opens (Ctrl+Alt+H)')
     const items = await ev(() => [...document.querySelectorAll('.hist-item')].map((e) => e.textContent))
-    ok(items.length >= 3, 'history list: 현재 + manual + auto(flush on open)', items)
+    ok(items.length >= 3, 'history list: Current + manual + auto(flush on open)', items)
     await page.click(`.hist-item[data-snap="${s1}"]`); await w(200)
     const marks = await ev(() => ({ chg: document.querySelectorAll('.hist-prev .blk.d-chg').length, add: document.querySelectorAll('.hist-prev .blk.d-add').length, del: document.querySelectorAll('.hist-prev .blk.d-del').length, text: document.querySelector('.hist-prev').textContent }))
     ok(marks.chg >= 1 && marks.del >= 1 && marks.text.includes('beta one') && !marks.text.includes('beta one CHANGED'), 'diff marks (chg/del) on old version preview', marks)
@@ -288,19 +288,19 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-w06', title: 'T'
     ok(!(await doc()).history, 'clear all history')
     await page.keyboard.press('Escape'); await w(100)
     // ⋯ menu items
-    await page.click('.topbar .tb-btn[title="더 보기"]'); await w(200)
+    await page.click('.topbar .tb-btn[title="More"]'); await w(200)
     const mt = await ev(() => document.querySelector('.menu').textContent)
-    ok(['버전 기록', '지금 버전 저장', '페이지 템플릿으로 저장'].every((x) => mt.includes(x)), 'page menu items', mt)
+    ok(['Version history', 'Save version now', 'Save as page template'].every((x) => mt.includes(x)), 'page menu items', mt)
     await shot('s-more')
     await page.click('.ws-name')
     const dt = await page.textContent('.doc-menu')
-    ok(dt.includes('페이지 템플릿…') && dt.includes('휴지통…'), 'document menu items', dt)
+    ok(dt.includes('Page templates…') && dt.includes('Trash…'), 'document menu items', dt)
     await page.keyboard.press('Escape')
     // locked page delete asks
     await ev(() => { const d = offidia.doc(); d.pages.find((p) => p.id === 'pB').locked = true; offidia.loadDoc(d) }); await w(200)
-    await page.hover('.tree .tnode[data-id="pB"]'); await page.click('.tree .tnode[data-id="pB"] .ta button[title="페이지 메뉴"]'); await w()
-    await page.getByText('삭제', { exact: true }).last().click(); await w(300)
-    ok(await ev(() => !!document.querySelector('.modal-back') && document.querySelector('.modal').textContent.includes('잠긴')), 'locked page delete asks first')
+    await page.hover('.tree .tnode[data-id="pB"]'); await page.click('.tree .tnode[data-id="pB"] .ta button[title="Page menu"]'); await w()
+    await page.getByText('Delete', { exact: true }).last().click(); await w(300)
+    ok(await ev(() => !!document.querySelector('.modal-back') && document.querySelector('.modal').textContent.includes('locked page')), 'locked page delete asks first')
     await page.click('.modal .acts button.danger'); await w(300)
     d = await doc(); ok(d.trash.some((t) => t.root === 'pB') && d.trash.find((t) => t.root === 'pB').pages[0].locked, 'locked page trashed keeping lock')
     // view mode: trash view has no action buttons except 휴지통

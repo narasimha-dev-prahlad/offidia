@@ -9,8 +9,8 @@ const base = () => ({ format: 'offidia/notes', version: 1, docId: 'test-w06-2', 
     { id: 's1', type: 'synced', sync: 'sy1', orig: true }, { id: 's1c', type: 'p', html: 'shared text', indent: 1 },
     { id: 'a9', type: 'p', html: 'end' },
   ] },
-  { id: 'pB', title: 'Beta', icon: '', parent: null, blocks: [{ id: 'b1', type: 'p', html: 'beta' }, { id: 's2', type: 'synced', sync: 'sy1' }, { id: 'lv', type: 'database', db: 'db1', views: [{ id: 'lv1', name: '링크', type: 'table', sorts: [{ prop: 'n', desc: true }], filters: [], hidden: [], widths: {} }] }] },
-  { id: 'db1', title: 'Tasks', icon: '', parent: null, blocks: [], db: { props: [{ id: 'title', name: '이름', type: 'title' }, { id: 'n', name: 'N', type: 'number' }], views: [{ id: 'v1', name: '표', type: 'table' }] } },
+  { id: 'pB', title: 'Beta', icon: '', parent: null, blocks: [{ id: 'b1', type: 'p', html: 'beta' }, { id: 's2', type: 'synced', sync: 'sy1' }, { id: 'lv', type: 'database', db: 'db1', views: [{ id: 'lv1', name: 'Link', type: 'table', sorts: [{ prop: 'n', desc: true }], filters: [], hidden: [], widths: {} }] }] },
+  { id: 'db1', title: 'Tasks', icon: '', parent: null, blocks: [], db: { props: [{ id: 'title', name: 'Name', type: 'title' }, { id: 'n', name: 'N', type: 'number' }], views: [{ id: 'v1', name: 'Table', type: 'table' }] } },
   { id: 'r1', title: 'row1', icon: '', parent: 'db1', props: { n: 1 }, blocks: [{ id: 'rb1', type: 'p', html: 'row body' }] },
   { id: 'r2', title: 'row2', icon: '', parent: 'db1', props: { n: 2 }, blocks: [] },
 ] })
@@ -38,12 +38,12 @@ const base = () => ({ format: 'offidia/notes', version: 1, docId: 'test-w06-2', 
     ok(!keys.some((k) => ['trash', 'trashDays', 'templates', 'history'].includes(k)), 'no extra fields for old docs', keys)
     ok(await ev(() => offidia.trash.days()) === 30, 'default 30 days')
     // 보기 모드: 사이드바 하단 숨김, ⋯ 메뉴의 휴지통은 보임, 바꾸는 동작은 막힘
-    await page.click('.topbar .tb-btn[title="더 보기"]'); await w(page)
+    await page.click('.topbar .tb-btn[title="More"]'); await w(page)
     let mt = await ev(() => document.querySelector('.menu').textContent)
-    ok(mt.includes('버전 기록') && !mt.includes('지금 버전 저장') && !mt.includes('페이지 템플릿'), 'view-mode page menu', mt)
+    ok(mt.includes('Version history') && !mt.includes('Save version now') && !mt.includes('Page templates'), 'view-mode page menu', mt)
     await page.click('.ws-name')
     mt = await page.textContent('.doc-menu')
-    ok(mt.includes('휴지통…') && !mt.includes('페이지 템플릿'), 'view-mode document menu', mt)
+    ok(mt.includes('Trash…') && !mt.includes('Page templates'), 'view-mode document menu', mt)
     await page.keyboard.press('Escape')
     ok(await ev(() => offidia.history.save('pA')) === null && !(await ev(() => offidia.doc().history)), 'no snapshot in view mode')
     ok(page.errs.length === 0, 'no errors (1)', page.errs)
@@ -70,16 +70,16 @@ const base = () => ({ format: 'offidia/notes', version: 1, docId: 'test-w06-2', 
     d = await ev(() => offidia.doc())
     ok(d.trash.length === 1 && d.trash[0].id === 't-new', 'entries older than 30 days purged on first edit', d.trash.map((t) => t.id))
     // 기한 바꾸기: 끄기 / 1일
-    await page.click('.ws-name'); await page.click('.doc-menu .item:has-text("휴지통…")'); await w(page)
-    ok(await ev(() => /일 뒤 정리/.test(document.querySelector('.modal.xp .xp-row').textContent)), 'days-left shown')
+    await page.click('.ws-name'); await page.click('.doc-menu .item:has-text("Trash…")'); await w(page)
+    ok(await ev(() => /Auto-deletes in \d+ days/.test(document.querySelector('.modal.xp .xp-row').textContent)), 'days-left shown')
     await page.selectOption('.modal.xp select', '0'); await w(page)
-    ok(await ev(() => offidia.doc().trashDays === 0 && !/뒤 정리/.test(document.querySelector('.modal.xp .xp-row').textContent)), 'auto purge off')
+    ok(await ev(() => offidia.doc().trashDays === 0 && !/Auto-deletes/.test(document.querySelector('.modal.xp .xp-row').textContent)), 'auto purge off')
     ok(JSON.parse(await ev(() => offidia.docText())).trashDays === 0, 'trashDays serialized')
     await page.selectOption('.modal.xp select', '30'); await w(page)
     ok(await ev(() => !('trashDays' in offidia.doc())), 'default not stored')
     // 비우기
     await page.click('.modal.xp .xp-bar .xb.danger'); await w(page); await page.click('.modal-back:last-of-type .modal .acts button.danger'); await w(page, 300)
-    ok(!(await ev(() => offidia.doc().trash)) && (await ev(() => document.querySelector('.modal.xp').textContent.includes('비어 있습니다'))), 'empty trash')
+    ok(!(await ev(() => offidia.doc().trash)) && (await ev(() => document.querySelector('.modal.xp').textContent.includes('Trash is empty'))), 'empty trash')
     await page.keyboard.press('Escape'); await w(page)
     // 다크 모드 화면
     await page.keyboard.press('Control+Shift+l'); await w(page)
@@ -128,7 +128,7 @@ const base = () => ({ format: 'offidia/notes', version: 1, docId: 'test-w06-2', 
     // 링크된 보기: 원본 DB를 휴지통에 넣고 저장→다시 불러와도 보기 설정이 남고, 복원하면 다시 보인다
     const eDb = await ev(() => offidia.trash.add('db1')); await w(page, 300)
     await go('pB')
-    ok(await ev(() => document.querySelector('.blk[data-id="lv"]').textContent.includes('원본 데이터베이스가 삭제')), 'linked view shows missing source')
+    ok(await ev(() => document.querySelector('.blk[data-id="lv"]').textContent.includes('The source database was deleted')), 'linked view shows missing source')
     const re = await ev(() => { const t = offidia.docText(); const ok = offidia.loadDoc(t); const p = offidia.doc().pages.find((q) => q.id === 'pB'); return [ok, p.blocks.find((x) => x.id === 'lv').views[0].sorts] })
     ok(re[0] && re[1].length === 1 && re[1][0].prop === 'n', 'linked view settings survive reload while source is trashed', re)
     await ev((id) => offidia.trash.restore(id), eDb); await w(page, 300)
@@ -151,7 +151,7 @@ const base = () => ({ format: 'offidia/notes', version: 1, docId: 'test-w06-2', 
     // 가져오기: 휴지통에 있는 id와 겹치는 페이지는 새 id를 받는다
     await ev(() => offidia.trash.add('pB')); await w(page, 200)
     const imp = { format: 'offidia/notes', version: 1, docId: 'other', title: 'O', home: 'pB', pages: [{ id: 'pB', title: 'Imported B', icon: '', parent: null, blocks: [{ id: 'b1', type: 'p', html: 'imp' }] }], history: [{ id: 'hx', page: 'pB', at: days(1), kind: 'manual', title: 'x', blocks: [] }] }
-    const res = await ev(async (j) => { const f = new File([JSON.stringify(j)], 'other.json', { type: 'application/json' }); const p = offidia.importFiles([f]); const t = setInterval(() => { const b = [...document.querySelectorAll('.modal .acts button')].find((x) => x.textContent === '확인'); if (b) b.click() }, 50); try { return await p } finally { clearInterval(t) } }, imp)
+    const res = await ev(async (j) => { const f = new File([JSON.stringify(j)], 'other.json', { type: 'application/json' }); const p = offidia.importFiles([f]); const t = setInterval(() => { const b = [...document.querySelectorAll('.modal .acts button')].find((x) => x.textContent === 'OK'); if (b) b.click() }, 50); try { return await p } finally { clearInterval(t) } }, imp)
     await w(page, 300)
     d = await ev(() => offidia.doc())
     const ipg = d.pages.find((p) => p.title === 'Imported B')
@@ -164,19 +164,19 @@ const base = () => ({ format: 'offidia/notes', version: 1, docId: 'test-w06-2', 
     const rt = await ev(() => { const st = (x) => x.replace(/"modified": "[^"]+"/, '').replace(/"updated":"[^"]+"/g, ''); const t = offidia.docText(); offidia.loadDoc(t); return st(offidia.docText()) === st(t) })
     ok(rt, 'round trip stable (3)')
     // 템플릿 편집용 페이지: 변경 취소
-    await page.click('.ws-name'); await page.click('.doc-menu .item:has-text("페이지 템플릿…")'); await w(page)
-    await page.click('.modal.xp .xp-row .xb:has-text("편집")'); await w(page, 300)
+    await page.click('.ws-name'); await page.click('.doc-menu .item:has-text("Page templates…")'); await w(page)
+    await page.click('.modal.xp .xp-row .xb:has-text("Edit")'); await w(page, 300)
     const n1 = (await ev(() => offidia.doc().pages.length))
-    await page.click('.x-banner.tpl button:has-text("변경 취소")'); await w(page); await page.click('.modal .acts button.danger'); await w(page, 300)
+    await page.click('.x-banner.tpl button:has-text("Discard changes")'); await w(page); await page.click('.modal .acts button.danger'); await w(page, 300)
     ok((await ev(() => offidia.doc().pages.length)) < n1 && !(await ev(() => offidia.doc().pages.some((p) => p.tplEdit))) && !(await page.$('.x-banner.tpl')), 'cancel template edit removes working page')
     // 기본 템플릿 복사해서 고치기
-    await page.click('.ws-name'); await page.click('.doc-menu .item:has-text("페이지 템플릿…")'); await w(page)
-    await page.click('.modal.xp .xp-row[data-tpl="builtin:reading"] .xb:has-text("복사해서 고치기")'); await w(page, 400)
+    await page.click('.ws-name'); await page.click('.doc-menu .item:has-text("Page templates…")'); await w(page)
+    await page.click('.modal.xp .xp-row[data-tpl="builtin:reading"] .xb:has-text("Copy and edit")'); await w(page, 400)
     ok(!!(await page.$('.x-banner.tpl')) && (await ev(() => offidia.templates.list().filter((t) => !t.builtin).length)) === 2, 'copy builtin to own template and edit')
     await page.screenshot({ path: path.join(H.dir, 's-tplcopy.png') })
     // 단축키 도움말에 새 단축키
     await page.keyboard.press('Control+Shift+/'); await w(page)
-    ok(await ev(() => { const t = document.querySelector('.modal .keys').textContent; return t.includes('버전 기록') && t.includes('Ctrl+Alt+S') }), 'shortcut help lists new shortcuts')
+    ok(await ev(() => { const t = document.querySelector('.modal .keys').textContent; return t.includes('Version history') && t.includes('Ctrl+Alt+S') }), 'shortcut help lists new shortcuts')
     await page.keyboard.press('Escape')
     await go('pA'); await page.click('[data-edit="a1"]'); await page.keyboard.type('z'); await w(page, 1100)
     const hc = await ev(() => offidia.history.list('pA').length)

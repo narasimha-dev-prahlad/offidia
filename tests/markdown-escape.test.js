@@ -11,7 +11,7 @@ const { open } = require('./lib/core-env')
   ]
   for (const join of [false, true]) for (const c of cases) {
     const r = await rt(c, join)
-    if (!join && c.includes('<br>')) continue // 붙여넣기는 줄마다 블록
+    if (!join && c.includes('<br>')) continue // 붙여넣기는 줄마다 Blocks
     const want = 'p:' + c.replace(/\s+$/, '')
     ok(r.out.length === 1 && r.out[0] === want, `${join ? 'file' : 'paste'} roundtrip: ${c}`, r)
   }
@@ -21,8 +21,8 @@ const { open } = require('./lib/core-env')
     ok(!r.md.includes('\\'), 'no needless escape: ' + c, r.md)
   }
   // 목록 항목의 [ ] 표기
-  const l = await ev(`JSON.stringify(mdToBlocks(blocksToMarkdown([{ id: 'a', type: 'bullet', html: '[x] 글머리' }, { id: 'b', type: 'number', html: '[ ] 번호' }, { id: 'c', type: 'todo', html: '할 일', checked: true }])).map((b) => b.type + ':' + b.html + ':' + !!b.checked))`).then(JSON.parse)
-  ok(l.join('|') === 'bullet:[x] 글머리:false|number:[ ] 번호:false|todo:할 일:true', 'list items starting with [ ]', l)
+  const l = await ev(`JSON.stringify(mdToBlocks(blocksToMarkdown([{ id: 'a', type: 'bullet', html: '[x] 글머리' }, { id: 'b', type: 'number', html: '[ ] 번호' }, { id: 'c', type: 'todo', html: 'To-do', checked: true }])).map((b) => b.type + ':' + b.html + ':' + !!b.checked))`).then(JSON.parse)
+  ok(l.join('|') === 'bullet:[x] 글머리:false|number:[ ] 번호:false|todo:To-do:true', 'list items starting with [ ]', l)
   // 가져오기 쪽: 기존 문법이 그대로인지
   const imp = (md) => ev(`JSON.stringify(mdToBlocks(${JSON.stringify(md)}, { join: true }).map((b) => b.type + ':' + (b.html ?? b.text)))`).then(JSON.parse)
   ok((await imp('`C:\\dir\\` and `x`'))[0] === 'p:<code>C:\\dir\\</code> and <code>x</code>', 'code span ending in backslash', await imp('`C:\\dir\\` and `x`'))

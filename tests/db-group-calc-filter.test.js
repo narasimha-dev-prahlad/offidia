@@ -10,18 +10,18 @@ const doc = {
   pages: [
     { id: 'home', title: '홈', parent: null, blocks: [{ id: 'b1', type: 'p', html: 'hi' }] },
     { id: 'db1', title: 'DB', parent: 'home', blocks: [], db: {
-      props: [{ id: 'title', name: '이름', type: 'title' },
-        { id: 'c-st', name: '상태', type: 'status', options: [opt('s1', '시작 전'), opt('s2', '진행 중', 'blue'), opt('s3', '완료', 'green')] },
-        { id: 'c-tag', name: '태그', type: 'multi_select', options: [opt('t1', '빨강', 'red'), opt('t2', '파랑', 'blue')] },
+      props: [{ id: 'title', name: 'Name', type: 'title' },
+        { id: 'c-st', name: 'Status', type: 'status', options: [opt('s1', 'Not started'), opt('s2', 'In progress', 'blue'), opt('s3', 'Done', 'green')] },
+        { id: 'c-tag', name: 'Tags', type: 'multi_select', options: [opt('t1', 'Red', 'red'), opt('t2', 'Blue', 'blue')] },
         { id: 'c-n', name: '금액', type: 'number', format: 'comma' },
-        { id: 'c-d', name: '날짜', type: 'date' },
-        { id: 'c-ck', name: '확인', type: 'checkbox' },
+        { id: 'c-d', name: 'Date', type: 'date' },
+        { id: 'c-ck', name: 'OK', type: 'checkbox' },
         { id: 'c-t', name: '메모', type: 'text' }],
       views: [
-        { id: 'v1', name: '표', type: 'table', sorts: [], filters: [{ prop: 'c-n', op: 'gt', value: 0 }], hidden: [], widths: {} },
-        { id: 'v2', name: '보드', type: 'board', group: 'c-st', sorts: [], filters: [], hidden: [], widths: {} },
-        { id: 'v3', name: '목록', type: 'list', sorts: [], filters: [], hidden: [], widths: {} },
-        { id: 'v4', name: '갤러리', type: 'gallery', sorts: [], filters: [], hidden: [], widths: {} },
+        { id: 'v1', name: 'Table', type: 'table', sorts: [], filters: [{ prop: 'c-n', op: 'gt', value: 0 }], hidden: [], widths: {} },
+        { id: 'v2', name: 'Board', type: 'board', group: 'c-st', sorts: [], filters: [], hidden: [], widths: {} },
+        { id: 'v3', name: 'List', type: 'list', sorts: [], filters: [], hidden: [], widths: {} },
+        { id: 'v4', name: 'Gallery', type: 'gallery', sorts: [], filters: [], hidden: [], widths: {} },
       ] } },
     ...[
       ['r1', '가', { 'c-st': 's1', 'c-tag': ['t1'], 'c-n': 100, 'c-d': '2026-12-11', 'c-ck': true, 'c-t': 'apple' }],
@@ -59,11 +59,11 @@ const doc = {
   const filter = page.locator('.db-filter')
   await filter.click()
   await page.locator('.db-filter-rules').waitFor({ state: 'hidden' })
-  ok(await filter.getAttribute('aria-expanded') === 'false' && await page.locator('.db-filter-rules').isHidden() && await rowCount() === 5, '접어도 필터 적용 유지')
+  ok(await filter.getAttribute('aria-expanded') === 'false' && await page.locator('.db-filter-rules').isHidden() && await rowCount() === 5, '접어도 Filter Apply 유지')
   await filter.click()
-  ok(await filter.getAttribute('aria-expanded') === 'true' && await page.locator('.db-filter-rules').isVisible(), '필터 규칙 다시 펼치기')
+  ok(await filter.getAttribute('aria-expanded') === 'true' && await page.locator('.db-filter-rules').isVisible(), 'Filter 규칙 다시 Expand')
   await page.click('.db-filter-add')
-  await page.click('.dbpop .pb:has-text("필터 그룹 추가")')
+  await page.click('.dbpop .pb:has-text("Add filter group")')
   let v = await view('v1')
   ok(v.filters.length === 2 && v.filters[1].group === 'or' && v.filters[1].items.length === 1, 'group added ' + JSON.stringify(v.filters))
   // 그룹 안 조건: 속성=메모, 값 apple
@@ -73,42 +73,42 @@ const doc = {
   await g.locator('.fcond .fv').fill('apple'); await g.locator('.fcond .fv').press('Enter')
   await page.waitForTimeout(50)
   ok(await rowCount() === 2, 'n>0 AND (memo is apple) → 2: ' + await rowCount())
-  await page.locator('.dbpop .fgrp').first().locator('.pb:has-text("필터 추가")').click()
+  await page.locator('.dbpop .fgrp').first().locator('.pb:text-is("Add filter")').click()
   const g2 = page.locator('.dbpop .fgrp').first().locator('.fnode').nth(1)
   await g2.locator('.fcond select').first().selectOption('c-st')
   await g2.locator('.fcond select').nth(2).selectOption('s3')
   await page.waitForTimeout(50)
-  ok(await rowCount() === 3, 'n>0 AND (apple OR 완료) → 3: ' + await rowCount())
+  ok(await rowCount() === 3, 'n>0 AND (apple OR Done) → 3: ' + await rowCount())
   // 묶음 안을 그리고로
   await g2.locator('.fj select').selectOption('and')
-  ok(await rowCount() === 0, 'n>0 AND (apple AND 완료) → 0: ' + await rowCount())
+  ok(await rowCount() === 0, 'n>0 AND (apple AND Done) → 0: ' + await rowCount())
   await page.locator('.dbpop .fgrp').first().locator('.fnode').nth(1).locator('.fj select').selectOption('or')
   // 맨 위를 또는으로
   await page.locator('.dbpop .flist').first().locator(':scope > .fnode').nth(1).locator(':scope > .fj select').selectOption('or')
   v = await view('v1')
   ok(v.filterOp === 'or', 'root or')
-  ok(await rowCount() === 5, 'n>0 OR (apple OR 완료) → 5: ' + await rowCount())
+  ok(await rowCount() === 5, 'n>0 OR (apple OR Done) → 5: ' + await rowCount())
   await page.screenshot({ path: H.tmp('f1.png') })
   // 중첩 3단: 그룹 안에 그룹 추가
-  await page.locator('.dbpop .fgrp').first().locator('.pb:has-text("필터 그룹 추가")').click()
+  await page.locator('.dbpop .fgrp').first().locator('.pb:has-text("Add filter group")').click()
   v = await view('v1')
   ok(v.filters[1].items.length === 3 && v.filters[1].items[2].items, 'nested depth 3')
-  ok(await page.locator('.dbpop .fgrp .fgrp .pb:has-text("필터 그룹 추가")').count() === 0, 'no deeper group button')
+  ok(await page.locator('.dbpop .fgrp .fgrp .pb:has-text("Add filter group")').count() === 0, 'no deeper group button')
   ok(await rowCount() === 5, 'incomplete cond ignored: ' + await rowCount())
   // 풀기
-  await page.locator('.dbpop .fgrp .fgrp').locator('xpath=..').locator(':scope > .pb:has-text("풀기")').click()
+  await page.locator('.dbpop .fgrp .fgrp').locator('xpath=..').locator(':scope > .pb:has-text("Ungroup")').click()
   v = await view('v1')
   ok(v.filters[1].items.length === 3 && v.filters[1].items[2].prop === 'title', 'ungroup nested ' + JSON.stringify(v.filters[1].items))
   // 조건 → 그룹으로
-  await page.locator('.dbpop .flist').first().locator(':scope > .fnode').first().locator('.pb[title="필터 그룹으로 바꾸기"]').click()
+  await page.locator('.dbpop .flist').first().locator(':scope > .fnode').first().locator('.pb[title="Turn into filter group"]').click()
   v = await view('v1')
   ok(v.filters[0].items && v.filters[0].items[0].prop === 'c-n', 'wrap to group')
-  await page.locator('.dbpop .flist').first().locator(':scope > .fnode').first().locator(':scope > .pb:has-text("풀기")').click()
+  await page.locator('.dbpop .flist').first().locator(':scope > .fnode').first().locator(':scope > .pb:has-text("Ungroup")').click()
   v = await view('v1'); ok(v.filters[0].prop === 'c-n', 'unwrap')
   ok(await page.locator('.db-chip.grp').count() === 1, 'group chip: ' + await page.locator('.db-chips').innerText())
   await page.keyboard.press('Escape')
   await page.click('.db-chip.grp')
-  ok(await page.locator('.dbpop .fgrp').isVisible(), '규칙 칩에서 중첩 필터 편집기 열기')
+  ok(await page.locator('.dbpop .fgrp').isVisible(), '규칙 칩에서 중첩 Filter Edit기 Open')
   await page.keyboard.press('Escape')
   // undo
   await page.keyboard.press('Control+z'); v = await view('v1'); ok(v.filters[0].items, 'undo works')
@@ -126,7 +126,7 @@ const doc = {
   await page.waitForTimeout(200)
   await page.click('.db-more')
   await page.click('.dbpop [data-setting="group"]')
-  await page.locator('.dbpop .row:has-text("기준") select').first().selectOption('c-st')
+  await page.locator('.dbpop .row:has-text("Group by") select').first().selectOption('c-st')
   await page.waitForTimeout(50)
   await page.screenshot({ path: H.tmp('g0.png') })
   await page.keyboard.press('Escape')
@@ -160,15 +160,15 @@ const doc = {
   // --- 3. 계산
   await page.locator('.db-calc:not(.grp) .db-tf[data-prop="c-n"]').click()
   console.log('menu?', await page.locator('.menu').count(), await page.locator('.menu .item').allInnerTexts())
-  await page.locator('.menu .item:has-text("합계")').click(); await page.waitForTimeout(50)
+  await page.locator('.menu .item:has-text("Sum")').click(); await page.waitForTimeout(50)
   ok((await page.locator('.db-calc:not(.grp) .db-tf[data-prop="c-n"] b').innerText()) === '1,605', 'sum ' + await page.locator('.db-calc:not(.grp) .db-tf[data-prop="c-n"]').innerText())
   ok(await page.locator('.db-calc.grp').count() === 4, 'per-group calc rows')
   console.log(await page.$$eval('.db-calc.grp .db-tf[data-prop="c-n"]', (els) => els.map((e) => e.innerText)))
   const calc = async (fn, prop = 'c-n') => page.evaluate(([fn, prop]) => { const d = window.offidia.doc(); const v = d.pages.find((p) => p.id === 'db1').db.views[0]; v.calc = { [prop]: fn }; window.offidia.loadDoc(d); return document.querySelector(`.db-calc:not(.grp) .db-tf[data-prop="${prop}"] b`)?.innerText }, [fn, prop])
   const exp = { count_all: '7', count_values: '6', unique: '6', empty: '1', not_empty: '6', percent_empty: '14.3%', average: '267.5', median: '75', min: '0', max: '1,200', range: '1,200' }
   for (const [fn, e] of Object.entries(exp)) { const r = await calc(fn); ok(r === e, `calc ${fn} = ${r} (expect ${e})`) }
-  ok(await calc('earliest', 'c-d') === '2025년 5월 5일', 'earliest'); ok(await calc('latest', 'c-d') === '2026년 12월 12일', 'latest')
-  ok(await calc('date_range', 'c-d') === '586일', 'date range ' + await calc('date_range', 'c-d'))
+  ok(await calc('earliest', 'c-d') === 'May 5, 2025', 'earliest'); ok(await calc('latest', 'c-d') === 'Dec 12, 2026', 'latest')
+  ok(await calc('date_range', 'c-d') === '586 days', 'date range ' + await calc('date_range', 'c-d'))
   ok(await calc('checked', 'c-ck') === '2', 'checked'); ok(await calc('percent_unchecked', 'c-ck') === '71.4%', 'pct unchecked ' + await calc('percent_unchecked', 'c-ck'))
   ok(await calc('sum', 'c-t') === undefined, 'invalid calc dropped by normalize')
   ok(await calc('count_values', 'c-tag') === '4', 'multi count values'); ok(await calc('unique', 'c-tag') === '2', 'multi unique')

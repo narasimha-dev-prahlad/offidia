@@ -64,7 +64,7 @@ const { ok, info, boot, big, full } = require('./lib/db-full-env')
   // ---- 5) 넘치는 보기 탭 ----
   const F = full()
   const D = F.pages.find((p) => p.id === 'D')
-  for (let i = 0; i < 14; i++) D.db.views.push({ id: 'w' + i, name: '추가 보기 번호 ' + i, type: i % 2 ? 'list' : 'table' })
+  for (let i = 0; i < 14; i++) D.db.views.push({ id: 'w' + i, name: 'Add Views 번호 ' + i, type: i % 2 ? 'list' : 'table' })
   await t.load(F, '#p/D')
   await E(`DBUI.view.set('D', 'v1'); renderAll()`); await w8(250)
   const tabs = () => J(`(() => { const t = document.querySelector('.db[data-db="D"] .db-tabs'), on = t.querySelector('.db-tab.on'), a = t.getBoundingClientRect(), b = on.getBoundingClientRect(); return { over: t.scrollWidth - t.clientWidth, sl: t.scrollLeft, view: on.dataset.view, vis: b.left >= a.left - 1 && b.right <= a.right + 1 } })()`)

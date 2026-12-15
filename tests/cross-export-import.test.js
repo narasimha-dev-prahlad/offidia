@@ -43,7 +43,7 @@ const mk = (png) => ({ format: 'offidia/notes', version: 1, docId: 'test-doc', t
   ok(!html.includes('[object') , 'html: no [object …]', html.match(/.{60}\[object.{40}/))
   ok(/<audio controls src="data:audio\/wav/.test(html), 'html: embedded audio asset')
   ok(html.includes('page-cover-image') && /page-header-icon[^]*?<img class="icon-img" src="data:image\/png/.test(html), 'html: cover + image icon')
-  ok(html.includes('Whale site') && html.includes('https://example.com/embed') && html.includes('[pressme]') && html.includes('shared words') && !html.includes('동기화 블록'), 'html: bookmark, embed, button, synced content')
+  ok(html.includes('Whale site') && html.includes('https://example.com/embed') && html.includes('[pressme]') && html.includes('shared words') && !html.includes('Synced block'), 'html: bookmark, embed, button, synced content')
   ok(/class="icon"><img class="icon-img"/.test(html), 'html: callout image icon')
   fl = await files({ format: 'html', scope: 'page', images: false })
   html = fl.find((f) => f.name.endsWith('.html')).text
@@ -54,7 +54,7 @@ const mk = (png) => ({ format: 'offidia/notes', version: 1, docId: 'test-doc', t
   ok(md && fl.some((f) => /^Alpha\/snd\.wav$/.test(f.name) && f.size > 20) && /\[tone\.wav\]\(Alpha\/snd\.wav\)/.test(md.text), 'md: media asset written to zip and linked', fl.map((f) => f.name).concat(md && md.text))
   ok(md && md.text.includes('Whale site') && md.text.includes('shared words') && md.text.includes('pressme') && !md.text.includes('[object'), 'md: bookmark, synced, button', md && md.text)
   // 가져오기: 같은 문서를 다시(다른 이미지로 → 자산 키 충돌, 모든 id 충돌)
-  const r = await ev(async (d) => { const f = new File([JSON.stringify(d)], 'other.json', { type: 'application/json' }); const p = offidia.importFiles([f]); const t = setInterval(() => { const b = [...document.querySelectorAll('.modal .acts button')].find((x) => x.textContent === '확인'); if (b) b.click() }, 50); try { return await p } finally { clearInterval(t) } }, mk(PNG2))
+  const r = await ev(async (d) => { const f = new File([JSON.stringify(d)], 'other.json', { type: 'application/json' }); const p = offidia.importFiles([f]); const t = setInterval(() => { const b = [...document.querySelectorAll('.modal .acts button')].find((x) => x.textContent === 'OK'); if (b) b.click() }, 50); try { return await p } finally { clearInterval(t) } }, mk(PNG2))
   await page.waitForTimeout(300)
   const d = await ev(() => offidia.doc())
   const A2 = d.pages.find((p) => p.title === 'Alpha' && p.id !== 'pA'), B2 = d.pages.find((p) => p.title === 'Beta' && p.id !== 'pB')

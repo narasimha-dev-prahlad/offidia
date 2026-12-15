@@ -1,6 +1,6 @@
-// 연결 안내의 "파일 선택…"에서 offidia 문서가 아닌 파일을 골랐을 때(GitHub 이슈 #2: Markdown을 열려고 편집 단추의 선택 창에서 .md를 고른다)
+// 연결 안내의 "Choose file…"에서 offidia 문서가 아닌 파일을 골랐을 때(GitHub 이슈 #2: Markdown을 열려고 편집 단추의 선택 창에서 .md를 고른다)
 // - 쓰기 권한을 묻지 않는다(문서가 아닌 파일에 쓰기를 허락받지 않는다)
-// - Markdown · 보통 HTML이면 "페이지로 가져오기"를 권하고, 고르면 연결 없이 편집으로 들어가 페이지로 가져온다
+// - Markdown · 보통 HTML이면 "Import as pages"를 권하고, 고르면 연결 없이 편집으로 들어가 페이지로 가져온다
 // - 취소하면 아무것도 바뀌지 않는다(보기 모드 그대로) · 가져올 수 없는 파일은 이 HTML 파일을 고르라고만 알린다
 // - Ctrl+S에서 골라 가져와도 사본을 내려받지 않는다 · 이 HTML 파일을 고르면 예전처럼 연결한다
 // - 보기 모드에서 .md · 폴더 · 보통 HTML을 끌어다 놓으면 알림만 띄우지 않고 가져오기로 이어진다(연결 안내 → 연결 없이 편집)
@@ -57,7 +57,7 @@ const PICK = () => {
   const state = () => page.evaluate(() => ({ mode: window.__ev('S.mode'), connected: window.offidia.status().connected, perm: window.__perm, modal: !!document.querySelector('.modal-back') }))
   const pick = (p) => page.evaluate((x) => { window.__pick = x }, p)
   const titles = async () => (await page.evaluate(() => window.offidia.doc())).pages.map((p) => p.title)
-  const done = async () => { await title('가져오기 완료'); const s = await page.textContent('.modal'); await press('확인'); return s }
+  const done = async () => { await title('Import complete'); const s = await page.textContent('.modal'); await press('OK'); return s }
 
   const drop = async (files) => {
     const cdp = await page.context().newCDPSession(page)
@@ -72,38 +72,38 @@ const PICK = () => {
 
   // ---- 0. 연결 안내의 끝줄: 다른 파일을 열려면 [가져오기…] → 연결 없이 편집 + 가져오기 대화상자 → 파일 선택… → .md ----
   await page.click('.mode-btn')
-  await title('이 파일에 실시간 저장')
-  ok(/Markdown · Word 같은 다른 파일을 열려면 가져오기…를 쓰세요/.test(await page.textContent('.modal .sc-import')), 'guide: says how to open other files (import)', await page.textContent('.modal'))
+  await title('Save to this file in real time')
+  ok(/To open other files such as Markdown or Word, use Import…/.test(await page.textContent('.modal .sc-import')), 'guide: says how to open other files (import)', await page.textContent('.modal'))
   await importLink()
-  await title('가져오기')
+  await title('Import')
   eq('guide → import: edit mode without connecting, no file picker, no permission', [await state(), await page.evaluate(() => window.__pickCalls)],
     [{ mode: 'edit', connected: false, perm: [], modal: true }, 0])
-  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), press('파일 선택…')])
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), press('Choose file…')])
   await chooser.setFiles(MDFILE)
   await done()
-  ok((await titles()).includes('单个文件'), 'guide → import → 파일 선택…: the Markdown file came in as a page', await titles())
+  ok((await titles()).includes('单个文件'), 'guide → import → Choose file…: the Markdown file came in as a page', await titles())
   // Ctrl+S의 안내에서도: 가져오기로 가고 사본을 내려받지 않는다
   await reset()
   await page.keyboard.press('Control+s')
-  await title('이 파일에 실시간 저장')
+  await title('Save to this file in real time')
   await importLink()
-  await title('가져오기')
-  await press('취소')
+  await title('Import')
+  await press('Cancel')
   await page.waitForTimeout(300)
   eq('ctrl+s guide → import: no download, edit mode, not connected', [downloads, (await state()).mode, (await state()).connected], [0, 'edit', false])
   await reset()
 
   // ---- 1. 편집 → 파일 선택… → .md: 쓰기 권한을 묻지 않고 가져오기를 권한다 ----
   await page.click('.mode-btn')
-  await title('이 파일에 실시간 저장')
+  await title('Save to this file in real time')
   await pick({ name: '创新平台设计.md', text: MD })
-  await press('파일 선택…')
-  await title('offidia 문서가 아닙니다')
-  eq('md: offers import, no write permission asked', [await buttons(), (await state()).perm], [['취소', '페이지로 가져오기*'], []])
-  ok(/创新平台设计\.md은\(는\) 편집 내용을 저장할 offidia 문서가 아닙니다/.test(await page.textContent('.modal')), 'md: says the file is not an offidia document', await page.textContent('.modal'))
-  await press('페이지로 가져오기')
+  await press('Choose file…')
+  await title('Not an offidia document')
+  eq('md: offers import, no write permission asked', [await buttons(), (await state()).perm], [['Cancel', 'Import as pages*'], []])
+  ok(/创新平台设计\.md isn't an offidia document/.test(await page.textContent('.modal')), 'md: says the file is not an offidia document', await page.textContent('.modal'))
+  await press('Import as pages')
   const sum = await done()
-  ok(/페이지 1개/.test(sum), 'md: imported one page', sum)
+  ok(/Imported 1 page/.test(sum), 'md: imported one page', sum)
   const d1 = await page.evaluate(() => window.offidia.doc())
   const pg = d1.pages.find((p) => p.title === '创新平台设计')
   ok(pg && pg.blocks.filter((b) => b.type === 'bullet').length === 2, 'md: the page has the Markdown content', pg && pg.blocks)
@@ -112,45 +112,45 @@ const PICK = () => {
   // ---- 2. 취소: 아무것도 바뀌지 않는다 ----
   await reset()
   const n0 = (await titles()).length
-  await page.click('.mode-btn'); await title('이 파일에 실시간 저장')
+  await page.click('.mode-btn'); await title('Save to this file in real time')
   await pick({ name: 'notes.md', text: MD })
-  await press('파일 선택…'); await title('offidia 문서가 아닙니다')
-  await press('취소')
+  await press('Choose file…'); await title('Not an offidia document')
+  await press('Cancel')
   await page.waitForFunction(() => !document.querySelector('.modal-back'))
   eq('cancel: still view mode, nothing imported, no permission asked', [await state(), (await titles()).length], [{ mode: 'view', connected: false, perm: [], modal: false }, n0])
 
   // ---- 3. 보통 HTML: 가져오기를 권한다 ----
-  await page.click('.mode-btn'); await title('이 파일에 실시간 저장')
+  await page.click('.mode-btn'); await title('Save to this file in real time')
   await pick({ name: 'web.html', text: fs.readFileSync(WEB, 'utf8') })
-  await press('파일 선택…'); await title('offidia 문서가 아닙니다')
-  eq('plain html: offers import', await buttons(), ['취소', '페이지로 가져오기*'])
-  await press('페이지로 가져오기'); await done()
+  await press('Choose file…'); await title('Not an offidia document')
+  eq('plain html: offers import', await buttons(), ['Cancel', 'Import as pages*'])
+  await press('Import as pages'); await done()
   ok((await titles()).includes('Web page') && (await state()).perm.length === 0, 'plain html: imported as a page without asking for write permission')
 
   // ---- 4. 가져올 수 없는 파일: 이 HTML 파일을 고르라고만 알린다 ----
   await reset()
-  await page.click('.mode-btn'); await title('이 파일에 실시간 저장')
+  await page.click('.mode-btn'); await title('Save to this file in real time')
   await pick({ name: 'report.pdf', text: '%PDF-1.4' })
-  await press('파일 선택…'); await title('offidia 문서가 아닙니다')
-  eq('pdf: only OK, no write permission asked', [await buttons(), (await state()).perm], [['확인*'], []])
-  await press('확인')
+  await press('Choose file…'); await title('Not an offidia document')
+  eq('pdf: only OK, no write permission asked', [await buttons(), (await state()).perm], [['OK*'], []])
+  await press('OK')
   await page.waitForFunction(() => !document.querySelector('.modal-back'))
   eq('pdf: stays in view mode', (await state()).mode, 'view')
 
   // ---- 5. Ctrl+S → 파일 선택… → .md: 가져오고, 사본을 내려받지 않는다 ----
   await page.keyboard.press('Control+s')
-  await title('이 파일에 실시간 저장')
-  await pick({ name: 'save.md', text: '# 저장 대신\n\n내용\n' })
-  await press('파일 선택…'); await title('offidia 문서가 아닙니다')
-  await press('페이지로 가져오기'); await done()
+  await title('Save to this file in real time')
+  await pick({ name: 'save.md', text: '# save 대신\n\n내용\n' })
+  await press('Choose file…'); await title('Not an offidia document')
+  await press('Import as pages'); await done()
   await page.waitForTimeout(300)
-  eq('ctrl+s: imported, edit mode, no download', [(await titles()).includes('저장 대신'), (await state()).mode, downloads], [true, 'edit', 0])
+  eq('ctrl+s: imported, edit mode, no download', [(await titles()).includes('save 대신'), (await state()).mode, downloads], [true, 'edit', 0])
 
   // ---- 6. 이 HTML 파일을 고르면 예전처럼 연결한다 ----
   await reset()
-  await page.click('.mode-btn'); await title('이 파일에 실시간 저장')
+  await page.click('.mode-btn'); await title('Save to this file in real time')
   await pick({ name: 'pick.html', text: shellText })
-  await press('파일 선택…')
+  await press('Choose file…')
   await page.waitForFunction(() => window.offidia.status().connected)
   eq('own html: connects (write permission asked as before)', await state(), { mode: 'edit', connected: true, perm: ['readwrite'], modal: false })
 
@@ -174,20 +174,20 @@ const PICK = () => {
   }
   await reset()
   eq('real handle: a real FileSystemFileHandle with read access', await realPick(path.join(SRC, '笔记', '创新平台设计.md')), { real: true, name: '创新平台设计.md', read: 'granted' })
-  await page.click('.mode-btn'); await title('이 파일에 실시간 저장')
-  await press('파일 선택…'); await title('offidia 문서가 아닙니다')
-  eq('real handle .md: offers import, no write permission asked', [await buttons(), (await state()).perm], [['취소', '페이지로 가져오기*'], []])
-  await press('페이지로 가져오기'); await done()
+  await page.click('.mode-btn'); await title('Save to this file in real time')
+  await press('Choose file…'); await title('Not an offidia document')
+  eq('real handle .md: offers import, no write permission asked', [await buttons(), (await state()).perm], [['Cancel', 'Import as pages*'], []])
+  await press('Import as pages'); await done()
   ok((await titles()).includes('创新平台设计') && (await state()).perm.length === 0, 'real handle .md: imported, still no permission asked')
   await reset()
   eq('real handle: this HTML file', await realPick(file), { real: true, name: 'pick.html', read: 'granted' })
-  await page.click('.mode-btn'); await title('이 파일에 실시간 저장')
-  await press('파일 선택…')
+  await page.click('.mode-btn'); await title('Save to this file in real time')
+  await press('Choose file…')
   await page.waitForFunction(() => window.__perm.length > 0)
   eq('real handle .html: goes on to connect and asks for write permission as before', (await state()).perm, ['readwrite'])
 
   // ---- 7. 보기 모드에서 끌어다 놓기: 가져오기로 이어진다 ----
-  const viaGuide = async () => { await title('이 파일에 실시간 저장'); await press('연결 없이 편집') }
+  const viaGuide = async () => { await title('Save to this file in real time'); await press('Edit without connecting') }
   for (const [what, target, expect] of [['md file', MDFILE, ['单个文件']], ['folder', path.join(SRC, '笔记'), ['笔记', '子页面', '创新平台设计']], ['plain html', WEB, ['Web page']]]) {
     await reset()
     eq(`drop ${what}: starts in view mode`, await ev('S.mode'), 'view')

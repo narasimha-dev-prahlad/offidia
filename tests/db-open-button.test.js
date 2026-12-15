@@ -43,7 +43,7 @@ const H = require('./lib/harness'), { ok, eq } = H
   })
   await page.waitForFunction((s) => parseFloat(document.querySelector(s).closest('.db-table').style.getPropertyValue('--db-title-clip')) > 0, cell)
   const clipped = await visibleAtRight()
-  ok(clipped.gap >= 0 && clipped.gap <= 12 && clipped.scroll === 0 && /열기|Open/.test(clipped.label), 'table: text button fits at the visible right edge without scrolling', clipped)
+  ok(clipped.gap >= 0 && clipped.gap <= 12 && clipped.scroll === 0 && /Open|Open/.test(clipped.label), 'table: text button fits at the visible right edge without scrolling', clipped)
   await open.click()
   await page.waitForFunction((id) => location.hash.includes(id) || !!document.querySelector('.peek'), first)
   await page.goto(H.url(T.file) + '#p/p-dm-tasks'); await page.waitForSelector(cell)

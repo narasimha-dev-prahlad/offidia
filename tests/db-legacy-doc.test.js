@@ -43,7 +43,7 @@ fs.copyFileSync(SRC, COPY)
   }
   // 속성 삭제·유형 변경 시 정리
   const doc = { format: 'offidia/notes', version: 1, docId: 't2', title: 'T', home: 'db1', pages: [
-    { id: 'db1', title: 'DB', parent: null, blocks: [], db: { props: [{ id: 'title', name: '이름', type: 'title' }, { id: 'a', name: 'A', type: 'number', format: 'number' }, { id: 'b', name: 'B', type: 'select', options: [{ id: 'o1', name: 'x', color: 'default' }] }],
+    { id: 'db1', title: 'DB', parent: null, blocks: [], db: { props: [{ id: 'title', name: 'Name', type: 'title' }, { id: 'a', name: 'A', type: 'number', format: 'number' }, { id: 'b', name: 'B', type: 'select', options: [{ id: 'o1', name: 'x', color: 'default' }] }],
       views: [{ id: 'v1', name: '표', type: 'table', sorts: [], hidden: [], widths: {}, group: 'b', subGroup: 'a', subGroupCfg: { step: 10 }, calc: { a: 'sum', b: 'unique' }, colCalc: { prop: 'a', fn: 'sum' },
         filters: [{ group: 'or', items: [{ prop: 'a', op: 'gt', value: 1 }, { prop: 'b', op: 'is', value: 'o1' }, { group: 'and', items: [{ prop: 'a', op: 'lt', value: 9 }, { group: 'or', items: [{ prop: 'a', op: 'eq', value: 1 }] }] }] }] }] } },
     { id: 'r1', title: 'x', parent: 'db1', blocks: [], props: { a: 5, b: 'o1' } }], assets: {} }
@@ -66,13 +66,13 @@ fs.copyFileSync(SRC, COPY)
   await page.locator('.dbpop .oedit .pb.x').first().click(); await page.waitForTimeout(100)
   v = await V(); ok(JSON.stringify(v.filters) === '[]', 'nested cond with deleted option pruned ' + JSON.stringify(v.filters))
   // 속성 삭제 B
-  await page.locator('.dbpop .pb:has-text("속성 삭제")').click(); await page.waitForTimeout(100)
+  await page.locator('.dbpop .pb:has-text("Delete property")').click(); await page.waitForTimeout(100)
   v = await V(); ok(!v.group && !v.subGroup && !v.subGroupCfg && !v.calc, 'group/sub/calc cleaned after prop delete ' + JSON.stringify(v))
   ok(await page.locator('.db-count').count() === 1, 'count line back')
   // 보기 설정 → 그룹화 버튼, 레이아웃 보드 전환
   await page.locator('.db-more').click(); await page.screenshot({ path: H.tmp('vs.png') })
   await page.click('.dbpop [data-setting="layout"]')
-  await page.locator('.dbpop .lay:has-text("보드")').click(); await page.waitForTimeout(100)
+  await page.locator('.dbpop .lay:has-text("Board")').click(); await page.waitForTimeout(100)
   v = await V(); ok(v.type === 'board' && v.group, 'board gets a group prop ' + v.group)
   await page.click('.dbpop .vsettings-back')
   await page.click('.dbpop [data-setting="group"]'); await page.waitForTimeout(100)

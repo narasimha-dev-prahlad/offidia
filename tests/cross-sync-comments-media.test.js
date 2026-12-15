@@ -59,7 +59,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-doc', title: 'T'
   { const box = await page.locator('.blk[data-id="bm"]').boundingBox(); await page.mouse.move(box.x + 30, box.y + 8); await page.mouse.move(box.x + 20, box.y + 10)
     const g = await page.locator('.gutter .g-handle').boundingBox(); await page.mouse.click(g.x + g.width / 2, g.y + g.height / 2); await page.waitForTimeout(150) }
   const labels = await ev(() => [...document.querySelectorAll('.menu .item .lb')].map((e) => e.firstChild.textContent))
-  ok(labels.includes('댓글') && labels.includes('옮기기') && labels.includes('동기화 블록으로 묶기') && labels.length > 12, 'block menu on media block has all sets', labels)
+  ok(labels.includes('Comment') && labels.includes('Move to') && labels.includes('Turn into synced block') && labels.length > 12, 'block menu on media block has all sets', labels)
   await page.keyboard.press('Escape')
   const rt = await ev(() => { const srt = (v) => (Array.isArray(v) ? v.map(srt) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).filter((k) => k !== 'updated').sort().map((k) => [k, srt(v[k])])) : v); const T = () => JSON.stringify(srt(offidia.doc().pages)); const a = T(); const html = offidia.serialize(); const m = html.indexOf(' id="offidia-doc"'), s = html.indexOf('>', m) + 1, e = html.indexOf('</scr' + 'ipt>', s); const ok1 = offidia.loadDoc(html.slice(s, e)); const b = T(); let k = 0; while (k < a.length && a[k] === b[k]) k++; return ok1 && a === b ? true : a.slice(Math.max(0, k - 150), k + 100) + ' ---- ' + b.slice(Math.max(0, k - 150), k + 100) })
   ok(rt === true, 'serialize round trip', rt)

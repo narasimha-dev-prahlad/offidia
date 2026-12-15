@@ -88,9 +88,9 @@
     // ---- 표 칸
     const cellOf = (row, p) => $(`.db[data-db="T"] [data-row="${row}"][data-prop="${p}"]`)
     ok('cells', [cellOf('r2', 'fN').textContent, cellOf('r2', 'fB').querySelector('input').checked, cellOf('r1', 'fB').querySelector('input').checked, cellOf('r3', 'fD').textContent, cellOf('r2', 'uid').textContent, cellOf('r2', 'rel').querySelectorAll('a.db-rel').length, cellOf('r1', 'bt').querySelector('.db-btn').textContent],
-      ['600', true, false, '2026년 12월 3일 18:00', 'T-2', 2, '+1'])
+      ['600', true, false, 'Dec 3, 2026 18:00', 'T-2', 2, '+1'])
     ok('readonly cells not editable', ['fN', 'ru', 'uid', 'bt'].map((p) => cellOf('r1', p).classList.contains('ed')), [false, false, false, false])
-    ok('range cell', cellOf('r3', 'd').textContent, '2026년 11월 28일 09:00 → 12월 2일 18:00')
+    ok('range cell', cellOf('r3', 'd').textContent, 'Nov 28, 2026 09:00 → Dec 2, 2026 18:00')
     // ---- 보기마다 그리기
     const tab = async (v) => { click($(`.db-tab[data-view="${v}"]`, T())); await sleep(50) }
     await tab('v2')
@@ -105,7 +105,7 @@
     ok('button undo', [pg('r4').props.n, pg('r4').props.st], [undefined, 'o5'])
     await tab('v3')
     const l1 = $('.db-li[data-row="r1"]', T())
-    ok('list shows new types', [!!$('.db-btn', l1), $$('.db-file', l1).length, $('.t-date', l1).textContent, $('.t-unique_id', l1).textContent], [true, 2, '2026년 12월 1일 → 12월 5일', 'T-1'])
+    ok('list shows new types', [!!$('.db-btn', l1), $$('.db-file', l1).length, $('.t-date', l1).textContent, $('.t-unique_id', l1).textContent], [true, 2, 'Dec 1, 2026 → Dec 5, 2026', 'T-1'])
     await tab('v4')
     const g1 = $('.db-gcard[data-row="r1"]', T())
     ok('gallery cover = files image', [($('.prev img', g1) || {}).src, $$('.db-gcard[data-row]', T()).length, !!$('.db-btn', g1)], ['https://example.invalid/pic.png', 4, true])
@@ -119,7 +119,7 @@
     const pairCk = $$('.dbpop label.ptog input')[0]
     pairCk.checked = true; pairCk.dispatchEvent(new Event('change', { bubbles: true })); await sleep(40)
     const rev = pg('T').db.props.find((p) => p.pair === 'rel')
-    ok('self pair created', [!!rev, rev && rev.name, rev && rev.db, prop('rel').pair === (rev && rev.id)], [true, '선행 (역방향)', 'T', true])
+    ok('self pair created', [!!rev, rev && rev.name, rev && rev.db, prop('rel').pair === (rev && rev.id)], [true, '선행 (reverse)', 'T', true])
     ok('self pair backfilled', [pg('r1').props[rev.id], pg('r3').props[rev.id]], [['r2', 'r3'], ['r2']])
     E('closePop()')
     E(`commit(() => setPropVal(pageById('r4'), propById(dbPageOf('T'), 'rel'), ['r2']))`); await sleep(30)

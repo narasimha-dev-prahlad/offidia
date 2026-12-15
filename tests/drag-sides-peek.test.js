@@ -39,7 +39,7 @@ const { open, check, fails } = require('./lib/blocks-env')
     }
     // DB 블록(표 보기는 왼쪽 바깥에 고르기 칸이 있다)
     {
-      const dbPages = [{ id: 'd1', title: 'DB', icon: '', parent: 'p1', blocks: [], db: { props: [{ id: 'title', name: '이름', type: 'title' }], views: [{ id: 'v1', name: '표', type: 'table' }] } },
+      const dbPages = [{ id: 'd1', title: 'DB', icon: '', parent: 'p1', blocks: [], db: { props: [{ id: 'title', name: 'Name', type: 'title' }], views: [{ id: 'v1', name: 'Table', type: 'table' }] } },
         { id: 'r1', title: 'row', icon: '', parent: 'd1', blocks: [], props: {} }]
       for (const side of ['left', 'right']) {
         await load([{ id: 'top', type: 'p', html: 'top' }, { id: 'x', type: 'database', db: 'd1' }, { id: 'm', type: 'p', html: 'MOVE' }], dbPages)

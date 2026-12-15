@@ -2,24 +2,24 @@
 const { open } = require('./lib/core-env')
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
 const DOC = [
-  { id: 'h1', type: 'h1', html: '제목 1' }, { id: 'h2', type: 'h2', html: '제목 <i>2</i>' }, { id: 'h3', type: 'h3', html: '제목 3' },
-  { id: 'th', type: 'h2', html: '토글 제목', toggle: true, open: true }, { id: 'thk', type: 'p', html: '토글 제목의 자식', indent: 1 },
-  { id: 'x1', type: 'p', html: '<b>굵게</b> <i>기울임</i> <s>취소</s> <u>밑줄</u> <code>코드</code> <mark>형광</mark> <a href="https://x.invalid">링크</a> <span data-color="red">빨강</span> <span data-tex="x^2">x^2</span>' },
-  { id: 'x2', type: 'p', html: '날짜 <time data-date="2026-03-01">2026년 3월 1일</time> 멘션 <a href="#p/p2" data-page="p2">둘</a> 줄<br>바꿈 a*b_c [x] 1 &lt; 2 $5', color: 'blue' },
+  { id: 'h1', type: 'h1', html: 'Heading 1' }, { id: 'h2', type: 'h2', html: 'Title <i>2</i>' }, { id: 'h3', type: 'h3', html: 'Heading 3' },
+  { id: 'th', type: 'h2', html: 'Toggle Title', toggle: true, open: true }, { id: 'thk', type: 'p', html: 'Toggle Title의 자식', indent: 1 },
+  { id: 'x1', type: 'p', html: '<b>굵게</b> <i>기울임</i> <s>Cancel</s> <u>밑줄</u> <code>Code</code> <mark>형광</mark> <a href="https://x.invalid">Link</a> <span data-color="red">Red</span> <span data-tex="x^2">x^2</span>' },
+  { id: 'x2', type: 'p', html: 'Date <time data-date="2026-03-01">2026년 3월 1일</time> 멘션 <a href="#p/p2" data-page="p2">둘</a> 줄<br>바꿈 a*b_c [x] 1 &lt; 2 $5', color: 'blue' },
   { id: 'b1', type: 'bullet', html: '글머리' }, { id: 'b2', type: 'bullet', html: '안쪽', indent: 1 }, { id: 'n1', type: 'number', html: '번호' }, { id: 'n2', type: 'number', html: '번호 둘' },
-  { id: 't1', type: 'todo', html: '할 일' }, { id: 't2', type: 'todo', html: '한 일', checked: true },
-  { id: 'tg', type: 'toggle', html: '토글', open: true }, { id: 'tgk', type: 'p', html: '토글 안', indent: 1 },
-  { id: 'q', type: 'quote', html: '인용<br>둘째 줄' },
-  { id: 'co', type: 'callout', html: '콜아웃 <b>글</b>', icon: '🔥', color: 'red_bg' }, { id: 'cok', type: 'p', html: '콜아웃 자식', indent: 1 }, { id: 'qk', type: 'quote', html: '인용 부모' }, { id: 'qkk', type: 'bullet', html: '인용 자식', indent: 1 }, { id: 'esc', type: 'p', html: '# 제목 아님 *별* _밑_ `백틱` [대괄호](x) $a$ ~~물결~~ 1. 2 \\ 끝' }, { id: 'esc2', type: 'p', html: '- 목록 아님' }, { id: 'esc3', type: 'p', html: '1. 번호 아님 &lt;b&gt;태그 아님&lt;/b&gt;' },
-  { id: 'cd', type: 'code', text: 'let a = 1\n  if (a) {}\n', lang: 'javascript', caption: '코드 <b>캡션</b>', wrap: true },
+  { id: 't1', type: 'todo', html: 'To-do' }, { id: 't2', type: 'todo', html: '한 일', checked: true },
+  { id: 'tg', type: 'toggle', html: 'Toggle', open: true }, { id: 'tgk', type: 'p', html: 'Toggle 안', indent: 1 },
+  { id: 'q', type: 'quote', html: 'Quote<br>Second 줄' },
+  { id: 'co', type: 'callout', html: 'Callout <b>글</b>', icon: '🔥', color: 'red_bg' }, { id: 'cok', type: 'p', html: 'Callout 자식', indent: 1 }, { id: 'qk', type: 'quote', html: 'Quote 부모' }, { id: 'qkk', type: 'bullet', html: 'Quote 자식', indent: 1 }, { id: 'esc', type: 'p', html: '# Title 아님 *별* _밑_ `백틱` [대괄호](x) $a$ ~~물결~~ 1. 2 \\ 끝' }, { id: 'esc2', type: 'p', html: '- List 아님' }, { id: 'esc3', type: 'p', html: '1. 번호 아님 &lt;b&gt;Tags 아님&lt;/b&gt;' },
+  { id: 'cd', type: 'code', text: 'let a = 1\n  if (a) {}\n', lang: 'javascript', caption: 'Code <b>Caption</b>', wrap: true },
   { id: 'dv', type: 'divider' },
   { id: 'eq', type: 'equation', tex: '\\frac{1}{2}' },
   { id: 'tb', type: 'table', hrow: true, hcol: true, rows: [['A', 'B'], ['<b>x</b>', 'y | z'], ['줄<br>바꿈', '']] },
-  { id: 'tb2', type: 'table', rows: [['머리 없음', '2'], ['3', '4']] },
+  { id: 'tb2', type: 'table', rows: [['머리 None', '2'], ['3', '4']] },
   { id: 'cs', type: 'columns' }, { id: 'c1', type: 'column', indent: 1 }, { id: 'k1', type: 'p', html: '왼쪽', indent: 2 }, { id: 'c2', type: 'column', indent: 1 }, { id: 'k2', type: 'p', html: '오른쪽', indent: 2 },
-  { id: 'im', type: 'image', src: 'https://x.invalid/a.png', caption: '이미지 <b>캡션</b>', width: 50, align: 'right' },
+  { id: 'im', type: 'image', src: 'https://x.invalid/a.png', caption: 'Image <b>Caption</b>', width: 50, align: 'right' },
   { id: 'im2', type: 'image', src: 'asset:a1', caption: '', width: 40, align: 'center' },
-  { id: 'bm', type: 'bookmark', url: 'https://x.invalid', title: '북마크', desc: '설명', caption: '북 캡션' },
+  { id: 'bm', type: 'bookmark', url: 'https://x.invalid', title: '북마크', desc: 'Description', caption: '북 Caption' },
   { id: 'vd', type: 'video', src: 'https://x.invalid/v.mp4', name: '', caption: '' },
   { id: 'em', type: 'embed', url: 'https://x.invalid/embed', caption: '' },
   { id: 'fl', type: 'file', src: 'https://x.invalid/f.pdf', name: 'f.pdf', caption: '' },
@@ -64,12 +64,12 @@ const DOC = [
     ok(same('eq', (b) => b.type === 'equation', ['tex']), fmt + ': equation')
     ok(same('mm', (b) => b.type === 'code' && b.lang === 'mermaid', ['text', 'lang']), fmt + ': mermaid code')
     ok(same('cd', (b) => b.type === 'code' && b.lang === 'javascript', fmt === 'html' ? ['text', 'lang', 'caption', 'wrap'] : ['text', 'lang']), fmt + ': code' + (fmt === 'html' ? ' + caption + wrap' : ''), O((b) => b.type === 'code'))
-    { const i = at((b) => b.type === 'callout'); ok(i >= 0 && out[i].html === S('co').html && out[i].icon === '🔥' && out[i + 1].html === '콜아웃 자식' && out[i + 1].indent === 1, fmt + ': callout + child', out.slice(i, i + 2)) }
-    { const i = at((b) => b.html === '인용 부모'); ok(i >= 0 && out[i].type === 'quote' && out[i + 1].type === 'bullet' && out[i + 1].indent === 1, fmt + ': quote + child', out.slice(i, i + 2)) }
-    ok(O((b) => b.type === 'quote' && b.html === '인용<br>둘째 줄'), fmt + ': quote line break')
+    { const i = at((b) => b.type === 'callout'); ok(i >= 0 && out[i].html === S('co').html && out[i].icon === '🔥' && out[i + 1].html === 'Callout 자식' && out[i + 1].indent === 1, fmt + ': callout + child', out.slice(i, i + 2)) }
+    { const i = at((b) => b.html === 'Quote 부모'); ok(i >= 0 && out[i].type === 'quote' && out[i + 1].type === 'bullet' && out[i + 1].indent === 1, fmt + ': quote + child', out.slice(i, i + 2)) }
+    ok(O((b) => b.type === 'quote' && b.html === 'Quote<br>Second 줄'), fmt + ': quote line break')
     ok(O((b) => b.type === 'todo' && b.checked && b.html === '한 일'), fmt + ': todo checked')
     if (fmt === 'html') {
-      ok(same('th', (b) => b.html === '토글 제목', ['type', 'toggle', 'open']), 'html: toggle heading')
+      ok(same('th', (b) => b.html === 'Toggle Title', ['type', 'toggle', 'open']), 'html: toggle heading')
       ok(O((b) => /<time data-date="2026-03-01">/.test(b.html || '') && b.color === 'blue'), 'html: date chip + block color')
       { const i = at((b) => b.type === 'columns'); ok(i >= 0 && out.slice(i, i + 5).map((b) => b.type + (b.indent || 0)).join() === 'columns0,column1,p2,column1,p2', 'html: columns', out.slice(i, i + 5)) }
       ok(same('im', (b) => b.type === 'image' && b.width === 50, ['src', 'caption', 'width', 'align']), 'html: image caption · width · align')

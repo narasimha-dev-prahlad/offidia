@@ -12,7 +12,7 @@ const VAULT = {
   'V/Sub/C.md': b64('c body'),
   'V/Tasks.csv': b64('Name,Done\nOne,Yes\nTwo,No\n'),
   'V/p.png': PNG,
-  'V/q.png': PNG.replace('ggg', 'ggg'), // 두 번째 그림: 그림을 담는 사이 미리 보기가 첫 그림을 그릴 틈
+  'V/q.png': PNG.replace('ggg', 'ggg'), // 두 번째 Images: Images을 담는 사이 Preview가 첫 Images을 그릴 틈
 }
 const OTHER = { format: 'offidia/notes', version: 1, docId: 'other-doc-1', title: 'Other', home: 'q1', assets: { 'img-o1': 'data:image/png;base64,' + PNG },
   pages: [
@@ -46,7 +46,7 @@ const OTHER = { format: 'offidia/notes', version: 1, docId: 'other-doc-1', title
 
   // ---- 접기 · 한 번에 하나 ----
   await start(1200, OTHER)
-  await title('가져오는 중')
+  await title('Importing')
   ok(await page.isVisible('.modal .imp-fold') && await page.isVisible('.modal .imp-pv-wide'), 'files: the progress window has fold and preview buttons')
   await page.click('.modal .imp-fold')
   ok(!(await page.$('.modal-back')) && await page.isVisible('.imp-pill'), 'files: fold → small bar, the document is usable')
@@ -56,7 +56,7 @@ const OTHER = { format: 'offidia/notes', version: 1, docId: 'other-doc-1', title
   eq('busy: a Notion import is refused too', await page.evaluate(() => window.offidia.importNotion({ token: 'ntn_x' })), null)
   await page.click('.modal .imp-fold')
   await ev('openImportDialog()')
-  ok(!(await page.$$eval('.modal h2', (hs) => hs.some((h) => h.textContent === '가져오기'))), 'busy: the import dialog does not open either')
+  ok(!(await page.$$eval('.modal h2', (hs) => hs.some((h) => h.textContent === 'Import'))), 'busy: the import dialog does not open either')
   if (await page.$('.modal .imp-fold')) await page.click('.modal .imp-fold')
   // 그동안 편집
   await page.click('[data-edit="title"]')
@@ -91,7 +91,7 @@ const OTHER = { format: 'offidia/notes', version: 1, docId: 'other-doc-1', title
   await page.click(item('Tasks'))
   await page.waitForFunction(() => !!document.querySelector('.ipv-view table'))
   ok(await page.evaluate(() => /One/.test(document.querySelector('.ipv-view table').textContent) && /Done/.test(document.querySelector('.ipv-view table').textContent)
-    && [...document.querySelectorAll('.ipv-item')].some((x) => x.querySelector('.ipv-name').textContent === 'Tasks' && x.querySelector('.ipv-kind').textContent === '행 2개')), 'preview: a CSV database shows its rows as a table, with the row count')
+    && [...document.querySelectorAll('.ipv-item')].some((x) => x.querySelector('.ipv-name').textContent === 'Tasks' && x.querySelector('.ipv-kind').textContent === '2 rows')), 'preview: a CSV database shows its rows as a table, with the row count')
   // 그림이 담기면 미리 보기에도 보인다
   await page.click(item('A'))
   await page.waitForFunction(() => { const img = document.querySelector('.ipv-view .blk[data-type="image"] img'); return img && /^(data|blob):/.test(img.getAttribute('src') || '') }, null, { timeout: 15000 })
@@ -112,8 +112,8 @@ const OTHER = { format: 'offidia/notes', version: 1, docId: 'other-doc-1', title
   eq('files (folded): one undo removes just the import', [dU.pages.length, dU.pages.find((p) => p.id === homeId).title], [n0, title0 + ' Z'])
   await page.keyboard.press('Control+Shift+z'); await page.waitForTimeout(250)
   await page.click('.imp-pill .imp-main')
-  await title('가져오기 완료')
-  await page.click('.modal .acts button:has-text("열기")')
+  await title('Import complete')
+  await page.click('.modal .acts button:has-text("Open")')
   await page.waitForTimeout(200)
   const at = await page.evaluate(() => location.hash.slice(3))
   ok(at !== homeId && (await doc()).pages.some((p) => p.id === at), 'files (folded): the result opens the first imported page', at)
@@ -122,8 +122,8 @@ const OTHER = { format: 'offidia/notes', version: 1, docId: 'other-doc-1', title
   const n1 = (await doc()).pages.length
   await page.evaluate(() => { window.__res = undefined })
   await start(300)
-  await title('가져오는 중')
-  await page.click('.modal .acts button:has-text("취소")')
+  await title('Importing')
+  await page.click('.modal .acts button:has-text("Cancel")')
   await page.waitForFunction(() => window.__res !== undefined, null, { timeout: 15000 })
   ok(await page.evaluate(() => window.__res === null && !document.querySelector('.modal-back') && !document.querySelector('.imp-pill')) && (await doc()).pages.length === n1 && await ev('IMPORT_RUN === null'),
     'cancel: nothing is imported and the next import may start')
@@ -131,19 +131,19 @@ const OTHER = { format: 'offidia/notes', version: 1, docId: 'other-doc-1', title
   // ---- 넣기 직전 확인: 그사이 다른 문서를 열었으면 넣지 않는다 ----
   await page.evaluate(() => { window.__res = undefined })
   await start(200)
-  await title('가져오는 중')
+  await title('Importing')
   await page.click('.modal .imp-fold')
   await page.evaluate((d) => window.offidia.loadDoc(d), { ...OTHER, docId: 'switched-doc' })
   await page.waitForFunction(() => window.__res !== undefined, null, { timeout: 15000 })
   const d4 = await doc()
-  ok(await page.evaluate(() => window.__res === null && !document.querySelector('.imp-pill')) && d4.docId === 'switched-doc' && d4.pages.length === 2 && /다른 문서를 열어/.test(await page.textContent('.toast')),
+  ok(await page.evaluate(() => window.__res === null && !document.querySelector('.imp-pill')) && d4.docId === 'switched-doc' && d4.pages.length === 2 && /Another document was opened during the import/.test(await page.textContent('.toast')),
     'switch: opening another document while folded → nothing is put in it', [d4.docId, d4.pages.length])
 
   // ---- 펼친 채 끝나면 예전처럼 첫 페이지로 가고 결과 창 ----
   await page.evaluate(() => { window.__res = undefined })
   await start(0)
-  await title('가져오기 완료')
-  await page.click('.modal .acts button:has-text("확인")')
+  await title('Import complete')
+  await page.click('.modal .acts button:has-text("OK")')
   await page.waitForFunction(() => window.__res !== undefined)
   const d5 = await doc(), at5 = await page.evaluate(() => location.hash.slice(3))
   ok(d5.pages.find((p) => p.id === at5 && p.title === 'V'), 'unfolded: goes to the imported folder page', at5)

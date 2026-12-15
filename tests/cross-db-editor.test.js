@@ -14,15 +14,15 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm5', title: 'X', home
     { id: 's1', type: 'synced', sync: 'g1', orig: true },
     { id: 's1k', type: 'database', db: 'db1', views: [V('sv1', 'list')], indent: 1 },
   ] },
-  { id: 'other', title: '다른 곳', parent: null, locked: true, blocks: [{ id: 'o1', type: 'p', html: 'other text' }, { id: 's2', type: 'synced', sync: 'g1' }, { id: 'ol', type: 'database', db: 'db1', views: [V('ov1', 'table')] }] },
+  { id: 'other', title: 'What’s different', parent: null, locked: true, blocks: [{ id: 'o1', type: 'p', html: 'other text' }, { id: 's2', type: 'synced', sync: 'g1' }, { id: 'ol', type: 'database', db: 'db1', views: [V('ov1', 'table')] }] },
   { id: 'db1', title: '프로젝트', parent: 'home', blocks: [], db: { defaultTemplate: 't1',
-    props: [{ id: 'title', name: '이름', type: 'title' }, { id: 'c-st', name: '상태', type: 'status', options: [opt('s1', '시작 전'), opt('s2', '진행 중', 'blue')] }, { id: 'c-n', name: '금액', type: 'number' }, { id: 'c-t', name: '메모', type: 'text' }],
+    props: [{ id: 'title', name: 'Name', type: 'title' }, { id: 'c-st', name: 'Status', type: 'status', options: [opt('s1', 'Not started'), opt('s2', 'In progress', 'blue')] }, { id: 'c-n', name: '금액', type: 'number' }, { id: 'c-t', name: '메모', type: 'text' }],
     views: [V('v1', 'table')] } },
   { id: 'r1', title: '가행', icon: 'asset:ic1', cover: 'preset:red', parent: 'db1', props: { 'c-st': 's1', 'c-n': 100, 'c-t': 'apple' },
     comments: [{ id: 'cmB', block: 'rb2', items: [{ id: 'ci1', text: 'kiwicomment', created: C }] }, { id: 'cmP', items: [{ id: 'ci2', text: 'row discussion', created: C }] }],
     blocks: [{ id: 'rb1', type: 'p', html: 'row one body' }, { id: 'rb2', type: 'p', html: 'second para' }, { id: 'rb3', type: 'code', lang: 'mermaid', text: 'graph TD; A-->B', mview: 'preview' }, { id: 'rb4', type: 'bookmark', url: 'https://example.com/x', title: 'BM' }] },
   { id: 'r2', title: '나행', parent: 'db1', props: { 'c-st': 's2', 'c-n': 250, 'c-t': 'banana' }, blocks: [{ id: 'rc1', type: 'p', html: 'row two body' }] },
-  { id: 't1', title: '기본틀zzz', parent: 'db1', tpl: true, props: { 'c-t': 'from tpl' }, blocks: [{ id: 'tb1', type: 'p', html: 'template body zzz' }] },
+  { id: 't1', title: 'Default틀zzz', parent: 'db1', tpl: true, props: { 'c-t': 'from tpl' }, blocks: [{ id: 'tb1', type: 'p', html: 'template body zzz' }] },
 ] }
 ;(async () => {
   const br = await chromium.launch()
@@ -65,9 +65,9 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm5', title: 'X', home
   ok((await pg('r1')).comments.some((t) => t.block === 'rb1' && t.items[0].text === 'peek note') && !!(await page.$('.peek')), 'peek: comment saved, window kept')
   await page.keyboard.press('Escape'); await w(200)
   ok(!!(await page.$('.peek')), 'Esc closes comment popover first, not the window')
-  // 단어 수·더 보기 메뉴는 행 기준
-  await page.click('.tb-btn[title="더 보기"]'); await w(150)
-  ok(await ev(() => document.querySelector('.menu').textContent.includes('댓글 보기')), 'peek: more menu opens')
+  // 단어 수·More 메뉴는 행 기준
+  await page.click('.tb-btn[title="More"]'); await w(150)
+  ok(await ev(() => document.querySelector('.menu').textContent.includes('View comments')), 'peek: more menu opens')
   await page.keyboard.press('Escape'); await w(100)
   // 검색 → 같은 행의 블록으로
   await page.keyboard.press('Control+p'); await page.keyboard.type('kiwicomment'); await w(200)
@@ -78,7 +78,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm5', title: 'X', home
   // 템플릿은 검색에 안 나온다
   await page.keyboard.press('Control+p'); await page.keyboard.type('zzz'); await w(200)
   r = await ev(() => [...document.querySelectorAll('.search .res')].map((e) => e.textContent))
-  ok(r.length === 1 && r[0].includes('결과 없음'), 'template page not in search', r)
+  ok(r.length === 1 && r[0].includes('No results'), 'template page not in search', r)
   await page.keyboard.press('Escape'); await w(150)
   ok(!!(await page.$('.peek')), 'window survives search close')
   // 다음 행 / 이전 행
@@ -130,8 +130,8 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm5', title: 'X', home
   await ev(() => { const d = offidia.doc(); d.pages.find((p) => p.id === 'other').locked = false; offidia.loadDoc(JSON.stringify(d)) }); await w(300)
   { const box = await page.locator('.blk[data-id="bl"]').boundingBox(); await page.mouse.move(box.x + 30, box.y + 8); await page.mouse.move(box.x + 20, box.y + 10)
     const g = await page.locator('.gutter .g-handle').boundingBox(); await page.mouse.click(g.x + g.width / 2, g.y + g.height / 2); await w(200) }
-  await page.locator('.menu .item', { has: page.locator('text="옮기기"') }).first().click(); await w(200)
-  await page.keyboard.type('다른'); await w(150); await page.keyboard.press('Enter'); await w(300)
+  await page.locator('.menu .item', { has: page.locator('text="Move to"') }).first().click(); await w(200)
+  await page.keyboard.type('different'); await w(150); await page.keyboard.press('Enter'); await w(300)
   let d = await doc()
   ok(d.pages.find((p) => p.id === 'other').blocks.some((b) => b.id === 'bl' && Array.isArray(b.views) && b.views.length === 2) && d.pages.find((p) => p.id === 'db1').parent === 'home', 'moving linked view keeps views and leaves DB parent', [d.pages.find((p) => p.id === 'db1').parent, d.pages.find((p) => p.id === 'other').blocks.map((b) => b.id)])
   await page.keyboard.press('Control+z'); await w(300)
@@ -141,14 +141,14 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm5', title: 'X', home
   let fl = await files({ format: 'html', scope: 'page', images: true, csv: false })
   const html = fl.find((f) => f.name.endsWith('.html')).text
   const tables = html.split('<table class="collection-content">').slice(1).map((t) => (t.match(/<th>(.*?)<\/th>/g) || []).map((x) => x.replace(/<\/?th>/g, '')))
-  ok(tables.length >= 2 && tables[0].join() === '이름,상태,금액,메모' && tables[1].join() === '메모,이름,상태', 'html export: linked view uses its own columns/order', tables)
-  ok(!html.includes('기본틀zzz') && !html.includes('[object'), 'html export: no template row')
+  ok(tables.length >= 2 && tables[0].join() === 'Name,Status,금액,메모' && tables[1].join() === '메모,Name,Status', 'html export: linked view uses its own columns/order', tables)
+  ok(!html.includes('Default틀zzz') && !html.includes('[object'), 'html export: no template row')
   fl = await files({ format: 'md', scope: 'all', images: false, csv: true })
-  ok(!fl.some((f) => f.name.includes('기본틀')) && fl.some((f) => f.name.includes('가행')), 'export all: template page excluded', fl.map((f) => f.name))
+  ok(!fl.some((f) => f.name.includes('Default틀')) && fl.some((f) => f.name.includes('가행')), 'export all: template page excluded', fl.map((f) => f.name))
   const csv = fl.find((f) => f.name.endsWith('.csv'))
-  ok(csv && !csv.text.includes('기본틀zzz') && csv.text.includes('가행'), 'csv export excludes template')
+  ok(csv && !csv.text.includes('Default틀zzz') && csv.text.includes('가행'), 'csv export excludes template')
   // ---- 가져오기: 같은 문서 다시 → 기본 템플릿·tpl·링크된 보기
-  await ev(async (dd) => { const f = new File([JSON.stringify(dd)], 'other.json', { type: 'application/json' }); const p = offidia.importFiles([f]); const t = setInterval(() => { const b = [...document.querySelectorAll('.modal .acts button')].find((x) => x.textContent === '확인'); if (b) b.click() }, 50); try { return await p } finally { clearInterval(t) } }, DOC)
+  await ev(async (dd) => { const f = new File([JSON.stringify(dd)], 'other.json', { type: 'application/json' }); const p = offidia.importFiles([f]); const t = setInterval(() => { const b = [...document.querySelectorAll('.modal .acts button')].find((x) => x.textContent === 'OK'); if (b) b.click() }, 50); try { return await p } finally { clearInterval(t) } }, DOC)
   await w(400)
   d = await doc()
   const db2 = d.pages.find((p) => p.db && p.id !== 'db1'), t2 = d.pages.find((p) => p.tpl && p.id !== 't1')

@@ -34,11 +34,11 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-doc', title: 'T'
   ok(JSON.stringify((await pg('pA')).blocks) === before, 'locked: shortcuts and button do not change blocks', await pg('pA'))
   await page.click('.tree .tnode[data-id="pA"]', { button: 'right' }); await page.waitForTimeout(100)
   let labels = await ev(() => [...document.querySelectorAll('.menu .item .lb')].map((e) => e.firstChild.textContent))
-  ok(!labels.includes('이름 바꾸기') && labels.includes('복제'), 'locked: no rename in page menu', labels)
+  ok(!labels.includes('Rename') && labels.includes('Duplicate'), 'locked: no rename in page menu', labels)
   await page.keyboard.press('Escape')
   // 잠기지 않은 페이지에서 잠긴 페이지로 옮기기 목록에 안 나온다
   await go('pB')
-  await page.click('[data-edit="c2"]'); await page.keyboard.press('Control+/'); await page.keyboard.type('옮기기'); await page.waitForTimeout(80); await page.keyboard.press('Enter'); await page.waitForTimeout(200)
+  await page.click('[data-edit="c2"]'); await page.keyboard.press('Control+/'); await page.keyboard.type('Move to'); await page.waitForTimeout(80); await page.keyboard.press('Enter'); await page.waitForTimeout(200)
   ok(await ev(() => !!document.querySelector('.dbpop .pq') && ![...document.querySelectorAll('.dbpop .oi')].some((e) => e.textContent.includes('Alpha'))), 'locked page not offered as move target')
   await page.keyboard.press('Escape'); await page.waitForTimeout(100)
   // 이미지 아이콘: 사이드바(트리·즐겨찾기), 검색 결과, 검색 위치 버튼
@@ -46,11 +46,11 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-doc', title: 'T'
   await page.keyboard.press('Control+p'); await page.keyboard.type('Beta'); await page.waitForTimeout(120)
   ok(await ev(() => !!document.querySelector('.search .res img.icon-img') && !document.querySelector('.search').innerText.includes('[object')), 'image icon in search result')
   await page.keyboard.press('Escape'); await page.waitForTimeout(80)
-  // 더 보기 메뉴 순서
-  await page.click('.tb-btn[title="더 보기"]'); await page.waitForTimeout(100)
+  // More 메뉴 순서
+  await page.click('.tb-btn[title="More"]'); await page.waitForTimeout(100)
   const rows = await ev(() => [...document.querySelector('.menu').children].map((e) => (e.classList.contains('sec') ? '#' : '') + (e.querySelector('.lb') ? e.querySelector('.lb').firstChild.textContent : e.textContent.slice(0, 12))))
   const ix = (l) => rows.findIndex((r) => r.startsWith(l))
-  ok(ix('#스타일') === 0 && ix('페이지 잠금') < ix('#페이지') && ix('#페이지') < ix('댓글 보기') && ix('#문서') === -1 && ix('#설정') === -1, 'page menu order', rows)
+  ok(ix('#Style') === 0 && ix('Lock page') < ix('#Page') && ix('#Page') < ix('View comments') && ix('#Document') === -1 && ix('#update settings') === -1, 'page menu order', rows)
   await page.keyboard.press('Escape')
   console.log('errors:', JSON.stringify(errs)); console.log(H.fails() || errs.length ? 'FAILS ' + H.fails() : 'ALL OK')
   await br.close(); process.exit(0)

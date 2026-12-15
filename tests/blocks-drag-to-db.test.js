@@ -1,6 +1,6 @@
 // 블록을 손잡이로 끌어 데이터베이스에 놓기: 인라인 DB의 표·보드·필터 보기, 사이드바의 DB, 하위 페이지, 여러 블록, 실행 취소, 고리 막기
 const { ok, boot } = require('./lib/db-env')
-const ST = [{ id: 'o1', name: '할 일', color: 'default', group: 'todo' }, { id: 'o2', name: '진행', color: 'blue', group: 'doing' }, { id: 'o3', name: '완료', color: 'green', group: 'done' }]
+const ST = [{ id: 'o1', name: 'To-do', color: 'default', group: 'todo' }, { id: 'o2', name: '진행', color: 'blue', group: 'doing' }, { id: 'o3', name: 'Done', color: 'green', group: 'done' }]
 const mkDoc = () => ({ format: 'offidia/notes', version: 1, docId: 'drag-db', title: 'T', home: 'pH', pages: [
   { id: 'pH', title: 'Host', icon: '', parent: null, blocks: [
     { id: 'a', type: 'h2', html: 'Alpha <b>bold</b>' }, { id: 'a1', type: 'p', html: 'kid', indent: 1 }, { id: 'a2', type: 'p', html: 'grandkid', indent: 2 },
@@ -9,8 +9,8 @@ const mkDoc = () => ({ format: 'offidia/notes', version: 1, docId: 'drag-db', ti
     { id: 'b2', type: 'database', db: 'pD' }, { id: 'z', type: 'p', html: 'tail' }] },
   { id: 'pS', title: 'Sub', icon: '', parent: 'pH', blocks: [{ id: 's1', type: 'p', html: 'sub body' }] },
   { id: 'pD', title: 'Tasks', icon: '', parent: 'pH', blocks: [], db: {
-    props: [{ id: 'title', name: '이름', type: 'title' }, { id: 'st', name: '상태', type: 'status', options: ST }],
-    views: [{ id: 'v1', name: '표', type: 'table' }, { id: 'v3', name: '보드', type: 'board', group: 'st' }, { id: 'v5', name: '진행만', type: 'table', filters: [{ prop: 'st', op: 'is', value: 'o2' }] }] } },
+    props: [{ id: 'title', name: 'Name', type: 'title' }, { id: 'st', name: 'Status', type: 'status', options: ST }],
+    views: [{ id: 'v1', name: 'Table', type: 'table' }, { id: 'v3', name: 'Board', type: 'board', group: 'st' }, { id: 'v5', name: '진행만', type: 'table', filters: [{ prop: 'st', op: 'is', value: 'o2' }] }] } },
   { id: 'r1', title: 'A', icon: '', parent: 'pD', blocks: [], props: { st: 'o1' } },
   { id: 'r2', title: 'B', icon: '', parent: 'pD', blocks: [], props: { st: 'o2' } },
   { id: 'r3', title: 'C', icon: '', parent: 'pD', blocks: [], props: { st: 'o3' } },
@@ -18,7 +18,7 @@ const mkDoc = () => ({ format: 'offidia/notes', version: 1, docId: 'drag-db', ti
 
 ;(async () => {
   const { page, ev, load, doc, view, drag, done } = await boot()
-  await page.setViewportSize({ width: 1500, height: 1300 }) // DB에 행을 더한 뒤에도 맨 아래 블록의 손잡이에 닿을 수 있게 한다.
+  await page.setViewportSize({ width: 1500, height: 1300 }) // DB에 행을 더한 뒤에도 맨 아래 Blocks의 손잡이에 닿을 수 있게 한다.
   const host = async () => (await doc()).pages.find((p) => p.id === 'pH').blocks.map((b) => b.id)
   const rows = async () => (await doc()).pages.filter((p) => p.parent === 'pD')
   const handleOf = async (id) => {

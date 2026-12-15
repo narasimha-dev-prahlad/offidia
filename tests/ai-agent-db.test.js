@@ -42,103 +42,103 @@ const KEY = 'sk-test-openai-1234567890abcd'
 
   // ---- 1. 만들기: 인라인 DB · 속성 · 보기 · 첫 행 (허용 카드) ----
   queue = [{ calls: [['create_database', {
-    title: '작업', parent_id: 'p-start', inline: true, icon: '✅',
+    title: 'Tasks', parent_id: 'p-start', inline: true, icon: '✅',
     properties: [
-      { name: '상태', type: 'status' },
+      { name: 'Status', type: 'status' },
       { name: '우선순위', type: 'select', options: ['높음', { name: '중간', color: 'yellow' }, '낮음'] },
-      { name: '마감', type: 'date' }, { name: '담당', type: 'text' }, { name: '점수', type: 'number' },
-      { name: '완료', type: 'checkbox' }, { name: '태그', type: 'multi_select' },
+      { name: 'Due', type: 'date' }, { name: 'Owner', type: 'text' }, { name: '점수', type: 'number' },
+      { name: 'Done', type: 'checkbox' }, { name: 'Tags', type: 'multi_select' },
       { name: '두배', type: 'formula', expression: 'prop("점수") * 2' },
     ],
-    views: [{ name: '전체', type: 'table' }, { name: '보드', type: 'board', group_by: '상태' }],
+    views: [{ name: 'Total', type: 'table' }, { name: 'Board', type: 'board', group_by: 'Status' }],
     rows: [
-      { title: '기획', values: { 상태: '진행 중', 우선순위: '높음', 마감: '2026-12-20', 점수: 3, 태그: ['A', 'B'], 담당: '김' } },
-      { title: '개발', values: { 상태: '시작 전', 우선순위: '긴급', 완료: true, 점수: '4' } },
+      { title: '기획', values: { Status: 'In progress', 우선순위: '높음', Due: '2026-12-20', 점수: 3, Tags: ['A', 'B'], Owner: '김' } },
+      { title: 'Programming', values: { Status: 'Not started', 우선순위: '긴급', Done: true, 점수: '4' } },
     ] }]] }, { text: '만들었습니다.' }]
-  await send('작업 데이터베이스를 만들어 줘')
+  await send('Task Databases를 만들어 줘')
   await page.waitForSelector('.ai-ask')
   const card = await page.locator('.ai-ask').textContent()
   await page.screenshot({ path: H.tmp('shot-agent-db-ask.png') })
-  ok(/데이터베이스 만들기/.test(card) && /작업/.test(card) && /우선순위 \(선택: 높음, 중간, 낮음\)/.test(card) && /두배 \(수식/.test(card) && /기획/.test(card) && /긴급/.test(card), 'create: card lists properties, views and rows', card.slice(0, 300))
-  await page.click('.ai-ask-b:has-text("이 대화에서 모두 허용")')
+  ok(/Create database/.test(card) && /Task/.test(card) && /우선순위 \(Select: 높음, 중간, 낮음\)/.test(card) && /두배 \(Equation/.test(card) && /기획/.test(card) && /긴급/.test(card), 'create: card lists properties, views and rows', card.slice(0, 300))
+  await page.click('.ai-ask-b:has-text("Allow all in this chat")')
   await idle()
   const all1 = await pages()
-  const db = all1.find((p) => p.db && p.title === '작업')
+  const db = all1.find((p) => p.db && p.title === 'Task')
   ok(db && db.parent === 'p-start' && db.icon === '✅', 'create: database page under the parent', db && { parent: db.parent, icon: db.icon })
   const start = all1.find((p) => p.id === 'p-start')
   ok(start.blocks[start.blocks.length - 1].type === 'database' && start.blocks[start.blocks.length - 1].db === db.id, 'create: inline block at the end of the parent page')
-  eq('create: properties', db.db.props.map((p) => [p.name, p.type]), [['이름', 'title'], ['상태', 'status'], ['우선순위', 'select'], ['마감', 'date'], ['담당', 'text'], ['점수', 'number'], ['완료', 'checkbox'], ['태그', 'multi_select'], ['두배', 'formula']])
+  eq('create: properties', db.db.props.map((p) => [p.name, p.type]), [['Name', 'title'], ['Status', 'status'], ['우선순위', 'select'], ['Due', 'date'], ['Owner', 'text'], ['점수', 'number'], ['Done', 'checkbox'], ['Tags', 'multi_select'], ['두배', 'formula']])
   const P = (name) => db.db.props.find((p) => p.name === name)
-  eq('create: status gets default statuses', P('상태').options.map((o) => [o.name, o.group]), [['시작 전', 'todo'], ['진행 중', 'doing'], ['완료', 'done']])
+  eq('create: status gets default statuses', P('Status').options.map((o) => [o.name, o.group]), [['Not started', 'todo'], ['In progress', 'doing'], ['Done', 'done']])
   eq('create: select options (new value adds an option)', P('우선순위').options.map((o) => o.name), ['높음', '중간', '낮음', '긴급'])
   eq('create: option color kept', P('우선순위').options[1].color, 'yellow')
-  eq('create: views', db.db.views.map((v) => [v.name, v.type, v.group ? db.db.props.find((p) => p.id === v.group).name : '']), [['전체', 'table', ''], ['보드', 'board', '상태']])
+  eq('create: views', db.db.views.map((v) => [v.name, v.type, v.group ? db.db.props.find((p) => p.id === v.group).name : '']), [['Total', 'table', ''], ['Board', 'board', 'Status']])
   const rows1 = await rowsOf(db.id)
-  eq('create: rows in order', rows1.map((r) => r.title), ['기획', '개발'])
+  eq('create: rows in order', rows1.map((r) => r.title), ['기획', 'Programming'])
   const val = (r, name) => r.props[P(name).id]
   const optName = (name, id) => (P(name).options.find((o) => o.id === id) || {}).name
-  ok(optName('상태', val(rows1[0], '상태')) === '진행 중' && val(rows1[0], '마감') === '2026-12-20' && val(rows1[0], '점수') === 3 && val(rows1[0], '태그').length === 2 && val(rows1[1], '완료') === true && val(rows1[1], '점수') === 4,
+  ok(optName('Status', val(rows1[0], 'Status')) === 'In progress' && val(rows1[0], 'Due') === '2026-12-20' && val(rows1[0], '점수') === 3 && val(rows1[0], 'Tags').length === 2 && val(rows1[1], 'Done') === true && val(rows1[1], '점수') === 4,
     'create: typed values stored like the app does', rows1.map((r) => r.props))
   const made = (await (async () => { const last = reqs[reqs.length - 1]; return JSON.parse(last.messages.filter((m) => m.role === 'tool').pop().content) })())
   ok(made.ok && made.database_id === db.id && made.row_ids.length === 2, 'create: result has database and row ids', made)
-  ok(/데이터베이스 만듦 · “작업” · 행 2개/.test(await page.locator('.ai-a:last-child .ai-step').last().textContent()), 'create: step summary')
+  ok(/Databases 만듦 · “Task” · 행 2개/.test(await page.locator('.ai-a:last-child .ai-step').last().textContent()), 'create: step summary')
   ok(await page.evaluate((id) => !!document.querySelector(`.db[data-db="${id}"]`), db.id), 'create: inline database rendered on the page')
 
   // ---- 2. 읽기: 속성 · 보기 · 행 값(이름으로) ----
   const [read] = await run([[['read_page', { page_id: db.id }]]])
   eq('read: rows with readable values', read.rows.map((r) => [r.title, r.values]), [
-    ['기획', { 상태: '진행 중', 우선순위: '높음', 마감: '2026-12-20', 담당: '김', 점수: 3, 태그: ['A', 'B'], 두배: '6' }],
-    ['개발', { 상태: '시작 전', 우선순위: '긴급', 점수: 4, 완료: true, 두배: '8' }]])
-  ok(read.properties.find((p) => p.name === '상태').options.some((o) => o.name === '완료' && o.group === 'done') && read.properties.find((p) => p.name === '두배').expression === 'prop("점수") * 2', 'read: properties with options, groups and formula', read.properties)
-  ok(read.views.find((v) => v.name === '보드').group_by === '상태' && read.row_count === 2, 'read: views and row count', read.views)
+    ['기획', { Status: 'In progress', 우선순위: '높음', Due: '2026-12-20', Owner: '김', 점수: 3, Tags: ['A', 'B'], 두배: '6' }],
+    ['Programming', { Status: 'Not started', 우선순위: '긴급', 점수: 4, Done: true, 두배: '8' }]])
+  ok(read.properties.find((p) => p.name === 'Status').options.some((o) => o.name === 'Done' && o.group === 'done') && read.properties.find((p) => p.name === '두배').expression === 'prop("점수") * 2', 'read: properties with options, groups and formula', read.properties)
+  ok(read.views.find((v) => v.name === 'Board').group_by === 'Status' && read.row_count === 2, 'read: views and row count', read.views)
   const [rowRead] = await run([[['read_page', { page_id: rows1[0].id }]]])
   ok(rowRead.kind === 'row' && rowRead.database_id === db.id && rowRead.values.우선순위 === '높음', 'read: a row page shows its values', rowRead)
 
   // ---- 3. 행 고치기: 잘못된 값은 묻지 않고 실패 · 바른 값은 바뀐다 ----
   const r3 = await run([
-    [['update_database_rows', { database_id: db.id, rows: [{ row_id: rows1[1].id, values: { 상태: '없는 상태' } }] }]],
-    [['update_database_rows', { database_id: db.id, rows: [{ row_id: rows1[1].id, title: '개발하기', values: { 상태: '완료', 점수: '5', 마감: '2026-12-01/2026-12-05', 완료: null } }] }]],
+    [['update_database_rows', { database_id: db.id, rows: [{ row_id: rows1[1].id, values: { Status: '없는 Status' } }] }]],
+    [['update_database_rows', { database_id: db.id, rows: [{ row_id: rows1[1].id, title: 'Programming하기', values: { Status: 'Done', 점수: '5', Due: '2026-12-01/2026-12-05', Done: null } }] }]],
   ])
   ok(r3[0].ok === false && /not a status/.test(r3[0].error), 'update rows: unknown status rejected with the reason', r3[0])
   const dev = await pageOf(rows1[1].id)
-  ok(dev.title === '개발하기' && optName('상태', val(dev, '상태')) === '완료' && val(dev, '점수') === 5 && val(dev, '마감') === '2026-12-01/2026-12-05' && val(dev, '완료') === undefined, 'update rows: title and values changed, null clears', dev.props)
+  ok(dev.title === 'Programming하기' && optName('Status', val(dev, 'Status')) === 'Done' && val(dev, '점수') === 5 && val(dev, 'Due') === '2026-12-01/2026-12-05' && val(dev, 'Done') === undefined, 'update rows: title and values changed, null clears', dev.props)
 
   // ---- 4. 속성: 추가(양방향 관계형 · ID) · 이름 · 유형 변환 · 옵션 목록 · 형식 · 삭제 ----
   const r4 = await run([[['update_database_properties', { database_id: db.id,
     add: [{ name: '관련', type: 'relation', relation_database_id: 'self', two_way: true }, { name: '번호', type: 'unique_id', prefix: 'T' }],
-    update: [{ property: '담당', name: '담당자', type: 'select', options: ['김', '이'] }, { property: '우선순위', options: ['높음', '낮음', '긴급'] }, { property: '점수', number_format: 'comma' }],
-    delete: ['완료'] }]]])
+    update: [{ property: 'Owner', name: 'Owner자', type: 'select', options: ['김', '이'] }, { property: '우선순위', options: ['높음', '낮음', '긴급'] }, { property: '점수', number_format: 'comma' }],
+    delete: ['Done'] }]]])
   ok(r4[0].ok, 'properties: changed', r4[0])
   const db4 = await pageOf(db.id), P4 = (n) => db4.db.props.find((p) => p.name === n)
-  eq('properties: names after', db4.db.props.map((p) => p.name), ['이름', '상태', '우선순위', '마감', '담당자', '점수', '태그', '두배', '관련', '번호', '관련 (역방향)'])
+  eq('properties: names after', db4.db.props.map((p) => p.name), ['Name', 'Status', '우선순위', 'Due', 'Owner자', '점수', 'Tags', '두배', '관련', '번호', '관련 (역방향)'])
   ok(P4('관련').pair === P4('관련 (역방향)').id && P4('관련 (역방향)').db === db.id, 'properties: two-way relation adds the reverse property')
   const rows4 = await rowsOf(db.id)
   eq('properties: unique ids numbered', rows4.map((r) => r.props[P4('번호').id]), [1, 2])
-  eq('properties: text → select keeps the value as an option', P4('담당자').options.find((o) => o.id === rows4[0].props[P4('담당자').id]).name, '김')
+  eq('properties: text → select keeps the value as an option', P4('Owner자').options.find((o) => o.id === rows4[0].props[P4('Owner자').id]).name, '김')
   eq('properties: options list replaced (unused one removed)', P4('우선순위').options.map((o) => o.name), ['높음', '낮음', '긴급'])
-  ok(P4('점수').format === 'comma' && !P4('완료') && !rows4.some((r) => P('완료').id in r.props), 'properties: format set, deleted property and its values gone')
+  ok(P4('점수').format === 'comma' && !P4('Done') && !rows4.some((r) => P('Done').id in r.props), 'properties: format set, deleted property and its values gone')
 
   // ---- 5. 행 추가: 관계형은 제목으로 · 양방향으로 맞춰진다 · 본문 ----
-  const r5 = await run([[['add_database_rows', { database_id: db.id, rows: [{ title: '테스트', values: { 관련: ['개발하기'], 태그: 'B, C' }, markdown: '## 메모\n\n- 확인' }] }]]])
+  const r5 = await run([[['add_database_rows', { database_id: db.id, rows: [{ title: '테스트', values: { 관련: ['Programming하기'], Tags: 'B, C' }, markdown: '## 메모\n\n- OK' }] }]]])
   const added = await pageOf(r5[0].row_ids[0])
   const dev5 = await pageOf(rows1[1].id)
   ok(added.props[P4('관련').id][0] === rows1[1].id && dev5.props[P4('관련 (역방향)').id].includes(added.id), 'add rows: relation by title, reverse side updated', { a: added.props, d: dev5.props })
   ok(added.props[P4('번호').id] === 3 && added.blocks.map((b) => b.type).join() === 'h2,bullet', 'add rows: next id number, Markdown body', added)
-  const tags5 = (await pageOf(db.id)).db.props.find((p) => p.name === '태그')
+  const tags5 = (await pageOf(db.id)).db.props.find((p) => p.name === 'Tags')
   eq('add rows: multi_select from a comma list (new option made)', added.props[tags5.id].map((id) => (tags5.options.find((o) => o.id === id) || {}).name), ['B', 'C'])
 
   // ---- 6. 보기: 추가(캘린더) · 필터 · 정렬 · 숨기기 · 삭제 ----
   const r6 = await run([[['update_database_views', { database_id: db.id,
-    add: [{ name: '달력', type: 'calendar', date_property: '마감' }],
-    update: [{ view: '전체', filters: [{ property: '상태', operator: 'is', value: 'done' }, { group: 'or', filters: [{ property: '점수', operator: 'ge', value: 5 }, { property: '우선순위', operator: 'is', value: '높음' }] }], sorts: [{ property: '점수', direction: 'desc' }], hidden_properties: ['태그'] }],
-    delete: ['보드'] }]]])
+    add: [{ name: '달력', type: 'calendar', date_property: 'Due' }],
+    update: [{ view: 'Total', filters: [{ property: 'Status', operator: 'is', value: 'done' }, { group: 'or', filters: [{ property: '점수', operator: 'ge', value: 5 }, { property: '우선순위', operator: 'is', value: '높음' }] }], sorts: [{ property: '점수', direction: 'desc' }], hidden_properties: ['Tags'] }],
+    delete: ['Board'] }]]])
   ok(r6[0].ok, 'views: changed', r6[0])
   const db6 = await pageOf(db.id), P6 = (n) => db6.db.props.find((p) => p.name === n), v6 = (n) => db6.db.views.find((v) => v.name === n)
-  eq('views: list', db6.db.views.map((v) => [v.name, v.type]), [['전체', 'table'], ['달력', 'calendar']])
-  ok(v6('달력').date === P6('마감').id, 'views: calendar uses the date property')
-  const f = v6('전체').filters
-  ok(f[0].prop === P6('상태').id && f[0].op === 'is' && f[0].value === 'g:done' && f[1].group === 'or' && f[1].items[1].value === P6('우선순위').options.find((o) => o.name === '높음').id, 'views: filters (status group, nested or-group with option ids)', f)
-  ok(v6('전체').sorts[0].prop === P6('점수').id && v6('전체').sorts[0].desc && v6('전체').hidden[0] === P6('태그').id, 'views: sort and hidden property')
+  eq('views: list', db6.db.views.map((v) => [v.name, v.type]), [['Total', 'table'], ['달력', 'calendar']])
+  ok(v6('달력').date === P6('Due').id, 'views: calendar uses the date property')
+  const f = v6('Total').filters
+  ok(f[0].prop === P6('Status').id && f[0].op === 'is' && f[0].value === 'g:done' && f[1].group === 'or' && f[1].items[1].value === P6('우선순위').options.find((o) => o.name === '높음').id, 'views: filters (status group, nested or-group with option ids)', f)
+  ok(v6('Total').sorts[0].prop === P6('점수').id && v6('Total').sorts[0].desc && v6('Total').hidden[0] === P6('Tags').id, 'views: sort and hidden property')
   const [rv] = await run([[['read_page', { page_id: db.id }]]])
   eq('views: read back by names', rv.views[0].filters[1], { group: 'or', filters: [{ property: '점수', operator: 'ge', value: 5 }, { property: '우선순위', operator: 'is', value: '높음' }] })
 
@@ -162,7 +162,7 @@ const KEY = 'sk-test-openai-1234567890abcd'
   await ev('window.__renameProp = renameProp; renameProp = () => { throw new Error("ai-rollback-test") }')
   const before9 = JSON.stringify((await pageOf(db.id)).db.props)
   const rev9 = await page.evaluate(() => window.offidia.status().rev)
-  const r9 = await run([[['update_database_properties', { database_id: db.id, add: [{ name: '추가될뻔', type: 'text' }], update: [{ property: '마감', name: '기한' }] }]]])
+  const r9 = await run([[['update_database_properties', { database_id: db.id, add: [{ name: 'Add될뻔', type: 'text' }], update: [{ property: 'Due', name: '기한' }] }]]])
   await ev('renameProp = window.__renameProp')
   ok(r9[0].ok === false && /ai-rollback-test/.test(r9[0].error), 'rollback: failure reported to the model', r9[0])
   eq('rollback: properties untouched', JSON.stringify((await pageOf(db.id)).db.props), before9)

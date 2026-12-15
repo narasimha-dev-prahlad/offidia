@@ -16,8 +16,8 @@ const ok = H.eq
     const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAEklEQVR42mP8z8Dwn4EIwDiqEAC1ewP9mRyOXQAAAABJRU5ErkJggg=='
     await page.evaluate((png) => { offidia.loadDoc({ format: 'offidia/notes', version: 1, title: 't', home: 'h', assets: { 'img-a': png }, pages: [
       { id: 'h', title: 'home', blocks: [{ id: 'b1', type: 'database', db: 'T' }] },
-      { id: 'T', title: '작업', parent: 'h', blocks: [], db: { props: [{ id: 'title', name: '이름', type: 'title' }, { id: 'n', name: '가격', type: 'number' }, { id: 'd', name: '날짜', type: 'date' },
-        { id: 'st', name: '상태', type: 'status', options: [{ id: 'a', name: '할 일' }, { id: 'b', name: '하는 중', color: 'blue' }, { id: 'c', name: '끝', color: 'green' }] }, { id: 'fl', name: '첨부', type: 'files' }], views: [{ id: 'v1', type: 'table' }, { id: 'v5', type: 'calendar', date: 'd' }] } },
+      { id: 'T', title: 'Tasks', parent: 'h', blocks: [], db: { props: [{ id: 'title', name: 'Name', type: 'title' }, { id: 'n', name: '가격', type: 'number' }, { id: 'd', name: 'Date', type: 'date' },
+        { id: 'st', name: 'Status', type: 'status', options: [{ id: 'a', name: 'To-do' }, { id: 'b', name: '하는 중', color: 'blue' }, { id: 'c', name: '끝', color: 'green' }] }, { id: 'fl', name: 'attachment', type: 'files' }], views: [{ id: 'v1', type: 'table' }, { id: 'v5', type: 'calendar', date: 'd' }] } },
       { id: 'r1', title: '하나', parent: 'T', blocks: [], props: { n: 10, d: '2026-12-08', st: 'c', fl: [{ name: 'dot.png', src: 'asset:img-a', type: 'image/png', size: 80 }] } },
       { id: 'r2', title: '둘', parent: 'T', blocks: [], props: { n: 25, st: 'b' } },
     ] }); offidia.setMode('edit') }, png)
@@ -29,7 +29,7 @@ const ok = H.eq
       // 속성 추가 → 수식
       await page.click('.db-th.add')
       await page.waitForSelector('.dbpop .pname')
-      await page.keyboard.type('합계')
+      await page.keyboard.type('Sum')
       await page.keyboard.press('Enter')
       await page.click('.dbpop .property-type-change')
       ok('type menu has 6 new types', await page.$$eval('.dbpop .property-type-option', (os) => os.map((o) => o.dataset.type).filter((v) => ['formula', 'relation', 'rollup', 'files', 'button', 'unique_id'].includes(v)).length), 6)
@@ -38,24 +38,24 @@ const ok = H.eq
       await page.keyboard.type('prop("가격") * 1.1 +')
       ok('error while typing', await page.$eval('.dbpop .fx-msg', (e) => [e.classList.contains('err'), e.textContent.length > 2]), [true, true])
       await page.keyboard.type(' 1')
-      ok('preview', await page.$eval('.dbpop .fx-msg', (e) => e.textContent), '첫 행: 12')
+      ok('preview', await page.$eval('.dbpop .fx-msg', (e) => e.textContent), 'First row: 12')
       await page.click('.dbpop .fx-chip >> text=가격')
       ok('chip inserted', await page.$eval('.dbpop .fx-in', (e) => e.value), 'prop("가격") * 1.1 + 1prop("가격")')
       for (let i = 0; i < 10; i++) await page.keyboard.press('Backspace')
-      await page.mouse.click(700, 700) // 바깥을 눌러 닫기 → 식 저장
+      await page.mouse.click(700, 700) // 바깥을 눌러 Close → 식 save
       await page.waitForTimeout(80)
-      const fp = (await T()).db.props.find((p) => p.name === '합계')
+      const fp = (await T()).db.props.find((p) => p.name === 'Sum')
       ok('formula saved', [fp.type, fp.expr], ['formula', 'prop("가격") * 1.1 + 1'])
       ok('formula cells', await page.$$eval(`.db-td[data-prop="${fp.id}"]`, (c) => c.map((x) => x.textContent)), ['12', '28.5'])
       // 날짜 기간: 칸 → 팝오버 → 종료일 → 끝 날짜
       await page.click('.db-tr[data-row="r1"] .db-td[data-prop="d"]')
       await page.waitForSelector('.dbpop .dpop')
-      await page.click('.dbpop label.row >> text=종료일')
+      await page.click('.dbpop label.row >> text=End date')
       await page.fill('.dbpop .dq2', '2026-12-11')
       await page.dispatchEvent('.dbpop .dq2', 'change')
       ok('range stored', (await doc()).pages.find((p) => p.id === 'r1').props.d, '2026-12-08/2026-12-11')
-      ok('range pop title', await page.$eval('.dbpop .cur-date', (e) => e.textContent), '2026년 12월 8일 → 12월 11일')
-      await page.click('.dbpop label.row >> text=시간 포함')
+      ok('range pop title', await page.$eval('.dbpop .cur-date', (e) => e.textContent), 'Dec 8, 2026 → Dec 11, 2026')
+      await page.click('.dbpop label.row >> text=Include time')
       ok('range + time', (await doc()).pages.find((p) => p.id === 'r1').props.d, '2026-12-08T09:00/2026-12-11T09:00')
       await page.keyboard.press('Escape')
       // 속성 추가 → 관계형(자기 DB) → 행 고르기
@@ -75,7 +75,7 @@ const ok = H.eq
       await page.click(`.db-tr[data-row="r2"] .db-td[data-prop="${rp.id}"] a.db-rel`)
       await page.waitForTimeout(100)
       ok('chip click → row in side peek', await page.evaluate(() => [location.hash, !!document.querySelector('.peek .db-props')]), ['#p/h', true])
-      ok('row page props', await page.$$eval('.db-props .db-prop .pn', (e) => e.map((x) => x.textContent)), ['가격', '날짜', '상태', '첨부', '합계', '관계형'])
+      ok('row page props', await page.$$eval('.db-props .db-prop .pn', (e) => e.map((x) => x.textContent)), ['가격', 'Date', 'Status', 'attachment', 'Sum', 'Relation'])
       await page.evaluate(() => { location.hash = '#p/h' }); await page.waitForSelector('.db-table')
       // 실행 취소: 관계 → 속성 추가까지
       for (let i = 0; i < 3; i++) { await page.keyboard.press('Control+z'); await page.waitForTimeout(40) }

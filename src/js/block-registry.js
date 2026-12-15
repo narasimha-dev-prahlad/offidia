@@ -140,13 +140,13 @@ function normalizeDoc(raw) {
   normalizeDbRows(doc)
   return doc
 }
-/** 문서 JSON 글 → 문서. 배포본의 시작 문서 그대로면 지금 언어로 옮긴다(demoLocalize): 부팅 · 파일 연결 · 외부 변경 어디서 읽어도 같은 문서가 된다.
+/** 문서 JSON 글 → 문서. 시작 문서는 English(doc.json)라 따로 옮기지 않는다.
  *  assets: 문서 블록 밖의 자산 블록에서 읽은 자산(큰 문서 — core-fileformat.js). 문서 JSON에 같은 키가 있으면 그쪽이 앞선다. */
 function parseDocText(text, assets) {
   try {
     const raw = JSON.parse(text)
     if (assets && isObj(raw) && Object.keys(assets).length) raw.assets = { ...assets, ...(isObj(raw.assets) ? raw.assets : null) }
-    return normalizeDoc(demoLocalize(text, raw))
+    return normalizeDoc(raw)
   } catch { return null }
 }
 /** 이 HTML 파일이 열릴 때 담고 있던 문서(문서 블록 + 자산 블록). 블록이 비었거나 읽을 수 없으면 null */

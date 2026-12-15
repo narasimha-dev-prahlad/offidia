@@ -7,17 +7,17 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm10', title: 'T', hom
   { id: 'H', title: 'Host', icon: '', parent: null, blocks: [{ id: 'b1', type: 'p', html: 'hello' }, { id: 'b2', type: 'database', db: 'D' }] },
   { id: 'D', title: 'Tasks', icon: '', parent: 'H', blocks: [], db: {
     subitems: { parent: 'pp', children: 'cp' }, deps: { blockedBy: 'bp', blocking: 'sp', shift: 'overlap', weekends: false },
-    props: [{ id: 'title', name: '이름', type: 'title' }, { id: 'ck', name: '완료', type: 'checkbox' }, { id: 'dt', name: '날짜', type: 'date' },
-      { id: 'pp', name: '상위 항목', type: 'relation', db: 'D', pair: 'cp' }, { id: 'cp', name: '하위 항목', type: 'relation', db: 'D', pair: 'pp' },
-      { id: 'bp', name: '선행 항목', type: 'relation', db: 'D', pair: 'sp' }, { id: 'sp', name: '후행 항목', type: 'relation', db: 'D', pair: 'bp' }],
-    views: [{ id: 'v1', name: '표', type: 'table', subOpen: ['r1', 'r2'] }, { id: 'v2', name: '타임라인', type: 'timeline', date: 'dt', timeline: { unit: 'day', cols: [] } }] } },
+    props: [{ id: 'title', name: 'Name', type: 'title' }, { id: 'ck', name: 'Done', type: 'checkbox' }, { id: 'dt', name: 'Date', type: 'date' },
+      { id: 'pp', name: 'Parent item', type: 'relation', db: 'D', pair: 'cp' }, { id: 'cp', name: 'Sub-items', type: 'relation', db: 'D', pair: 'pp' },
+      { id: 'bp', name: 'Blocked by', type: 'relation', db: 'D', pair: 'sp' }, { id: 'sp', name: 'Blocking', type: 'relation', db: 'D', pair: 'bp' }],
+    views: [{ id: 'v1', name: 'Table', type: 'table', subOpen: ['r1', 'r2'] }, { id: 'v2', name: 'Timeline', type: 'timeline', date: 'dt', timeline: { unit: 'day', cols: [] } }] } },
   R('r1', 'A', { dt: '2026-12-01/2026-12-02', cp: ['r2'] }),
   R('r2', 'B', { dt: '2026-12-03', pp: ['r1'], cp: ['r3'] }),
   R('r3', 'C', { dt: '2026-12-04', pp: ['r2'] }),
   R('r4', 'D', { dt: '2026-12-07/2026-12-08', sp: ['r5'] }),
   R('r5', 'E', { dt: '2026-12-09/2026-12-10', bp: ['r4'], sp: ['r6'] }),
   R('r6', 'F', { dt: '2026-12-11', bp: ['r5'] }),
-  { id: 'L', title: 'Linked', icon: '', parent: null, blocks: [{ id: 'lb', type: 'database', db: 'D', views: [{ id: 'lv1', name: '링크 표', type: 'table', subOpen: ['r1'] }] }] },
+  { id: 'L', title: 'Linked', icon: '', parent: null, blocks: [{ id: 'lb', type: 'database', db: 'D', views: [{ id: 'lv1', name: 'Link 표', type: 'table', subOpen: ['r1'] }] }] },
 ] }
 ;(async () => {
   const br = await chromium.launch()
@@ -122,7 +122,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm10', title: 'T', hom
     await page.click('.db-tr[data-row="r1"] .db-sub-tg'); await w(300)
     const lb = (await doc()).pages.find((p) => p.id === 'L').blocks[0]
     ok(await order() === 'A0 D0 E0 F0' && !lb.views[0].subOpen && ((await doc()).pages.find((p) => p.id === 'D').db.views[0].subOpen || []).includes('r1'), 'toggle in linked view is stored in the block view only', lb.views[0])
-    await page.click('.db-tr[data-row="r1"] .db-sub-tg'); await w(300) // 펼침 토글은 실행 취소 단계가 아니다: 다시 눌러 되돌린다
+    await page.click('.db-tr[data-row="r1"] .db-sub-tg'); await w(300) // 펼침 Toggle은 실행 Cancel 단계가 아니다: 다시 눌러 되돌린다
     ok(await order() === 'A0 B1 D0 E0 F0', 'toggle again re-expands the linked view', await order())
 
     // --- 템플릿 복제 ---

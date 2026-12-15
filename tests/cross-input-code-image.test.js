@@ -15,7 +15,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm8', title: 'X', home
     { id: 'img', type: 'image', src: SVG, caption: 'cap <a href="#p/other" data-page="other">o</a>', width: 120, align: 'center', indent: 2 },
     { id: 'c2', type: 'column', indent: 1 },
     { id: 'cd', type: 'code', lang: 'javascript', text: 'const x = 1', wrap: true, caption: `code cap <a href="#p/other" data-page="other">o</a> <time data-date="${YEST}" data-remind="0">x</time>`, indent: 2 },
-    { id: 'h', type: 'h2', html: '토글', toggle: true, open: true },
+    { id: 'h', type: 'h2', html: 'Toggle', toggle: true, open: true },
     { id: 'himg', type: 'image', src: SVG, width: 90, align: 'right', indent: 1 },
     { id: 'hcd', type: 'code', lang: '', text: 'plain', caption: 'in toggle', indent: 1 },
     { id: 's1', type: 'synced', sync: 'g1', orig: true },
@@ -25,9 +25,9 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm8', title: 'X', home
     { id: 'pm', type: 'p', html: '' }, { id: 'pc', type: 'p', html: 'x <code>code</code>' }, { id: 'pz', type: 'p', html: '' },
     { id: 'dbb', type: 'database', db: 'db1' },
   ] },
-  { id: 'other', title: '다른 곳', parent: null, blocks: [{ id: 'o1', type: 'p', html: 'o' }] },
-  { id: 'lockp', title: '잠금', parent: null, locked: true, blocks: [{ id: 'lp', type: 'p', html: `locked <time data-date="${NEXT}">x</time>` }, { id: 'limg', type: 'image', src: SVG, width: 80 }, { id: 'lcd', type: 'code', lang: '', text: 'l', caption: 'lc' }] },
-  { id: 'db1', title: 'DB', parent: 'home', blocks: [], db: { props: [{ id: 'title', name: '이름', type: 'title' }, { id: 'tx', name: '글', type: 'text' }], views: [V('v1', 'table')] } },
+  { id: 'other', title: 'What’s different', parent: null, blocks: [{ id: 'o1', type: 'p', html: 'o' }] },
+  { id: 'lockp', title: 'Lock', parent: null, locked: true, blocks: [{ id: 'lp', type: 'p', html: `locked <time data-date="${NEXT}">x</time>` }, { id: 'limg', type: 'image', src: SVG, width: 80 }, { id: 'lcd', type: 'code', lang: '', text: 'l', caption: 'lc' }] },
+  { id: 'db1', title: 'DB', parent: 'home', blocks: [], db: { props: [{ id: 'title', name: 'Name', type: 'title' }, { id: 'tx', name: 'Article', type: 'text' }], views: [V('v1', 'table')] } },
   { id: 'r1', title: '행1', parent: 'db1', props: { tx: 'a' }, blocks: [{ id: 'rb', type: 'p', html: `row due <time data-date="${YEST}" data-remind="0">x</time>` }] },
   { id: 'tpr', title: '틀', parent: 'db1', tpl: true, props: {}, blocks: [{ id: 'tb1', type: 'p', html: `tpl <time data-date="${YEST}" data-remind="0">x</time>` }] },
 ] }
@@ -58,7 +58,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm8', title: 'X', home
     const cell = home.blocks.find((b) => b.id === 'tb').rows[1][0]
     ok(cell.includes(`<time data-date="${YEST}" data-remind="0">`), 'time chip kept in table cell', cell)
     const dec = await ev(() => ({ cell: !!document.querySelector('[data-edit="tb:c:1:0"] time.date-chip.due'), cellTxt: document.querySelector('[data-edit="tb:c:1:0"] time').textContent, p1: document.querySelector('[data-edit="p1"] time').classList.contains('remind'), math: !!document.querySelector('[data-edit="p1"] .imath math'), cap: !!document.querySelector('.blk[data-id="cd"] .code-cap time.date-chip') }))
-    ok(dec.cell && dec.cellTxt === '어제' && dec.p1 && dec.math && dec.cap, 'decorate: chip in table cell (relative label, due), in comment mark, in code caption; math still drawn', dec)
+    ok(dec.cell && dec.cellTxt === 'Yesterday' && dec.p1 && dec.math && dec.cap, 'decorate: chip in table cell (relative label, due), in comment mark, in code caption; math still drawn', dec)
     // ---- 알림 수집: 표 칸 · 열 안 블록의 캡션 · DB 행 페이지 (행 템플릿 제외)
     const rm = await J(`collectReminders().map((r) => [r.pageId, r.blockId])`)
     ok(rm.some((r) => r[1] === 'tb') && rm.some((r) => r[1] === 'cd') && rm.some((r) => r[0] === 'r1') && rm.some((r) => r[1] === 'p1') && !rm.some((r) => r[0] === 'tpr'), 'reminders: table cell, code caption in a column, DB row page; row template excluded', rm)
@@ -72,12 +72,12 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm8', title: 'X', home
     await page.click('[data-edit="tb:c:1:1"]'); await page.keyboard.type('a -> b :smile: '); await w(200)
     let c11 = (await pg('home')).blocks.find((b) => b.id === 'tb').rows[1][1]
     ok(c11.includes('a → b') && c11.includes('😄') && !c11.includes(':smile:'), 'table cell: auto text (->) and :emoji:', c11)
-    await page.keyboard.type('@내일'); await w(400)
+    await page.keyboard.type('@Tomorrow'); await w(400)
     const menu1 = await ev(() => (document.querySelector('.menu') || {}).innerText || '')
     await page.keyboard.press('Enter'); await w(300)
     c11 = (await pg('home')).blocks.find((b) => b.id === 'tb').rows[1][1]
-    ok(menu1.includes('날짜') && /<time data-date="\d{4}-\d\d-\d\d">/.test(c11) && !c11.includes('@내일'), 'table cell: @내일 inserts a date chip', [menu1.slice(0, 80), c11])
-    await page.keyboard.type('@다른'); await w(400); await page.keyboard.press('Enter'); await w(300)
+    ok(menu1.includes('Date') && /<time data-date="\d{4}-\d\d-\d\d">/.test(c11) && !c11.includes('@Tomorrow'), 'table cell: @Tomorrow inserts a date chip', [menu1.slice(0, 80), c11])
+    await page.keyboard.type('@differ'); await w(400); await page.keyboard.press('Enter'); await w(300)
     c11 = (await pg('home')).blocks.find((b) => b.id === 'tb').rows[1][1]
     ok(c11.includes('data-page="other"'), 'table cell: @page mention', c11)
     // 칸의 칩을 눌러 알림 달기
@@ -129,9 +129,9 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm8', title: 'X', home
     ok(ib[0].wrap === true && ib[0].caption.includes(`data-page="${imp[0].id}"`) && ib[0].caption.includes('data-remind="1d"') && ib[1].width === 77 && ib[1].align === 'right' && ib[1].caption.includes(`/b/${ib[0].id}"`) && ib[2].rows[0][0].includes('data-date="2026-12-25"'), 'importMergeDoc: captions remapped; wrap/width/align/date chips kept', ib)
     // ---- 내보내기
     const xh = await E(`exportBlocksHtml(curPage().blocks, { images: true, link: () => null, page: curPage() })`)
-    ok(/<td[^>]*>cell due <time data-date="[\d-]+" data-remind="0">\d{4}년/.test(xh) && xh.includes('width="120"') && xh.includes('data-align="right"') && xh.includes('class="code-cap"') && xh.includes('class="column-list"') && !xh.includes('undefined') && !xh.includes('contenteditable'), 'exportBlocksHtml: date chip in table cell (absolute date), image width/align, code caption, inside columns', xh.slice(0, 1800))
+    ok(/<td[^>]*>cell due <time data-date="[\d-]+" data-remind="0">[A-Z][a-z]{2} \d+, \d{4}/.test(xh) && xh.includes('width="120"') && xh.includes('data-align="right"') && xh.includes('class="code-cap"') && xh.includes('class="column-list"') && !xh.includes('undefined') && !xh.includes('contenteditable'), 'exportBlocksHtml: date chip in table cell (absolute date), image width/align, code caption, inside columns', xh.slice(0, 1800))
     const md = await E(`blocksToMarkdown(curPage().blocks)`)
-    ok(/cell due \d{4}년 \d+월 \d+일/.test(md) && md.includes('code cap') && md.includes('```javascript') && !md.includes('<time') && !md.includes('undefined'), 'blocksToMarkdown: date chip as text (also in table), code caption', md.slice(0, 900))
+    ok(/cell due [A-Z][a-z]{2} \d+, \d{4}/.test(md) && md.includes('code cap') && md.includes('```javascript') && !md.includes('<time') && !md.includes('undefined'), 'blocksToMarkdown: date chip as text (also in table), code caption', md.slice(0, 900))
     const ht = await E(`blocksToHtml(curPage().blocks)`)
     const back = await J(`htmlToBlocks(${JSON.stringify('')} + blocksToHtml([blockById('img')])).map((b) => [b.type, b.width, b.align])`)
     ok(ht.includes('<time data-date=') && back[0][0] === 'image' && back[0][1] === 120 && back[0][2] === 'right', 'clipboard html roundtrip keeps image width/align; date chips survive', back)
@@ -139,23 +139,23 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'm8', title: 'X', home
     // ---- 슬래시: 구획 + 색
     await page.click('[data-edit="pz"]'); await w(500); await page.keyboard.type('/'); await w(300)
     const sl = await ev(() => (document.querySelector('.menu') || {}).innerText || '')
-    const order = ['기본 블록', '미디어', '고급 블록', '데이터베이스', '색'].map((x) => sl.indexOf('\n' + x) >= 0 ? sl.indexOf('\n' + x) : sl.indexOf(x))
-    ok(order.every((x, i) => x >= 0 && (i === 0 || x > order[i - 1])) && sl.includes('빨강 배경') && sl.includes('블록 수식') && sl.includes('웹 북마크'), 'slash menu: sections in order with 색 last', [order, sl.slice(-200)])
-    await page.keyboard.type('빨강'); await w(300)
+    const order = ['Basic blocks', 'Media', 'Advanced blocks', 'Database', 'Color'].map((x) => sl.indexOf('\n' + x) >= 0 ? sl.indexOf('\n' + x) : sl.indexOf(x))
+    ok(order.every((x, i) => x >= 0 && (i === 0 || x > order[i - 1])) && sl.includes('Red background') && sl.includes('Block equation') && sl.includes('Web bookmark'), 'slash menu: sections in order with 색 last', [order, sl.slice(-200)])
+    await page.keyboard.type('Red'); await w(300)
     const sl2 = await ev(() => (document.querySelector('.menu') || {}).innerText || '')
     await page.keyboard.press('Enter'); await w(300)
-    ok(sl2.slice(0, 12).includes('빨강') && (await pg('home')).blocks.find((b) => b.id === 'pz').color === 'red', '/빨강 colors the block', [sl2.slice(0, 60), (await pg('home')).blocks.find((b) => b.id === 'pz')])
+    ok(sl2.slice(0, 12).includes('Red') && (await pg('home')).blocks.find((b) => b.id === 'pz').color === 'red', '/Red colors the block', [sl2.slice(0, 60), (await pg('home')).blocks.find((b) => b.id === 'pz')])
     await page.keyboard.press('Control+z'); await w(200)
     // 단축키 도움말
     await page.keyboard.press('Control+Shift+/'); await w(300)
-    ok(await ev(() => { const t = (document.querySelector('.keys') || {}).textContent || ''; return t.includes('자동 바꿈') && t.includes('Ctrl+Shift+E') && t.includes(':smile:') }), 'shortcut help lists both sides')
+    ok(await ev(() => { const t = (document.querySelector('.keys') || {}).textContent || ''; return t.includes('Auto-replace') && t.includes('Ctrl+Shift+E') && t.includes(':smile:') }), 'shortcut help lists both sides')
     await page.keyboard.press('Escape'); await w(200)
     // ---- DB 셀 편집기 · 행 제목에서는 발동하지 않는다
     await page.click('.db[data-db="db1"] .db-tr[data-row="r1"] .db-td[data-prop="tx"]'); await w(200)
-    await page.keyboard.type(' -> :smile: @오늘 --'); await w(300)
+    await page.keyboard.type(' -> :smile: @Today --'); await w(300)
     const dbMenu = await ev(() => !!document.querySelector('.menu'))
     await page.keyboard.press('Enter'); await w(300)
-    ok(!dbMenu && (await pg('r1')).props.tx.endsWith('-> :smile: @오늘 --'), 'DB text cell editor: no auto text / emoji / date menu', [(await pg('r1')).props, dbMenu])
+    ok(!dbMenu && (await pg('r1')).props.tx.endsWith('-> :smile: @Today --'), 'DB text cell editor: no auto text / emoji / date menu', [(await pg('r1')).props, dbMenu])
     await goTo('r1'); await page.click('[data-edit="title"]'); await page.keyboard.press('End'); await page.keyboard.type(' -> :smile:'); await w(300)
     ok((await pg('r1')).title === '행1 -> :smile:', 'row page title: no auto text / emoji', (await pg('r1')).title)
     // 옆 창(peek)의 본문에서는 동작

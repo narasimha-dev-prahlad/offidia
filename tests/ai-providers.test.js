@@ -35,7 +35,7 @@ const LS = 'offidia:ai-providers'
   const openMore = async () => { await page.click('.ws-name'); await page.waitForSelector('.menu') }
   const openDialog = async () => {
     await openMore()
-    await page.click('.menu .item:has-text("AI 프로바이더")')
+    await page.click('.menu .item:has-text("AI provider")')
     await page.waitForSelector('.modal.ai-modal')
   }
   const sec = (id) => `.ai-prov[data-provider="${id}"]`
@@ -44,8 +44,8 @@ const LS = 'offidia:ai-providers'
 
   // ---- 메뉴 항목 ----
   await openMore()
-  const item = await page.evaluate(() => { const it = [...document.querySelectorAll('.menu .item')].find((e) => e.textContent.includes('AI 프로바이더')); return it && { text: it.textContent, icon: (it.querySelector('.ic svg') || {}).dataset?.icon } })
-  ok(item && /키를 넣지 않음/.test(item.text), 'menu: AI 프로바이더 item shows "no key" hint', item)
+  const item = await page.evaluate(() => { const it = [...document.querySelectorAll('.menu .item')].find((e) => e.textContent.includes('AI provider')); return it && { text: it.textContent, icon: (it.querySelector('.ic svg') || {}).dataset?.icon } })
+  ok(item && /No key set/.test(item.text), 'menu: AI 프로바이더 item shows "no key" hint', item)
   eq('menu: item uses key-round icon', item && item.icon, 'key-round')
   await page.keyboard.press('Escape')
 
@@ -74,19 +74,19 @@ const LS = 'offidia:ai-providers'
 
   // 연결 확인: OpenAI 성공 → 모델 목록
   await page.click(`${sec('openai')} .ai-verify`)
-  await waitMsg('openai', /연결됨|HTTP|맞지|연결하지/)
-  ok(/연결됨 · 모델 3개/.test(await msg('openai')), 'verify openai: success with model count', await msg('openai'))
+  await waitMsg('openai', /Connected|HTTP|맞지|Connections하지/)
+  ok(/Connected · 모델 3개/.test(await msg('openai')), 'verify openai: success with model count', await msg('openai'))
   eq('verify openai: datalist filled (sorted)', await page.evaluate(() => [...document.querySelectorAll('#ai-models-openai option')].map((o) => o.value)), ['gpt-a', 'gpt-b', 'text-embed'])
   ok(seen.some((r) => r.url === 'https://api.openai.com/v1/models' && r.auth === 'Bearer ' + OPENAI_KEY), 'verify openai: key sent as a bearer token to api.openai.com', seen)
   // 연결 확인: OpenRouter 실패(401)
   await page.click(`${sec('openrouter')} .ai-verify`)
-  await waitMsg('openrouter', /연결됨|HTTP|맞지|연결하지/)
+  await waitMsg('openrouter', /Connected|HTTP|맞지|Connections하지/)
   ok(/키가 맞지 않거나/.test(await msg('openrouter')) && (await page.locator(`${sec('openrouter')} .ai-msg.err`).count()) === 1, 'verify openrouter: 401 shows an error', await msg('openrouter'))
   // 고친 키로 성공 → 한도와 모델 목록
   await page.fill(`${sec('openrouter')} .ai-key`, OR_KEY)
   await page.click(`${sec('openrouter')} .ai-verify`)
-  await waitMsg('openrouter', /연결됨|HTTP|맞지|연결하지/)
-  ok(/연결됨 · 남은 한도 \$8\.5 · 모델 2개/.test(await msg('openrouter')), 'verify openrouter: success with remaining limit and models', await msg('openrouter'))
+  await waitMsg('openrouter', /Connected|HTTP|맞지|Connections하지/)
+  ok(/Connected · 남은 한도 \$8\.5 · 모델 2개/.test(await msg('openrouter')), 'verify openrouter: success with remaining limit and models', await msg('openrouter'))
   ok(!seen.some((r) => r.url.endsWith('/api/v1/models') && r.auth), 'verify openrouter: public model list is fetched without the key', seen.filter((r) => r.url.endsWith('/models')))
   ok(seen.every((r) => (r.auth.includes(OPENAI_KEY) ? r.url.startsWith('https://api.openai.com/') : true) && (r.auth.includes(OR_KEY) ? r.url.startsWith('https://openrouter.ai/') : true)), 'verify: each key goes only to its own provider', seen)
   await page.fill(`${sec('openrouter')} .ai-model`, 'anthropic/claude-x')
@@ -107,7 +107,7 @@ const LS = 'offidia:ai-providers'
   await page.fill(`${sec('openrouter')} .ai-key`, OR_KEY)
   await page.selectOption('.ai-active', 'openrouter')
   await page.focus(`${sec('openai')} .ai-key`)
-  await page.keyboard.press('Enter') // 키 칸의 Enter = 저장
+  await page.keyboard.press('Enter') // 키 칸의 Enter = save
   await page.waitForSelector('.modal.ai-modal', { state: 'detached' })
   eq('save: settings in localStorage (trimmed)', await ls(), { openai: { key: OPENAI_KEY, model: 'gpt-a' }, openrouter: { key: OR_KEY }, active: 'openrouter' })
   ok(/OpenRouter 사용 중/.test(await page.locator('.toast').textContent()), 'save: toast names the active provider', await page.locator('.toast').textContent())
@@ -127,18 +127,18 @@ const LS = 'offidia:ai-providers'
 
   // 메뉴 힌트
   await openMore()
-  ok(/OpenRouter 사용 중/.test(await page.locator('.menu .item:has-text("AI 프로바이더")').textContent()), 'menu: hint shows the active provider')
+  ok(/OpenRouter 사용 중/.test(await page.locator('.menu .item:has-text("AI provider")').textContent()), 'menu: hint shows the active provider')
   await page.keyboard.press('Escape')
 
   // 다시 열면 저장된 값
   await openDialog()
   eq('reopen: saved values restored', await page.evaluate(() => [...document.querySelectorAll('.ai-prov')].map((s) => [s.querySelector('.ai-key').value, s.querySelector('.ai-model').value])), [[OPENAI_KEY, 'gpt-a'], [OR_KEY, '']])
   eq('reopen: active provider restored', await page.inputValue('.ai-active'), 'openrouter')
-  ok(/저장된 키 …abcd/.test(await page.locator(`${sec('openai')} .ai-state`).textContent()), 'reopen: state shows the saved key tail')
+  ok(/save된 키 …abcd/.test(await page.locator(`${sec('openai')} .ai-state`).textContent()), 'reopen: state shows the saved key tail')
 
   // 고른 곳의 키를 지우면 키가 있는 곳이 기본이 된다
   await page.click(`${sec('openrouter')} .ai-clear`)
-  ok(/저장하면 키를 지웁니다/.test(await page.locator(`${sec('openrouter')} .ai-state`).textContent()), 'clear: state warns the key will be removed on save')
+  ok(/Key will be removed when you save/.test(await page.locator(`${sec('openrouter')} .ai-state`).textContent()), 'clear: state warns the key will be removed on save')
   await page.click('.modal .acts button.primary')
   await page.waitForSelector('.modal.ai-modal', { state: 'detached' })
   eq('clear: active falls back to the provider that has a key', await ls(), { openai: { key: OPENAI_KEY, model: 'gpt-a' }, active: 'openai' })
@@ -167,7 +167,7 @@ const LS = 'offidia:ai-providers'
   // 어두운 화면: 대화상자 모양
   const D = await H.open({ name: 'dark.html', colorScheme: 'dark' })
   await D.page.click('.ws-name'); await D.page.waitForSelector('.menu')
-  await D.page.click('.menu .item:has-text("AI 프로바이더")'); await D.page.waitForSelector('.modal.ai-modal')
+  await D.page.click('.menu .item:has-text("AI provider")'); await D.page.waitForSelector('.modal.ai-modal')
   const look = await D.page.evaluate(() => ({ input: getComputedStyle(document.querySelector('.ai-key')).backgroundColor, color: getComputedStyle(document.querySelector('.ai-key')).color }))
   const lum = (c) => (c.match(/\d+/g) || []).slice(0, 3).reduce((a, b) => a + +b, 0)
   ok(lum(look.input) < 200 && lum(look.color) > 400, 'dark: key field is dark with light text', look)

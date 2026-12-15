@@ -1,11 +1,11 @@
-// 데이터베이스 점검: 그룹화된 보기의 "+ 새로 만들기", 템플릿 행 × 보기 맥락 기본값, 속성 유형 변환·삭제·이름 바꾸기 뒤 모든 보기(링크된 보기 포함) 정리
+// 데이터베이스 점검: 그룹화된 보기의 "+ New", 템플릿 행 × 보기 맥락 기본값, 속성 유형 변환·삭제·이름 바꾸기 뒤 모든 보기(링크된 보기 포함) 정리
 const { ok, info, boot, full } = require('./lib/db-full-env')
 ;(async () => {
   const t = await boot()
   const { page, E, J, w8 } = t
   await t.load(full(), '#p/D')
   const setView = async (v, key = 'D') => { await E(`DBUI.view.set('${key}', '${v}'); renderAll()`); await w8(200) }
-  // ---- 1. 그룹화된 표: "+ 새로 만들기" 중복 없음
+  // ---- 1. 그룹화된 표: "+ New" 중복 없음
   await setView('v9')
   let n = await J(`[document.querySelectorAll('.db-body > .db-add-row').length, document.querySelectorAll('.db-grp .db-add-row').length, document.querySelectorAll('.db-grp').length]`)
   ok(n[0] === 0 && n[1] === n[2] && n[2] >= 3, 'grouped table: no bottom add-row, one per group', n)
@@ -35,7 +35,7 @@ const { ok, info, boot, full } = require('./lib/db-full-env')
   }
   let r = await viaMenu('v5', 'T-plain'); ok(r && r.props.dt === today && r.props.num === 77, 'calendar: template row gets today', r && r.props)
   r = await viaMenu('v5', 'T-dated'); ok(r && r.props.dt === '2030-01-05', 'calendar: template date wins over default', r && r.props)
-  r = await viaMenu('v5', '빈 페이지'); ok(r && r.props.dt === today, 'calendar: blank page gets today', r && r.props)
+  r = await viaMenu('v5', 'Empty page'); ok(r && r.props.dt === today, 'calendar: blank page gets today', r && r.props)
   r = await viaMenu('v6', 'T-plain'); ok(r && r.props.dt === today, 'timeline: template row gets today', r && r.props)
   await E(`commit(() => { viewOf('D','v2').filters = [{ prop: 'sel', op: 'is', value: 'st2' }] })`)
   r = await viaMenu('v2', 'T-plain'); ok(r && r.props.sel === 'st2' && r.props.num === 77, 'board: template row gets filter default', r && r.props)
@@ -52,7 +52,7 @@ const { ok, info, boot, full } = require('./lib/db-full-env')
   await E(`commit(() => { const d = dbPageOf('D'); d.db.props.push({ id: 'dt2', name: '끝', type: 'date' }); const v = linkedView('D','lv3'); v.timeline.end = 'dt2'; const a = viewOf('D','v1'); a.filters = [{ group: 'or', items: [{ prop: 'num', op: 'gt', value: 1 }, { prop: 'title', op: 'contains', value: 'A' }] }, { prop: 'num', op: 'lt', value: 50 }]; a.order = ['title','num','st']; a.widths.num = 99; a.calc = { num: 'sum', fx: 'sum' }; a.sorts = [{ prop: 'num', desc: false }, { prop: 'fx', desc: true }]; a.filters.push({ prop: 'fx', op: 'gt', value: 1 }) })`)
   const views = () => J(`dbAllViews(dbPageOf('D'))`)
   const uses = (vs, pid) => vs.filter((v) => JSON.stringify({ ...v, hidden: [] }).includes('"' + pid + '"')).map((v) => v.id)
-  // 수식 "수식"은 점수를 참조한다. 점수를 텍스트로 바꾸면 수식 결과 유형이 달라진다 → fx에 걸린 숫자 필터·계산이 정리되는가
+  // 수식 "Formula"은 점수를 참조한다. 점수를 텍스트로 바꾸면 수식 결과 유형이 달라진다 → fx에 걸린 숫자 필터·계산이 정리되는가
   await setView('v1')
   await page.locator('.db-th[data-prop="num"]').first().click(); await w8(200)
   await page.click('.dbpop .property-type-change')

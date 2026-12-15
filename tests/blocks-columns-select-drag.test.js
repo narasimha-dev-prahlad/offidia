@@ -24,7 +24,7 @@ const { open, check, fails } = require('./lib/blocks-env')
     // handle click → menu → delete
     await page.mouse.move(y1.x + 40, y1.y + y1.height / 2); await page.waitForSelector('.gutter:not([hidden])')
     await page.click('.g-handle'); check('handle selects col block', await sel() === 'y1')
-    await page.click('.menu .item:has-text("복제")')
+    await page.click('.menu .item:has-text("Duplicate")')
     bl = await blocks(); check('dup via menu in col', bl[8].html === 'y1' && bl[8].indent === 2, types(bl))
     await page.keyboard.press('Control+z'); await page.keyboard.press('Escape')
     // rubber: from left margin across x1..x2 (partial) → inner rows of col1 only
@@ -58,7 +58,7 @@ const { open, check, fails } = require('./lib/blocks-env')
     await page.hover('[data-edit="t:c:1:1"]'); await page.screenshot({ path: 'table-handles.png' })
     const rh = await (await page.$('.tbl-rh')).boundingBox(), cell = await (await page.$('.tbl tr:nth-child(2) td')).boundingBox()
     check('row handle at row', Math.abs(rh.y + rh.height / 2 - (cell.y + cell.height / 2)) < 3, { rh, cell })
-    await page.click('.tbl-ch'); const ml = await page.$$eval('.menu .sec', (e) => e.map((x) => x.textContent)); check('col handle menu', ml[0] === '2번째 열', ml)
+    await page.click('.tbl-ch'); const ml = await page.$$eval('.menu .sec', (e) => e.map((x) => x.textContent)); check('col handle menu', ml[0] === 'Column 2', ml)
     await page.keyboard.press('Escape')
     // drag block into table? (no) drag column handle to reorder cols
     await page.hover('[data-edit="t:c:0:1"]'); const ch = await (await page.$('.tbl-ch')).boundingBox(), c0 = await (await page.$('.tbl th')).boundingBox()

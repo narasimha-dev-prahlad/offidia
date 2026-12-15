@@ -30,7 +30,7 @@ const { ok, info, boot, full } = require('./lib/db-full-env')
   const ents = await J(`trashRows(['r1']).map((e) => e.id)`); await w8(200)
   ok(await J(`!pageById('r1') && isTrashed('r1')`), 'r1 trashed')
   ok((await open()).includes('r1'), 'trashed id stays in subOpen right after trash')
-  await page.locator('.db-tr[data-row="r4"] .db-sub-tg').click(); await w8(150) // 다른 토글
+  await page.locator('.db-tr[data-row="r4"] .db-sub-tg').click(); await w8(150) // 다른 Toggle
   await page.locator('.db-tr[data-row="r4"] .db-sub-tg').click(); await w8(150)
   ok((await open()).includes('r1'), 'other toggles keep the trashed row id', await open())
   // 모두 펼치기도 휴지통 id를 지우지 않는다

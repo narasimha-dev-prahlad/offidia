@@ -10,7 +10,7 @@ const H = require('./lib/harness'), { ok, eq } = H
 const { pathToFileURL } = require('node:url')
 const IGNORE = /ERR_NAME_NOT_RESOLVED|ERR_INTERNET_DISCONNECTED|ERR_FILE_NOT_FOUND|status of (401|403|404|405|412)/
 const ORIGIN = 'http://dav.test', PAGE = ORIGIN + '/notes.html'
-const SECURE = 'https://dav.test' // 파일 쓰기(File System Access)는 보안 출처에서만 열린다
+const SECURE = 'https://dav.test' // File 쓰기(File System Access)는 보안 출처에서만 열린다
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 async function until(fn, ms = 9000) { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await fn()) return true; await sleep(40) } return false }
 const DOC_OPEN = 'id="offidia-doc">'
@@ -27,7 +27,7 @@ const SHELL = H.targetHtml({ hook: true })
 function fakeDav(html, opt = {}) {
   const D = { content: html, seq: 1, mtime: Date.parse('2026-12-01T00:00:00Z'), log: [], opt, beforePut: null, beforeHead: null, navContent: null }
   D.raw = () => `"t${D.seq}"`
-  D.change = (content) => { D.content = content; D.seq++; D.mtime += 1000 } // Last-Modified는 초 단위라 바뀔 때마다 1초씩
+  D.change = (content) => { D.content = content; D.seq++; D.mtime += 1000 } // Last-Modified는 초 Unit라 바뀔 때마다 1초씩
   const meta = () => {
     const o = D.opt, h = { 'content-type': 'text/html; charset=utf-8', 'last-modified': new Date(D.mtime).toUTCString() }
     if (!o.noEtag) h.etag = o.gzipTag ? `"t${D.seq}-gzip"` : o.weakTag ? `W/"t${D.seq}"` : D.raw()
@@ -49,7 +49,7 @@ function fakeDav(html, opt = {}) {
     if (m === 'HEAD') return route.fulfill({ status: 200, headers: head(), body: '' })
     if (m === 'GET') return route.fulfill({ status: 200, headers: meta(), body: (req.isNavigationRequest() && D.navContent) || D.content })
     if (m === 'PUT') {
-      if (D.beforePut) { const f = D.beforePut; D.beforePut = null; f() } // 다른 곳에서 바로 앞서 저장한 것처럼
+      if (D.beforePut) { const f = D.beforePut; D.beforePut = null; f() } // What’s different에서 바로 앞서 save한 것처럼
       if (o.readonly) return route.fulfill({ status: 403, body: 'read only' })
       const im = hdr['if-match']
       if (im && (o.brokenIfMatch || im !== D.raw())) return route.fulfill({ status: 412, body: 'precondition failed' })
@@ -113,7 +113,7 @@ async function session(D, { cookie = false, secure = false } = {}) {
     eq('edit: PUT carries If-Match with the last seen ETag', D.puts()[0].ifMatch, tag0)
     ok(D.content.startsWith('<!DOCTYPE html>') && docOf(D.content), 'edit: server holds a complete offidia HTML file')
     await page.waitForFunction(() => !window.offidia.status().dirty)
-    ok(/저장됨/.test(await page.textContent('.status')), 'edit: status returns to 저장됨', await page.textContent('.status'))
+    ok(/Saved/.test(await page.textContent('.status')), 'edit: status returns to Saved', await page.textContent('.status'))
     eq('edit: no draft left once saved', await T.ls('offidia:draft:' + docOf(SHELL).docId), null)
 
     // 두 번째 편집은 앞 PUT 뒤의 새 ETag로(PUT 응답에 ETag가 없어 HEAD로 읽었다)
@@ -126,18 +126,18 @@ async function session(D, { cookie = false, secure = false } = {}) {
     await T.idle()
     D.change(D.content.replace('MARK-TWO', 'MARK-REMOTE'))
     ok(await until(async () => (await T.docStr()).includes('MARK-REMOTE')), 'remote: change saved elsewhere appears here')
-    ok(/서버에서 바뀐 내용을 불러왔습니다/.test(await T.toastText()), 'remote: toast says it came from the server', await T.toastText())
+    ok(/Loaded changes from the server/.test(await T.toastText()), 'remote: toast says it came from the server', await T.toastText())
 
     // 충돌: 다른 곳이 바로 앞서 저장 → 412 → 띠 → 내 버전으로 덮어쓰기
     D.beforePut = () => D.change(D.content.replace('MARK-REMOTE', 'MARK-OTHER'))
     await T.addText('MARK-MINE')
     await page.waitForSelector('.banner:not([hidden]) button.primary')
-    ok(/dav\.test · notes\.html이\(가\) 다른 곳에서 바뀌었는데/.test(await page.textContent('.banner')), 'conflict: banner names the server file', await page.textContent('.banner'))
-    ok(/서버와 충돌/.test(await page.textContent('.status')), 'conflict: status says 서버와 충돌', await page.textContent('.status'))
+    ok(/dav\.test · notes\.html was changed elsewhere/.test(await page.textContent('.banner')), 'conflict: banner names the server file', await page.textContent('.banner'))
+    ok(/Conflict with server/.test(await page.textContent('.status')), 'conflict: status says Conflict with server', await page.textContent('.status'))
     ok(!D.content.includes('MARK-MINE'), "conflict: the other save was not overwritten silently")
     await page.screenshot({ path: H.tmp('shot-dav-conflict.png'), clip: { x: 0, y: 0, width: 1300, height: 120 } })
     await page.click('.banner button.primary')
-    ok(await until(() => D.content.includes('MARK-MINE') && !D.content.includes('MARK-OTHER')), 'conflict: 내 버전으로 덮어쓰기 writes my version')
+    ok(await until(() => D.content.includes('MARK-MINE') && !D.content.includes('MARK-OTHER')), 'conflict: Overwrite with my version writes my version')
 
     // PUT 응답에 ETag가 없어 HEAD로 새 버전을 읽는 틈에 다른 곳이 (조건 없이) 저장했다 → 크기가 달라 알아채고 불러온다
     await T.idle()
@@ -157,8 +157,8 @@ async function session(D, { cookie = false, secure = false } = {}) {
 
     // 끊기 → 다음에 열 때 잇지 않음 → 편집하면 연결 안내 → 서버에 연결
     await page.click('.status'); await page.waitForSelector('.menu.conn-menu')
-    ok(/서버 연결 끊기/.test(await page.textContent('.menu.conn-menu')), 'menu: offers 서버 연결 끊기')
-    await page.click('.menu.conn-menu .item:has-text("서버 연결 끊기")')
+    ok(/Disconnect from server/.test(await page.textContent('.menu.conn-menu')), 'menu: offers Disconnect from server')
+    await page.click('.menu.conn-menu .item:has-text("Disconnect from server")')
     await page.waitForFunction(() => !window.offidia.status().connected)
     eq('disconnect: remembered for this address', await T.ls('offidia:dav-off:/notes.html'), true)
     await T.x("setMode('view')")
@@ -166,12 +166,12 @@ async function session(D, { cookie = false, secure = false } = {}) {
     await sleep(800)
     const s1 = await T.status()
     ok(!s1.connected && s1.mode === 'view', 'reload after disconnect: does not reconnect on its own', s1)
-    ok(/서버에 연결 안 됨/.test(await page.textContent('.status')), 'reload after disconnect: status says 서버에 연결 안 됨', await page.textContent('.status'))
+    ok(/Not connected to the server/.test(await page.textContent('.status')), 'reload after disconnect: status says Not connected to the server', await page.textContent('.status'))
     await page.click('.mode-btn')
-    await page.waitForSelector('.modal .acts button:has-text("서버에 연결")')
-    ok(/WebDAV로 파일 쓰기를 받습니다/.test(await page.textContent('.modal')) && /notes\.html/.test(await page.textContent('.modal')), 'connect dialog: explains saving to this server file', await page.textContent('.modal'))
-    ok(await page.$('.modal .acts button:has-text("연결 없이 편집")'), 'connect dialog: edit without connecting is offered')
-    await page.click('.modal .acts button:has-text("서버에 연결")')
+    await page.waitForSelector('.modal .acts button:has-text("Connect to server")')
+    ok(/accepts file writes over WebDAV/.test(await page.textContent('.modal')) && /notes\.html/.test(await page.textContent('.modal')), 'connect dialog: explains saving to this server file', await page.textContent('.modal'))
+    ok(await page.$('.modal .acts button:has-text("Edit without connecting")'), 'connect dialog: edit without connecting is offered')
+    await page.click('.modal .acts button:has-text("Connect to server")')
     ok(await until(async () => { const s = await T.status(); return s.dav && s.mode === 'edit' }), 'connect dialog: connects and enters edit mode')
     eq('connect dialog: forgets the disconnected mark', await T.ls('offidia:dav-off:/notes.html'), null)
 
@@ -271,7 +271,7 @@ async function session(D, { cookie = false, secure = false } = {}) {
     await page.evaluate(() => window.offidia.setMode('edit'))
     await T.addText('MARK-RO')
     await page.waitForFunction(() => !window.offidia.status().connected)
-    ok(/서버에 저장할 권한이 없습니다/.test(await T.toastText()), 'read-only: toast explains', await T.toastText())
+    ok(/You don't have permission to save to the server/.test(await T.toastText()), 'read-only: toast explains', await T.toastText())
     ok(await until(async () => JSON.stringify(await T.ls('offidia:draft:' + docOf(SHELL).docId) || '').includes('MARK-RO')), 'read-only: unsaved edit kept as a draft')
     ok(!D.content.includes('MARK-RO'), 'read-only: server file unchanged')
     ok(!T.errs.length, 'read-only: no console errors', T.errs.slice(0, 8))
@@ -340,7 +340,7 @@ async function session(D, { cookie = false, secure = false } = {}) {
     await page.waitForFunction(() => window.__x('DAV.state') === 'auth')
     const before = D.count('OPTIONS')
     await page.click('.mode-btn')
-    await page.waitForSelector('.modal h2:text-is("이 파일에 실시간 저장")')
+    await page.waitForSelector('.modal h2:text-is("Save to this file in real time")')
     eq('login cancelled: the server is asked once (no second login prompt)', D.log.filter((l) => l.m === 'OPTIONS').slice(before).length, 2)
     await page.keyboard.press('Escape')
     ok(!T.errs.length, 'https: no console errors', T.errs.slice(0, 8))
@@ -371,14 +371,14 @@ async function session(D, { cookie = false, secure = false } = {}) {
     await page.goto(pathToFileURL(H.copy('direct-dav.html', 'full+hook')).href)
     const openAddress = async () => {
       await page.click('.ws-name')
-      await page.getByRole('menuitem', { name: /서버에 연결/ }).click()
-      await page.getByRole('menuitem', { name: 'WebDAV 주소로 연결' }).click()
+      await page.getByRole('menuitem', { name: /Connect to server/ }).click()
+      await page.getByRole('menuitem', { name: 'Connect by WebDAV URL' }).click()
     }
     await openAddress()
-    await page.getByLabel('WebDAV 문서 주소').fill(address)
-    await page.getByLabel('사용자 이름 (선택)').fill('fixture')
-    await page.getByLabel('비밀번호 (선택)').fill('temporary')
-    await page.getByRole('button', { name: '연결', exact: true }).click()
+    await page.getByLabel('WebDAV Document URL').fill(address)
+    await page.getByLabel('Username (optional)').fill('fixture')
+    await page.getByLabel('Password (optional)').fill('temporary')
+    await page.getByRole('button', { name: 'Connect', exact: true }).click()
     ok(await until(async () => (await T.status()).dav), 'direct: file:// opens the authenticated remote document')
     await T.addText('MARK-DIRECT')
     ok(await until(() => D.content.includes('MARK-DIRECT')), 'direct: writes to the entered URL')
@@ -390,13 +390,13 @@ async function session(D, { cookie = false, secure = false } = {}) {
     ok(!D.content.includes('MARK-DIRECT-CONFLICT') && D.puts().length === 2, 'direct: no unconditional retry')
     await T.x('disconnect(true)')
     await openAddress()
-    eq('direct: remembers the URL', await page.getByLabel('WebDAV 문서 주소').inputValue(), address)
-    eq('direct: does not remember the password', await page.getByLabel('비밀번호 (선택)').inputValue(), '')
+    eq('direct: remembers the URL', await page.getByLabel('WebDAV Document URL').inputValue(), address)
+    eq('direct: does not remember the password', await page.getByLabel('Password (optional)').inputValue(), '')
     D.opt.noEtag = true
-    await page.getByLabel('사용자 이름 (선택)').fill('fixture')
-    await page.getByLabel('비밀번호 (선택)').fill('temporary')
-    await page.getByRole('button', { name: '연결', exact: true }).click()
-    await page.getByText('문서를 읽었지만 안전하게 저장하려면', { exact: false }).waitFor()
+    await page.getByLabel('Username (optional)').fill('fixture')
+    await page.getByLabel('Password (optional)').fill('temporary')
+    await page.getByRole('button', { name: 'Connect', exact: true }).click()
+    await page.getByText('The document is readable, but safe saving requires a strong ETag', { exact: false }).waitFor()
     ok(!(await T.status()).connected && D.puts().length === 2, 'direct: readable files without strong ETags are not attached for writing')
     await T.x('S.reloading = true')
     await T.ctx.close()

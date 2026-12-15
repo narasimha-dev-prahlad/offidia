@@ -5,12 +5,12 @@
 // - 같은 원문이 자리마다 다르게 옮겨져야 하면 셋째 인자로 맥락을 준다: tt('제목', null, 'heading') → 사전 키 'heading::제목'.
 // - 문장 가운데에 요소(굵은 글씨 · 링크)를 끼우려면 ttParts('… {kind} …', { kind: h('b', null, …) }) — 같은 규칙의 사전 키를 쓴다.
 // - 첫 인자는 늘 글자 그대로(문자열 리터럴)여야 한다. node tools/i18n.mjs 가 소스에서 키를 모아 빠진 번역을 찾는다.
-// - 사전: I18N[언어] = { 원문: 번역 }. 영어는 i18n-en.js, 중국어(간체)는 i18n-zh.js, 일본어는 i18n-ja.js. 새 문구를 쓰면 node tools/i18n.mjs --sync 로 자리를 만든다.
-// - 언어는 이 브라우저(localStorage)에 두고, 없으면 브라우저 언어를 따른다(모르는 언어면 영어. zh-TW · zh-HK도 간체 중국어로).
+// - 사전: I18N[언어] = { 원문: 번역 }. 영어는 i18n-en.js 하나뿐이다(English-only). 새 문구를 쓰면 node tools/i18n.mjs --sync 로 자리를 만든다.
+// - 언어는 이 브라우저(localStorage)에 두고, 없으면 브라우저 언어를 따른다(모르는 언어면 영어).
 //   부팅할 때 한 번 정하므로 모듈 최상위의 표·상수도 tt()로 만들 수 있다. 바꾸면 저장을 마친 뒤 다시 연다.
 // - 번역하지 않는 한글(입력을 알아듣는 패턴, 검색 키워드 등)은 그 줄 끝에 // i18n-ignore 를 단다.
 const UI_LANG_KEY = 'offidia:lang'
-const UI_LANGS = { ko: '한국어', en: 'English', zh: '简体中文', ja: '日本語' } // i18n-ignore — 언어 이름은 늘 그 언어로 적는다
+const UI_LANGS = { en: 'English' } // English-only: the interface ships in English only
 const I18N = {}
 const UI_LANG = (() => {
   let saved = null
@@ -51,7 +51,7 @@ function ttParts(src, nodes, ctx) {
     .map((x) => { const m = /^\{(\w+)\}$/.exec(x); return m && Object.prototype.hasOwnProperty.call(nodes, m[1]) ? nodes[m[1]] : x })
 }
 
-// ---- 날짜·시간 표기: 지금 언어에 맞춘다(한국어는 예전 표기 그대로) ----
+// ---- 날짜·시간 표기: English ----
 // 인자는 달력의 숫자(월은 1~12)다. 시간대 변환은 부르는 쪽이 이미 해 둔 값을 쓴다.
 const uiPad2 = (n) => String(n).padStart(2, '0')
 const uiDtf = {}
@@ -60,66 +60,29 @@ function uiFmt(opts, y, m, d) {
   if (!uiDtf[key]) uiDtf[key] = new Intl.DateTimeFormat(UI_LOCALE, opts)
   return uiDtf[key].format(new Date(y, m - 1, d || 1, 12))
 }
-/** 2026년 12월 · December 2026 */
-const fmtYM = (y, m) => (UI_LANG === 'ko' ? `${y}년 ${m}월` : uiFmt({ year: 'numeric', month: 'long' }, y, m)) // i18n-ignore
-/** 12월 25일 · Dec 25 */
-const fmtMD = (m, d) => (UI_LANG === 'ko' ? `${m}월 ${d}일` : uiFmt({ month: 'short', day: 'numeric' }, 2000, m, d)) // i18n-ignore
-/** 2026년 12월 25일 · Dec 25, 2026 */
-const fmtYMD = (y, m, d) => (UI_LANG === 'ko' ? `${y}년 ${m}월 ${d}일` : uiFmt({ year: 'numeric', month: 'short', day: 'numeric' }, y, m, d)) // i18n-ignore
-/** 12월 · Dec (짧은 달 이름) */
-const fmtMonth = (m) => (UI_LANG === 'ko' ? `${m}월` : uiFmt({ month: 'short' }, 2000, m)) // i18n-ignore
-/** 2026년 · 2026 · 2026年 */
-const fmtYear = (y) => (UI_LANG === 'ko' ? `${y}년` : UI_LANG === 'zh' || UI_LANG === 'ja' ? `${y}年` : String(y)) // i18n-ignore
-/** 오후 3:00 · 3:00 PM · 下午3:00 · 午後3:00 */
-const fmtHM = (hh, mm) => (UI_LANG === 'ko' ? `${hh < 12 ? '오전' : '오후'} ${hh % 12 || 12}:${uiPad2(mm)}` // i18n-ignore
-  : UI_LANG === 'zh' ? `${hh < 12 ? '上午' : '下午'}${hh % 12 || 12}:${uiPad2(mm)}`
-  : UI_LANG === 'ja' ? `${hh < 12 ? '午前' : '午後'}${hh % 12 || 12}:${uiPad2(mm)}`
-    : `${hh % 12 || 12}:${uiPad2(mm)} ${hh < 12 ? 'AM' : 'PM'}`)
+/** December 2026 */
+const fmtYM = (y, m) => uiFmt({ year: 'numeric', month: 'long' }, y, m)
+/** Dec 25 */
+const fmtMD = (m, d) => uiFmt({ month: 'short', day: 'numeric' }, 2000, m, d)
+/** Dec 25, 2026 */
+const fmtYMD = (y, m, d) => uiFmt({ year: 'numeric', month: 'short', day: 'numeric' }, y, m, d)
+/** Dec (short month name) */
+const fmtMonth = (m) => uiFmt({ month: 'short' }, 2000, m)
+/** 2026 */
+const fmtYear = (y) => String(y)
+/** 3:00 PM */
+const fmtHM = (hh, mm) => `${hh % 12 || 12}:${uiPad2(mm)} ${hh < 12 ? 'AM' : 'PM'}`
 /** 요일 이름. i: 0(일)~6(토). form: 'short'(일 · Sun · 周日 · 日) | 'long'(일요일 · Sunday · 星期日 · 日曜日) */
 const UI_DOW = {
-  ko: { short: ['일', '월', '화', '수', '목', '금', '토'], long: ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'] }, // i18n-ignore
   en: { short: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], long: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] },
-  zh: { short: ['周日', '周一', '周二', '周三', '周四', '周五', '周六'], long: ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'] },
-  ja: { short: ['日', '月', '火', '水', '木', '金', '土'], long: ['日曜日', '月曜日', '火曜日', '水曜日', '木曜日', '金曜日', '土曜日'] },
 }
 const fmtDow = (i, form = 'short') => (UI_DOW[UI_LANG] || UI_DOW.en)[form][((i % 7) + 7) % 7]
 /** 글자 정렬: 지금 언어의 순서(숫자는 크기대로) */
 const uiCollator = typeof Intl !== 'undefined' && Intl.Collator ? new Intl.Collator(UI_LOCALE, { numeric: true }) : null
 const cmpText = (a, b) => (uiCollator ? uiCollator.compare(String(a), String(b)) : String(a).localeCompare(String(b)))
 
-// ---- 시작 문서(데모)의 언어 ----
-// 빌드가 파일에 넣는 시작 문서(src/doc.json)는 한국어로 쓴다. 파일의 문서 블록이 그 글과 한 글자도 다르지 않으면(아직 아무도
-// 저장하지 않은 배포본이면) 읽을 때 지금 언어로 옮겨 보여 준다. 한 번 저장하면 옮긴 글이 파일에 들어가 그때부터는 사용자의 문서다.
-// - 사전: DEMO_I18N[언어] = { src: 원문의 지문, t: { 원문: 번역 }, assets: { 에셋 id: data URL } } — demo-<언어>.js
-// - 글은 통째로 옮긴다(문단 HTML · 제목 · 속성 이름 · 수식 …). 'id::원문' 키는 그 id를 가진 것(블록 · 속성 · 보기 …) 안에서 먼저 찾는다.
-// - src/doc.json 을 고치면 node tools/i18n.mjs --sync 로 지문과 자리를 맞추고 빠진 번역을 채운다(지문이 다르면 옮기지 않는다).
-const DEMO_I18N = {}
-/** 문서 글의 지문: 길이와 cyrb53. tools/i18n.mjs 가 src/doc.json 으로 같은 값을 만든다. */
-const demoPrint = (text) => text.length + ':' + cyrb53(text).toString(36)
-/** 파싱한 문서(JSON 값)를 지금 언어의 데모로 바꾼다. text가 그 사전이 만들어진 시작 문서가 아니면 doc을 그대로 돌려준다. */
-function demoLocalize(text, doc) {
-  const L = DEMO_I18N[UI_LANG]
-  if (!L || !L.t || !isObj(doc) || typeof text !== 'string') return doc
-  text = text.trim()
-  if (!String(L.src).startsWith(text.length + ':') || demoPrint(text) !== L.src) return doc
-  const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k) && typeof o[k] === 'string' && o[k] !== ''
-  const tr = (s, id) => (id != null && own(L.t, id + '::' + s) ? L.t[id + '::' + s] : own(L.t, s) ? L.t[s] : s)
-  const walk = (v, id) => {
-    if (typeof v === 'string') return tr(v, id)
-    if (Array.isArray(v)) return v.map((x) => walk(x, id))
-    if (!isObj(v)) return v
-    const at = typeof v.id === 'string' ? v.id : id, o = {}
-    for (const [k, x] of Object.entries(v)) o[k] = k === 'id' ? x : walk(x, at)
-    return o
-  }
-  const { assets, ...rest } = doc
-  const out = walk(rest, null)
-  if (isObj(assets)) {
-    out.assets = { ...assets }
-    for (const [k, v] of Object.entries(L.assets || {})) if (typeof v === 'string' && Object.prototype.hasOwnProperty.call(assets, k)) out.assets[k] = v
-  }
-  return out
-}
+// ---- 시작 문서 ----
+// 시작 문서(src/doc.json)는 English로 쓴다. 언어별 데모 번역은 없다(English-only).
 
 // ---- 언어 바꾸기: ⋯ 메뉴 → 언어 ----
 /** 고른 언어를 기억하고(null = 브라우저 설정 따르기) 저장을 마친 뒤 다시 연다. */

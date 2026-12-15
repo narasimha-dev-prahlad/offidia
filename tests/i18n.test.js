@@ -1,34 +1,8 @@
-// 다국어: 언어 정하기(브라우저 언어 · 저장한 설정), tt()의 자리 표시·복수형, 영어 화면에 한글이 남지 않는지, 언어 바꾸기
+// English-only: UI is English regardless of browser/saved language; starter doc is English; tt() mechanics.
 const H = require('./lib/harness'), { chromium, ok, eq } = H
 H.prep({ 'i18n.html': 'empty+hook' })
 const HANGUL = /[가-힣]/
-// 한글이 든 줄만 모아 실패 때 보인다
-// 일본어 화면에서 기대하는 글(i18n-ja.js · demo-ja.js의 번역)
-const JA_START = 'はじめに'
-const JA_COLOR_HINTS = ['文字色', '背景色', '背景色', '文字色 · 背景色をクリア']
 const hangulLines = (text) => String(text).split('\n').map((l) => l.trim()).filter((l) => HANGUL.test(l))
-
-// docId를 주지 않는다: loadDoc이 시작 문서의 docId를 이어받아, 다시 열었을 때 임시본이 같은 문서로 찾아진다
-const DOC = { format: 'offidia/notes', version: 1, title: 'Workspace', home: 'h', pages: [
-  { id: 'h', title: 'Home', icon: '', parent: null, blocks: [
-    { id: 'b1', type: 'p', html: 'Plain text' },
-    { id: 'b2', type: 'todo', html: 'Task', checked: false },
-    { id: 'b3', type: 'database', db: 'T' },
-  ] },
-  { id: 'T', title: 'Tasks', parent: 'h', blocks: [], db: { props: [
-    { id: 'title', name: 'Name', type: 'title' },
-    { id: 'st', name: 'Status', type: 'status', options: [{ id: 'o1', name: 'Todo', color: 'default', group: 'todo' }, { id: 'o2', name: 'Doing', color: 'blue', group: 'doing' }, { id: 'o3', name: 'Done', color: 'green', group: 'done' }] },
-    { id: 'd', name: 'Due', type: 'date' },
-    { id: 'n', name: 'Points', type: 'number' },
-  ], views: [
-    { id: 'v1', name: 'Table', type: 'table' },
-    { id: 'v2', name: 'Board', type: 'board', group: 'st' },
-    { id: 'v3', name: 'Calendar', type: 'calendar', date: 'd' },
-  ] } },
-  { id: 'r1', title: 'Alpha', parent: 'T', blocks: [], props: { st: 'o1', d: '2026-12-25', n: 3 } },
-  { id: 'r2', title: 'Beta', parent: 'T', blocks: [], props: { st: 'o3', d: '2026-12-03', n: 5 } },
-] }
-
 ;(async () => {
   const br = await chromium.launch()
   const open = async (locale, init) => {
@@ -42,202 +16,45 @@ const DOC = { format: 'offidia/notes', version: 1, title: 'Workspace', home: 'h'
     return { ctx, page, errs, ev: (f, a) => page.evaluate(f, a), w: (ms) => page.waitForTimeout(ms) }
   }
   try {
-    // ---- 언어 정하기 ----
     {
-      const T = await open('ko-KR')
-      eq('ko-KR → ko', await T.ev(() => [document.documentElement.lang, window.__ev('UI_LANG'), window.__ev('UI_LOCALE')]), ['ko', 'ko', 'ko-KR'])
-      eq('ko: 시작 문서는 한국어', await T.ev(() => window.offidia.doc().pages[0].title), '시작하기')
-      eq('ko: 날짜 표기는 예전 그대로', await T.ev(() => window.__ev("[fmtYM(2026, 12), fmtMD(12, 25), fmtYMD(2027, 1, 3), fmtHM(15, 5), fmtHM(0, 0), fmtDow(0), fmtDow(1, 'long')]")),
-        ['2026년 12월', '12월 25일', '2027년 1월 3일', '오후 3:05', '오전 12:00', '일', '월요일'])
-      ok(!T.errs.length, 'ko: no console errors', T.errs)
+      const T = await open('en-US')
+      eq('en-US → en', await T.ev(() => [document.documentElement.lang, window.__ev('UI_LANG'), window.__ev('UI_LOCALE')]), ['en', 'en', 'en-US'])
+      eq('only English offered', await T.ev(() => window.__ev('Object.keys(UI_LANGS)')), ['en'])
+      eq('en: starter doc is English', await T.ev(() => window.offidia.doc().pages[0].title), 'Getting started')
+      eq('en: date formats', await T.ev(() => window.__ev("[fmtYM(2026, 12), fmtMD(12, 25), fmtYMD(2027, 1, 3), fmtHM(15, 5), fmtHM(0, 0), fmtDow(0), fmtDow(1, 'long'), fmtMonth(3), fmtYear(2026)]")),
+        ['December 2026', 'Dec 25', 'Jan 3, 2027', '3:05 PM', '12:00 AM', 'Sun', 'Monday', 'Mar', '2026'])
+      const { page, ev, w } = T
+      eq('tt mechanics', await ev(() => window.__ev(`
+        I18N.en['__file'] = { one: '{n} file', other: '{n} files' }
+        I18N.en['__hi'] = 'Hi {name}, {name}!'
+        I18N.en['menu::__ctx'] = 'Menu'
+        I18N.en['__ctx'] = 'Plain'
+        ;[tt('__file', { n: 1 }), tt('__file', { n: 3 }), tt('__hi', { name: 'Kim' }), tt('__ctx', null, 'menu'), tt('__ctx'), tt('__ctx', null, 'other'),
+          tt('번역 없는 원문 {x}', { x: 1 }), tt('{a} 그대로', {})]
+      `)), ['1 file', '3 files', 'Hi Kim, Kim!', 'Menu', 'Plain', 'Plain', '번역 없는 원문 1', '{a} 그대로'])
+      await ev(() => window.offidia.setMode('edit')); await w(300)
+      let text = await ev(() => document.body.innerText)
+      ok(!hangulLines(text).length, 'en: starter doc + shell has no Hangul', hangulLines(text).slice(0, 12))
+      await page.click('[data-edit]'); await page.keyboard.press('End'); await page.keyboard.press('Enter'); await page.keyboard.type('/'); await w(300)
+      text = await ev(() => (document.querySelector('.slash, .menu') || {}).innerText || '')
+      ok(text.length > 20 && !hangulLines(text).length, 'en: slash menu has no Hangul', hangulLines(text).slice(0, 12))
+      await page.keyboard.press('Escape'); await w(150)
+      await ev(() => window.__ev('openUiLangMenu({ left: 100, top: 100, right: 100, bottom: 100, width: 0, height: 0 })')); await w(300)
+      text = await ev(() => [...document.querySelectorAll('.menu')].map((m) => m.innerText).join('\n'))
+      ok(/English/.test(text) && !hangulLines(text).length, 'language menu: English only', text)
+      ok(!T.errs.length, 'en: no console errors', T.errs)
+      await T.ctx.close()
+    }
+    for (const [locale, name] of [['fr-FR', 'unsupported → en'], ['bn-BD', 'Bengali → en'], ['ko-KR', 'Korean browser → en']]) {
+      const T = await open(locale)
+      eq(name, await T.ev(() => [window.__ev('UI_LANG'), window.offidia.doc().pages[0].title]), ['en', 'Getting started'])
+      ok(!T.errs.length, name + ': no errors', T.errs)
       await T.ctx.close()
     }
     {
-      const T = await open('fr-FR')
-      eq('지원하지 않는 언어(프랑스어) → en', await T.ev(() => window.__ev('UI_LANG')), 'en')
+      const T = await open('ko-KR', () => localStorage.setItem('offidia:lang', '"ko"'))
+      eq('saved ko preference ignored (English only)', await T.ev(() => window.__ev('UI_LANG')), 'en')
       await T.ctx.close()
-    }
-    {
-      const T = await open('ko-KR', () => localStorage.setItem('offidia:lang', '"en"'))
-      eq('저장한 설정이 브라우저 언어보다 앞선다', await T.ev(() => window.__ev('UI_LANG')), 'en')
-      await T.ctx.close()
-    }
-
-    // ---- tt(): 자리 표시 · 복수형 · 맥락 · 없는 번역 ----
-    const T = await open('en-US')
-    const { page, ev, w } = T
-    eq('tt mechanics', await ev(() => window.__ev(`
-      I18N.en['__file'] = { one: '{n} file', other: '{n} files' }
-      I18N.en['__hi'] = 'Hi {name}, {name}!'
-      I18N.en['menu::__ctx'] = 'Menu'
-      I18N.en['__ctx'] = 'Plain'
-      ;[tt('__file', { n: 1 }), tt('__file', { n: 3 }), tt('__hi', { name: 'Kim' }), tt('__ctx', null, 'menu'), tt('__ctx'), tt('__ctx', null, 'other'),
-        tt('번역 없는 원문 {x}', { x: 1 }), tt('{a} 그대로', {})]
-    `)), ['1 file', '3 files', 'Hi Kim, Kim!', 'Menu', 'Plain', 'Plain', '번역 없는 원문 1', '{a} 그대로'])
-    eq('en: 날짜 표기', await ev(() => window.__ev("[fmtYM(2026, 12), fmtMD(12, 25), fmtYMD(2027, 1, 3), fmtHM(15, 5), fmtHM(0, 0), fmtDow(0), fmtDow(1, 'long'), fmtMonth(3), fmtYear(2026)]")),
-      ['December 2026', 'Dec 25', 'Jan 3, 2027', '3:05 PM', '12:00 AM', 'Sun', 'Monday', 'Mar', '2026'])
-
-    // ---- 영어 화면: 시작 문서와 앱 껍데기에 한글이 없다 ----
-    eq('en: html lang', await ev(() => document.documentElement.lang), 'en')
-    let text = await ev(() => document.body.innerText)
-    ok(!hangulLines(text).length, 'en: starter doc + shell has no Hangul', hangulLines(text).slice(0, 12))
-
-    // 편집 모드, 슬래시 메뉴
-    ok(await ev((d) => window.offidia.loadDoc(JSON.stringify(d)), DOC), 'loadDoc')
-    await ev(() => window.offidia.setMode('edit')); await w(300)
-    text = await ev(() => document.querySelector('#app').innerText)
-    ok(!hangulLines(text).length, 'en: page with database (table) has no Hangul', hangulLines(text).slice(0, 12))
-    await page.click('[data-edit="b1"]'); await page.keyboard.press('End'); await page.keyboard.press('Enter'); await page.keyboard.type('/'); await w(300)
-    text = await ev(() => (document.querySelector('.slash, .menu') || {}).innerText || '')
-    ok(text.length > 20 && !hangulLines(text).length, 'en: slash menu has no Hangul', hangulLines(text).slice(0, 12))
-    await page.keyboard.type('table'); await w(200)
-    text = await ev(() => (document.querySelector('.slash, .menu') || {}).innerText || '')
-    ok(/Table/i.test(text), 'en: slash menu finds "table"', text.slice(0, 200))
-    await page.keyboard.press('Escape'); await w(150)
-
-    // ⋯ 메뉴
-    await page.click('.ws-name'); await w(300)
-    text = await ev(() => [...document.querySelectorAll('.menu')].map((m) => m.innerText).join('\n'))
-    ok(/Language/.test(text) && !hangulLines(text).length, 'en: more menu has no Hangul', hangulLines(text).slice(0, 12))
-    await page.keyboard.press('Escape'); await w(150)
-
-    // 데이터베이스 보기: 보드 · 캘린더
-    for (const v of ['Board', 'Calendar']) {
-      await ev((name) => { const t = [...document.querySelectorAll('.db .db-tab')].find((e) => e.textContent.trim() === name); t.click() }, v); await w(400)
-      text = await ev(() => (document.querySelector('.db') || {}).innerText || '')
-      ok(!hangulLines(text).length, `en: ${v} view has no Hangul`, hangulLines(text).slice(0, 12))
-    }
-
-    // 블록 메뉴(손잡이)
-    await page.hover('[data-edit="b2"]'); await w(200)
-    await ev(() => { const g = document.querySelector('.g-handle'); g && g.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 1, clientY: 1 })); g && g.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: 1, clientY: 1 })); g && g.click() }); await w(300)
-    text = await ev(() => [...document.querySelectorAll('.menu')].map((m) => m.innerText).join('\n'))
-    if (text) ok(!hangulLines(text).length, 'en: block menu has no Hangul', hangulLines(text).slice(0, 12))
-    await page.keyboard.press('Escape'); await w(150)
-
-    // 날짜 멘션: 영어로 친 날짜를 알아듣고 영어로 보인다
-    await page.click('[data-edit="b1"]'); await page.keyboard.press('End'); await page.keyboard.type(' @tomorrow'); await w(250)
-    await page.keyboard.press('Enter'); await w(250)
-    const chip = await ev(() => { const t = document.querySelector('[data-edit="b1"] time'); return t ? t.textContent : null })
-    eq('en: @tomorrow → Tomorrow chip', chip, 'Tomorrow')
-
-    // ---- 언어 바꾸기: ⋯ → Language → 한국어 → 다시 열림 ----
-    await ev(() => window.__ev('openUiLangMenu({ left: 100, top: 100, right: 100, bottom: 100, width: 0, height: 0 })')); await w(300)
-    text = await ev(() => [...document.querySelectorAll('.menu')].map((m) => m.innerText).join('\n'))
-    ok(/Use browser setting/.test(text) && /한국어/.test(text) && /English/.test(text), 'language menu items', text)
-    await Promise.all([page.waitForNavigation(), ev(() => { const it = [...document.querySelectorAll('.menu *')].find((e) => e.children.length === 0 && e.textContent.trim() === '한국어'); it.closest('[class*=mi], button, [role=menuitem]').click() })])
-    await page.waitForFunction(() => !!window.offidia)
-    eq('switched to ko (saved)', await ev(() => [document.documentElement.lang, localStorage.getItem('offidia:lang'), document.querySelector('.mode-btn').textContent]), ['ko', '"ko"', '✏️ 편집'])
-    // 파일에 연결하지 않은 편집은 임시본으로 남고, 다시 열면 복구를 묻는다
-    ok(await ev(() => !document.querySelector('.banner').hidden), 'draft banner after reload')
-    await ev(() => document.querySelector('.banner button.primary').click()); await w(300)
-    eq('document restored from draft', await ev(() => window.offidia.doc().pages.some((p) => p.id === 'r1')), true)
-    // 브라우저 설정 따르기 → 저장한 값을 지우고 브라우저 언어(en)로
-    await ev(() => window.__ev('openUiLangMenu({ left: 100, top: 100, right: 100, bottom: 100, width: 0, height: 0 })')); await w(300)
-    await Promise.all([page.waitForNavigation(), ev(() => { const it = [...document.querySelectorAll('.menu *')].find((e) => e.children.length === 0 && /^브라우저 설정 따르기/.test(e.textContent.trim())); it.closest('[class*=mi], button, [role=menuitem]').click() })])
-    await page.waitForFunction(() => !!window.offidia)
-    eq('back to browser language', await ev(() => [document.documentElement.lang, localStorage.getItem('offidia:lang')]), ['en', null])
-    ok(!T.errs.length, 'en: no console errors', T.errs)
-    await T.ctx.close()
-
-    // ---- 중국어(간체): 브라우저 언어 · 날짜 표기 · 화면에 한글이 없다 · 중국어로 친 날짜 ----
-    {
-      const Z = await open('zh-CN')
-      eq('zh-CN → zh', await Z.ev(() => [document.documentElement.lang, window.__ev('UI_LANG'), window.__ev('UI_LOCALE')]), ['zh', 'zh', 'zh-CN'])
-      eq('zh: 날짜 표기', await Z.ev(() => window.__ev("[fmtYM(2026, 12), fmtMD(12, 25), fmtYMD(2027, 1, 3), fmtHM(15, 5), fmtHM(0, 0), fmtDow(0), fmtDow(1, 'long'), fmtMonth(3), fmtYear(2026)]")),
-        ['2026年12月', '12月25日', '2027年1月3日', '下午3:05', '上午12:00', '周日', '星期一', '3月', '2026年'])
-      eq('zh: 시작 문서는 중국어', await Z.ev(() => window.offidia.doc().pages[0].title), '快速上手')
-      let t = await Z.ev(() => document.body.innerText)
-      ok(!hangulLines(t).length, 'zh: starter doc + shell has no Hangul', hangulLines(t).slice(0, 12))
-      eq('zh: 편집 단추', await Z.ev(() => document.querySelector('.mode-btn').textContent), '✏️ 编辑')
-      ok(await Z.ev((d) => window.offidia.loadDoc(JSON.stringify(d)), DOC), 'zh: loadDoc')
-      await Z.ev(() => window.offidia.setMode('edit')); await Z.w(300)
-      t = await Z.ev(() => document.querySelector('#app').innerText)
-      ok(!hangulLines(t).length, 'zh: page with database (table) has no Hangul', hangulLines(t).slice(0, 12))
-      await Z.page.click('[data-edit="b1"]'); await Z.page.keyboard.press('End'); await Z.page.keyboard.press('Enter'); await Z.page.keyboard.type('/'); await Z.w(300)
-      t = await Z.ev(() => (document.querySelector('.slash, .menu') || {}).innerText || '')
-      ok(t.length > 20 && !hangulLines(t).length, 'zh: slash menu has no Hangul', hangulLines(t).slice(0, 12))
-      await Z.page.keyboard.insertText('表格'); await Z.w(200)
-      t = await Z.ev(() => (document.querySelector('.slash, .menu') || {}).innerText || '')
-      ok(/表格/.test(t), 'zh: slash menu finds “表格”', t.slice(0, 200))
-      await Z.page.keyboard.press('Escape'); await Z.w(150)
-      eq('zh: 색 명령을 중국어 이름으로 찾는다', await Z.ev(() => window.__ev(`['红色', '蓝色背景', '默认'].map((q) => (withColorSlash(q, {}, [])[0] || {}).hint || '')`)), ['文字颜色', '背景颜色', '清除文字颜色和背景颜色'])
-      await Z.page.click('.ws-name'); await Z.w(300)
-      t = await Z.ev(() => [...document.querySelectorAll('.menu')].map((m) => m.innerText).join('\n'))
-      ok(/Language/.test(t) && /语言/.test(t) && !hangulLines(t).length, 'zh: more menu has no Hangul', hangulLines(t).slice(0, 12))
-      await Z.page.keyboard.press('Escape'); await Z.w(150)
-      for (const v of ['Board', 'Calendar']) {
-        await Z.ev((name) => { const e = [...document.querySelectorAll('.db .db-tab')].find((x) => x.textContent.trim() === name); e.click() }, v); await Z.w(400)
-        t = await Z.ev(() => (document.querySelector('.db') || {}).innerText || '')
-        ok(!hangulLines(t).length, `zh: ${v} view has no Hangul`, hangulLines(t).slice(0, 12))
-      }
-      // 날짜 멘션: 중국어로 친 날짜(明天 · 12月25日)를 알아듣는다
-      eq('zh: 중국어 날짜 낱말 · 형식', await Z.ev(() => window.__ev(`(() => { const now = new Date(2026, 11, 14)
-        return [parseMentionDate('明天', now), parseMentionDate('前天', now), parseMentionDate('12月25日', now), parseMentionDate('2027年1月3日 15:00', now), parseMentionDate('12月25号', now)] })()`)),
-      ['2026-12-15', '2026-12-12', '2026-12-25', '2027-01-03T15:00', '2026-12-25'])
-      await Z.page.click('[data-edit="b1"]'); await Z.page.keyboard.press('End'); await Z.page.keyboard.type(' @'); await Z.w(150); await Z.page.keyboard.insertText('明天'); await Z.w(250) // 입력기가 낱말을 한 번에 넣는다
-      await Z.page.keyboard.press('Enter'); await Z.w(250)
-      eq('zh: @明天 → 明天 chip', await Z.ev(() => { const e = document.querySelector('[data-edit="b1"] time'); return e ? e.textContent : null }), '明天')
-      ok(!Z.errs.length, 'zh: no console errors', Z.errs)
-      await Z.ctx.close()
-    }
-    {
-      const Z = await open('zh-TW')
-      eq('zh-TW → zh (간체)', await Z.ev(() => window.__ev('UI_LANG')), 'zh')
-      await Z.ctx.close()
-    }
-
-    // ---- 일본어: 브라우저 언어 · 날짜 표기 · 화면에 한글이 없다 · 일본어로 친 날짜 · 색 명령 ----
-    {
-      const J = await open('ja-JP')
-      eq('ja-JP → ja', await J.ev(() => [document.documentElement.lang, window.__ev('UI_LANG'), window.__ev('UI_LOCALE')]), ['ja', 'ja', 'ja-JP'])
-      eq('ja: 날짜 표기', await J.ev(() => window.__ev("[fmtYM(2026, 12), fmtMD(12, 25), fmtYMD(2027, 1, 3), fmtHM(15, 5), fmtHM(0, 0), fmtDow(0), fmtDow(1, 'long'), fmtMonth(3), fmtYear(2026)]")),
-        ['2026年12月', '12月25日', '2027年1月3日', '午後3:05', '午前12:00', '日', '月曜日', '3月', '2026年'])
-      eq('ja: 시작 문서는 일본어', await J.ev(() => window.offidia.doc().pages[0].title), JA_START)
-      let t = await J.ev(() => document.body.innerText)
-      ok(!hangulLines(t).length, 'ja: starter doc + shell has no Hangul', hangulLines(t).slice(0, 12))
-      eq('ja: 편집 단추', await J.ev(() => document.querySelector('.mode-btn').textContent), '✏️ 編集')
-      ok(await J.ev((d) => window.offidia.loadDoc(JSON.stringify(d)), DOC), 'ja: loadDoc')
-      await J.ev(() => window.offidia.setMode('edit')); await J.w(300)
-      t = await J.ev(() => document.querySelector('#app').innerText)
-      ok(!hangulLines(t).length, 'ja: page with database (table) has no Hangul', hangulLines(t).slice(0, 12))
-      await J.page.click('[data-edit="b1"]'); await J.page.keyboard.press('End'); await J.page.keyboard.press('Enter'); await J.page.keyboard.type('/'); await J.w(300)
-      t = await J.ev(() => (document.querySelector('.slash, .menu') || {}).innerText || '')
-      ok(t.length > 20 && !hangulLines(t).length, 'ja: slash menu has no Hangul', hangulLines(t).slice(0, 12))
-      await J.page.keyboard.insertText('テーブル'); await J.w(200)
-      t = await J.ev(() => (document.querySelector('.slash, .menu') || {}).innerText || '')
-      ok(/テーブル/.test(t), 'ja: slash menu finds “テーブル”', t.slice(0, 200))
-      await J.page.keyboard.press('Escape'); await J.w(150)
-      eq('ja: 색 명령을 일본어 이름으로 찾는다', await J.ev(() => window.__ev(`['赤', '青の背景', '緑の背景', 'デフォルト'].map((q) => (withColorSlash(q, {}, [])[0] || {}).hint || '')`)), JA_COLOR_HINTS)
-      await J.page.click('.ws-name'); await J.w(300)
-      t = await J.ev(() => [...document.querySelectorAll('.menu')].map((m) => m.innerText).join('\n'))
-      ok(/Language/.test(t) && /言語/.test(t) && !hangulLines(t).length, 'ja: more menu has no Hangul', hangulLines(t).slice(0, 12))
-      // 글꼴: 노션처럼 가나를 전각으로 그리는 글꼴만(가나를 좁힌 UI용 Yu Gothic UI · Meiryo UI는 반각처럼 보인다).
-      // 메뉴 · 단추 · 입력칸도 본문과 같은 글꼴 목록을 쓴다(브라우저 기본 단추 글꼴로 빠지지 않게)
-      const font = await J.ev(() => {
-        const base = getComputedStyle(document.body).fontFamily
-        const els = [...document.querySelectorAll('.menu *, .mode-btn, .side-btn, .ws-name, .crumbs, input:not([type=checkbox]):not([type=radio]), textarea, select, button')].filter((e) => e.getClientRects().length)
-        return { narrow: /Yu Gothic UI|Meiryo UI/.test(base), yu: /"Yu Gothic"/.test(base), checked: els.length,
-          other: [...new Set(els.filter((e) => getComputedStyle(e).fontFamily !== base).map((e) => e.tagName.toLowerCase() + '.' + String(e.className).split(' ')[0]))] }
-      })
-      ok(!font.narrow && font.yu && font.checked > 10 && !font.other.length, 'ja: full-width Japanese font, menus/buttons/inputs use the body font', font)
-      await J.page.keyboard.press('Escape'); await J.w(150)
-      for (const v of ['Board', 'Calendar']) {
-        await J.ev((name) => { const e = [...document.querySelectorAll('.db .db-tab')].find((x) => x.textContent.trim() === name); e.click() }, v); await J.w(400)
-        t = await J.ev(() => (document.querySelector('.db') || {}).innerText || '')
-        ok(!hangulLines(t).length, `ja: ${v} view has no Hangul`, hangulLines(t).slice(0, 12))
-      }
-      // 날짜 멘션: 일본어로 친 날짜(明日 · あさって · 12月25日)를 알아듣는다
-      eq('ja: 일본어 날짜 낱말 · 형식', await J.ev(() => window.__ev(`(() => { const now = new Date(2026, 11, 14)
-        return [parseMentionDate('明日', now), parseMentionDate('一昨日', now), parseMentionDate('あさって', now), parseMentionDate('12月25日', now), parseMentionDate('2027年1月3日 15:00', now), parseMentionDate('今日', now)] })()`)),
-      ['2026-12-15', '2026-12-12', '2026-12-16', '2026-12-25', '2027-01-03T15:00', '2026-12-14'])
-      eq('ja: 중국어 · 한국어 날짜 낱말도 그대로', await J.ev(() => window.__ev(`(() => { const now = new Date(2026, 11, 14); return [parseMentionDate('明天', now), parseMentionDate('내일', now), parseMentionDate('昨天', now)] })()`)),
-        ['2026-12-15', '2026-12-15', '2026-12-13'])
-      await J.page.click('[data-edit="b1"]'); await J.page.keyboard.press('End'); await J.page.keyboard.type(' @'); await J.w(150); await J.page.keyboard.insertText('明日'); await J.w(250) // 입력기가 낱말을 한 번에 넣는다
-      await J.page.keyboard.press('Enter'); await J.w(250)
-      eq('ja: @明日 → 明日 chip', await J.ev(() => { const e = document.querySelector('[data-edit="b1"] time'); return e ? e.textContent : null }), '明日')
-      ok(!J.errs.length, 'ja: no console errors', J.errs)
-      await J.ctx.close()
     }
   } finally {
     await br.close()

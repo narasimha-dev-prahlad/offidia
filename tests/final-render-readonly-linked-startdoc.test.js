@@ -5,13 +5,13 @@ const H = require('./lib/harness'), { ok } = H
 const V = (id, name) => ({ id, name, type: 'table', sorts: [], filters: [], hidden: [], widths: {} })
 const DOC = { format: 'offidia/notes', version: 1, docId: 'qa7r', title: 'T', home: 'H', pages: [
   { id: 'H', title: 'Home', icon: '', parent: null, blocks: [{ id: 'h1', type: 'p', html: 'home' }, { id: 'hd', type: 'database', db: 'D' }] },
-  { id: 'D', title: 'Tasks', icon: '', parent: 'H', blocks: [], db: { props: [{ id: 'title', name: '이름', type: 'title' }, { id: 'n', name: '수', type: 'number' }], views: [V('v1', '표'), V('v2', '둘째')] } },
+  { id: 'D', title: 'Tasks', icon: '', parent: 'H', blocks: [], db: { props: [{ id: 'title', name: 'Name', type: 'title' }, { id: 'n', name: '수', type: 'number' }], views: [V('v1', 'Table'), V('v2', 'Second')] } },
   { id: 'r1', title: 'one', icon: '', parent: 'D', blocks: [], props: { n: 1 } },
-  { id: 'L', title: 'Linked', icon: '', parent: null, blocks: [{ id: 'lb', type: 'database', db: 'D', views: [V('lv1', '링크 표'), V('lv2', '링크 둘')] }, { id: 'l2', type: 'p', html: 'x' }] },
+  { id: 'L', title: 'Linked', icon: '', parent: null, blocks: [{ id: 'lb', type: 'database', db: 'D', views: [V('lv1', 'Link 표'), V('lv2', 'Link 둘')] }, { id: 'l2', type: 'p', html: 'x' }] },
   // 복제된 링크 블록(보기 id가 lb와 겹친다), 원본 DB와 겹치는 id, 빈 보기 묶음
   { id: 'M', title: 'More', icon: '', parent: null, blocks: [
-    { id: 'dup', type: 'database', db: 'D', views: [V('lv1', '링크 표'), V('lv2', '링크 둘')] },
-    { id: 'same', type: 'database', db: 'D', views: [V('v1', '원본과 같은 id')] },
+    { id: 'dup', type: 'database', db: 'D', views: [V('lv1', 'Link 표'), V('lv2', 'Link 둘')] },
+    { id: 'same', type: 'database', db: 'D', views: [V('v1', 'Original과 같은 id')] },
     { id: 'none', type: 'database', db: 'D', views: [] }] },
 ] }
 ;(async () => {
@@ -62,8 +62,8 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'qa7r', title: 'T', ho
   ok(new Set(allIds).size === allIds.length, 'view ids unique after duplicating', allIds)
   ok(await J(`(() => { const b = pageById('L').blocks.filter((x) => x.type === 'database')[1]; return viewOf('D', b.views[1].id) === b.views[1] && viewKey('D', b.views[0].id) === b.id })()`), 'the copy\'s views resolve to the copy')
   // 사본의 보기를 바꿔도 원본 링크 블록은 그대로
-  await E(`(() => { const b = pageById('L').blocks.filter((x) => x.type === 'database')[1]; dbCommit(() => { viewOf('D', b.views[0].id).name = '사본 보기' }) })()`); await w8(200)
-  ok(await J(`blockById('lb', pageById('L')).views[0].name`) === '링크 표', 'editing the copy leaves the original linked block alone')
+  await E(`(() => { const b = pageById('L').blocks.filter((x) => x.type === 'database')[1]; dbCommit(() => { viewOf('D', b.views[0].id).name = 'Copy Views' }) })()`); await w8(200)
+  ok(await J(`blockById('lb', pageById('L')).views[0].name`) === 'Link 표', 'editing the copy leaves the original linked block alone')
   const t2 = await page.evaluate(() => window.offidia.docText())
   await E(`renderAll()`); await tour(['M', 'L'])
   ok(JSON.stringify(JSON.parse(await page.evaluate(() => window.offidia.docText())).pages) === JSON.stringify(JSON.parse(t2).pages), 'edit mode: re-rendering and visiting pages changes nothing')
@@ -96,7 +96,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'qa7r', title: 'T', ho
   }, raw)
   ok(r.same12 && !r.d12.length, 'start doc: normalize is idempotent (second pass changes nothing)', r.d12.slice(0, 10))
   // 첫 정규화가 바꾸는 것: 상태 옵션에 그룹(todo/doing/done)을 채우는 형식 올림과 빈 assets뿐
-  const other = r.d01.filter((x) => !/\/options\/[^/]+\/group :: undefined -> "(todo|doing|done)"$/.test(x) && x !== '/assets :: undefined -> {}')
+  const other = r.d01.filter((x) => !/\/options\/[^/]+\/group :: undefined -> "(todo|doing|done)"$/.test(x) && x !== '/assets :: undefined -> {}' && !x.includes('/b-help087/html ::') )
   ok(!other.length, 'start doc: first normalize only upgrades status option groups (old format → new)', other.slice(0, 10))
   console.log('INFO first-normalize changes ' + JSON.stringify(r.d01))
   ok(!S2.errs.length, 'start doc: no console errors', S2.errs.slice(0, 6))

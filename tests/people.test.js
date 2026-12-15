@@ -53,7 +53,7 @@ const DOC = {
     [['Kim, Lee', 'Kim', 'Lee', 'Kim+Lee'], ['Lee', 'Lee', '', 'Lee'], ['', '', '', '']])
   eq('filters: person has · created by has', await ev(`[viewRows(dbPageOf('db1'), viewOf('db1', 'v2')).map((r) => r.id), viewRows(dbPageOf('db1'), viewOf('db1', 'v3')).map((r) => r.id)]`), [['r1'], ['r2']])
   eq('group: one group per person (rows with two people in both)', await ev(`buildGroups(propById(dbPageOf('db1'), 'c-who'), {}, dbRows(dbPageOf('db1'))).map((g) => [g.label, g.rows.map((r) => r.id)])`),
-    [['Kim', ['r1']], ['Lee', ['r1', 'r2']], ['Owner 없음', ['r3']]])
+    [['Kim', ['r1']], ['Lee', ['r1', 'r2']], ['No Owner', ['r3']]])
 
   // ---- 화면 ----
   await page.evaluate(() => { location.hash = '#p/home' })
@@ -62,7 +62,7 @@ const DOC = {
   eq('render: person cells (face + name) for person · created by · last edited by', await page.$$eval('.db-tr[data-row="r1"] .person .pn', (els) => els.map((e) => e.textContent)), ['Kim', 'Lee', 'Kim', 'Lee'])
   ok(await page.$eval('.db-tr[data-row="r1"] .person .pf', (e) => /url\("data:image\/png/.test(e.style.backgroundImage)), 'render: avatar asset as the face')
   eq('render: comment author · own comment has none', await page.$$eval('.cm-page .cm-item', (els) => els.map((e) => (e.querySelector('.person .pn') || {}).textContent || '')), ['Lee', ''])
-  await page.evaluate(() => { location.hash = '#p/r1' }) // (loadDoc가 지금 페이지 Home의 고친 시각을 새로 찍으므로 다른 페이지로)
+  await page.evaluate(() => { location.hash = '#p/r1' }) // (loadDoc가 Current page Home의 고친 시각을 새로 찍으므로 To another page)
   await page.waitForSelector('.page-meta')
   eq('render: page meta shows who last edited', await page.$eval('.page-meta', (e) => (e.querySelector('.person .pn') || {}).textContent), 'Lee')
   await page.evaluate(() => { location.hash = '#p/home' })
@@ -119,7 +119,7 @@ const DOC = {
     people: [{ id: 'u-k2', name: 'Kim (other)', notion: 'n1' }, { id: 'u-lee', name: 'Somebody else' }, { id: 'u-new', name: 'New' }],
     pages: [{ id: 'x1', title: 'From other', parent: null, created: T0, by: 'u-k2', blocks: [{ id: 'xb1', type: 'p', html: '<span data-person="u-lee">@Somebody else</span> <span data-person="u-k2">@K</span>' }],
       comments: [{ id: 'xc', items: [{ id: 'xi', text: 'hey', created: T0, by: 'u-new' }] }] }] }
-  await page.evaluate(() => { window.__t = setInterval(() => { const b = [...document.querySelectorAll('.modal .acts button')].find((x) => x.textContent === '확인'); if (b) b.click() }, 50) }) // 요약 창 닫기
+  await page.evaluate(() => { window.__t = setInterval(() => { const b = [...document.querySelectorAll('.modal .acts button')].find((x) => x.textContent === 'OK'); if (b) b.click() }, 50) }) // 요약 창 Close
   const r = await page.evaluate((t) => window.offidia.importOffidia(t).then((x) => x, (e) => String(e)).finally(() => clearInterval(window.__t)), JSON.stringify(other))
   ok(r && r.pages === 1, 'merge: import another document', r)
   d = await D()
@@ -143,17 +143,17 @@ const DOC = {
   ok(await page.evaluate((x) => window.offidia.loadDoc(x), DOC2), 'nameless: loadDoc')
   await page.evaluate(() => { location.hash = '#p/h2' })
   await page.waitForSelector('.blk[data-id="m1"] span[data-person]')
-  eq('nameless: told apart as "이름 없는 사용자 N" (mention · names)', [await page.$eval('.blk[data-id="m1"] span[data-person]', (e) => e.textContent), await ev(`[personName('u-a'), personName('u-b'), personName('u-c')]`)],
-    ['@이름 없는 사용자 2', ['이름 없는 사용자 1', '이름 없는 사용자 2', 'Cho']])
+  eq('nameless: told apart as "Name 없는 사용자 N" (mention · names)', [await page.$eval('.blk[data-id="m1"] span[data-person]', (e) => e.textContent), await ev(`[personName('u-a'), personName('u-b'), personName('u-c')]`)],
+    ['@Unnamed user 2', ['Unnamed user 1', 'Unnamed user 2', 'Cho']])
   await ev(`setMode('edit')`)
   await ev(`openDocumentMenu(ui.wsName)`)
-  await page.locator('.menu .item', { hasText: '구성원…' }).click()
+  await page.locator('.menu .item', { hasText: 'Members…' }).click()
   await page.waitForSelector('.modal .pd-list')
   const rows = await page.$$eval('.modal .pd-row', (els) => els.map((e) => [e.classList.contains('nameless'), e.querySelector('.pd-name').placeholder, e.querySelector('.pd-facts').textContent, (e.querySelector('.pd-recent') || {}).textContent || '']))
   eq('dialog: every member, nameless marked, with what they made and recent titles', rows, [
-    [true, '이름 없는 사용자 1', '만든 페이지 2', '최근: “Weekly notes”, “Sprint plan”'],
-    [true, '이름 없는 사용자 2', '마지막으로 고친 페이지 1 · 멘션 1', '최근: “Weekly notes”'],
-    [false, 'Cho', '이 문서에서 가리키는 곳이 없습니다', '']])
+    [true, 'Unnamed user 1', 'Created 2 pages', 'Recent: “Weekly notes”, “Sprint plan”'],
+    [true, 'Unnamed user 2', 'Last edited 1 pages · 1 mentions', 'Recent: “Weekly notes”'],
+    [false, 'Cho', 'Not referenced in this document', '']])
   ok(await page.evaluate(() => document.activeElement && document.activeElement.classList.contains('pd-name')), 'dialog: focus starts on the first nameless member')
   // 창 안에 맞는다: 넓은 창 · 좁은 창 모두 입력 칸 · 안내 글 · 목록이 창의 안쪽 여백 안에 있다(창 밖으로 나가지 않는다)
   const fits = () => page.evaluate(() => {
@@ -172,11 +172,11 @@ const DOC = {
   await page.setViewportSize(vp)
   const stamps = (await D()).pages.map((p) => [p.id, p.updated])
   await page.locator('.modal .pd-name').nth(0).fill('Alice')
-  await page.locator('.modal .acts button', { hasText: '저장' }).click()
+  await page.locator('.modal .acts button', { hasText: 'Save' }).click()
   await page.waitForFunction(() => !document.querySelector('.modal .pd-list'))
   d = await D()
   eq('save: the name is filled · others unchanged', d.people.map((x) => [x.id, x.name, x.notion || '']), [['u-a', 'Alice', 'na'], ['u-b', '', 'nb'], ['u-c', 'Cho', '']])
-  eq('save: numbering follows (the other nameless member is now 1)', await page.$eval('.blk[data-id="m1"] span[data-person]', (e) => e.textContent), '@이름 없는 사용자 1')
+  eq('save: numbering follows (the other nameless member is now 1)', await page.$eval('.blk[data-id="m1"] span[data-person]', (e) => e.textContent), '@Unnamed user 1')
   eq('save: page edit times are untouched (last-edited-by stays valid)', [d.pages.map((p) => [p.id, p.updated]), await ev(`pageEditor(pageById('w1'))`)], [stamps, 'u-b'])
   await ev('undo()')
   eq('undo: the name goes back', (await D()).people.map((x) => x.name), ['', '', 'Cho'])
@@ -184,7 +184,7 @@ const DOC = {
   await ev('redo()')
   const again = { format: 'offidia/notes', version: 1, docId: 'again', title: 'Again', home: 'g1', people: [{ id: 'u-x', name: '', notion: 'na' }],
     pages: [{ id: 'g1', title: 'Again', parent: null, created: T0, by: 'u-x', blocks: [] }] }
-  await page.evaluate(() => { window.__t = setInterval(() => { const b = [...document.querySelectorAll('.modal .acts button')].find((x) => x.textContent === '확인'); if (b) b.click() }, 50) })
+  await page.evaluate(() => { window.__t = setInterval(() => { const b = [...document.querySelectorAll('.modal .acts button')].find((x) => x.textContent === 'OK'); if (b) b.click() }, 50) })
   await page.evaluate((t) => window.offidia.importOffidia(t).then((x) => x, (e) => String(e)).finally(() => clearInterval(window.__t)), JSON.stringify(again))
   d = await D()
   eq('merge: a nameless incoming member with the same Notion id keeps the filled name', [d.people.filter((x) => x.notion === 'na').map((x) => x.name), d.pages.find((p) => p.title === 'Again').by], [['Alice'], 'u-a'])
