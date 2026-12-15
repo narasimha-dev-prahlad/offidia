@@ -132,7 +132,7 @@ function initPageLook() {
   // ⋯ 메뉴를 누르는 순간 선택이 풀리므로(블록 선택), 단어 수에 쓸 선택 영역을 미리 잡아 둔다
   document.addEventListener('mousedown', (e) => { if (e.target.closest && e.target.closest('.topbar')) selSnap = { at: Date.now(), sel: grabSelection() } }, true)
 }
-/** renderPage가 부른다: 글꼴·너비 클래스, 커버, 잠김 표시("커버 추가" 단추는 제목 위 단추 줄 — view-page.js pageTools) */
+/** renderPage가 부른다: 글꼴·너비 클래스, 커버, 잠김 표시("커버 추가"는 ⋯ 메뉴 — view-page.js pageToolItems) */
 function applyPageLook(p, edit) {
   initPageLook()
   const cl = ui.page.classList

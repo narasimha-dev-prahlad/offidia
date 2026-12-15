@@ -137,7 +137,7 @@ function cmDo(pageId, tid, fn) {
 
 // 화면
 // pop: 열린 스레드 팝오버의 상태, editing: 고치는 중인 댓글 "스레드/댓글",
-// compose: 제목 위 "댓글 추가"로 연 페이지 댓글 칸의 페이지 id, focusNew: 다음 그리기에서 그 칸에 초점을 준다
+// compose: ⋯ 메뉴의 "댓글 추가"로 연 페이지 댓글 칸의 페이지 id, focusNew: 다음 그리기에서 그 칸에 초점을 준다
 const CM = { pop: null, editing: null, tab: 'open', compose: null, focusNew: false }
 const cmPopOpen = () => !!pop && pop.cls.includes('cm-pop')
 const cmBtn = (label, onclick, title, cls = '') => h('button', { class: 'cm-btn ' + cls, type: 'button', title, onmousedown: (e) => e.preventDefault(), onclick }, ico(label))
@@ -213,7 +213,7 @@ function cmThreadEl(pageId, t, edit, { quote = true } = {}) {
   return box
 }
 
-// 페이지 토론: 제목 아래. 열린 스레드는 늘 보이고, 새 댓글 칸은 제목 위 단추 줄의 "댓글 추가"를 눌렀을 때만 열린다.
+// 페이지 토론: 제목 아래. 열린 스레드는 늘 보이고, 새 댓글 칸은 ⋯ 메뉴의 "댓글 추가"를 눌렀을 때만 열린다.
 // 페이지 사용자 지정에서 페이지 맨 위 댓글을 숨기면 그 단추가 빠진다(열린 스레드는 그대로 보인다).
 const cmPageComposeOn = (p) => p.discussion !== 'off'
 function cmRenderPageDiscussion(p, edit) {
@@ -237,7 +237,7 @@ function cmPageComposer(pageId) {
   }, 0))
   return el
 }
-/** 제목 위 "댓글 추가": 제목 아래에 새 댓글 칸을 열고 초점을 준다(이미 열려 있으면 초점만) */
+/** ⋯ 메뉴의 "댓글 추가": 제목 아래에 새 댓글 칸을 열고 초점을 준다(이미 열려 있으면 초점만) */
 function cmOpenPageCompose(pageId) {
   const cur = ui.page.querySelector('.cm-page > .cm-compose .cm-input')
   if (CM.compose === pageId && cur) { cur.focus({ preventScroll: true }); return }

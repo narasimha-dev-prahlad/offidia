@@ -10,7 +10,7 @@ function backlinksOf(id) {
     blockHtmls(b).some((s) => s.includes(needle) || s.includes(`href="#p/${id}/b/`))))
 }
 // 접혀 있으면 ⋯ 메뉴에 "백링크 N개"(blToolItem) 하나뿐이고, 펼치면 그 단추는 제목 아래 목록의 머리가 된다.
-// 목록 머리와 ⋯ 메뉴 항목은 같은 움직임 열쇠(bl-btn)다(motion.js 자리 옮김).
+// 목록 머리 단추만 움직임 열쇠(bl-btn)를 쓴다(motion.js 자리 옮김); ⋯ 메뉴 항목은 열쇠가 없다.
 const BL_OPEN = new Set()
 let blTurn = null // 막 펼치거나 접은 { id, open }: 그 그리기에서 표시(›)가 돌고 목록이 차례로 떠오른다
 function blToggle(p) {

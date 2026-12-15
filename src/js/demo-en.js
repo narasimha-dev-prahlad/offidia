@@ -6,7 +6,7 @@
 // - 'id::원문': 같은 원문을 그 id(블록 · 속성 · 보기 …) 안에서만 다르게 옮긴다.
 // - assets: 글자가 든 그림 · 파일(svg · csv)의 영어판 data URL. 에셋 원본을 고치면 여기도 다시 만든다.
 DEMO_I18N.en = {
-  src: '144939:1xqw84fyv4n',
+  src: '144932:1kqjkbswjoj',
   t: {
     // 문서
     'offidia 데모': 'offidia demo',
@@ -283,7 +283,7 @@ DEMO_I18N.en = {
 
     // p-help-page 페이지 기능
     '페이지 기능': 'Page features',
-    '페이지 전체에 다는 토론입니다. 제목 위 “댓글 추가”를 누르면 제목 아래에 칸이 열립니다.': 'This is a discussion on the whole page. Click “Add comment” above the title to open a box below it.',
+    '페이지 전체에 다는 토론입니다. ⋯ 메뉴의 “댓글 추가”를 누르면 제목 아래에 칸이 열립니다.': 'This is a discussion on the whole page. Click “Add comment” in the ⋯ menu to open a box below the title.',
     '답글은 같은 스레드에 이어집니다.': 'Replies continue in the same thread.',
     '블록 댓글 예시: 블록에 마우스를 올리면 오른쪽에 말풍선이 보입니다.': 'A block comment example: hover over a block to see the speech bubble on the right.',
     '⋯ 메뉴': '⋯ menu',
@@ -292,7 +292,7 @@ DEMO_I18N.en = {
     '네, 값과 댓글까지 찾습니다. 해결된 댓글은 ⋯ → 댓글 보기에서 다시 볼 수 있어요.': 'Yes, it finds values and even comments. You can see resolved comments again under ⋯ → View comments.',
     '페이지마다 모양과 기록을 따로 가집니다. 대부분은 오른쪽 위 <span data-comment="th-dm-inline"><b>⋯</b> 메뉴</span>와 사이드바의 페이지 메뉴(⋯)에 있습니다.': 'Each page has its own look and history. Most of it lives in the <span data-comment="th-dm-inline"><b>⋯</b> menu</span> in the top right and in the page menu (⋯) in the sidebar.',
     '커버와 아이콘': 'Cover and icon',
-    '제목 근처에 마우스를 올리면 제목 위에 <b>아이콘 추가</b> · <b>커버 추가</b> · <b>댓글 추가</b> · <b>백링크</b> 가 나옵니다. 커버는 기본 색 · 그라데이션에서 고르거나 이미지를 올리거나 주소로 넣고, 세로 위치를 조정할 수 있습니다.': 'Hover near the title and <b>Add icon</b> · <b>Add cover</b> · <b>Add comment</b> · <b>Backlinks</b> appear above it. Pick a cover from the preset colors · gradients, upload an image, or paste a URL, and adjust its vertical position.',
+    '⋯ 메뉴에서 <b>아이콘 추가</b> · <b>커버 추가</b> · <b>댓글 추가</b> · <b>백링크</b> 를 고를 수 있습니다. 커버는 기본 색 · 그라데이션에서 고르거나 이미지를 올리거나 주소로 넣고, 세로 위치를 조정할 수 있습니다.': 'In the ⋯ menu you can pick <b>Add icon</b> · <b>Add cover</b> · <b>Add comment</b> · <b>Backlinks</b>. Pick a cover from the preset colors · gradients, upload an image, or paste a URL, and adjust its vertical position.',
     '아이콘은 이모지(이름으로 검색) 또는 올린 이미지입니다.': 'An icon is an emoji (search by name) or an uploaded image.',
     '글꼴 · 너비 · 잠금': 'Font · width · lock',
     '<b>⋯ → 스타일</b>: 기본 · 세리프 · 고정폭 글꼴, <b>작은 텍스트</b>, <b>전체 너비</b>.': '<b>⋯ → Style</b>: default · serif · mono fonts, <b>Small text</b>, <b>Full width</b>.',
@@ -300,14 +300,14 @@ DEMO_I18N.en = {
     '⋯ 메뉴 맨 아래에 단어 수 · 글자 수 · 예상 읽기 시간이 나옵니다.': 'The bottom of the ⋯ menu shows the word count · character count · reading time.',
     '댓글': 'Comment',
     'b-help052::댓글': 'Comments',
-    '글자를 고른 뒤 서식 도구의 💬, 블록에서는 <code>Ctrl+Shift+M</code> 또는 블록 메뉴의 <b>댓글</b>, 페이지 전체에는 제목 위 <b>댓글 추가</b>': 'For text, select it and click 💬 in the formatting toolbar; for a block, <code>Ctrl+Shift+M</code> or <b>Comment</b> in the block menu; for the whole page, <b>Add comment</b> above the title',
+    '글자를 고른 뒤 서식 도구의 💬, 블록에서는 <code>Ctrl+Shift+M</code> 또는 블록 메뉴의 <b>댓글</b>, 페이지 전체에는 ⋯ 메뉴의 <b>댓글 추가</b>': 'For text, select it and click 💬 in the formatting toolbar; for a block, <code>Ctrl+Shift+M</code> or <b>Comment</b> in the block menu; for the whole page, <b>Add comment</b> in the ⋯ menu',
     '답글을 달고 <b>해결</b> 로 닫습니다. <b>⋯ → 댓글 보기</b> 에서 열린 댓글과 해결된 댓글을 모아 봅니다.': 'Reply, then close a thread with <b>Resolve</b>. <b>⋯ → View comments</b> gathers open and resolved comments.',
     '이 페이지에도 댓글이 달려 있습니다: 맨 위 문단의 밑줄 친 글, 바로 위 줄의 블록 댓글, 제목 아래의 페이지 토론, 그리고 해결된 댓글 하나.': 'This page has comments too: the underlined text in the top paragraph, a block comment on the line just above, the page discussion below the title, and one resolved comment.',
     '즐겨찾기 · 최근 · 검색': 'Favorites · recent · search',
     '위쪽의 ☆ 로 즐겨찾기에 넣으면 사이드바 맨 위에 모입니다. 최근에 본 페이지도 사이드바에 나옵니다.': 'Add a page to favorites with ☆ at the top and it’s gathered at the top of the sidebar. Recently viewed pages appear in the sidebar too.',
     '사이드바의 즐겨찾기 · 최근 · 페이지 구획은 머리를 눌러 접고 폅니다. 머리에 마우스를 올리면 나오는 <b>⋯</b> 로 정렬 · 표시 개수 · 순서를 바꾸거나 구획을 숨기고, <b>↗</b> 나 사이드바의 <b>라이브러리</b> 로 구획의 전체 목록을 엽니다. 숨긴 구획은 라이브러리에서 다시 추가합니다.': 'Click a sidebar section header (Favorites · Recent · Pages) to collapse or expand it. Hover over the header and use <b>⋯</b> to change the sort, how many items show, or the section order, or to hide the section. <b>↗</b> or <b>Library</b> in the sidebar opens the full list for a section, and you can add hidden sections back from there.',
     '<code>Ctrl+P</code> 검색은 제목 · 내용 · 댓글 · 데이터베이스 값을 찾고, 범위 · 위치 · 종류 · 날짜 · 정렬로 좁힐 수 있습니다.': '<code>Ctrl+P</code> search looks through titles · content · comments · database values, and can be narrowed by scope · location · type · date · sort.',
-    '<code>Ctrl+[</code> · <code>Ctrl+]</code> 뒤로 · 앞으로, <code>Ctrl+Shift+U</code> 상위 페이지로. 이 페이지를 링크한 페이지는 제목 위 <b>백링크</b> 를 눌러 펼칩니다.': '<code>Ctrl+[</code> · <code>Ctrl+]</code> back · forward, <code>Ctrl+Shift+U</code> go to the parent page. To see pages that link here, click <b>Backlinks</b> above the title.',
+    '<code>Ctrl+[</code> · <code>Ctrl+]</code> 뒤로 · 앞으로, <code>Ctrl+Shift+U</code> 상위 페이지로. 이 페이지를 링크한 페이지는 ⋯ 메뉴의 <b>백링크</b> 를 눌러 펼칩니다.': '<code>Ctrl+[</code> · <code>Ctrl+]</code> back · forward, <code>Ctrl+Shift+U</code> go to the parent page. To see pages that link here, click <b>Backlinks</b> in the ⋯ menu.',
     '날짜에 알림을 걸면 기한이 되었을 때 사이드바의 🔔 알림 과 위쪽 띠로 알려 줍니다.': 'Set a reminder on a date and you’re notified when it’s due, in 🔔 Reminders in the sidebar and in a bar at the top.',
     '휴지통': 'Trash',
     '삭제한 페이지는 하위 페이지와 함께 <b>휴지통</b>(사이드바 아래)으로 갑니다. 거기서 내용을 확인하고 복원하거나 영구 삭제합니다.': 'Deleted pages go to the <b>Trash</b> (at the bottom of the sidebar) along with their subpages. There you can look at them, then restore or delete them permanently.',

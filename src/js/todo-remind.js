@@ -55,8 +55,9 @@ function pageRemindItem(p, edit, anchor) {
   const rm = cleanRemind(p.remind)
   if (!rm && !edit) return null
   const label = rm ? tt('알림: {when}', { when: dateLabel(rm.date) }) : tt('페이지 알림 추가')
-  if (!edit) return { label, icon: 'bell', hint: remindText(rm.date, rm.rm), off: true }
-  return { label, icon: 'bell', hint: rm ? remindText(rm.date, rm.rm) : '', action: () => openRemindPop(anchor, rm, (v) => { commit(() => { const q = pageById(p.id); if (!q) return; if (v) q.remind = v; else delete q.remind }); checkReminders() }) }
+  const due = rm && remindAt(rm.date, rm.rm) <= new Date()
+  if (!edit) return { label, icon: 'bell', hint: remindText(rm.date, rm.rm), off: true, danger: due }
+  return { label, icon: 'bell', hint: rm ? remindText(rm.date, rm.rm) : '', danger: due, action: () => openRemindPop(anchor, rm, (v) => { commit(() => { const q = pageById(p.id); if (!q) return; if (v) q.remind = v; else delete q.remind }); checkReminders() }) }
 }
 /** 할 일 블록의 알림 배지. 체크하면(완료) 보이지 않는다. */
 function todoRemindBadge(b, edit) {
