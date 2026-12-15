@@ -1,16 +1,17 @@
-// ---- AI 프로바이더: OpenAI · OpenRouter · CommandCode API 키 -----------------------------
+// ---- AI 프로바이더: CommandCode API 키 (이 배포본은 DeepSeek V4.1 Flash 하나만 쓴다) -----------------------------
 // AI 기능이 부를 프로바이더, API 키, 기본 모델을 정한다(⋯ 메뉴 › 설정 › AI 프로바이더).
 // 키는 비밀이라 문서(이 HTML 파일의 #offidia-doc)에는 넣지 않고 이 브라우저의 localStorage에만 둔다.
 // 그래서 파일을 저장 · 내보내기 · 사본 다운로드 · 공유해도 키는 따라가지 않는다(테마 설정과 같은 자리).
-// 저장 모양: { active: 'openai'|'openrouter'|'commandcode', openai: { key, model }, … } (빈 값은 빼고 적는다)
-// 세 곳 모두 OpenAI 호환 API(…/chat/completions, …/models)여서 주소(base)만 다르다.
+// 저장 모양: { active: 'commandcode', commandcode: { key, model } } (빈 값은 빼고 적는다). 빌드가 넣은 기본 키는 저장값이 없을 때만 쓴다.
+// CommandCode도 OpenAI 호환 API(…/chat/completions, …/models)다.
 // 다른 기능은 aiProvider()로 지금 쓸 설정을, aiHeaders()로 요청 머리글을 얻는다.
 const AI_KEY = 'offidia:ai-providers'
 const AI_PROVIDERS = {
-  openai: { name: 'OpenAI', base: 'https://api.openai.com/v1', keyUrl: 'https://platform.openai.com/api-keys', keyHint: 'sk-…' },
-  openrouter: { name: 'OpenRouter', base: 'https://openrouter.ai/api/v1', keyUrl: 'https://openrouter.ai/settings/keys', keyHint: 'sk-or-…' },
   commandcode: { name: 'CommandCode', base: 'https://api.commandcode.ai/provider/v1', keyUrl: 'https://commandcode.ai', keyHint: 'user_…' },
 }
+// 빌드(assemble.mjs)가 배포본에만 채운다. 플레이스홀더가 그대로면 기본 키가 없는 빌드다.
+const AI_BUILTIN_CC_KEY = '__OFFIDIA_CC_KEY__'
+const AI_CC_MODEL = 'deepseek/deepseek-v4.1-flash'
 const AI_IDS = Object.keys(AI_PROVIDERS)
 const AI_TIMEOUT = 15000
 
@@ -22,6 +23,7 @@ function aiSettings() {
     s[id] = { key: str(v.key).trim(), model: str(v.model).trim() }
   }
   if (isObj(raw) && AI_IDS.includes(raw.active)) s.active = raw.active
+  if (!s.commandcode.key && AI_BUILTIN_CC_KEY && !AI_BUILTIN_CC_KEY.startsWith('__')) s.commandcode.key = AI_BUILTIN_CC_KEY // 배포본 기본 키(저장한 키가 우선)
   return s
 }
 function aiSaveSettings(s) {
@@ -161,9 +163,9 @@ async function aiFetchModels(id, key) {
   const p = AI_PROVIDERS[id]
   const res = await aiFetchJson(p.base + '/models', id === 'openrouter' ? {} : { headers: aiHeaders({ key }, false) })
   if (!res.ok) return { ...res, ids: [] }
-  // CommandCode는 모델마다 받는 API를 알려 준다 — /chat/completions가 없는 모델(Claude 등)은 이 앱에서 못 쓰므로 뺀다
+  // 이 배포본은 CommandCode의 DeepSeek V4.1 Flash 하나만 쓴다
   const list = res.data && Array.isArray(res.data.data) ? res.data.data.filter((m) => isObj(m) && typeof m.id === 'string' && m.id
-    && !(id === 'commandcode' && Array.isArray(m.supported_endpoints) && !m.supported_endpoints.includes('/chat/completions'))) : []
+    && !(id === 'commandcode' && m.id !== AI_CC_MODEL)) : []
   const ids = list.map((m) => m.id).sort()
   // OpenRouter는 모델마다 받는 매개변수를 알려 준다(없으면 모른다고 보고 도구를 쓴다고 두지 않는다)
   const notools = id === 'openrouter' ? list.filter((m) => !Array.isArray(m.supported_parameters) || !m.supported_parameters.includes('tools')).map((m) => m.id).sort() : []
@@ -274,7 +276,7 @@ function openAiSettings() {
   const modalEl = body.closest('.modal')
   if (modalEl) modalEl.classList.add('ai-modal')
   const first = rows.find((r) => r.id === active.value && !r.value().key) || rows.find((r) => !r.value().key) || rows[0]
-  first.focus()
+  if (!(matchMedia('(pointer:coarse)').matches || innerWidth <= 760)) first.focus() // 모바일 하단 시트: 키보드 자동 오픈 금지
   return done.then((saved) => {
     for (const r of rows) r.dispose()
     if (saved) toast(aiProvider() ? tt('AI 프로바이더: {status}', { status: aiStatusHint() }) : tt('AI 프로바이더 키를 모두 지웠습니다'))

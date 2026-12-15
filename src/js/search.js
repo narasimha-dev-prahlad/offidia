@@ -165,6 +165,6 @@ function openSearch() {
   document.body.append(back)
   renderBar()
   render()
-  input.focus()
+  if (!(matchMedia('(pointer:coarse)').matches || innerWidth <= 760)) input.focus() // 모바일: 키보드 자동 오픈 금지
 }
 

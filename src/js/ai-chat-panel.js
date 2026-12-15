@@ -45,7 +45,7 @@ function aiChatOpen() {
   if (!AC.el) aiBuildPanel()
   if (!AC.open) { AC.open = true; aiMount() }
   aiRender()
-  AC.p.input.focus()
+  if (!(matchMedia('(pointer:coarse)').matches || innerWidth <= 760)) AC.p.input.focus() // 모바일 하단 시트: 키보드 자동 오픈 금지
 }
 function aiChatClose() {
   if (!AC.open) return

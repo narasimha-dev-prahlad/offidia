@@ -65,6 +65,7 @@ function rebuildPop() {
   focusPop()
 }
 function focusPop() {
+  if (matchMedia('(pointer:coarse)').matches || innerWidth <= 760) return // 모바일 하단 시트: 키보드 자동 오픈 금지
   const f = pop && pop.focus && pop.el.querySelector(pop.focus)
   if (!f) return
   f.focus({ preventScroll: true })

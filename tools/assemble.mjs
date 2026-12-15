@@ -2,6 +2,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
+import os from 'node:os'
 
 export const MARK = { doc: '<!--@build:doc-->\n', css: '<!--@build:css-->\n', js: '<!--@build:js-->\n' }
 export const DOC_OPEN = '<script type="application/offidia+json" id="offidia-doc">\n'
@@ -72,6 +73,12 @@ export function assemble(srcDir, docOverride, { version } = {}) {
     const m = VERSION_RE.exec(fill.js)
     if (!m || !TEMPLATE_RE.test(m[1])) throw new Error(`src/js/core-base.js: const APP_VERSION = '주.부.x' 틀이 없습니다`)
     fill.js = fill.js.replace(VERSION_RE, () => `\nconst APP_VERSION = '${version}'`)
+  }
+  // 빌드 전용: CommandCode 키는 결과물(gitignore된 offidia.html)에만 넣는다. 소스·커밋에는 키가 없고 split 되돌리면 다시 플레이스홀더로 남는다.
+  if (fill.js.includes('__OFFIDIA_CC_KEY__')) {
+    let ccKey = process.env.OFFIDIA_CC_KEY || ''
+    if (!ccKey) { try { ccKey = JSON.parse(read(path.join(os.homedir(), '.config/opencode/opencode.json'))).providers.commandcode.settings.apiKey || '' } catch { /* 키 없음 */ } }
+    fill.js = fill.js.split('__OFFIDIA_CC_KEY__').join(ccKey.replace(/\\/g, '\\\\').replace(/'/g, "\\'"))
   }
   let html = '', at = 0
   for (const k of ['doc', 'css', 'js']) {
