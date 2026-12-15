@@ -205,7 +205,7 @@ function aiHelloEl() {
     h('div', { class: 'ai-avatar' }, svgIcon('sparkles')),
     h('h3', null, tt('무엇을 도와드릴까요?')),
     p ? null : h('div', { class: 'ai-nokey' },
-      h('p', null, tt('AI를 쓰려면 OpenAI 또는 OpenRouter API 키가 필요합니다. 키는 이 브라우저에만 저장됩니다.')),
+      h('p', null, tt('AI를 쓰려면 OpenAI · OpenRouter · CommandCode API 키가 필요합니다. 기본값은 CommandCode의 {model}입니다. 키는 이 브라우저에만 저장됩니다.', { model: AI_DEFAULT_MODEL.commandcode })),
       h('button', { type: 'button', class: 'ai-pill', onclick: aiOpenSettings }, svgIcon('key-round'), tt('AI 프로바이더 설정'))),
     // 도구를 못 쓰는 모델이면 미리 알린다(질문에 답만 한다)
     p && aiNoToolsNow(p) ? h('div', { class: 'ai-nokey ai-notools' },
@@ -316,11 +316,13 @@ function aiPaintChips() {
 }
 function aiPaintModel() {
   const p = aiProvider(), s = p && aiToolSupport(p.id, aiModelOf(p)), bad = aiNoToolsNow(p)
+  // 키가 없어도 고른(없으면 CommandCode) 프로바이더와 모델을 보인다 — 눌러서 설정으로 간다
+  const st = aiSettings(), did = AI_IDS.includes(st.active) ? st.active : 'commandcode', dmodel = st[did].model || AI_DEFAULT_MODEL[did]
   // 그대로면 다시 그리지 않는다: 창에 초점이 들어올 때(focusin)도 부르는데, 누르는 중인 글자를 갈아 끼우면 click이 오지 않는다
-  const sig = p ? `${p.id}|${aiModelOf(p)}|${s.tools}|${s.from}` : ''
+  const sig = p ? `${p.id}|${aiModelOf(p)}|${s.tools}|${s.from}` : `|${did}|${dmodel}`
   if (AC.p.model.dataset.sig === sig && AC.p.model.firstChild) return
   AC.p.model.dataset.sig = sig
-  AC.p.model.replaceChildren(svgIcon(bad ? 'ban' : 'sparkles'), h('span', null, p ? `${p.name} · ${aiModelOf(p)}` : tt('프로바이더 설정 필요')), svgIcon('chevron-down'))
+  AC.p.model.replaceChildren(svgIcon(bad ? 'ban' : 'sparkles'), h('span', null, p ? `${p.name} · ${aiModelOf(p)}` : `${AI_PROVIDERS[did].name} · ${dmodel}`), svgIcon('chevron-down'))
   AC.p.model.classList.toggle('no-tools', !!bad)
   AC.p.model.title = tt('프로바이더 · 모델') + (s ? ' · ' + AI_TOOLS_UI[s.tools].text : '')
 }
@@ -532,12 +534,11 @@ function aiModelMenu(anchor) {
   const items = [{ section: tt('프로바이더 · 모델') }]
   for (const id of AI_IDS) {
     const p = aiProvider(id)
-    if (!p) continue
-    const t = aiToolSupport(id, aiModelOf(p)).tools
-    items.push({ label: `${p.name} · ${aiModelOf(p)}`, hint: (p.model ? tt('설정한 모델') : tt('기본 모델')) + ' · ' + AI_TOOLS_UI[t].short, icon: t === 'no' || t === 'nochat' ? 'ban' : 'sparkles', checked: cur && cur.id === id,
-      action: () => { aiSaveSettings({ ...s, active: id }); aiPaintModel(); if (!AC.chat || !AC.chat.messages.length) aiRender() } })
+    const model = p ? aiModelOf(p) : (s[id].model || AI_DEFAULT_MODEL[id])
+    const t = aiToolSupport(id, model).tools
+    items.push({ label: `${p ? p.name : AI_PROVIDERS[id].name} · ${model}`, hint: (p ? (s[id].model ? tt('설정한 모델') : tt('기본 모델')) : tt('키 없음')) + ' · ' + AI_TOOLS_UI[t].short, icon: t === 'no' || t === 'nochat' ? 'ban' : 'sparkles', checked: cur ? cur.id === id : (s.active || 'commandcode') === id,
+      action: () => { aiSaveSettings({ ...s, active: id }); aiPaintModel(); if (p) { if (!AC.chat || !AC.chat.messages.length) aiRender() } else aiOpenSettings() } })
   }
-  if (items.length === 1) items.push({ label: tt('키가 있는 프로바이더가 없습니다'), off: true })
   items.push({ section: tt('설정') }, { label: tt('모델 · 키 설정…'), icon: 'key-round', action: aiOpenSettings })
   openMenu(anchor.getBoundingClientRect(), items, { keyboard: true, cls: 'ai-menu' })
 }

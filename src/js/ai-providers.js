@@ -1,14 +1,15 @@
-// ---- AI 프로바이더: OpenAI · OpenRouter API 키 -------------------------------------------
+// ---- AI 프로바이더: OpenAI · OpenRouter · CommandCode API 키 -----------------------------
 // AI 기능이 부를 프로바이더, API 키, 기본 모델을 정한다(⋯ 메뉴 › 설정 › AI 프로바이더).
 // 키는 비밀이라 문서(이 HTML 파일의 #offidia-doc)에는 넣지 않고 이 브라우저의 localStorage에만 둔다.
 // 그래서 파일을 저장 · 내보내기 · 사본 다운로드 · 공유해도 키는 따라가지 않는다(테마 설정과 같은 자리).
-// 저장 모양: { active: 'openai'|'openrouter', openai: { key, model }, openrouter: { key, model } } (빈 값은 빼고 적는다)
-// 두 곳 모두 OpenAI 호환 API(…/chat/completions, …/models)여서 주소(base)만 다르다.
+// 저장 모양: { active: 'openai'|'openrouter'|'commandcode', openai: { key, model }, … } (빈 값은 빼고 적는다)
+// 세 곳 모두 OpenAI 호환 API(…/chat/completions, …/models)여서 주소(base)만 다르다.
 // 다른 기능은 aiProvider()로 지금 쓸 설정을, aiHeaders()로 요청 머리글을 얻는다.
 const AI_KEY = 'offidia:ai-providers'
 const AI_PROVIDERS = {
   openai: { name: 'OpenAI', base: 'https://api.openai.com/v1', keyUrl: 'https://platform.openai.com/api-keys', keyHint: 'sk-…' },
   openrouter: { name: 'OpenRouter', base: 'https://openrouter.ai/api/v1', keyUrl: 'https://openrouter.ai/settings/keys', keyHint: 'sk-or-…' },
+  commandcode: { name: 'CommandCode', base: 'https://api.commandcode.ai/provider/v1', keyUrl: 'https://commandcode.ai', keyHint: 'user_…' },
 }
 const AI_IDS = Object.keys(AI_PROVIDERS)
 const AI_TIMEOUT = 15000
@@ -61,6 +62,7 @@ function aiKeyWarn(id, key) {
   if (/\s/.test(key)) return tt('키 가운데에 빈칸이 있습니다')
   if (id === 'openai' && key.startsWith('sk-or-')) return tt('{name} 키처럼 보입니다', { name: 'OpenRouter' })
   if (id === 'openrouter' && key.startsWith('sk-') && !key.startsWith('sk-or-')) return tt('{name} 키처럼 보입니다', { name: 'OpenAI' })
+  if (id === 'commandcode' && key.startsWith('sk-')) return tt('{name} 키처럼 보입니다', { name: 'OpenAI · OpenRouter' })
   return ''
 }
 
@@ -105,7 +107,7 @@ async function aiVerify(id, key) {
   const tools = (list) => list.filter((m) => aiToolSupport(id, m).tools === 'yes').length
   const counts = (list) => tt('모델 {n}개', { n: list.length }) + (list.length ? ` (${tt('도구를 쓰는 모델 {n}개', { n: tools(list) })})` : '')
   try {
-    if (id === 'openai') {
+    if (id === 'openai' || id === 'commandcode') {
       const res = await aiFetchModels(id, key)
       if (!res.ok) return { ok: false, msg: aiErrorText(res) }
       return { ok: true, msg: tt('연결됨') + ' · ' + counts(res.ids) }
@@ -154,12 +156,14 @@ function aiModelCache(id) {
   const strs = (a) => (Array.isArray(a) ? a.filter((x) => typeof x === 'string' && x) : [])
   return { at: Number(v.at) || 0, ids: strs(v.ids), notools: strs(v.notools) }
 }
-/** 모델 목록을 받아 둔다 → { ok, status, data, ids }. OpenAI는 키가 있어야 하고, OpenRouter 목록은 키 없이 받는다 */
+/** 모델 목록을 받아 둔다 → { ok, status, data, ids }. OpenAI · CommandCode는 키가 있어야 하고, OpenRouter 목록은 키 없이 받는다 */
 async function aiFetchModels(id, key) {
   const p = AI_PROVIDERS[id]
-  const res = await aiFetchJson(p.base + '/models', id === 'openai' ? { headers: aiHeaders({ key }, false) } : {})
+  const res = await aiFetchJson(p.base + '/models', id === 'openrouter' ? {} : { headers: aiHeaders({ key }, false) })
   if (!res.ok) return { ...res, ids: [] }
-  const list = res.data && Array.isArray(res.data.data) ? res.data.data.filter((m) => isObj(m) && typeof m.id === 'string' && m.id) : []
+  // CommandCode는 모델마다 받는 API를 알려 준다 — /chat/completions가 없는 모델(Claude 등)은 이 앱에서 못 쓰므로 뺀다
+  const list = res.data && Array.isArray(res.data.data) ? res.data.data.filter((m) => isObj(m) && typeof m.id === 'string' && m.id
+    && !(id === 'commandcode' && Array.isArray(m.supported_endpoints) && !m.supported_endpoints.includes('/chat/completions'))) : []
   const ids = list.map((m) => m.id).sort()
   // OpenRouter는 모델마다 받는 매개변수를 알려 준다(없으면 모른다고 보고 도구를 쓴다고 두지 않는다)
   const notools = id === 'openrouter' ? list.filter((m) => !Array.isArray(m.supported_parameters) || !m.supported_parameters.includes('tools')).map((m) => m.id).sort() : []
@@ -188,6 +192,8 @@ function aiToolSupport(id, model) {
     if (c) for (const m of [model, model.replace(/:[^/]*$/, '')]) if (c.ids.includes(m)) return { tools: c.notools.includes(m) ? 'no' : 'yes', from: 'list' }
     return { tools: '', from: '' }
   }
+  // CommandCode의 DeepSeek V4 계열은 도구를 쓴다(직접 확인으로 덮어쓸 수 있다)
+  if (id === 'commandcode') return /^deepseek\/deepseek-v4/.test(model) ? { tools: 'yes', from: 'name' } : { tools: '', from: '' }
   const g = aiGuessOpenAi(model)
   return { tools: g, from: g ? 'name' : '' }
 }
@@ -245,7 +251,7 @@ function openAiSettings() {
   closePop()
   const s = aiSettings()
   const active = h('select', { class: 'ai-active' }, AI_IDS.map((id) => h('option', { value: id }, AI_PROVIDERS[id].name)))
-  active.value = s.active || (aiProvider() || { id: AI_IDS[0] }).id
+  active.value = s.active || (aiProvider() || { id: AI_IDS.includes('commandcode') ? 'commandcode' : AI_IDS[0] }).id
   const rows = AI_IDS.map((id) => aiProviderRow(id, s[id]))
   const body = h('div', { class: 'x-form ai-form' },
     h('label', { class: 'x-row' }, h('span', null, tt('기본 프로바이더')), active),
@@ -267,7 +273,7 @@ function openAiSettings() {
   } }] })
   const modalEl = body.closest('.modal')
   if (modalEl) modalEl.classList.add('ai-modal')
-  const first = rows.find((r) => !r.value().key) || rows[0]
+  const first = rows.find((r) => r.id === active.value && !r.value().key) || rows.find((r) => !r.value().key) || rows[0]
   first.focus()
   return done.then((saved) => {
     for (const r of rows) r.dispose()

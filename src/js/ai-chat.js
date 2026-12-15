@@ -3,7 +3,7 @@
 // · 맥락: 지금 페이지(페이지를 옮기면 따라간다 · 뺄 수 있다)와 @로 더한 페이지. 보낼 때 그 페이지들을 Markdown으로 바꿔
 //   시스템 메시지에 싣는다. 페이지 내용은 자료일 뿐 지시가 아니라고 못 박는다(글 속에 숨은 지시를 따르지 않게).
 // · 요청: OpenAI는 Responses API(POST {base}/responses, store: false — 생각 항목은 암호화된 채 받아 같은 질문의 다음 단계에 돌려준다),
-//   OpenRouter는 Chat Completions(POST {base}/chat/completions — reasoning_details를 같은 식으로 돌려준다). 둘 다 stream: true(SSE), tools(함수 호출).
+//   OpenRouter · CommandCode는 Chat Completions(POST {base}/chat/completions — reasoning_details를 같은 식으로 돌려준다). 모두 stream: true(SSE), tools(함수 호출).
 //   Responses API를 받지 않는 OpenAI 모델은 Chat Completions로, 스트리밍을 막아 둔 모델이면 stream 없이, 도구를 못 쓰는 모델이면 tools 없이 한 번 더.
 // · 기록: 문서(docId)마다 이 브라우저의 localStorage에 둔다. 파일 · 내보내기에는 들어가지 않는다.
 //   모양: [{ id, title, created, updated, perm?, messages: [메시지] }]
@@ -11,7 +11,7 @@
 //         | { role: 'assistant', content, at, model?, error?, stopped?, note?, tool_calls?: [{ id, type, function: { name, arguments } }] }
 //         | { role: 'tool', tool_call_id, name, content(모델에 돌려준 JSON), status, summary, detail?, page?, feedback? }
 const AI_UI_KEY = 'offidia:ai-chat-ui' // { mode: 'float'|'side', w }
-const AI_DEFAULT_MODEL = { openai: 'gpt-5-mini', openrouter: 'openrouter/auto' } // 설정에서 모델을 비워 두었을 때
+const AI_DEFAULT_MODEL = { openai: 'gpt-5-mini', openrouter: 'openrouter/auto', commandcode: 'deepseek/deepseek-v4.1-flash' } // 설정에서 모델을 비워 두었을 때
 const AI_MAX_CHATS = 30
 const AI_PAGE_CHARS = 40000, AI_CTX_CHARS = 120000 // 페이지 하나 · 맥락 전체의 글자 상한(넘으면 앞부분만)
 const AI_HISTORY = 40 // 함께 보내는 지난 메시지 수(지금 질문의 단계들은 이보다 많아도 모두 보낸다)

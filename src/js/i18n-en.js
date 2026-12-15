@@ -913,6 +913,7 @@ I18N.en = {
   '이 페이지 아래에 다음 하위 페이지들을 만들어 줘: ': 'Create these subpages under this page: ',
   '무엇을 도와드릴까요?': 'How can I help?',
   'AI를 쓰려면 OpenAI 또는 OpenRouter API 키가 필요합니다. 키는 이 브라우저에만 저장됩니다.': 'To use AI, you need an OpenAI or OpenRouter API key. Keys are stored only in this browser.',
+  'AI를 쓰려면 OpenAI · OpenRouter · CommandCode API 키가 필요합니다. 기본값은 CommandCode의 {model}입니다. 키는 이 브라우저에만 저장됩니다.': 'To use AI, you need an OpenAI, OpenRouter or CommandCode API key. The default is CommandCode {model}. Keys are stored only in this browser.',
   'AI 프로바이더 설정': 'AI provider settings',
   '지금 모델({model})은 채팅 모델이 아닙니다. 설정에서 다른 모델을 고르세요.': "The current model ({model}) isn't a chat model. Choose another model in settings.",
   '지금 모델({model})은 도구를 못 써서 질문에 답만 하고 페이지를 읽거나 바꾸지 못합니다. 작업을 맡기려면 도구를 쓰는 모델로 바꾸세요.': "The current model ({model}) can't use tools, so it only answers questions and can't read or change pages. To hand it tasks, switch to a model that uses tools.",
