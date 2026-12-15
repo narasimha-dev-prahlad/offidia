@@ -1,5 +1,7 @@
 /* ---- AI 프로바이더 설정 (ai-providers.js) ---- */
-.modal.ai-modal{width:min(560px,100%);max-height:88vh;overflow:auto}
+.modal.ai-modal{width:min(560px,100%);max-height:88vh;display:flex;flex-direction:column}
+.modal.ai-modal .ai-form{overflow-y:auto;min-height:0}
+.modal.ai-modal .acts{flex:none}
 .ai-form{gap:12px}
 .ai-form .x-row select{min-width:160px}
 .ai-prov{display:flex;flex-direction:column;gap:8px;border:1px solid var(--line);border-radius:10px;padding:12px 14px}
