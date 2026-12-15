@@ -1,4 +1,4 @@
-// ---- 행 페이지의 속성 ----------------------------------------------------------------
+// ---- Properties of a row page ----------------------------------------------------------------
 function renderRowProps(row, dbp, edit) {
   const box = h('div', { class: 'db-props' })
   if (dbLocked(dbp.id)) box.classList.add('locked')
@@ -16,10 +16,10 @@ function renderRowProps(row, dbp, edit) {
   return box
 }
 
-// ---- 팝오버 (속성·필터·정렬·옵션·날짜 편집) ---------------------------------------------
+// ---- Popovers (property, filter, sort, option and date editing) ---------------------------------------------
 let pop = null
-/** build()는 매번 모델에서 새로 그린다(실행 취소로 객체가 바뀌어도 id로 다시 찾는다).
- *  여는 단추를 다시 눌러 닫은 것이면 null(열지 않는다 — ui-menu.js popRepress). */
+/** build() redraws from the model every time (looks up by id again, so object replacement by undo is fine).
+ *  null when pressed again to close what was open (does not open -- ui-menu.js popRepress). */
 function openPop(anchor, build, { focus = null, onClose = null, cls = '' } = {}) {
   if (popRepress(anchor.getBoundingClientRect())) { closePop(); closeMenu(); return null }
   closePop(); closeMenu()
@@ -33,7 +33,7 @@ function openPop(anchor, build, { focus = null, onClose = null, cls = '' } = {})
   focusPop()
   return pop
 }
-/** 기준 칸 아래에 둔다. 아래 공간이 모자라면 높이를 줄여 안에서 스크롤(기준 칸을 가리지 않게). 위가 훨씬 넓으면 위로. */
+/** Placed below the reference cell. If space below is short, shrink the height and scroll inside (without covering the reference cell). Much more room above -> place above. */
 function placePop(el, rect) {
   el.style.left = '-9999px'; el.style.top = '0px'; el.style.maxHeight = ''
   document.body.append(el)
@@ -50,7 +50,7 @@ function placePop(el, rect) {
     y = rect.top - 6 - hh
   }
   el.style.left = x + 'px'; el.style.top = Math.max(8, y) + 'px'
-  moOrigin(el, rect) // 연 자리에서 펼쳐지게
+  moOrigin(el, rect) // Expand from the spot clicked
   popOpened(el, rect)
 }
 function rebuildPop() {
@@ -65,16 +65,16 @@ function rebuildPop() {
   focusPop()
 }
 function focusPop() {
-  if (matchMedia('(pointer:coarse)').matches || innerWidth <= 760) return // 모바일 하단 시트: 키보드 자동 오픈 금지
+  if (matchMedia('(pointer:coarse)').matches || innerWidth <= 760) return // Mobile bottom sheet: never auto-open the keyboard
   const f = pop && pop.focus && pop.el.querySelector(pop.focus)
   if (!f) return
   f.focus({ preventScroll: true })
   if (f.type === 'text') { const n = f.value.length; f.setSelectionRange(n, n) }
 }
 function closePop() { if (!pop) return; const p = pop; pop = null; p.el.remove(); if (p.onClose) p.onClose() }
-/** 단추: '🗑 삭제'처럼 기호로 시작하는 글은 고정 폭 아이콘 칸 + 글로 그린다(ico) */
+/** Button: text starting with a symbol like '🗑 Delete' draws as a fixed-width icon cell + text (ico) */
 const popBtn = (label, onclick, cls = '') => h('button', { class: 'pb ' + cls, type: 'button', onmousedown: (e) => e.preventDefault(), onclick }, ico(label))
-/** 고르기 칸: pairs = [[값, 글, 아이콘?]] — 아이콘(이름이나 기호)은 펼친 목록과 닫힌 칸 왼쪽에 SVG로 보인다(ui-select.js) */
+/** Picker cell: pairs = [[value, text, icon?]] -- the icon (name or symbol) shows as SVG at the left of the expanded list and the closed cell (ui-select.js) */
 const popSel = (pairs, value, onchange) => {
   const s = h('select', null, pairs.map(([v, l, ic]) => {
     const o = h('option', { value: v }, l)
@@ -87,17 +87,17 @@ const popSel = (pairs, value, onchange) => {
   s.addEventListener('change', () => { selShowIcon(s); onchange(s.value) })
   return s
 }
-/** commit 뒤 팝오버를 다시 그린다 */
+/** Redraw the popover after a commit */
 const popCommit = (fn) => { commit(fn); rebuildPop() }
-/** 글자 입력칸: Enter나 포커스가 떠날 때 한 번 반영한다(값이 같으면 무시). 팝오버는 다시 그리지 않는다
- *  — 이름을 고친 뒤 바로 옆 목록을 누를 때 그 목록이 다시 그려져 사라지지 않게. */
+/** Text input: applies once on Enter or blur (ignored when the value is unchanged). Does not redraw the popover
+ *  -- so clicking the neighboring list right after renaming does not redraw and dismiss it. */
 function bindTextCommit(input, cur, apply) {
   const run = () => { if (input.value !== cur()) commit(() => apply(input.value)) }
   input.addEventListener('change', run)
   input.addEventListener('keydown', (e) => { if (e.isComposing || e.keyCode === 229) return; if (e.key === 'Enter') { e.preventDefault(); run() } })
 }
 
-/** 칸 편집: 글자류는 칸 안 입력, 선택류·날짜는 팝오버, 체크박스는 바로 바꾸기 */
+/** Cell editing: text-like types edit inline in the cell, select-like and dates use a popover, checkbox toggles immediately */
 function editCell(dbId, rowId, propId, cell) {
   const ctx = () => { const dbp = dbPageOf(dbId), row = pageById(rowId), p = dbp && propById(dbp, propId); return dbp && row && p ? { dbp, row, p } : null }
   const c = ctx()
@@ -186,7 +186,7 @@ function openOptionPop(dbId, rowId, propId, anchor) {
       h('span', { class: pillCls(o, p.type === 'status'), dataset: { c: o.color } }, o.name || ' ', h('b', { class: 'x', title: tt('Remove'), onmousedown: (e) => e.preventDefault(), onclick: () => pick({ o }) }, svgIcon('x')))))
     const ql = q.trim().toLowerCase()
     items = p.options.filter((o) => !ql || o.name.toLowerCase().includes(ql)).map((o) => ({ o }))
-    if (p.type === 'status') { const gi = (o) => Object.keys(STATUS_GROUPS).indexOf(statusGroup(o)); items.sort((a, b) => gi(a.o) - gi(b.o)) } // 할 일 → 진행 중 → 완료 순
+    if (p.type === 'status') { const gi = (o) => Object.keys(STATUS_GROUPS).indexOf(statusGroup(o)); items.sort((a, b) => gi(a.o) - gi(b.o)) } // Order: to do -> in progress -> done
     if (q.trim() && !p.options.some((o) => o.name === q.trim())) items.push({ create: q.trim() })
     if (active >= items.length) active = Math.max(0, items.length - 1)
     const list = h('div', { class: 'olist' }, items.map((it, i) => h('div', { class: 'oi' + (i === active ? ' active' : ''), onmousedown: (e) => e.preventDefault(), onclick: () => pick(it), onmousemove: () => { if (active !== i) { active = i; for (const [k, el] of Array.from(list.children).entries()) el.classList.toggle('active', k === i) } } },
@@ -204,7 +204,7 @@ function openOptionPop(dbId, rowId, propId, anchor) {
     return h('div', { class: 'opop' }, curBox, input, h('div', { class: 'sec' }, multi ? tt('Select or create options (multiple)') : tt('Select an option or create one')), list)
   }, { focus: '.oq', cls: 'wide' })
 }
-/** 옵션 하나: 이름·색·삭제 */
+/** One option: name, color, delete */
 function openOptionEdit(dbId, propId, optId, anchor) {
   if (dbLockGuard(dbId)) return
   const P = () => { const d = dbPageOf(dbId); return d && propById(d, propId) }
@@ -245,7 +245,7 @@ function deleteOption(dbId, propId, optId) {
   for (const v of dbAllViews(dbp)) v.filters = v.filters.filter((f) => !(f.prop === propId && f.value === optId))
   for (const v of dbAllViews(dbp)) dbViewFix(dbp.db, v)
 }
-/** 글자 하나 묻기 (작은 팝오버) */
+/** Ask for one piece of text (small popover) */
 function promptPop(rect, label, value, onDone) {
   const anchor = { getBoundingClientRect: () => rect }
   openPop(anchor, () => {
@@ -264,13 +264,13 @@ function openDatePop(dbId, rowId, propId, anchor) {
   openPop(anchor, () => {
     const x = ctx()
     if (!x) return null
-    // 값: 'YYYY-MM-DD' | 'YYYY-MM-DDTHH:mm' | '시작/끝'(기간). 시간 포함은 시작과 끝에 함께 적용한다.
+    // Value: 'YYYY-MM-DD' | 'YYYY-MM-DDTHH:mm' | 'start/end' (period). A time part applies to start and end together.
     const r = dateRange(propVal(x.row, x.p)) || { start: '', end: '' }
     const v = r.start, hasTime = v.includes('T'), hasEnd = !!r.end
     const put = (s, e) => set(s ? s + (e ? '/' + e : '') : '')
     const now = new Date(), nowStr = () => dateStr(now, hasTime)
-    // 날짜 칸 + (시간 포함이면) 시간 칸을 나란히(노션처럼). 어느 쪽이 바뀌든 합쳐서 'YYYY-MM-DD[THH:mm]'.
-    // 둘 다 앱의 달력·시간 목록으로 펼친다(ui-datetime.js) — datetime-local 은 브라우저 창 하나에 달력과 시간을 몰아 띄웠다.
+    // Date cell + (when a time part is included) time cell side by side (like Notion). Either change merges into 'YYYY-MM-DD[THH:mm]'.
+    // Both expand with the app's calendar . time lists (ui-datetime.js) -- datetime-local crammed calendar and time into one browser window.
     const field = (val, cls, label, min, onSet) => {
       const d = h('input', { type: 'date', class: 'dq' + (cls ? ' ' + cls : ''), value: val.slice(0, 10), min: min ? min.slice(0, 10) : null, 'aria-label': label })
       const t = hasTime ? h('input', { type: 'time', class: 'dq-t', value: val.slice(11, 16) || '09:00', 'aria-label': tt('{label} time', { label }) }) : null
@@ -283,7 +283,7 @@ function openDatePop(dbId, rowId, propId, anchor) {
     const endInp = hasEnd ? field(r.end, 'dq2', tt('End date'), v, (e) => put(v, e)) : null
     const ckEnd = h('input', { type: 'checkbox' })
     ckEnd.checked = hasEnd
-    ckEnd.addEventListener('change', () => { // 끝의 기본값: 같은 날(시간이 있으면 1시간 뒤)
+    ckEnd.addEventListener('change', () => { // End default: same day (one hour later when a time part exists)
       const s = v || nowStr()
       put(s, ckEnd.checked ? (hasTime ? dateStr(new Date(fxParseLocal(s).getTime() + 36e5), true) : s) : '')
     })
@@ -305,7 +305,7 @@ function openDatePop(dbId, rowId, propId, anchor) {
   }, { focus: '.dq' })
 }
 
-/** 속성 메뉴: 이름, 유형, 형식·옵션, 정렬·필터·숨기기, 삽입·복제·삭제 */
+/** Property menu: name, type, format . options, sort . filter . hide, insert . duplicate . delete */
 function openPropMenu(dbId, propId, anchor, viewId) {
   if (dbLockGuard(dbId)) return
   const rect = anchor.getBoundingClientRect()
@@ -397,7 +397,7 @@ function openPropMenu(dbId, propId, anchor, viewId) {
       button.prepend(svgIcon(icon))
       return button
     }
-    const view = viewId && !viewLocked(dbId, viewId) && viewOf(dbId, viewId) // 잠긴 페이지의 링크된 보기: 보기를 바꾸는 동작은 내지 않는다
+    const view = viewId && !viewLocked(dbId, viewId) && viewOf(dbId, viewId) // A linked view of a locked page: no view-changing actions are offered
     if (view) {
       if (p.type !== 'button') acts.append(popBtn(tt('↑ Sort ascending'), () => { closePop(); dbCommit(() => { const v = viewOf(dbId, viewId); v.sorts = [{ prop: propId, desc: false }] }) }),
         popBtn(tt('↓ Sort descending'), () => { closePop(); dbCommit(() => { const v = viewOf(dbId, viewId); v.sorts = [{ prop: propId, desc: true }] }) }),
@@ -496,7 +496,7 @@ function statusOptionPanels(dbId, P, p, selected, select, save, remove) {
     h('div', { class: 'sec' }, tt('Color')), colors)
   return [list, detail]
 }
-/** 속성 메뉴의 유형별 설정: 수식 · 관계형(대상, 양방향) · 롤업(관계·속성·계산) · 버튼(동작) · ID(접두사) */
+/** Per-type settings in the property menu: formula . relation (target, bidirectional) . rollup (relation . property . calculation) . button (action) . ID (prefix) */
 function propExtraUI(dbId, propId) {
   const D = () => dbPageOf(dbId), P = () => { const d = D(); return d && propById(d, propId) }
   const dbp = D(), p = P(), out = []
@@ -511,7 +511,7 @@ function propExtraUI(dbId, propId) {
       const q = pairOf(p), ck = h('input', { type: 'checkbox' })
       ck.checked = !!q
       ck.addEventListener('change', () => {
-        if (p.db !== dbId && dbLockGuard(p.db)) { ck.checked = !ck.checked; return } // 짝 속성은 대상 데이터베이스의 구조다: 잠겨 있으면 만들거나 지우지 않는다
+        if (p.db !== dbId && dbLockGuard(p.db)) { ck.checked = !ck.checked; return } // The paired property is the target database's structure: neither create nor delete it while locked
         popCommit(() => { const d = D(), x = P(); if (!x) return; if (ck.checked) pairRelation(d, x); else unpairRelation(d, x, true) })
       })
       out.push(h('label', { class: 'row ptog' }, ck, ' ' + tt('Two-way — also add a paired property to the target')))
@@ -569,13 +569,13 @@ function propExtraUI(dbId, propId) {
   }
   return out
 }
-/** 수식·롤업의 결과 유형이 바뀌었을 때: 모든 보기(링크된 보기 포함)의 필터·계산을 새 유형에 맞춘다(commit 안에서 부른다). */
+/** When a formula/rollup result type changes: align every view's (including linked views') filters and calculations with the new type (called inside a commit). */
 function fixViewsOf(dbp) {
   if (!dbp) return
   dbCacheClear()
   for (const v of dbAllViews(dbp)) dbViewFix(dbp.db, v)
 }
-/** 수식 편집: 식 입력칸, 오류·첫 행 결과, 속성 목록(눌러서 넣기), 함수 목록. 포커스가 떠나거나 Ctrl+Enter, 팝오버가 닫힐 때 반영한다. */
+/** Formula editing: expression input, error and first-row result, property list (click to insert), function list. Applies on blur, Ctrl+Enter, or when the popover closes. */
 function formulaEditor(dbId, propId) {
   const D = () => dbPageOf(dbId), P = () => { const d = D(); return d && propById(d, propId) }
   const dbp = D(), p = P()
@@ -595,7 +595,7 @@ function formulaEditor(dbId, propId) {
     if (e.isComposing || e.keyCode === 229) return
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save(); check() }
   })
-  if (pop) pop.onClose = save // 바깥을 눌러 닫을 때도 쓰던 식을 반영
+  if (pop) pop.onClose = save // Apply the expression in use even when closed by clicking outside
   check()
   const chips = dbp.db.props.filter((x) => x.id !== propId && x.type !== 'button').map((x) => h('button', { class: 'fx-chip', type: 'button', title: tt('Insert into formula'), onmousedown: (e) => e.preventDefault(),
     onclick: () => ins(`prop("${x.name.replace(/(["\\])/g, '\\$1')}")`) }, h('span', { class: 'pi' }, typeIcon(x.type)), x.name))
@@ -606,7 +606,7 @@ function formulaEditor(dbId, propId) {
     h('details', { class: 'fx-help' }, h('summary', null, tt('Functions and operators')),
       h('div', { class: 'faint pad hint' }, tt('+ − * / % ^ · == != > >= < <= · and or not · condition ? if true : if false · "text" · true false')), fns))
 }
-/** 관계형 칸: 대상 DB의 행 고르기(검색 · 여러 개 · 새 행 만들기) */
+/** Relation cell: pick rows of the target DB (search . multiple . create new row) */
 function openRelationPop(dbId, rowId, propId, anchor) {
   return openRelationPicker(dbId, [rowId], propId, anchor)
 }
@@ -660,7 +660,7 @@ function openRelationPicker(dbId, rowIds, propId, anchor, bulk = false) {
     const list = h('div', { class: 'olist rel' })
     const footer = h('div', { class: 'acts' })
     let hits = []
-    const paint = () => { // 입력칸은 그대로 두고 목록만 다시 그린다(한글 조합이 끊기지 않게)
+    const paint = () => { // Redraw only the list, leaving the input as-is (so Hangul composition is not broken)
       const ql = q.trim().toLowerCase()
       hits = rows.filter((r) => !ql || (r.title || '').toLowerCase().includes(ql))
       list.replaceChildren(...hits.slice(0, 100).map((r) => h('div', { class: 'oi', onmousedown: (e) => e.preventDefault(), onclick: () => toggle(r.id) }, label(r), cur.includes(r.id) ? h('span', { class: 'ck' }, svgIcon('check')) : null)))
@@ -696,7 +696,7 @@ function openRelationPicker(dbId, rowIds, propId, anchor, bulk = false) {
     return h('div', { class: 'opop' }, curBox, input, h('div', { class: 'sec' }, tt('Select rows to link (multiple)')), list, bulk ? footer : null, clear)
   }, { focus: '.oq', cls: bulk ? 'bulk-rel' : 'wide' })
 }
-/** 파일 칸: 올리기(이 파일에 담기) · 링크로 추가 · 이름 바꾸기 · 열기 · 내려받기 · 삭제 */
+/** File cell: upload (embed in this file) . add by link . rename . open . download . delete */
 function openFilesPop(dbId, rowId, propId, anchor) {
   const ctx = () => { const dbp = dbPageOf(dbId), row = pageById(rowId), p = dbp && propById(dbp, propId); return dbp && row && p ? { dbp, row, p } : null }
   const edit = (fn) => popCommit(() => { const y = ctx(); if (y) setPropVal(y.row, y.p, fn(fileList(y.row, y.p))) })
@@ -724,13 +724,13 @@ function openFilesPop(dbId, rowId, propId, anchor) {
 }
 function insertProp(dbId, refId, after, viewId) {
   closePop()
-  const np = { id: uid('c'), name: DB_TYPES.text.label, type: 'text' } // 이름이 유형 이름과 같으면 유형을 바꿀 때 이름도 따라 바뀐다
+  const np = { id: uid('c'), name: DB_TYPES.text.label, type: 'text' } // When the name equals the type name, renaming the type follows it
   dbCommit(() => { const d = dbPageOf(dbId); const i = d.db.props.findIndex((p) => p.id === refId); d.db.props.splice(Math.max(1, i + after), 0, np); orderInsert(dbId, viewId, np.id, refId, after) })
   openNewPropMenu(dbId, np.id, viewId)
 }
 function addProp(dbId, anchor, viewId) {
   if (dbLockGuard(dbId)) return
-  const np = { id: uid('c'), name: DB_TYPES.text.label, type: 'text' } // 이름이 유형 이름과 같으면 유형을 바꿀 때 이름도 따라 바뀐다
+  const np = { id: uid('c'), name: DB_TYPES.text.label, type: 'text' } // When the name equals the type name, renaming the type follows it
   dbCommit(() => { dbPageOf(dbId).db.props.push(np) })
   openNewPropMenu(dbId, np.id, viewId)
 }
@@ -749,7 +749,7 @@ function duplicateProp(dbId, propId) {
     if (copy.defaultOption && p.defaultBackfilled === p.defaultOption) copy.defaultBackfilled = copy.defaultOption
     else delete copy.defaultBackfilled
   }
-  delete copy.pair // 관계형 사본은 한쪽 방향(짝 속성은 원본의 것)
+  delete copy.pair // A relation copy is one-directional (the paired property belongs to the original)
   d.db.props.splice(d.db.props.indexOf(p) + 1, 0, copy)
   for (const r of dbRows(d)) {
     const v = r.props && r.props[propId]
@@ -760,16 +760,16 @@ function duplicateProp(dbId, propId) {
 }
 function deleteProp(dbId, propId) {
   const d = dbPageOf(dbId), gone = propById(d, propId)
-  if (gone && gone.type === 'relation') unpairRelation(d, gone, false) // 짝 속성은 한쪽 방향 관계로 남긴다
+  if (gone && gone.type === 'relation') unpairRelation(d, gone, false) // The paired property stays as a one-directional relation
   hierDropProp(d, propId)
   d.db.props = d.db.props.filter((p) => p.id !== propId)
   for (const r of [...dbRows(d), ...dbTemplates(d)]) if (r.props) delete r.props[propId]
-  for (const x of d.db.props) if (x.type === 'button' && isObj(x.action) && Array.isArray(x.action.sets)) x.action.sets = x.action.sets.filter((s) => s.prop !== propId) // 버튼이 바꾸던 속성
-  dbCacheClear() // 이 속성을 쓰던 수식·롤업의 결과 유형이 바뀔 수 있다(dbViewFix가 새로 계산해 본다)
+  for (const x of d.db.props) if (x.type === 'button' && isObj(x.action) && Array.isArray(x.action.sets)) x.action.sets = x.action.sets.filter((s) => s.prop !== propId) // Properties a button used to change
+  dbCacheClear() // Formula/rollup result types using this property may change (dbViewFix recomputes them)
   for (const v of dbAllViews(d)) {
     if (v.cover === propId) delete v.cover
     v.sorts = v.sorts.filter((s) => s.prop !== propId)
-    v.filters = filterPrune(v.filters, (f) => f.prop !== propId) // 묶음 안의 조건까지
+    v.filters = filterPrune(v.filters, (f) => f.prop !== propId) // Including conditions inside groups
     v.hidden = v.hidden.filter((x) => x !== propId)
     delete v.widths[propId]
     if (Array.isArray(v.order)) { v.order = v.order.filter((x) => x !== propId); if (!v.order.length) delete v.order }
@@ -780,7 +780,7 @@ function deleteProp(dbId, propId) {
     dbViewFix(d.db, v)
   }
 }
-/** 보기가 꼭 있어야 하는 속성(보드의 그룹, 캘린더·타임라인의 날짜)이 없어졌으면 남은 속성 가운데서 다시 고른다. 새로 만들지는 않는다(없으면 보기가 안내 문구를 보여 준다). */
+/** When a required property (a board's group, a calendar/timeline date) is gone: pick again from the remaining properties. Never creates one (the view shows a notice when none). */
 function viewRepick(db, v) {
   if (v.type === 'board' && !db.props.some((p) => p.id === v.group)) { const g = db.props.find((p) => p.type === 'status') || db.props.find((p) => p.type === 'select'); if (g) { v.group = g.id; delete v.groupCfg } }
   if ((v.type === 'calendar' || v.type === 'timeline') && !db.props.some((p) => p.id === v.date && p.type === 'date')) {
@@ -788,12 +788,12 @@ function viewRepick(db, v) {
     if (dp) { v.date = dp.id; if (isObj(v.timeline) && v.timeline.end === dp.id) delete v.timeline.end } else delete v.date
   }
 }
-/** 속성 유형을 바꾼 뒤(commit 안에서): 모든 보기(링크된 보기 포함)에서 그 속성에 걸린 필터·그룹 설정·차트·타임라인·양식·갤러리 설정 가운데 새 유형과 맞지 않는 것을 정리한다. */
+/** After a property type change (inside a commit): clean up, in every view (including linked views), the filters, group settings, chart, timeline and form and gallery settings tied to that property that no longer fit the new type. */
 function viewsAfterConvert(dbp, p) {
-  dbCacheClear() // 이 속성을 쓰는 수식·롤업의 결과 유형도 바뀔 수 있다
+  dbCacheClear() // Formula/rollup result types using this property may change too
   for (const v of dbAllViews(dbp)) {
-    v.filters = filterPrune(v.filters, (f) => f.prop !== p.id) // 조건의 연산·값은 유형마다 다르다(묶음 안의 조건까지)
-    for (const [gk, ck] of [['group', 'groupCfg'], ['subGroup', 'subGroupCfg']]) { // 묶는 법·구간·접은/숨긴 그룹의 키는 유형마다 다르다
+    v.filters = filterPrune(v.filters, (f) => f.prop !== p.id) // A condition's operator and value differ per type (including conditions inside groups)
+    for (const [gk, ck] of [['group', 'groupCfg'], ['subGroup', 'subGroupCfg']]) { // Grouping way, buckets and collapsed/hidden group keys differ per type
       if (v[gk] !== p.id || !isObj(v[ck])) continue
       for (const k of ['by', 'step', 'collapsed', 'hidden']) delete v[ck][k]
       if (!Object.keys(v[ck]).length) delete v[ck]
@@ -802,12 +802,12 @@ function viewsAfterConvert(dbp, p) {
     if (isObj(v.chart) && v.chart.y === p.id && opKind(p) !== 'number') delete v.chart.y
     if (isObj(v.timeline) && v.timeline.end === p.id && p.type !== 'date') delete v.timeline.end
     if (isObj(v.form) && Array.isArray(v.form.fields) && !editableProp(p)) v.form.fields = v.form.fields.filter((q) => q.prop !== p.id)
-    if ((v.type === 'calendar' || v.type === 'timeline') && v.date === p.id && p.type !== 'date') viewRepick(dbp.db, v) // 남은 날짜 속성이 있으면 그것으로(없으면 아래에서 새로 만든다)
+    if ((v.type === 'calendar' || v.type === 'timeline') && v.date === p.id && p.type !== 'date') viewRepick(dbp.db, v) // Use a remaining date property when one exists (else create one below)
     ensureViewDeps(dbp.db, v)
   }
 }
 
-/** i = 맨 위 순번 또는 묶음 안까지의 경로(filterAt) */
+/** i = top-level index, or path into groups (filterAt) */
 function filterValueControl(dbId, viewId, i, p, f) {
   if (NO_VALUE_OPS.has(f.op)) return null
   const setV = (val) => popCommit(() => { const v = viewOf(dbId, viewId), x = v && filterAt(v, i); if (x) x.value = val })
@@ -817,7 +817,7 @@ function filterValueControl(dbId, viewId, i, p, f) {
     if (isRelDate(f.value)) return h('span', { class: 'row' }, h('span', { class: 'pill' }, DATE_REL[f.value][0]), popBtn('×', () => setV(''), 'x'))
     const d = h('input', { type: 'date', value: datePart(f.value) })
     d.addEventListener('change', () => setV(d.value))
-    // 상대 날짜(오늘 · 1주 전 …): 거를 때마다 오늘을 기준으로 푼다
+    // Relative dates (today . a week ago ...): resolved against today each time it filters
     const rel = popSel([['', tt('Relative…', null, 'date')], ...Object.entries(DATE_REL).map(([k, r]) => [k, r[0]])], '', (k) => { if (k) setV(k) })
     rel.classList.add('rel')
     rel.title = tt('A date counted from today')
@@ -868,7 +868,7 @@ function openSortPop(dbId, viewId, anchor) {
   }, { cls: 'wide' })
 }
 
-/** 보기 설정: 이름·레이아웃·그룹/날짜 기준·속성 표시·복제·삭제·CSV */
+/** View settings: name, layout, group/date basis, property display, duplicate, delete, CSV */
 function openViewSettings(dbId, viewId, anchor, initialSection = '') {
   const edit = S.mode === 'edit' && !viewLocked(dbId, viewId), at = anchor.getBoundingClientRect()
   const origin = { getBoundingClientRect: () => at }
@@ -950,7 +950,7 @@ function openViewSettings(dbId, viewId, anchor, initialSection = '') {
         S.pageId !== dbId ? entry('source', 'database', tt('Database'), dbp.title, () => { closePop(); go(dbId) }, false) : null,
         entry('properties', 'list', labels.properties, '', () => select('properties', '.vsettings-back')),
         entry('automation', 'zap', tt('Automations'), '', () => openAutomations(dbId, origin)))
-      hierSettingsRows(box, dbId, viewId, at) // 하위 항목 · 종속성
+      hierSettingsRows(box, dbId, viewId, at) // Subitems . dependencies
     }
     const acts = h('div', { class: 'acts' })
     if (edit) {
@@ -972,7 +972,7 @@ function openAddView(dbId, anchor) {
   if (viewLockGuard(dbId, lk ? ((linkedBlock(lk) || { views: [] }).views[0] || {}).id : '')) return
   openMenu(anchor.getBoundingClientRect(), [{ section: tt('Add view') }, ...Object.entries(VIEW_TYPES).map(([t, d]) => ({ label: d.label, icon: d.icon, action: () => {
     const nv = makeView(t, dbPageOf(dbId).db.props)
-    dbCommit(() => { const d = dbPageOf(dbId), b = lk ? linkedBlock(lk) : null; ensureViewDeps(d.db, nv); if (b && b.db !== d.id) nv.db = d.id; dbViews(d, lk).push(nv) }) // 원본이 여러 개인 링크된 보기: 지금 탭의 원본으로
+    dbCommit(() => { const d = dbPageOf(dbId), b = lk ? linkedBlock(lk) : null; ensureViewDeps(d.db, nv); if (b && b.db !== d.id) nv.db = d.id; dbViews(d, lk).push(nv) }) // A linked view with several sources: the current tab's source
     DBUI.view.set(lk || dbId, nv.id)
     refreshDb(dbId)
   } }))], { keyboard: true })

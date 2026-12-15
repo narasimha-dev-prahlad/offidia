@@ -1,5 +1,5 @@
-// ---- 즐겨찾기 ------------------------------------------------------------------
-// 페이지의 "fav" 필드(양수 = 즐겨찾기 안에서의 순서)로 문서에 저장한다. 없으면 즐겨찾기가 아니다.
+// ---- Favorites ------------------------------------------------------------------
+// Stored in document by page "fav" field (positive = order within favorites). Absent means not a favorite.
 const isFav = (p) => !!p && Number(p.fav) > 0
 const favPages = () => { const tplEd = tplEditIds(); return S.doc.pages.filter((p) => isFav(p) && !tplEd.has(p.id)).sort((a, b) => a.fav - b.fav) }
 function toggleFav(id) {
@@ -11,7 +11,7 @@ function toggleFav(id) {
   commit(() => { if (on) p.fav = favPages().reduce((m, q) => Math.max(m, q.fav), 0) + 1; else delete p.fav }, { focus: c ? [c.key, c.offset] : null })
   toast(on ? tt('Added to favorites') : tt('Removed from favorites'), 1600)
 }
-/** 즐겨찾기 id를 목록의 k번째 자리(끌기 전 기준) 앞으로 옮긴다. */
+/** Move favorite id before k-th spot in list (spot before drag). */
 function reorderFav(id, k) {
   const ids = favPages().map((p) => p.id), from = ids.indexOf(id)
   if (from < 0 || k === from || k === from + 1) return
@@ -19,7 +19,7 @@ function reorderFav(id, k) {
   ids.splice(k > from ? k - 1 : k, 0, id)
   commit(() => ids.forEach((pid, i) => { pageById(pid).fav = i + 1 }))
 }
-/** 즐겨찾기 줄을 위아래로 끌어 순서를 바꾼다. */
+/** Drag favorite row up/down to change order. */
 function onFavPointerDown(e) {
   if (S.mode !== 'edit' || e.button !== 0) return
   const node = e.target.closest('.tnode[data-fav]')
@@ -60,7 +60,7 @@ function onFavPointerDown(e) {
   window.addEventListener('pointercancel', cancel)
   window.addEventListener('keydown', key, true)
 }
-/** 사이드바 항목을 오른쪽 클릭하면 페이지 메뉴. 보기 모드에서는 문서를 바꾸지 않는 항목만. */
+/** Right-click sidebar item: page menu. In view mode, only items that do not change document. */
 function onSideContext(e) {
   const node = e.target.closest('.tnode')
   const id = node && node.dataset.id

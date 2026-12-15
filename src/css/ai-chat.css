@@ -1,4 +1,4 @@
-/* ---- AI 채팅 (ai-chat-panel.js): 오른쪽 아래 단추, 떠 있는 창 / 오른쪽 고정 창 ---- */
+/* ---- AI chat (ai-chat-panel.js): bottom-right button, floating window / right-pinned window ---- */
 .ai-fab{position:fixed;right:18px;bottom:18px;z-index:44;width:40px;height:40px;border-radius:50%;border:0;display:grid;place-items:center;cursor:pointer;color:var(--fg);
   background:var(--glass-solid);-webkit-backdrop-filter:var(--glass-fx);backdrop-filter:var(--glass-fx);box-shadow:var(--glass-shadow)}
 .ai-fab:hover{color:var(--accent)}
@@ -13,7 +13,7 @@ body.ai-open .ai-fab{display:none}
 .ai-side .ai-rz{display:block;position:absolute;left:-4px;top:0;bottom:0;width:8px;cursor:col-resize;z-index:2}
 .ai-side .ai-rz:hover{background:var(--accent);opacity:.35}
 
-/* 머리 */
+/* Header */
 .ai-top{flex:none;display:flex;align-items:center;gap:2px;height:46px;padding:0 8px 0 10px}
 .ai-grow{flex:1}
 .ai-title{display:flex;align-items:center;gap:4px;min-width:0;max-width:70%;border:0;background:none;color:var(--fg);font:inherit;font-weight:600;border-radius:6px;padding:4px 8px;cursor:pointer}
@@ -23,7 +23,7 @@ body.ai-open .ai-fab{display:none}
 .ai-ib{width:30px;height:30px;flex:none;display:grid;place-items:center;border:0;background:none;color:var(--muted);border-radius:6px;cursor:pointer;padding:0}
 .ai-ib .icn{width:17px;height:17px}
 
-/* 대화 */
+/* Conversation */
 .ai-list{flex:1;min-height:0;overflow:auto;padding:4px 16px 12px;display:flex;flex-direction:column;gap:14px}
 .ai-hello{margin:auto 0;display:flex;flex-direction:column;gap:10px;padding:8px 0}
 .ai-avatar{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:var(--hover);color:var(--accent)}
@@ -81,7 +81,7 @@ body.ai-open .ai-fab{display:none}
 .ai-act:disabled{opacity:.45;cursor:default}
 .ai-act .icn{width:15px;height:15px}
 
-/* 에이전트 단계: 도구 호출 한 줄씩 */
+/* Agent steps: one tool call per line */
 .ai-steps{display:flex;flex-direction:column;gap:2px;margin:2px 0}
 .ai-step{display:flex;flex-direction:column;gap:2px;font-size:12.5px;color:var(--muted);min-width:0}
 .ai-step-r{display:flex;align-items:center;gap:6px;min-width:0;padding:3px 0}
@@ -99,7 +99,7 @@ body.ai-open .ai-fab{display:none}
 .ai-spin{width:12px;height:12px;flex:none;margin:0 1px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--accent);animation:ai-spin .8s linear infinite}
 @keyframes ai-spin{to{transform:rotate(360deg)}}
 
-/* 편집 허용 요청 카드 */
+/* Edit-approval request card */
 .ai-ask{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:4px 0;display:flex;flex-direction:column;gap:6px;background:var(--bg);box-shadow:0 0 0 3px var(--sel)}
 .ai-ask-h{display:flex;align-items:center;gap:6px;font-size:13.5px}
 .ai-ask-h .icn{width:15px;height:15px;color:var(--accent);flex:none}
@@ -121,7 +121,7 @@ body.ai-open .ai-fab{display:none}
 .ai-ask-b:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .ai-ask-hint{font-size:11.5px;color:var(--faint);line-height:1.5}
 
-/* 입력 */
+/* Input */
 .ai-compose{flex:none;margin:0 10px 10px;border:1px solid var(--line);border-radius:14px;background:var(--bg);padding:6px 8px 6px;display:flex;flex-direction:column;gap:4px;cursor:text}
 .ai-compose:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--sel)}
 .ai-chips{display:flex;flex-wrap:wrap;gap:4px;padding:2px 0 0}
@@ -153,7 +153,7 @@ body.ai-open .ai-fab{display:none}
 .ai-send.stop .icn{width:12px;height:12px;fill:currentColor}
 .dbpop.ai-pick{min-width:280px}
 
-/* 좁은 창: 고정 창은 본문 위에 덮고, 떠 있는 창은 아래에서 올라오는 판으로 */
+/* Narrow window: the pinned window covers the body; the floating window rises from below as a sheet */
 @media (max-width:1000px){.ai-panel.ai-side{position:fixed;top:0;right:0;bottom:0;z-index:44;max-width:calc(100vw - 40px);box-shadow:var(--glass-shadow-lg)}}
 @media (max-width:560px){.ai-panel.ai-float{right:8px;left:8px;bottom:8px;width:auto;height:min(78vh,calc(100vh - 16px))}.ai-fab{right:12px;bottom:12px}}
 @media (prefers-reduced-motion:no-preference){

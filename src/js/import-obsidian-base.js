@@ -1,19 +1,19 @@
-// ---- 옵시디언 베이스(.base) → offidia 데이터베이스 ----------------------------------------------------------------------
-// 베이스는 데이터가 아니라 볼트의 노트를 고르는 질의다(YAML: filters · formulas · properties · views). 고른 노트를 행으로 옮겨 데이터베이스를 만든다
-// (2026-12-12 사용자 결정: 노트는 한 데이터베이스의 행으로만 들어간다).
-//  - 같은 노트를 고르는 베이스들은 데이터베이스 하나로 합친다(행 = 고른 노트의 합). 가장 많이 고르는 베이스(주 베이스) 자리에 데이터베이스가 생기고
-//    그 보기들이 데이터베이스의 보기가 된다. 다른 베이스는 제 자리에서 링크된 보기(그 베이스의 필터 + 보기 필터)가 된다.
-//  - 행을 정하는 것은 베이스 필터 중 시각(now · today · file.mtime)과 this(넣은 노트)에 기대지 않는 조건이다. 기대는 조건은 보기 필터로 간다
-//    (예: 마감일 < today() → "마감일이 오늘 이전", file.mtime → 최종 편집 일시, this → 넣은 노트의 이름 · 속성 값).
-//  - 그런 조건뿐이거나 필터가 없어 볼트 전체를 고르는 베이스는 노트를 옮기지 않는다: 가져올 때 고른 노트가 다 데이터베이스에 있으면 그 위의
-//    링크된 보기, 아니면 사본 행 데이터베이스(속성 값 · 고친 시각 · 원본 링크를 복사 — 2026-12-12 사용자 결정).
-//  - 필터는 offidia 필터로 옮긴다. 데이터베이스의 모든 행에 참인 조건은 뺀다(대개 file.inFolder). 폴더 · 링크 조건은 숨긴 열(폴더 · 링크)로,
-//    파일 시각은 최종 편집 · 생성 일시 열로(페이지 시각 = 파일의 고친 시각). 옮기지 못한 것은 건너뛴 항목에 적는다.
-//  - 넣는 곳: .base 파일 → 그 자리의 페이지(데이터베이스 · 링크된 보기), ![[X.base]] · ![[X.base#보기]] → 데이터베이스 블록,
-//    ```base 코드 블록 → 그 자리의 데이터베이스(또는 링크된 보기)
-//  - 속성 유형: .obsidian/types.json이 있으면 그것, 없으면 값으로 짐작한다. 묶어 보는(groupBy) 글 속성은 선택으로.
+// ---- Obsidian base (.base) → offidia database ----------------------------------------------------------------------
+// Base is not data but query picking vault notes (YAML: filters · formulas · properties · views). Chosen notes become rows, making database
+// (2026-12-12 user decision: notes enter only as rows of one database).
+//  - Bases picking same notes merge into one database (rows = union of chosen notes). Database created at spot of most-picking base (main base),
+//    its views become database views. Other bases become linked views in place (base filter + view filter).
+//  - Row-deciding conditions are base filter conditions not depending on time (now · today · file.mtime) or this (inserted note). Dependent conditions go to view filters
+//    (e.g. due < today() → "마감일이 오늘 이전", file.mtime → last edited, this → inserted note name · property value).
+//  - Bases with only such conditions or no filter picking whole vault move no notes: if all chosen notes already database rows on import, linked view above it,
+//    else copy row database (copy property values · modified time · original link — 2026-12-12 user decision).
+//  - Filters moved to offidia filters. Conditions true for every database row removed (usually file.inFolder). Folder · link conditions become hidden columns (folder · link),
+//    file times become last-edited · created columns (page time = file modified time). Unmovable recorded in skipped items.
+//  - Insert spots: .base file → page in its place (database · linked view), ![[X.base]] · ![[X.base#view]] → database block,
+//    ```base code block → database in its place (or linked view)
+//  - Property types: .obsidian/types.json if present, else guessed from values. groupBy text properties become select.
 
-// ---- YAML(흔히 쓰는 부분): 블록 맵 · 목록, 흐름 [..] · {..}, 따옴표 글, 숫자 · 참거짓 · null, | > 블록 글 ----
+// ---- YAML (common subset): block maps · lists, flow [..] · {..}, quoted text, numbers · booleans · null, | > block text ----
 function obsYaml(text) {
   const L = str(text).replace(/\r/g, '').replace(/\t/g, '  ').split('\n')
   let i = 0
@@ -118,7 +118,7 @@ function obsYaml(text) {
   try { return block(0) } catch { return null }
 }
 
-// ---- 식(베이스의 필터 · 수식): 읽기 ----
+// ---- Expressions (base filters · formulas): parsing ----
 function obsTokens(src) {
   const out = [], re = /\s*(?:(\d+(?:\.\d+)?)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|([\p{L}_$][\p{L}\p{N}_$]*)|(==|!=|>=|<=|&&|\|\||[-+*/%<>!().,[\]]))/uy
   src = str(src)
@@ -129,13 +129,13 @@ function obsTokens(src) {
     if (!m) { if (!src.slice(k).trim()) break; throw new Error('expr') }
     k = re.lastIndex
     if (m[1] != null) out.push({ k: 'num', v: Number(m[1]) })
-    else if (m[2] != null) { let v = m[2].slice(1, -1); if (m[2][0] === '"') { try { v = JSON.parse(m[2]) } catch { /* 그대로 */ } } else v = v.replace(/\\(.)/g, '$1'); out.push({ k: 'str', v }) }
+    else if (m[2] != null) { let v = m[2].slice(1, -1); if (m[2][0] === '"') { try { v = JSON.parse(m[2]) } catch { /* As-is */ } } else v = v.replace(/\\(.)/g, '$1'); out.push({ k: 'str', v }) }
     else if (m[3] != null) out.push({ k: 'id', v: m[3] })
     else out.push({ k: 'op', v: m[4] })
   }
   return out
 }
-/** 식 글 → 나무: lit · list · id · get(o, k) · call(f, args) · un(op, a) · bin(op, a, b) */
+/** Expression text → tree: lit · list · id · get(o, k) · call(f, args) · un(op, a) · bin(op, a, b) */
 function obsParse(src) {
   const T = obsTokens(src)
   let k = 0
@@ -170,7 +170,7 @@ function obsParse(src) {
   if (k < T.length) throw new Error('expr')
   return e
 }
-/** 베이스의 필터(글 하나 또는 and · or · not 묶음) → 식 나무(없으면 null). not은 "어느 것도 아님" */
+/** Base filter (one text or and · or · not group) → expression tree (null if none). not is "none of them" */
 function obsFilterAst(f) {
   if (f == null) return null
   if (typeof f === 'string') return f.trim() ? obsParse(f) : null
@@ -185,9 +185,9 @@ function obsFilterAst(f) {
   throw new Error('filter')
 }
 const obsAnd = (list) => list.filter(Boolean).reduce((a, b) => (a ? { t: 'bin', op: '&&', a, b } : b), null)
-/** 맨 위 "그리고"로 이어진 조건들 */
+/** Conditions joined by top-level "and" */
 const obsConj = (e) => (!e ? [] : e.t === 'bin' && e.op === '&&' ? [...obsConj(e.a), ...obsConj(e.b)] : [e])
-/** 식 안에 test가 참인 마디가 있는가 */
+/** Does expression contain node where test true */
 function obsUses(e, test) {
   if (!isObj(e) || !e.t) return false
   if (test(e)) return true
@@ -195,14 +195,14 @@ function obsUses(e, test) {
 }
 const obsThis = (e) => e.t === 'id' && e.n === 'this'
 const obsFileTime = (e) => e.t === 'get' && (e.k === 'mtime' || e.k === 'ctime')
-/** 시각이나 this(넣은 노트)에 따라 결과가 바뀌는 식인가 */
+/** Does result depend on time or this (inserted note) */
 const obsDynamic = (e) => obsUses(e, (x) => obsThis(x) || obsFileTime(x) || (x.t === 'call' && x.f.t === 'id' && (x.f.n === 'now' || x.f.n === 'today')))
-/** 폴더 · 경로를 묻는 식인가(file.inFolder · file.folder · file.path) */
+/** Expression asking folder · path (file.inFolder · file.folder · file.path) */
 const obsFolderish = (e) => obsUses(e, (x) => x.t === 'get' && x.o.t === 'id' && x.o.n === 'file' && (x.k === 'inFolder' || x.k === 'folder' || x.k === 'path'))
 
-// ---- 식: 값 구하기(노트 하나에 대해) ----
-// cx: { me: 노트 정보, self: this의 정보(없으면 null), base: { formulas }, depth }. 노트 정보: { name, basename, path, folder, ext, props, tags(소문자), links(소문자 이름) }
-// 날짜는 { $d: ms }. 할 수 없는 것(파일 시각 · 모르는 함수)은 obsNo()로 던진다 — 부른 쪽이 "해석할 수 없음"으로 받는다
+// ---- Expressions: evaluating (for one note) ----
+// cx: { me: note info, self: this info (null if none), base: { formulas }, depth }. Note info: { name, basename, path, folder, ext, props, tags(lowercase), links(lowercase names) }
+// Dates are { $d: ms }. Impossible things (file times · unknown functions) thrown via obsNo() — caller receives as "cannot interpret"
 function obsNo() { const e = new Error('unsupported'); e.obs = true; throw e }
 const obsIsDate = (v) => isObj(v) && typeof v.$d === 'number'
 function obsDateOf(v) {
@@ -211,12 +211,12 @@ function obsDateOf(v) {
   const t = new Date(v.length === 10 ? v + 'T00:00:00' : v.replace(' ', 'T')).getTime()
   return Number.isNaN(t) ? null : t
 }
-/** "[[노트|별칭]]" → 노트 이름(링크가 아니면 그대로) */
+/** "[[note|alias]]" → note name (as-is if not link) */
 function obsLinkText(v) {
   const m = typeof v === 'string' && v.match(/^\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]$/)
   return m ? m[1].trim().split('/').pop().replace(/\.md$/i, '') : v
 }
-/** 링크 · 경로 · 이름 → 노트 이름(폴더 · .md · #제목 · 별칭을 뗀다) */
+/** Link · path · name → note name (strip folder · .md · #heading · alias) */
 const obsLinkName = (s) => str(obsLinkText(str(s))).split('#')[0].split('/').pop().replace(/\.md$/i, '').trim()
 /** "1 week" · "7d" · "1M" → { n, unit: y M w d h m s } */
 function obsDur(s) {
@@ -235,7 +235,7 @@ function obsShift(ms, d, sign) {
 const obsTruthy = (v) => (Array.isArray(v) ? v.length > 0 : !!v)
 const obsProp = (me, k) => (me && Object.hasOwn(me.props, k) ? me.props[k] : null)
 function obsEq(a, b) {
-  const nm = (x) => (isObj(x) && (x.$this || x.$file) ? (x.$this || x.$file).basename : obsLinkText(x)) // this · 파일 = 그 노트의 이름(링크와 견준다)
+  const nm = (x) => (isObj(x) && (x.$this || x.$file) ? (x.$this || x.$file).basename : obsLinkText(x)) // this · file = that note name (compared with link)
   a = nm(a); b = nm(b)
   if (obsIsDate(a) || obsIsDate(b)) { const x = obsDateOf(a), y = obsDateOf(b); return x != null && x === y }
   if (typeof a === 'number' && typeof b === 'string' && b.trim() && !Number.isNaN(Number(b))) return a === Number(b)
@@ -247,7 +247,7 @@ function obsBin(op, a, b) {
   if (op === '==') return obsEq(a, b)
   if (op === '!=') return !obsEq(a, b)
   if (op === '+' || op === '-') {
-    if (!obsIsDate(a) && typeof a === 'string' && OBS_DATE_RE.test(a.trim()) && typeof b === 'string' && obsDur(b)) a = { $d: obsDateOf(a.trim()) } // 날짜 속성(글로 읽힌다) ± 기간
+    if (!obsIsDate(a) && typeof a === 'string' && OBS_DATE_RE.test(a.trim()) && typeof b === 'string' && obsDur(b)) a = { $d: obsDateOf(a.trim()) } // Date property (read as text) ± duration
     if (obsIsDate(a)) {
       const d = typeof b === 'string' ? obsDur(b) : null
       if (d) return { $d: obsShift(a.$d, d, op === '+' ? 1 : -1) }
@@ -272,7 +272,7 @@ function obsGet(o, k, cx) {
     const f = o.$file
     if (['name', 'basename', 'path', 'folder', 'ext', 'tags', 'links'].includes(k)) return f[k]
     if (k === 'properties') return f.props
-    if ((k === 'mtime' || k === 'ctime') && f.mtime) return { $d: f.mtime } // 만든 시각은 브라우저가 알 수 없어 고친 시각으로
+    if ((k === 'mtime' || k === 'ctime') && f.mtime) return { $d: f.mtime } // Creation time unknown to browser, so modified time
     obsNo()
   }
   if (o.$note) return obsProp(o.$note, k)
@@ -366,17 +366,17 @@ function obsEval(e, cx) {
   obsNo()
 }
 
-// ---- 식 → offidia 필터 ----
+// ---- Expressions → offidia filters ----
 const OBS_NEG = { is: 'is_not', is_not: 'is', contains: 'not_contains', not_contains: 'contains', has: 'has_not', has_not: 'has', empty: 'not_empty', not_empty: 'empty',
   checked: 'unchecked', unchecked: 'checked', eq: 'ne', ne: 'eq', gt: 'le', le: 'gt', lt: 'ge', ge: 'lt', before: 'on_after', on_after: 'before', after: 'on_before', on_before: 'after' }
 const OBS_REL = { '-1d': 'yesterday', '1d': 'tomorrow', '-1w': 'one_week_ago', '1w': 'one_week_from_now', '-7d': 'one_week_ago', '7d': 'one_week_from_now',
   '-1M': 'one_month_ago', '1M': 'one_month_from_now', '-1y': 'one_year_ago', '1y': 'one_year_from_now', '-12M': 'one_year_ago', '12M': 'one_year_from_now' }
-/** 식이 상수인가: 값(글 · 수 · 참거짓 · null · 목록) 또는 날짜 { rel | date }. 아니면 undefined. lost: 오늘 기준 상대 날짜를 날짜 하나로 굳혔을 때 */
+/** Is expression constant: value (text · number · boolean · null · list) or date { rel | date }. Else undefined. lost: relative date re today frozen to one date */
 function obsConst(e, T) {
   if (!e) return undefined
   if (e.t === 'lit') return e.v
   const self = T && T.self
-  if (self) { // this(넣은 노트 · 베이스 파일): 그 노트의 이름 · 속성 값
+  if (self) { // this (inserted note · base file): that note name · property value
     const isThis = (x) => x && x.t === 'id' && x.n === 'this'
     if (isThis(e)) return self.basename
     if (e.t === 'get' && isThis(e.o) && typeof e.k === 'string') {
@@ -408,7 +408,7 @@ function obsConst(e, T) {
   }
   return undefined
 }
-/** 식 → offidia 필터 노드. T: { prop(이름) → 속성, opt(속성, 이름) → 옵션 id, typeOf(id) → 유형, frozen } . 옮길 수 없으면 null */
+/** Expression → offidia filter node. T: { prop(name) → property, opt(property, name) → option id, typeOf(id) → type, frozen }. Null if unmovable */
 function obsToFilter(e, T) {
   if (!e) return null
   if (e.t === 'bin' && (e.op === '&&' || e.op === '||')) {
@@ -438,13 +438,13 @@ function obsToFilter(e, T) {
   if (e.t === 'call' && e.f.t === 'get' && typeof e.f.k === 'string') {
     const m = e.f.k, vals = e.args.map((x) => obsConst(x, T))
     if (e.f.o.t === 'id' && e.f.o.n === 'file') {
-      if (m === 'inFolder') { // 폴더 속성(데이터베이스의 행이 여러 폴더에서 왔을 때 만든다): 그 폴더이거나 그 아래
+      if (m === 'inFolder') { // Folder property (made when database rows came from several folders): that folder or below
         const p = T.prop('file.folder'), d = typeof vals[0] === 'string' ? vals[0].replace(/^\/+|\/+$/g, '') : null
         return p && d ? { group: 'or', items: [{ prop: p.id, op: 'is', value: d }, { prop: p.id, op: 'starts', value: d + '/' }] } : null
       }
       if (m === 'hasTag') { const p = T.prop('file.tags'); if (!p || !vals.length || vals.some((x) => typeof x !== 'string')) return null; return obsAny(vals.map((x) => obsCond(p, 'contains', x.replace(/^#/, ''), T)), 'or') }
       if (m === 'hasProperty') { const p = typeof vals[0] === 'string' && T.prop(vals[0]); return p ? { prop: p.id, op: 'not_empty', value: '' } : null }
-      if (m === 'hasLink') { const p = T.prop('file.links'); return p && typeof vals[0] === 'string' && vals[0].trim() ? obsCond(p, 'contains', obsLinkName(vals[0]), T) : null } // 숨긴 링크 속성
+      if (m === 'hasLink') { const p = T.prop('file.links'); return p && typeof vals[0] === 'string' && vals[0].trim() ? obsCond(p, 'contains', obsLinkName(vals[0]), T) : null } // Hidden link property
       return null
     }
     const p = ref(e.f.o)
@@ -455,7 +455,7 @@ function obsToFilter(e, T) {
     if (m === 'startsWith' && typeof vals[0] === 'string' && (p.type === 'text' || p.type === 'title')) return { prop: p.id, op: 'starts', value: vals[0] }
     return null
   }
-  const p = ref(e) // 체크박스 하나: done · !done
+  const p = ref(e) // Single checkbox: done · !done
   return p && p.type === 'checkbox' ? { prop: p.id, op: 'checked', value: '' } : null
 }
 const obsAny = (xs, g) => (xs.some((x) => !x) ? null : xs.length === 1 ? xs[0] : { group: g, items: xs })
@@ -464,7 +464,7 @@ function obsNegate(x, T) {
   if (x.op === 'is' && /^(date|created_time|last_edited_time)$/.test(T.typeOf(x.prop))) return { group: 'or', items: [{ ...x, op: 'before' }, { ...x, op: 'after' }] }
   return OBS_NEG[x.op] ? { ...x, op: OBS_NEG[x.op] } : null
 }
-/** 속성 p · 비교 op(== != > < >= <= contains) · 값 v → 조건 하나 */
+/** Property p · compare op (== != > < >= <= contains) · value v → one condition */
 function obsCond(p, op, v, T) {
   const one = (o, value = '') => ({ prop: p.id, op: o, value })
   if (v === null || (v === '' && (op === '==' || op === '!='))) return op === '==' ? one('empty') : op === '!=' ? one('not_empty') : null
@@ -497,8 +497,8 @@ function obsCond(p, op, v, T) {
   }
 }
 
-// ---- 속성 값 ----
-/** 속성 값 → 글(링크는 별칭 또는 노트 이름, 목록은 쉼표로) */
+// ---- Property values ----
+/** Property value → text (links alias or note name, lists comma-joined) */
 function obsCellText(v) {
   if (v == null) return ''
   if (Array.isArray(v)) return v.map(obsCellText).filter(Boolean).join(', ')
@@ -506,7 +506,7 @@ function obsCellText(v) {
   return String(v).replace(/\[\[([^\]|]+?)(?:\|([^\]]+))?\]\]/g, (m0, t, alias) => alias || t.split('/').pop().replace(/\.md$/i, '').replace(/#.*$/, '')).trim()
 }
 const OBS_DATE_RE = /^\d{4}-\d{2}-\d{2}([ T]\d{2}:\d{2}(:\d{2})?)?$/
-/** 속성 유형: types.json(옵시디언이 정한 것) → 없으면 값으로 짐작. grouped: 보기에서 묶어 보는 속성(글이면 선택으로) */
+/** Property type: types.json (Obsidian-set) → else guessed from values. grouped: property grouped in view (text → select) */
 function obsPropType(type, vals, grouped) {
   if (type === 'number') return 'number'
   if (type === 'checkbox') return 'checkbox'
@@ -535,37 +535,37 @@ function obsCellVal(p, v, T) {
   }
 }
 
-// ---- 노트 정보(읽을 때 모은다): 프런트매터 속성 · 태그 · 링크 ----
+// ---- Note info (collected on read): frontmatter properties · tags · links ----
 function obsNoteInfo(yaml, body) {
   const y = yaml ? obsYaml(yaml) : null, props = isObj(y) ? y : {}
-  const tags = new Map() // 소문자 → 처음 본 모양
+  const tags = new Map() // Lowercase → first-seen form
   const add = (t) => { t = str(t).replace(/^#/, '').trim(); if (t && !tags.has(t.toLowerCase())) tags.set(t.toLowerCase(), t) }
   const fm = props.tags != null ? props.tags : props.tag
   for (const t of Array.isArray(fm) ? fm : typeof fm === 'string' ? fm.split(/[,\s]+/) : []) add(t)
   const text = str(body).replace(/```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]*`/g, ' ')
   for (const m of text.matchAll(/(?:^|[\s(])#([\p{L}\p{N}_/-]*[\p{L}_/-][\p{L}\p{N}_/-]*)/gu)) add(m[1])
-  const links = new Map() // 소문자 → 처음 본 모양(본문과 프런트매터 값의 [[링크]])
+  const links = new Map() // Lowercase → first-seen form (body and frontmatter value [[links]])
   const link = (x) => { x = obsLinkName(x); if (x && !links.has(x.toLowerCase())) links.set(x.toLowerCase(), x) }
   for (const m of text.matchAll(/\[\[([^\]|#^\n]+)/g)) link(m[1])
-  for (const m of text.matchAll(/\]\(([^)\s]+?\.md)\)/gi)) { try { link(decodeURIComponent(m[1])) } catch { /* 건너뜀 */ } }
+  for (const m of text.matchAll(/\]\(([^)\s]+?\.md)\)/gi)) { try { link(decodeURIComponent(m[1])) } catch { /* Skip */ } }
   for (const v of Object.values(props)) for (const x of Array.isArray(v) ? v : [v]) if (typeof x === 'string') for (const m of x.matchAll(/\[\[([^\]|#^\n]+)/g)) link(m[1])
   return { props, tags: [...tags.values()], links: [...links.values()] }
 }
 
-// ---- 계획: 읽은 나무에서 베이스를 풀어 데이터베이스 · 행 · 보기를 정한다(문서는 아직 그대로) ----
-// 베이스가 보이는 자리(occurrence): .base 파일, 노트의 ![[X.base#보기]], 노트의 ```base 블록. 자리마다 show를 정한다:
-//   { own: D } — 이 자리가 데이터베이스 D 자체(.base 파일 → 데이터베이스 페이지, 노트 안 → 인라인 데이터베이스)
-//   { link: [D…] } — D들 위의 링크된 보기(이 베이스의 필터 · 보기)
-// 데이터베이스는 두 가지다. 노트를 소유하는 베이스(행을 정하는 조건이 있는 것)는 고른 노트를 행으로 옮긴다(같은 노트를 고르는 베이스끼리 하나로).
-// 소유하지 않는 베이스(this · 시각뿐이거나 볼트 전체)는 고른 노트가 모두 데이터베이스에 있으면 그 위의 링크된 보기, 아니면 사본 행 데이터베이스
-// (2026-12-12 사용자 결정: 노트는 제자리, 가져올 때 고른 노트를 행으로 복사 — 속성 값 · 고친 시각 · 원본 링크). this를 쓰면 자리마다 따로 만든다.
-/** nodes: 읽은 나무, root: 볼트 맨 위 경로(묶음 안), types: types.json의 유형. 돌려주는 계획은 o.obsPlan(넣을 때 obsBasesApply) */
+// ---- Plan: resolve bases from read tree into databases · rows · views (document still untouched) ----
+// Base occurrence spots: .base file, note ![[X.base#view]], note ```base block. Decide show per spot:
+//   { own: D } — spot is database D itself (.base file → database page, in note → inline database)
+//   { link: [D…] } — linked views above Ds (this base filter · view)
+// Databases are two kinds. Owning bases (with row-deciding conditions) move chosen notes as rows (bases picking same notes as one).
+// Non-owning bases (this · time only or whole vault): all chosen notes database rows → linked view above, else copy row database
+// (2026-12-12 user decision: notes stay in place, chosen notes copied as rows on import — property values · modified time · original link). With this, made separately per spot.
+/** nodes: read tree, root: vault top path (in bundle), types: types.json types. Returned plan is o.obsPlan (obsBasesApply on insert) */
 function obsBasesPlan(nodes, o, R, root, types) {
   const rel = (p) => (root && p.startsWith(root + '/') ? p.slice(root.length + 1) : p)
   const up = (nd) => (nd.upKey != null ? nd.upKey : dirOf(nd.key))
   const notes = [...nodes.values()].filter((nd) => nd.kind === 'md' && nd.obs)
   const infoOf = (nd) => {
-    if (nd.src) return infoOf(nd.src) // 사본 행: 원본 노트
+    if (nd.src) return infoOf(nd.src) // Copy row: original note
     if (nd.info) return nd.info
     const path = rel(nd.path), name = path.split('/').pop(), ext = extOf(name), ob = nd.obs
     nd.info = { name, basename: ext ? name.slice(0, -ext.length - 1) : name, path, folder: dirOf(path), ext, mtime: nd.mtime || 0,
@@ -573,7 +573,7 @@ function obsBasesPlan(nodes, o, R, root, types) {
       links: ob ? ob.links.map((t) => t.toLowerCase()) : [], linkNames: ob ? ob.links : [] }
     return nd.info
   }
-  // 1) 베이스와 그 자리들
+  // 1) Bases and their spots
   const bases = [], occs = []
   const make = (spec, title, extra) => {
     const B = { title, spec, ...extra, err: '' }
@@ -619,14 +619,14 @@ function obsBasesPlan(nodes, o, R, root, types) {
   const ctxOf = (B, nd, self = B.self) => ({ me: infoOf(nd), self, base: B, depth: 0 })
   const dbs = []
   let seq = 0
-  const dbNode = (occ, title) => { // 자리에 데이터베이스 노드: .base 파일은 그 노드, 노트 안이면 그 노트의 하위
+  const dbNode = (occ, title) => { // Database node at spot: .base file is that node, in note is its child
     if (occ.node) { occ.node.kind = 'obsdb'; occ.node.title = title; return occ.node }
     const key = occ.host.key + '/\u0000base' + ++seq
     const node = { key, kind: 'obsdb', title, upKey: occ.host.key, dir: occ.host.dir, blocks: [], order: [], read: true }
     nodes.set(key, node)
     return node
   }
-  // 2) 노트를 소유하는 베이스: 행을 정하는 조건(시각 · this에 기대지 않는 것)과 고른 노트
+  // 2) Owning bases: row-deciding conditions (not depending on time · this) and chosen notes
   for (const B of bases) {
     if (B.err) continue
     let member = null
@@ -641,7 +641,7 @@ function obsBasesPlan(nodes, o, R, root, types) {
     }
     B.anchor = !!member && B.M.length > 0 && !(B.M.length === notes.length && notes.length > 3)
   }
-  // 3) 같은 노트를 고르는 베이스 → 데이터베이스 하나(행 = 합). 주 베이스 = 가장 많이 고르는 것(같으면 .base 파일, 경로 순)
+  // 3) Bases picking same notes → one database (rows = union). Main base = most-picking (tie: .base file, path order)
   const anchors = bases.filter((B) => B.anchor)
   const parent = new Map(anchors.map((B) => [B, B]))
   const find = (B) => { while (parent.get(B) !== B) B = parent.get(B); return B }
@@ -655,7 +655,7 @@ function obsBasesPlan(nodes, o, R, root, types) {
     const D = { main, bases: list, viewers: [], self: main.self, first: '', rows: [], node: dbNode(home, main.title) }
     home.show = { own: D }
     for (const B of list) B.D = D
-    // 데이터베이스 자리의 조상인 노트는 행이 되지 못한다(제 안에 든 데이터베이스의 행이 되면 고리가 생긴다)
+    // Note ancestral to database spot cannot become row (row of database inside it would cycle)
     const anc = new Set()
     for (let k = up(D.node); k; k = nodes.get(k) ? up(nodes.get(k)) : '') { if (anc.has(k)) break; anc.add(k) }
     const seen = new Set()
@@ -669,15 +669,15 @@ function obsBasesPlan(nodes, o, R, root, types) {
     dbs.push(D)
   }
   for (const x of occs) if (!x.show && x.B.D) x.show = { link: [x.B.D] }
-  // 행을 옮겨 비게 된 폴더는 뺀다
+  // Folders emptied by moving rows removed
   for (let changed = true; changed;) {
     changed = false
     const used = new Set([...nodes.values()].map(up))
     for (const [k, nd] of nodes) if (nd.kind === 'folder' && !used.has(k)) { nodes.delete(k); changed = true }
   }
-  // 4) 노트를 소유하지 않는 베이스: 가져올 때 고르는 노트 → 모두 데이터베이스의 행이면 링크된 보기, 아니면 사본 행 데이터베이스
+  // 4) Non-owning bases: notes chosen on import → all database rows linked view, else copy row database
   const selOf = (B) => obsAnd([B.global, B.views.every((v) => v.filter) ? B.views.map((v) => v.filter).reduce((a, b) => ({ t: 'bin', op: '||', a, b })) : null])
-  const pick = (B, self) => { // 값을 구할 수 없는 조건(모르는 함수 · 수식)은 빼고 고른다(더 많이 고른다)
+  const pick = (B, self) => { // Unevaluable conditions (unknown functions · formulas) excluded when picking (picks more)
     const keep = []
     for (const c of obsConj(selOf(B))) {
       try { for (const nd of notes) obsEval(c, ctxOf(B, nd, self)); keep.push(c) } catch (e) { if (!e.obs) throw e; B.loose = true }
@@ -702,26 +702,26 @@ function obsBasesPlan(nodes, o, R, root, types) {
     const mine = occs.filter((x) => x.B === B)
     if (!mine.length) continue
     const byThis = obsUses(B.global, obsThis) || B.views.some((v) => obsUses(v.filter, obsThis))
-    if (!byThis) { // 어디에 넣어도 결과가 같다: 데이터베이스 하나, 다른 자리는 그 위의 링크된 보기
+    if (!byThis) { // Same result wherever inserted: one database, other spots linked views above
       const M = pick(B, B.self), Ds = linkTo(M)
       if (Ds) { for (const x of mine) x.show = { link: Ds }; for (const D of Ds) D.viewers.push(B); continue }
       const home = mine.find((x) => x.node) || mine.find((x) => x.inline) || mine[0], S = snapshot(B, M, home)
       for (const x of mine) x.show = x === home ? { own: S } : { link: [S] }
-    } else for (const x of mine) { // 넣은 노트마다 결과가 다르다
+    } else for (const x of mine) { // Result differs per inserted note
       const M = pick(B, x.self), Ds = linkTo(M)
       if (Ds) { x.show = { link: Ds }; for (const D of Ds) D.viewers.push(B) } else x.show = { own: snapshot(B, M, x) }
     }
     if (B.loose) R.skipped.push(tt('Base “{base}” — Notes were picked without the conditions that could not be imported', { base: B.title }))
   }
-  // 5) 데이터베이스마다 속성 · 행 값
+  // 5) Per database properties · row values
   for (const D of dbs) obsPlanProps(D, types, infoOf)
-  for (const nd of baseNodes) if (nd.kind === 'base') nd.kind = 'obsbase' // 데이터베이스가 아닌 .base 파일 → 링크된 보기를 담은 페이지
+  for (const nd of baseNodes) if (nd.kind === 'base') nd.kind = 'obsbase' // Non-database .base file → page holding linked views
   o.obsPlan = { bases, occs, dbs, ctxOf, notes, infoOf }
 }
-/** 데이터베이스 D의 속성(행들의 프런트매터 + 보기가 보여 주는 파일 열 + 필터에 쓰는 숨긴 열)과 행 값 */
+/** Database D properties (row frontmatter + file columns views show + hidden filter columns) and row values */
 function obsPlanProps(D, types, infoOf) {
   const viewers = [...new Set([...D.bases, ...D.viewers])]
-  const keys = new Map() // 프런트매터 이름 → 값들
+  const keys = new Map() // Frontmatter name → values
   for (const nd of D.rows) for (const [k, v] of Object.entries(infoOf(nd).props)) {
     if (/^(aliases|alias|cssclasses|cssclass|tags|tag|position)$/.test(k) || (isObj(v) && !Array.isArray(v))) continue
     if (!keys.has(k)) keys.set(k, [])
@@ -737,7 +737,7 @@ function obsPlanProps(D, types, infoOf) {
   const disp = (k) => { for (const B of viewers) { const d = B.display[k] || B.display['note.' + k]; if (isObj(d) && str(d.displayName).trim()) return str(d.displayName).trim() } return '' }
   const props = [{ id: 'title', name: disp('file.name') || disp('file.basename') || tt('Name'), type: 'title' }], byKey = new Map([['file.name', props[0]], ['file.basename', props[0]]])
   const names = new Set([props[0].name])
-  D.aux = [] // 필터를 옮기려고 만든 열: 보기에서 숨긴다
+  D.aux = [] // Columns made to move filters: hidden in views
   const addProp = (key, name, type, aux = false) => {
     let nm = name, n = 2
     while (names.has(nm)) nm = name + ' ' + n++
@@ -748,7 +748,7 @@ function obsPlanProps(D, types, infoOf) {
     if (aux && !shown.includes(key)) D.aux.push(p.id)
     return p
   }
-  // 보기가 보여 주는 순서대로(값이 없는 열도 만든다), 그다음 나머지
+  // In view display order (valueless columns too), then rest
   const order = [...new Set([...shown.filter((k) => keys.has(k) || !/^(file|formula|this)\./.test(k)), ...keys.keys()])]
   for (const k of order) addProp(k, disp(k) || k, obsPropType(types[k], keys.get(k) || [], grouped.has(k)))
   const asks = (test) => viewers.some((B) => obsUses(B.global, test) || B.views.some((v) => obsUses(v.filter, test)))
@@ -775,7 +775,7 @@ function obsPlanProps(D, types, infoOf) {
   for (const nd of D.rows) {
     const info = infoOf(nd), vals = {}
     for (const [k, p] of byKey) {
-      if (p.type === 'title' || READONLY_TYPES.has(p.type)) continue // 시각 열은 페이지의 만든 · 고친 시각
+      if (p.type === 'title' || READONLY_TYPES.has(p.type)) continue // Time columns are page created · modified times
       const v = k === 'file.tags' ? info.tagNames : k === 'file.links' ? info.linkNames : k === 'file.folder' ? info.folder : k === 'file.path' ? info.path : info.props[k]
       const c = obsCellVal(p, v, T)
       if (c !== undefined) vals[p.id] = c
@@ -784,9 +784,9 @@ function obsPlanProps(D, types, infoOf) {
   }
 }
 const OBS_VIEW = { table: 'table', cards: 'gallery', list: 'list', kanban: 'board', board: 'board' }
-/** 시각(now · today · 파일 시각)에 기대는 식: 가져온 뒤에도 결과가 바뀌어 보기 필터로 남긴다 */
+/** Expression depending on time (now · today · file times): result changes after import too, stays as view filter */
 const obsTimely = (e) => obsUses(e, (x) => obsFileTime(x) || (x.t === 'call' && x.f.t === 'id' && (x.f.n === 'now' || x.f.n === 'today')))
-/** 베이스 B의 보기 하나 → offidia 보기(데이터베이스 D 위). self: this(넣은 자리의 노트). 옮기지 못한 것은 lost에 */
+/** One base B view → offidia view (above database D). self: this (inserted spot note). Unmovable in lost */
 function obsViewOf(B, bv, D, ctxOf, lost, self) {
   const raw = bv.raw, T = D.T, P = (x) => T.prop(str(x))
   let type = OBS_VIEW[str(raw.type)] || 'table'
@@ -800,7 +800,7 @@ function obsViewOf(B, bv, D, ctxOf, lost, self) {
     const ids = ['title', ...order.filter((x) => x.p).map((x) => x.p.id)]
     v.order = [...new Set(ids)]
     v.hidden = D.props.filter((p) => p.type !== 'title' && !ids.includes(p.id)).map((p) => p.id)
-  } else if (D.aux.length) v.hidden = D.aux.slice() // 필터를 위해 만든 열은 숨겨 둔다
+  } else if (D.aux.length) v.hidden = D.aux.slice() // Columns made for filters kept hidden
   for (const s of Array.isArray(raw.sort) ? raw.sort : []) {
     const p = isObj(s) && P(s.property)
     if (p) v.sorts.push({ prop: p.id, desc: /^desc/i.test(str(s.direction)) }); else lost.push(tt('Sort'))
@@ -815,7 +815,7 @@ function obsViewOf(B, bv, D, ctxOf, lost, self) {
   }
   if (isObj(raw.columnSize)) for (const [k, w] of Object.entries(raw.columnSize)) { const p = P(k); if (p && Number.isFinite(Number(w))) v.widths[p.id] = Math.round(Number(w)) }
   if (raw.image) lost.push(tt('card image'))
-  // 필터: 베이스 필터 + 보기 필터. 이 데이터베이스의 모든 행에 참인 조건(시각에 기대지 않는 것)은 뺀다
+  // Filters: base filter + view filter. Conditions true for all rows of this database (not time-dependent) removed
   const all = obsConj(obsAnd([B.global, bv.filter])).filter((c) => {
     if (obsTimely(c)) return true
     try { return !D.rows.every((nd) => obsTruthy(obsEval(c, ctxOf(B, nd, self)))) } catch { return true }
@@ -832,7 +832,7 @@ function obsViewOf(B, bv, D, ctxOf, lost, self) {
   }
   return v
 }
-/** 베이스 B의 보기들(데이터베이스 D 위). first: 맨 앞에 둘 보기 이름(임베드의 #보기), self: this */
+/** Base B views (above database D). first: view name first (embed #view), self: this */
 function obsViewsOf(B, D, ctxOf, R, first = '', self = B.self) {
   const list = first ? [...B.views.filter((v) => v.name === first), ...B.views.filter((v) => v.name !== first)] : B.views
   return list.map((bv) => {
@@ -841,15 +841,15 @@ function obsViewsOf(B, D, ctxOf, R, first = '', self = B.self) {
     return v
   })
 }
-/** 넣기: 계획대로 데이터베이스 속성 · 행 값 · 보기를 채우고, 베이스 자리(페이지 · 임베드 · ```base 블록)를 데이터베이스 블록으로 바꾼다.
- *  importApply가 페이지를 만들고 부모를 정한 뒤, 본문을 고치기 전에 부른다 */
+/** Insert: fill database properties · row values · views per plan, replace base spots (page · embed · ```base block) with database blocks.
+ *  Called after importApply makes pages and sets parents, before fixing bodies */
 function obsBasesApply(plan, R) {
   const { occs, dbs, ctxOf, notes } = plan
   const propsOf = (id) => { const D = dbs.find((x) => x.node.page.id === id); return D ? D.node.page.db.props : [] }
   const mention = (nd) => `<a href="#p/${nd.page.id}" data-page="${nd.page.id}">${escapeHtml(nd.page.title || tt('Untitled'))}</a>`
   for (const D of dbs) {
     for (const nd of D.rows) { nd.page.props = D.values.get(nd) || {}; nd.isRow = true }
-    if (D.snap) for (const c of D.rows) c.blocks = [newBlock('p', { html: escapeHtml(tt('Original:')) + ' ' + mention(c.src) })] // 사본 행: 원래 노트로
+    if (D.snap) for (const c of D.rows) c.blocks = [newBlock('p', { html: escapeHtml(tt('Original:')) + ' ' + mention(c.src) })] // Copy row: to original note
     const views = obsViewsOf(D.main, D, ctxOf, R, D.first, D.self)
     D.main.reported = true
     D.node.page.blocks = []
@@ -858,12 +858,12 @@ function obsBasesApply(plan, R) {
     R.rows += D.rows.length
   }
   const fail = (msg) => [newBlock('p', { html: escapeHtml(msg) })]
-  /** 베이스 자리 하나 → 블록들 */
+  /** One base spot → blocks */
   const blocksFor = (occ) => {
     if (occ.missing) return fail(tt('Obsidian base “{base}” was not found', { base: occ.missing }))
     const B = occ.B
     if (B.err) return fail(tt('Could not import Obsidian base “{base}”: {error}', { base: B.title, error: B.err }))
-    if (occ.show.own) return [{ id: uid('b'), type: 'database', db: occ.show.own.node.page.id }] // 노트 안의 인라인 데이터베이스
+    if (occ.show.own) return [{ id: uid('b'), type: 'database', db: occ.show.own.node.page.id }] // Inline database in note
     const Ds = occ.show.link, views = []
     for (const D of Ds) for (const v of obsViewsOf(B, D, ctxOf, R, occ.first, occ.self)) { if (Ds.length > 1) v.name += ' · ' + (D.node.page.title || tt('Database')); v.db = D.node.page.id; views.push(v) }
     B.reported = true

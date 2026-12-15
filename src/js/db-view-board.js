@@ -1,4 +1,4 @@
-// ---- 보드 ----------------------------------------------------------------------
+// ---- Board ----------------------------------------------------------------------
 function boardView(dbp, view, rows, edit) {
   const body = h('div', { class: 'db-body db-board' })
   const gp = propById(dbp, view.group)
@@ -7,8 +7,8 @@ function boardView(dbp, view, rows, edit) {
     return body
   }
   const sp = propById(dbp, view.subGroup)
-  const cols = buildGroups(gp, view.groupCfg || {}, rows, { none: true, emptyFirst: true }).filter((c) => !c.empty || c.rows.length || edit) // 노션처럼 "없음"이 맨 앞
-  const shown = visibleProps(dbp, view).filter((p) => p.type !== 'title' && (p.id !== gp.id || byStatusGroup(gp, view.groupCfg))) // 상태 그룹으로 묶으면 카드에 상태(옵션)를 보여 준다
+  const cols = buildGroups(gp, view.groupCfg || {}, rows, { none: true, emptyFirst: true }).filter((c) => !c.empty || c.rows.length || edit) // "None" first, like Notion
+  const shown = visibleProps(dbp, view).filter((p) => p.type !== 'title' && (p.id !== gp.id || byStatusGroup(gp, view.groupCfg))) // Grouping by status group shows the status (option) on cards
   const colHead = (c) => h('div', { class: 'db-col-h' }, groupLabel(gp, c, true), h('span', { class: 'cnt' }, groupCalcText(dbp, view, c.rows)))
   const colEl = (c, rs, lane) => {
     const col = h('div', { class: 'db-col', dataset: lane ? { col: c.key, sub: lane.key } : { col: c.key } }, !lane && colHead(c))
@@ -17,7 +17,7 @@ function boardView(dbp, view, rows, edit) {
     return col
   }
   if (!sp) { for (const c of cols) body.append(colEl(c, c.rows, null)); return body }
-  // 하위 그룹 = 가로 줄(swimlane): 열 머리글은 맨 위에 한 번, 줄마다 같은 열
+  // Subgroup = a horizontal lane (swimlane): column headers once at the top, the same columns per lane
   body.classList.add('lanes')
   body.append(h('div', { class: 'db-lane-cols hd' }, cols.map((c) => h('div', { class: 'db-col hd' }, colHead(c)))))
   for (const lane of buildGroups(sp, view.subGroupCfg || {}, rows)) {
@@ -28,7 +28,7 @@ function boardView(dbp, view, rows, edit) {
   }
   return body
 }
-/** 보드 칸 id → 그 칸에 놓인 행의 값(옵션 id). 그룹 칸('g:…')은 이미 그 그룹이면 그대로, 아니면 그룹의 첫 옵션. */
+/** Board column id -> value of the rows in that column (option id). A group column ('g:...') stays when already that group, else the group's first option. */
 function boardColValue(gp, colId, cur = null) {
   if (!colId) return null
   if (!colId.startsWith('g:')) return colId

@@ -30,8 +30,8 @@ function inferType(vals) {
   if (xs.length >= 3 && distinct.size <= Math.max(2, Math.min(20, Math.ceil(xs.length / 2))) && xs.every((v) => v.length <= 40)) return 'select'
   return 'text'
 }
-/** CSV 첫 줄은 속성 이름. "이름/Name/제목/Title" 열(없으면 첫 열)이 제목이 된다. 같은 이름의 속성이 있으면 거기에 넣는다.
- *  fresh: CSV로 새로 만든 표 — 제목 속성 이름도 CSV를 따른다. */
+/** The first CSV line holds property names. The "이름/Name/제목/Title" column (first column if none) becomes the title. An existing property of the same name receives it.
+ *  fresh: a table newly made from CSV -- the title property name also follows the CSV. */
 function importCsv(dbId, text, { fresh = false } = {}) {
   const table = parseCsv(text)
   if (table.length < 2) { toast(tt('No rows to import (the first line must contain property names)')); return 0 }
@@ -74,7 +74,7 @@ function csvOf(dbId, viewId) {
   const text = (r, p) => {
     const v = propVal(r, p), t = effType(p)
     if (t === 'checkbox') return v ? 'Yes' : 'No'
-    if (t === 'date') return str(v).replace('/', ' → ') // 기간은 "시작 → 끝" (가져올 때 다시 기간으로 읽는다)
+    if (t === 'date') return str(v).replace('/', ' → ') // A period is "start -> end" (read back as a period on import)
     if (t === 'number') return v == null ? '' : String(v) + (p.type === 'rollup' && str(p.calc).startsWith('percent') ? '%' : '')
     if (t === 'files') return v.map((f) => (f.src.startsWith('asset:') ? f.name : f.src)).join(', ')
     return valText(r, p)
@@ -100,10 +100,10 @@ function pickFile(accept, cb) {
   input.click()
 }
 
-// ---- 내보내기 (Markdown · HTML) ----------------------------------------------------------
+// ---- Export (Markdown . HTML) ----------------------------------------------------------
 function dbTable(dbp, lk = '') {
   const view = activeView(dbp, lk), props = visibleProps(dbp, view).filter((p) => p.type !== 'button'), rows = viewRows(dbp, view, '')
-  return { props, rows: subSeq(dbp, view, rows, true, { all: true }).map((s) => props.map((p) => (p.type === 'title' && s.depth ? '　'.repeat(s.depth - 1) + '└ ' : '') + valText(s.r, p))) } // 하위 항목은 들여 쓴다
+  return { props, rows: subSeq(dbp, view, rows, true, { all: true }).map((s) => props.map((p) => (p.type === 'title' && s.depth ? '　'.repeat(s.depth - 1) + '└ ' : '') + valText(s.r, p))) } // Subitems are indented
 }
 function dbToMarkdown(dbp, lk = '') {
   const { props, rows } = dbTable(dbp, lk)
@@ -114,7 +114,7 @@ function dbToHtml(dbp, lk = '') {
   const { props, rows } = dbTable(dbp, lk)
   return `<table><thead><tr>${props.map((p) => `<th>${escapeHtml(p.name)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${escapeHtml(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`
 }
-/** 검색 색인(Ctrl+P)에 보태는 행의 속성 글자: " 속성: 값 · 속성: 값" */
+/** Row property text added to the search index (Ctrl+P): " property: value . property: value" */
 function rowSearchText(page) {
   const dbp = page.parent && dbPageOf(page.parent)
   if (!dbp) return ''

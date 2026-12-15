@@ -1,4 +1,4 @@
-/* ---- 검색 필터 · 정렬 · 일치 강조 ---- */
+/* ---- Search filters · sorting · match highlighting ---- */
 .modal.search{width:min(680px,100%)}
 .search .sf{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;align-items:center}
 .search .sf select,.search .sf input,.search .sf button{width:auto;max-width:210px;font:inherit;font-size:13px;color:var(--muted);background:var(--side);border:1px solid var(--line);border-radius:6px;padding:3px 6px;outline:none;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

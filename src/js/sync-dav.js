@@ -1,48 +1,48 @@
 // ===================================================================
-// 서버 저장: 이 페이지를 내준 WebDAV 서버에, 이 파일 그 자리로 실시간 저장한다
+// Server storage: save in real time, in place in this file, to the WebDAV server that served this page
 // ===================================================================
-// offidia.html을 WebDAV 서버(Apache · nginx의 dav 모듈, Caddy, rclone serve webdav, dufs …)에 올려 두고 http(s)로 열면,
-// 편집 내용을 그 주소에 PUT으로 다시 쓴다. TiddlyWiki의 PUT saver와 같은 방식이다.
-// · 알아보기: 페이지 주소에 OPTIONS를 보내 DAV 머리글이 오면 쓸 수 있는 서버로 본다(davDetect).
-//   부팅 때는 인증 정보를 싣지 않고 묻는다. 그래야 브라우저 로그인 창이 뜨지 않는다. 401이 오면:
-//     페이지도 로그인해서 열었으면(HEAD도 401) 브라우저가 인증 정보를 이미 갖고 있으니, 실어서 다시 묻는다(창이 뜨지 않는다).
-//     페이지는 로그인 없이 열렸으면 지금 물을 때 로그인 창이 뜬다. 그래서 편집하려 할 때(interactive) 묻는다.
-// · 같은 출처라 CORS가 필요 없고, 로그인은 브라우저의 HTTP 인증이 맡는다. offidia는 아이디 · 비밀번호를 받지도 저장하지도 않는다.
-// · 저장 엔진(sync-file.js)은 그대로 쓴다. 클라우드처럼 "파일 핸들처럼 생긴 것"(davHandle)을 F.handle에 꽂는다.
-//     스탬프(rev)는 ETag다(없으면 Last-Modified). 정보는 HEAD, 읽기는 GET, 쓰기는 PUT으로 한다.
-//     쓰기는 If-Match: <마지막으로 본 ETag>를 붙인다. 그 사이 다른 곳에서 저장했으면 412 → ConflictError(기존 충돌 처리).
-// · 서버마다 다른 점을 견딘다:
-//     압축이 ETag를 바꾼다(Apache mod_deflate는 "…-gzip", nginx gzip은 W/"…"). 표시를 떼어 원래 ETag로 쓴다(davTag).
-//     그래도 버전이 그대로인데 412가 오면 그 서버는 If-Match를 맞추지 못한다. 그때부터는 쓰기 직전에 HEAD로 확인한다
-//     (Google Drive와 같은 방식이라 확인과 쓰기 사이의 짧은 틈은 남는다). ETag가 없는 서버도 그렇게 한다.
-//     PUT 응답에 ETag가 없으면 HEAD로 새 버전을 읽는다. 크기가 우리가 쓴 것과 다르면(다른 곳에서 곧바로 또 저장했다)
-//     버전을 "모름"(?…)으로 둔다. 다음 감시 · 쓰기가 서버의 내용을 다시 견준다.
-//     ETag도 Last-Modified도 주지 않는 서버에서는 다른 곳의 변경을 알아채지 못한다(마지막에 쓴 쪽이 남는다).
-// · 서버에 올리지 못한 변경은 클라우드처럼 이 브라우저의 임시본에도 남긴다(app-mode-save.js의 draftWanted).
-// · 상태 표시 메뉴에서 연결을 끊으면 이 주소에는 다음에 열 때도 저절로 잇지 않는다(localStorage offidia:dav-off:<경로>).
-//   연결 안내에서 다시 이으면 지운다.
+// When offidia.html is uploaded to a WebDAV server (Apache · nginx dav module, Caddy, rclone serve webdav, dufs …) and opened over http(s),
+// edits are written back to that address with PUT. Same approach as TiddlyWiki's PUT saver.
+// · Detection: send OPTIONS to the page address; if DAV headers come back, treat it as a writable server (davDetect).
+//   At boot, ask without credentials. That way no browser login prompt appears. On a 401:
+//     if the page itself was opened logged in (HEAD also 401), the browser already holds credentials, so ask again with them attached (no prompt).
+//     if the page was opened without login, asking now would pop a login prompt. So ask when editing is attempted (interactive).
+// · Same-origin, so no CORS is needed; the browser's HTTP authentication handles login. offidia never receives or stores a username · password.
+// · The storage engine (sync-file.js) is used as-is. As with cloud, a file-handle-like object (davHandle) is plugged into F.handle.
+//     The stamp (rev) is the ETag (Last-Modified if absent). Info via HEAD, reads via GET, writes via PUT.
+//     Writes attach If-Match: <last-seen ETag>. If saved elsewhere in between, 412 → ConflictError (existing conflict handling).
+// · Tolerates per-server differences:
+//     Compression changes the ETag (Apache mod_deflate "…-gzip", nginx gzip W/"…"). Strip the marker and use the original ETag (davTag).
+//     If a 412 still arrives with the version unchanged, that server does not honor If-Match. From then on, check with HEAD immediately before writing
+//     (like Google Drive, so a short gap remains between check and write). Servers without an ETag are handled the same way.
+//     If a PUT response has no ETag, read the new version with HEAD. If the size differs from what we wrote (someone saved again right away)
+//     leave the version "unknown" (?…). The next watch · write re-compares against the server's content.
+//     On a server giving neither ETag nor Last-Modified, changes elsewhere go unnoticed (the last writer wins).
+// · Changes that could not be uploaded also remain in this browser's draft, as with cloud (draftWanted in app-mode-save.js).
+// · Disconnecting from the status menu stops auto-reconnecting to this address on later opens too (localStorage offidia:dav-off:<경로>).
+//   Reconnecting via the connect guide clears it.
 const DAV_PAGE = /^https?:$/.test(location.protocol)
-// 저장 · 감시 간격(ms): 저장마다 파일 전체를 올리고 감시는 HEAD 한 번이라, 로컬보다 느긋하고 클라우드보다는 조금 빠르게 둔다
+// Save · watch intervals (ms): each save uploads the whole file and a watch is one HEAD, so slightly slower than local, a bit faster than cloud
 const DAV_PACE = { write: 800, max: 4000, again: 400, retry: 5000, poll: 3000 }
 const DAV_TIMEOUT = 20000, DAV_UPLOAD_TIMEOUT = 120000
-// state: '' 아직 모름(연결 실패면 다음에 다시 묻는다) · 'yes' 쓸 수 있음 · 'no' 아님 · 'auth' 로그인해야 알 수 있다
-// ifMatch: 이 서버가 If-Match를 제대로 맞추는가. 아니면 쓰기 직전에 확인한다
+// state: '' unknown yet (ask again next time on connection failure) · 'yes' writable · 'no' not writable · 'auth' knowable only after login
+// ifMatch: whether this server honors If-Match properly. Otherwise check immediately before writing
 const DAV = { state: '', ifMatch: true }
 const davUrl = () => location.origin + location.pathname
 const davOffKey = () => 'offidia:dav-off:' + location.pathname
 const davOff = () => !!lsGet(davOffKey(), false)
 const davSetOff = (on) => lsSet(davOffKey(), on ? true : null)
-/** 이 페이지를 서버에 저장할 수 있는 모양인가: http(s)로 열렸고, 주소가 파일을 가리키며(…/폴더/ 꼴이 아니다), 새 문서가 아니다 */
+/** Is this page in a shape that can be saved to the server: opened over http(s), the address points to a file (not …/folder/ form), and it is not a new document */
 const davEligible = () => DAV_PAGE && !!FILE_NAME && !S.detached
-/** 이 페이지를 내준 서버가 WebDAV 쓰기를 받는다(또는 로그인하면 받을 수도 있다): 잇기 입구가 서버판 연결 안내로 간다 */
+/** The server that served this page accepts WebDAV writes (or may after login): the connect entry goes to the server-version connect guide */
 const davMaybe = () => davEligible() && (DAV.state === 'yes' || DAV.state === 'auth')
 
-/** 이 페이지 주소로 요청한다. 브라우저의 인증 정보는 기본으로 싣는다(same-origin). 본문까지 읽어 돌려준다. 연결 실패는 NetworkError */
+/** Request this page's address. Browser credentials are attached by default (same-origin). Reads and returns the body too. Connection failure is NetworkError */
 async function davFetch(method, opt = {}, target) {
   const { timeout = DAV_TIMEOUT, credentials = 'same-origin', headers, body, as } = opt
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), timeout)
   try {
-    // GET은 다시 확인만 하고(no-cache) 브라우저 캐시의 같은 버전을 쓴다: 방금 연 페이지라면 304로 내려받지 않고 끝난다
+    // GET only re-checks (no-cache) and uses the same version from the browser cache: for a just-opened page it ends with 304 without downloading
     const requestHeaders = target?.authorization ? { ...headers, Authorization: target.authorization } : headers
     const r = await fetch(target?.url || davUrl(), { method, headers: requestHeaders, body,
       credentials: target ? 'omit' : credentials, redirect: target ? 'error' : 'follow',
@@ -52,12 +52,12 @@ async function davFetch(method, opt = {}, target) {
     throw cloudError('NetworkError', e && e.name === 'AbortError' ? tt("The server isn't responding (timed out)") : tt("Can't reach the server (check your network)"))
   } finally { clearTimeout(timer) }
 }
-/** ETag → 견주고 If-Match에 쓸 값. 압축이 붙인 표시를 뗀다: W/"x"(nginx gzip) → "x", "x-gzip" · "x;gzip"(Apache mod_deflate) → "x" */
+/** ETag → value to compare and use for If-Match. Strip compression markers: W/"x" (nginx gzip) → "x", "x-gzip" · "x;gzip" (Apache mod_deflate) → "x" */
 function davTag(v) {
   const s = str(v).trim().replace(/^W\//, '')
   return /^".*"$/.test(s) ? s.replace(/[-;](gzip|br|deflate|zstd)"$/, '"') : ''
 }
-/** 응답 머리글 → 파일 정보. rev: ETag, 없으면 Last-Modified(초 단위). size는 압축되지 않은 응답의 길이만 믿는다 */
+/** Response headers → file info. rev: ETag, else Last-Modified (second precision). size trusts only the uncompressed response length */
 function davMeta(hd, target) {
   const raw = hd.get('etag')?.trim() || ''
   const tag = target ? (/^"[^"]*"$/.test(raw) ? raw : '') : davTag(raw)
@@ -65,7 +65,7 @@ function davMeta(hd, target) {
   return { rev: tag || (modified ? 'm' + modified : ''), size: hd.get('content-encoding') ? 0 : +hd.get('content-length') || 0, modified }
 }
 const davConflict = () => cloudError('ConflictError', tt('The file on the server was changed elsewhere in the meantime'))
-/** 실패 응답 → 알맞은 오류(sync-file.js가 이름으로 나눠 다룬다) */
+/** Failure response → fitting error (sync-file.js distinguishes by name) */
 function davCheck(res, what) {
   if (res.ok) return res
   const s = res.status
@@ -83,7 +83,7 @@ async function davRead(target, as) {
   const res = davCheck(await davFetch('GET', { timeout: DAV_UPLOAD_TIMEOUT, as }, target), tt('Download', null, 'op'))
   return { text: res.body, ...davMeta(res.headers, target), size: utf8Len(res.body) }
 }
-/** 마지막으로 본 버전(rev)일 때만 쓴다. 그 사이 바뀌었으면 ConflictError. 돌려주는 값: 새 파일 정보 */
+/** Write only when the version is the last-seen one (rev). ConflictError if it changed in between. Returns: new file info */
 async function davWrite(data, rev, target) {
   const len = utf8Len(data)
   const put = (match) => davFetch('PUT', { timeout: DAV_UPLOAD_TIMEOUT, body: data,
@@ -108,14 +108,14 @@ async function davWrite(data, rev, target) {
     }
     return current
   }
-  // 쓰기 직전에 확인하는 길: ETag가 없거나(Last-Modified), 버전을 모르거나(?…), 서버가 If-Match를 맞추지 못한다
+  // Path that checks immediately before writing: no ETag (Last-Modified), unknown version (?…), or the server does not honor If-Match
   const precheck = async () => { if ((await davStat()).rev !== rev) throw davConflict() }
   let res
   if (rev && DAV.ifMatch && rev.startsWith('"')) {
     res = await put(rev)
     if (res.status === 412) {
-      await precheck() // 버전이 정말 바뀌었으면 여기서 ConflictError
-      DAV.ifMatch = false // 버전은 그대로인데 412: 이 서버는 If-Match를 맞추지 못한다. 이제부터는 쓰기 직전에 확인한다
+      await precheck() // If the version really changed, ConflictError here
+      DAV.ifMatch = false // 412 with the version unchanged: this server does not honor If-Match. From now on, check before writing
       res = await put(null)
     }
   } else {
@@ -126,15 +126,15 @@ async function davWrite(data, rev, target) {
   const tag = davTag(res.headers.get('etag'))
   if (tag) return { rev: tag, size: len, modified: Date.parse(res.headers.get('last-modified') || '') || Date.now() }
   const m = await davStat()
-  // 크기가 다르면 우리가 쓴 뒤 다른 곳에서 곧바로 또 저장했다: 버전을 "모름"으로 둬, 다음 감시 · 쓰기가 내용을 견주게 한다
+  // If the size differs, someone saved again right after us: leave the version "unknown", so the next watch · write re-compares the content
   return m.size && m.size !== len ? { ...m, rev: '?' + m.rev } : m
 }
 
-// ---- 서버 파일 = 파일 핸들처럼 생긴 것(sync-file.js · sync-connect.js가 쓰는 모양은 cloud-core.js의 cloudHandle과 같다) ----
+// ---- Server file = file-handle-like object (the shape used by sync-file.js · sync-connect.js matches cloudHandle in cloud-core.js) ----
 function davHandle(target, initial) {
   const hd = {
     kind: 'file', dav: true, davTarget: target?.url, name: target?.name || FILE_NAME, pace: DAV_PACE,
-    async queryPermission() { return 'granted' }, // 권한은 서버가 쓰기 요청마다 정한다(HTTP 인증)
+    async queryPermission() { return 'granted' }, // Permissions are decided by the server on each write request (HTTP authentication)
     async requestPermission() { return 'granted' },
     async getFile() {
       const cached = initial
@@ -147,7 +147,7 @@ function davHandle(target, initial) {
         return as === 'blob' ? cached.text : cached.text.text()
       }
       const file = { name: hd.name, size: m.size, lastModified: m.modified, rev: m.rev,
-        // 내려받은 응답의 버전으로 스탬프를 맞춘다(정보를 본 뒤 내려받기 전에 또 바뀌었을 수 있다)
+        // Stamp it with the downloaded response's version (it may have changed again after the info was read, before downloading)
         text: () => read(), blob: () => read('blob') }
       return file
     },
@@ -174,7 +174,7 @@ async function davConnectAddress() {
     onOpen: () => address.focus() })) return false
   try {
     let url
-    try { url = new URL(address.value.trim()) } catch { /* 아래에서 주소 오류 안내 */ }
+    try { url = new URL(address.value.trim()) } catch { /* Address-error guidance below */ }
     if (!url || url.protocol !== 'https:' || url.username || url.password || url.hash || url.pathname.endsWith('/')) {
       throw new Error(tt('Enter an HTTPS document URL without user credentials or a fragment.'))
     }
@@ -203,10 +203,10 @@ async function davConnectAddress() {
   } finally { password.value = '' }
 }
 
-// ---- 알아보기 · 잇기 ----------------------------------------------------------------
+// ---- Detection · Connecting ----------------------------------------------------------------
 /**
- * 이 페이지를 내준 서버가 WebDAV 쓰기를 받는지 알아본다. 한 번 정해지면 기억한다.
- * interactive가 아니면 브라우저 로그인 창이 뜰 수 있는 요청은 보내지 않는다(머리 주석).
+ * Check whether the server that served this page accepts WebDAV writes. Once decided, it is remembered.
+ * Unless interactive, send no request that could pop a browser login prompt (see header comment).
  */
 async function davDetect(interactive) {
   if (!davEligible() || DAV.state === 'no') return false
@@ -219,19 +219,19 @@ async function davDetect(interactive) {
       res = await davFetch('OPTIONS')
     }
     DAV.state = res.ok && str(res.headers.get('dav')).trim() ? 'yes' : res.status === 401 ? 'auth' : 'no'
-  } catch { /* 연결 실패: 정하지 않고 다음에 다시 묻는다 */ }
+  } catch { /* Connection failed: leave undecided and ask again next time */ }
   return DAV.state === 'yes'
 }
 /**
- * 서버의 이 파일을 저장 대상으로 삼는다. 이 페이지 자신의 파일이라 서버 쪽이 더 새로우면(그 사이 다른 곳에서 저장했다)
- * 저장 안 된 변경이 없을 때 묻지 않고 불러온다(adopt의 trusted). 잇고 나면 연결을 끊어 둔 표시(davOff)를 지운다.
+ * Make this server file the save target. Since it is this page's own file, if the server side is newer (saved elsewhere in between)
+ * and there are no unsaved changes, load it without asking (adopt's trusted). After connecting, clear the disconnected marker (davOff).
  */
 async function davConnect(interactive) {
   const ok = await adopt(davHandle(), interactive, true)
   if (ok) davSetOff(false)
   return ok
 }
-/** 연결 안내(서버판): 이 페이지를 내준 서버에 잇는다. why · 돌려주는 값은 connectFlow와 같다 */
+/** Connect guide (server version): connect to the server that served this page. why · return value are as in connectFlow */
 async function davConnectFlow(why = 'connect') {
   const alt = connectAlt(why), linked = !!cloudLink()
   const v = await modal({ title: tt('Save to the server in real time'), body: h('div', { class: 'x-form sc-form' },
@@ -240,8 +240,8 @@ async function davConnectFlow(why = 'connect') {
       { host: escapeHtml(location.host), name: escapeHtml(FILE_NAME) }) }),
     h('p', { class: 'x-note' }, tt('If the server requires a sign-in, your browser will ask for a username and password. offidia never receives or stores your sign-in details.')),
     alt && h('p', { class: 'x-note' }, alt.note),
-    connectImportNote()), // 다른 파일을 열려는 사람은 가져오기로(sync-connect.js connectFlow와 같다)
-  // 이어 둔 클라우드 파일이 있으면 그 파일에 다시 잇는 것이 기본(sync-connect.js connectFlow와 같다)
+    connectImportNote()), // Those wanting to open another file go to Import (as in connectFlow in sync-connect.js)
+  // If a cloud file is linked, reconnecting to it is the default (as in connectFlow in sync-connect.js)
   actions: [{ label: tt('Cancel'), value: null }, alt, ...(linked ? [{ label: tt('Connect to server'), value: 'dav' }, connectCloudAction(true)]
     : [connectCloudAction(), { label: tt('Connect to server'), value: 'dav', primary: true }])].filter(Boolean),
   onOpen: connectModalOpen })

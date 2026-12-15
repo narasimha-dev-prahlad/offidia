@@ -1,4 +1,4 @@
-/* 필터 묶음 · 그룹 · 계산 */
+/* Filter sets · groups · calculations */
 .db-chip.grp{display:inline-flex;align-items:center;gap:5px;background:var(--sel);border-color:transparent}
 .db-chip.grp svg{width:12px;height:12px}
 .dbpop.fwide{width:min(736px,calc(100vw - 16px));min-width:0;max-width:none}

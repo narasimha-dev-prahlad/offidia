@@ -1,4 +1,4 @@
-// ---- 행 추가·삭제·복제·순서 ------------------------------------------------------------
+// ---- Adding, deleting, duplicating and ordering rows ------------------------------------------------------------
 function insertRowPage(dbId, row, afterId = null, options) {
   const pages = S.doc.pages
   let at
@@ -8,8 +8,8 @@ function insertRowPage(dbId, row, afterId = null, options) {
   const dbp = dbPageOf(dbId)
   if (dbp) afterRowInsert(dbp, row, options)
 }
-/** 새 행. 보기의 단순 필터(같음·포함·체크됨)는 값으로 채워 새 행이 바로 보이게 한다.
- *  preset: 반드시 넣을 값(누른 그룹·날짜). soft: 템플릿·필터가 정하지 않았을 때만 넣을 값(보기의 기본 날짜). */
+/** New row. A view's simple filters (equals, contains, checked) are filled in as values so the new row shows immediately.
+ *  preset: values that must be set (clicked group, date). soft: values used only when neither template nor filter set them (the view's default date). */
 function addRow(dbId, viewId, { preset = {}, soft = null, edit = false, open = false, tpl = null } = {}) {
   const dbp = dbPageOf(dbId), view = viewOf(dbId, viewId)
   if (!dbp) return null
@@ -20,11 +20,11 @@ function addRow(dbId, viewId, { preset = {}, soft = null, edit = false, open = f
   if (soft) for (const [k, v] of Object.entries(soft)) if (row.props[k] == null) row.props[k] = v
   if (DBUI.query.get(dbId)) { DBUI.query.delete(dbId) }
   dbCommit(() => { insertRowPage(dbId, row); autoOnAdd(dbId, row) })
-  // 표는 새 행의 제목 칸을, 칸이 없는 보기(보드·갤러리·목록)는 새 행 페이지를 연다
+  // A table opens the new row's title cell; views without cells (board, gallery, list) open the new row page
   if (open || (edit && !startCellEdit(dbId, row.id, 'title'))) openRow(row.id, { dbId, viewId, focusTitle: true })
   return row
 }
-/** 보기의 단순 필터(같음·포함·체크됨)를 행의 값으로 채운다: 새로 들어온 행이 그 보기에 바로 보이게. "또는"으로 묶인 조건은 채우지 않는다. */
+/** Fill a view's simple filters (equals, contains, checked) into row values: so a newly added row shows in that view at once. Conditions joined by "or" are not filled. */
 function fillRowFromFilters(dbp, view, row) {
   for (const f of view ? filterAndConds(view) : []) {
     const p = propById(dbp, f.prop)
@@ -36,7 +36,7 @@ function fillRowFromFilters(dbp, view, row) {
     else if ((f.op === 'is' || f.op === 'contains') && (p.type === 'text' || p.type === 'url' || p.type === 'email' || p.type === 'phone')) row.props[p.id] = String(f.value)
   }
 }
-/** 보기 막대에서 만드는 새 행의 맥락 기본값: 캘린더·타임라인은 오늘 날짜(그래야 그 보기에 바로 보인다). */
+/** Context defaults for a row created from the view bar: calendar and timeline use today's date (so it shows in that view immediately). */
 function barPreset(dbId, viewId) {
   const dbp = dbPageOf(dbId), view = viewOf(dbId, viewId)
   const dp = dbp && view && (view.type === 'calendar' || view.type === 'timeline') ? propById(dbp, view.date) : null
@@ -49,15 +49,15 @@ function newRowFromBar(dbId, viewId) {
   return addRow(dbId, viewId, { edit: true })
 }
 function deleteRow(rowId) {
-  trashRows([rowId]) // 행도 휴지통으로
+  trashRows([rowId]) // Rows go to the trash too
 }
 function duplicateRow(rowId) {
   if (!pageById(rowId)) return
   dbCommit(() => dupRowTree(rowId))
 }
-/** 행을 복제한다(commit 안에서). 하위 항목이 켜져 있으면 자손 행도 함께 복제해 사본 아래에 같은 모양으로 잇는다(노션과 같다).
- *  사본은 저마다 원본 바로 뒤에 놓인다. 같이 복제된 행끼리의 관계(상위·하위·종속성)는 사본끼리 잇고, 그 밖의 관계는 원본과 같은 행을 가리킨다.
- *  반환: 맨 위 사본의 id(없으면 null). */
+/** Duplicate a row (inside a commit). With subitems on, descendant rows are duplicated too and joined under the copy in the same shape (like Notion).
+ *  Each copy sits right behind its original. Relations among duplicated rows (parent, subitem, dependency) link copy to copy; other relations point at the same rows as the original.
+ *  Returns: id of the top-level copy (null if none). */
 function dupRowTree(rowId) {
   const src = pageById(rowId), dbp = src && dbPageOf(src.parent)
   if (!src) return null
@@ -72,11 +72,11 @@ function dupRowTree(rowId) {
     return c
   })
   if (!dbp || copies.length === 1) { insertRowPage(src.parent, copies[0], rowId, { fillDefaults: false }); return copies[0].id }
-  // 서로를 가리키므로 먼저 모두 문서에 넣고, 그다음에 번호·양방향 관계를 맞춘다
+  // They reference each other, so insert everything into the document first, then fix numbers and bidirectional relations
   srcs.forEach((p, i) => { S.doc.pages.splice(S.doc.pages.indexOf(p) + 1, 0, copies[i]) })
   dbCacheClear()
   for (const c of copies) afterRowInsert(dbp, c, { fillDefaults: false })
-  for (const v of dbAllViews(dbp)) if (Array.isArray(v.subOpen)) { const add = v.subOpen.filter((id) => idMap.has(id)).map((id) => idMap.get(id)); if (add.length) v.subOpen = [...v.subOpen, ...add] } // 펼침 상태도 사본에
+  for (const v of dbAllViews(dbp)) if (Array.isArray(v.subOpen)) { const add = v.subOpen.filter((id) => idMap.has(id)).map((id) => idMap.get(id)); if (add.length) v.subOpen = [...v.subOpen, ...add] } // Expansion state carried to copies too
   return copies[0].id
 }
 function moveRowPage(rowId, refId, after) {

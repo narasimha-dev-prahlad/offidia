@@ -1,4 +1,4 @@
-/* ---- 페이지 모양: 커버 · 이미지 아이콘 · 글꼴 · 작은 텍스트 · 전체 너비 · 잠금 ---- */
+/* ---- Page look: cover · image icon · font · small text · full width · lock ---- */
 @media screen{.main .scroller > .page,.main .scroller > .page-cover{zoom:var(--viewer-zoom,1)}}
 .menu .viewer-zoom-control{display:grid;grid-template-columns:22px auto minmax(42px,1fr) 4ch;align-items:center;gap:8px;box-sizing:border-box;block-size:var(--menu-row-size);margin:0 6px;padding:4px 12px;border-radius:7px}
 .viewer-zoom-control.active{background:var(--hover)}
@@ -15,7 +15,7 @@
 .tnode .ti .icon-img,.menu .item .ic .icon-img{width:18px;height:18px;vertical-align:middle}
 .blk[data-type=callout] .c-icon .icon-img{width:22px;height:22px;vertical-align:-4px}
 .txt a.mention.img-icon::before{content:'';width:1.1em;height:1.1em;background:var(--mi) center/cover no-repeat;border-radius:3px;vertical-align:-.18em}
-/* 이모지 그림(Twemoji, twemoji.js): 글자 이모지와 같은 자리 · 크기. 푸는 동안의 자리표시와 멘션 글자는 잠깐 숨긴다 */
+/* Emoji image (Twemoji, twemoji.js): same place · size as a text emoji. The placeholder and mention text are briefly hidden while it resolves */
 .emo{display:inline-block;width:1em;height:1em;vertical-align:-.14em;user-select:none;-webkit-user-drag:none}
 .page-icon .emo{display:block}
 .tnode .ti .emo,.menu .item .ic .emo{width:18px;height:18px;vertical-align:middle}
@@ -23,7 +23,7 @@
 .emo-wait{opacity:0}
 .emo-loading .txt a.mention:not(.img-icon)::before{opacity:0}
 .txt a.mention.emo-icon::before{width:1.05em;height:1.05em;background-size:contain;border-radius:0}
-/* 선 아이콘(page-icons.js, 'icon:이름:색'): 이모지 그림과 같은 자리 · 크기. 색은 글자 색 이름, 없으면 기본 색. 큰 자리에서는 선을 가늘게 */
+/* Line icon (page-icons.js, 'icon:name:color'): same place · size as an emoji image. Color is a text color name, default if absent. Thinner lines at large sizes */
 :root{--pgi-def:#55534e}
 @media (prefers-color-scheme:dark){:root{--pgi-def:#c8c6c1}}
 .pgi,.pgi-wait{display:inline-block;width:1em;height:1em;vertical-align:-.14em;flex:none}

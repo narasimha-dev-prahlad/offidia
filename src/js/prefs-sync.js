@@ -1,14 +1,14 @@
-// ---- 환경설정 미러: localStorage 전체를 MongoDB prefs와 동기화 -----------------
-// lsGet/lsSet API는 그대로 두고(동기 호출 100곳 이상), 서버 값을 부팅 때 미러에 심고,
-// 쓰는 값을 디바운스해 서버에 패치한다. 비밀 키는 제외하거나 벗겨서 보낸다.
+// ---- Preferences mirror: sync all of localStorage with MongoDB prefs -----------------
+// Keep the lsGet/lsSet API as-is (100+ synchronous call sites), seed the mirror with server values at boot,
+// and debounce written values into a patch to the server. Secret keys are excluded or stripped before sending.
 const PREFS = { pending: {}, timer: 0, seeding: false }
 const PREFS_EXCLUDE = [
   (k) => k.startsWith('offidia:cloud-'),
   (k) => k.startsWith('offidia:draft:'),
-  (k) => k.startsWith('offidia:ai-chats:'), // 채팅은 chats 컬렉션 전용 (sync-mongo.js)
+  (k) => k.startsWith('offidia:ai-chats:'), // Chats are stored only in the chats collection (sync-mongo.js)
   (k) => k === 'offidia:notion',
   (k) => k === 'offidia:server-token',
-  (k) => k === 'offidia:last-doc', // 이 브라우저에서 마지막으로 연 노트북: 기기마다 다름
+  (k) => k === 'offidia:last-doc', // The notebook last opened in this browser: differs per device
 ]
 const prefsSyncable = (k) => !PREFS_EXCLUDE.some((f) => f(k))
 function prefsStrip(key, v) {
@@ -52,7 +52,7 @@ async function prefsSeed(docId) {
             lsSet(k, merged)
           } else lsSet(k, v)
         }
-      } catch { /* 그 범위 설정은 로컬 유지 */ }
+      } catch { /* Keep that scope's settings local */ }
     }
   } finally { PREFS.seeding = false }
 }

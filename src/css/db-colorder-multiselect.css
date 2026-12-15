@@ -1,4 +1,4 @@
-/* 열 순서 끌기 · 여러 행 선택 */
+/* Dragging column order · selecting multiple rows */
 .dbpop .ptog .grip{color:var(--faint);cursor:grab;font-size:12px;letter-spacing:-2px;padding:0 4px 0 0;user-select:none;touch-action:none}
 .dbpop .ptog.dragging{opacity:.5}
 .dbpop .ptog.drop-before{box-shadow:0 -2px 0 var(--accent)}

@@ -1,4 +1,4 @@
-/* ---- AI 프로바이더 설정 (ai-providers.js) ---- */
+/* ---- AI provider settings (ai-providers.js) ---- */
 .modal.ai-modal{width:min(560px,100%);max-height:88vh;display:flex;flex-direction:column}
 .modal.ai-modal .ai-form{overflow-y:auto;min-height:0}
 .modal.ai-modal .acts{flex:none}
@@ -29,7 +29,7 @@
 .ai-msg.ok{color:var(--ok)}
 .ai-msg.err{color:var(--danger)}
 .ai-msg.warn{color:var(--warn)}
-/* 모델이 도구를 쓰는지(모델 칸 아래 한 줄) */
+/* Whether the model uses tools (one line below the model field) */
 .ai-cap{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px;margin-top:-2px;font-size:12.5px;line-height:1.4;color:var(--muted)}
 .ai-cap .icn{width:14px;height:14px;flex:none}
 .ai-cap[data-tools="yes"]{color:var(--ok)}

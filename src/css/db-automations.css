@@ -1,4 +1,4 @@
-/* 데이터베이스 자동화: 막대의 ⚡ 단추, 목록 · 편집 팝오버 */
+/* Database automations: the ⚡ button on the bar, list · edit popovers */
 .db-tools .db-auto{border:0;background:none;color:var(--faint);border-radius:4px;padding:2px 6px;cursor:pointer;font-size:13px;white-space:nowrap}
 .db-tools .db-auto:hover{background:var(--hover);color:var(--fg)}
 .db-tools .db-auto.on{color:var(--accent)}

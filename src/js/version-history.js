@@ -1,25 +1,25 @@
-// ---- 버전 기록 ------------------------------------------------------------------
-// 자동 스냅샷: 편집이 이어지면 첫 변경 뒤 HIST_EVERY마다, 그리고 페이지를 떠나거나 편집을 마치거나 탭을 가릴 때 — 마지막
-// 버전과 내용이 다를 때만. 세션에서 페이지를 처음 고칠 때는 고치기 전 모습도(마지막 버전과 다르면) 남긴다.
-// 데이터베이스 페이지(행 목록)는 대상이 아니다. 행 페이지는 보통 페이지처럼 기록된다(속성 값 포함).
-// 스냅샷은 실행 취소 스택과 무관하게 쌓이고(quietTouch), 자산은 다시 담지 않고 asset:키로 가리킨다.
-const HIST_MAX = 50 // 페이지당 최대 개수
+// ---- Version history ------------------------------------------------------------------
+// Automatic snapshots: while editing continues, every HIST_EVERY after the first change, and when leaving the page, finishing editing, or hiding the tab — only when different from the last
+// version's content. The first time a page is edited in a session, also keep its pre-edit appearance (if different from the last version).
+// Database pages (row lists) are not recorded. Row pages are recorded like normal pages (including property values).
+// Snapshots accumulate independently of the undo stack (quietTouch), and assets are referenced by asset: key instead of being re-embedded.
+const HIST_MAX = 50 // Maximum per page
 const HIST_EVERY = 10 * 60 * 1000
-// 용량 상한(글자 수로 어림): 스냅샷은 페이지 전체를 담으므로 큰 페이지를 오래 고치면 파일이 페이지 크기 × 개수만큼 커진다.
-const HIST_PAGE_BYTES = 1.5e6 // 페이지 하나의 기록
-const HIST_ALL_BYTES = 6e6 // 문서 전체의 기록
-const HIST_SIZE = new WeakMap() // 스냅샷은 고치지 않고 새로 만들므로 크기를 기억해 둔다
+// Size cap (estimated in characters): a snapshot holds the whole page, so editing a large page for long grows the file by page size × count.
+const HIST_PAGE_BYTES = 1.5e6 // History of one page
+const HIST_ALL_BYTES = 6e6 // History of the whole document
+const HIST_SIZE = new WeakMap() // Snapshots are rebuilt rather than mutated, so remember their sizes
 const snapSize = (s) => { let n = HIST_SIZE.get(s); if (n == null) { n = s.bytes || JSON.stringify(s).length; HIST_SIZE.set(s, n) } return n }
-const HIST_KINDS = { auto: tt('Auto-saved'), manual: tt('Saved manually'), restore: tt('Before restore'), conflict: tt('conflict copy') } // 키(kind)만 문서에 저장되고 값은 화면 글
-const H = { open: null, dirty: new Map() } // open: 지금 연 페이지의 { id, key, at, used } · dirty: 페이지 id → 타이머
+const HIST_KINDS = { auto: tt('Auto-saved'), manual: tt('Saved manually'), restore: tt('Before restore'), conflict: tt('conflict copy') } // Only the kind key is stored in the document; the value is display text
+const H = { open: null, dirty: new Map() } // open: { id, key, at, used } of the currently open page · dirty: page id → timer
 const histKey = (p) => JSON.stringify([p.title || '', p.icon || '', p.blocks || [], p.props || null])
 const histHashOf = (state) => String(cyrb53(histKey(state)))
 const histOf = (pageId) => historyOf().filter((s) => s.page === pageId)
-const histPage = (id) => { const p = pageById(id); return p && !p.db && !tplEditIds().has(p.id) ? p : null } // DB 페이지와 템플릿 편집용 페이지는 기록하지 않는다
+const histPage = (id) => { const p = pageById(id); return p && !p.db && !tplEditIds().has(p.id) ? p : null } // DB pages and template-editing pages are not recorded
 const histBytes = () => histForSave(S.doc).reduce((t, s) => t + snapSize(s), 0)
 const blankState = (st) => !st.title && (st.blocks || []).every((b) => b.type === 'p' && !b.html)
-/** 솎아내기: 하루가 지난 자동 버전은 날마다 하나, 30일이 지난 것은 주마다 하나만 남긴다. 그래도 개수(HIST_MAX)나 용량(HIST_PAGE_BYTES)이
- *  넘치면 오래된 것부터(직접 저장한 것은 나중에, 가장 최근 둘은 남긴다). 문서 전체 용량(HIST_ALL_BYTES)이 넘치면 다른 페이지의 오래된 것도 지운다. */
+/** Thinning: keep one automatic version per day after a day, and one per week after 30 days. If the count (HIST_MAX) or size (HIST_PAGE_BYTES) still
+ *  overflows, drop oldest first (manually saved ones later; keep the two most recent). If the whole-document size (HIST_ALL_BYTES) overflows, also drop old versions of other pages. */
 function thinHistory(list, pageId) {
   const mine = list.filter((s) => s.page === pageId)
   const now = Date.now(), DAY = 864e5, drop = new Set(), seen = new Set()
@@ -40,7 +40,7 @@ function thinHistory(list, pageId) {
   let out = drop.size ? list.filter((s) => !drop.has(s)) : list
   let all = out.reduce((a, s) => a + snapSize(s), 0)
   if (all > HIST_ALL_BYTES) {
-    const last = new Map() // 페이지마다 가장 최근 것은 남긴다
+    const last = new Map() // Keep the most recent version per page
     for (const s of out) last.set(s.page, s)
     const gone = new Set()
     for (const pick of [(s) => s.kind !== 'manual', () => true]) {
@@ -54,13 +54,13 @@ function thinHistory(list, pageId) {
   }
   return out
 }
-/** 스냅샷 하나를 쌓는다(저장 예약은 부르는 쪽이). 마지막 버전과 같으면 쌓지 않고 null. */
+/** Stack one snapshot (the caller schedules the save). If identical to the last version, stack nothing and return null. */
 function pushSnapshot(pageId, kind, state, at = nowIso()) {
   const mine = histOf(pageId), last = mine[mine.length - 1]
   const same = last && (last.blocks ? histKey(last) === histKey(state) : last.histHash === histHashOf(state))
   if (same) {
     if (kind !== 'manual' || last.kind === 'manual') return null
-    const up = { ...last, kind: 'manual' } // 같은 내용을 직접 저장: 솎아내지 않게 표시만 바꾼다
+    const up = { ...last, kind: 'manual' } // Manual save of identical content: only change the marker so it is not thinned out
     setExtra('history', historyOf().map((s) => (s === last ? up : s)))
     mongoPostVersion(up)
     return up
@@ -89,7 +89,7 @@ function dropSnapshots(pred) {
   quietTouch()
   return true
 }
-/** 밀린 자동 스냅샷을 지금 남긴다. */
+/** Take the pending automatic snapshot now. */
 function histFlush(pageId) {
   if (!H.dirty.has(pageId)) return
   clearTimeout(H.dirty.get(pageId))
@@ -97,8 +97,8 @@ function histFlush(pageId) {
   const p = histPage(pageId)
   if (p && !blankState(p)) addSnapshot(p, 'auto')
 }
-const histFlushSoon = (pageId) => setTimeout(() => histFlush(pageId), 0) // 그리는 도중에는 문서를 건드리지 않는다
-/** renderPage 때마다: 페이지가 바뀌었으면 떠난 페이지의 스냅샷을 남기고, 새로 연 페이지의 고치기 전 모습을 기억한다. */
+const histFlushSoon = (pageId) => setTimeout(() => histFlush(pageId), 0) // Never touch the document mid-render
+/** On every renderPage: if the page changed, snapshot the page being left, and remember the pre-edit appearance of the newly opened page. */
 function histOnOpen(p) {
   const id = isLivePage(p) && !p.db ? p.id : null
   if (H.open && H.open.id === id) { if (id && !H.open.used) H.open.key = histKey(p) }
@@ -109,7 +109,7 @@ function histOnOpen(p) {
   }
   if (S.mode !== 'edit') for (const k of [...H.dirty.keys()]) histFlushSoon(k)
 }
-/** 변경이 있을 때마다(changeHooks) */
+/** Whenever there is a change (changeHooks) */
 function histOnChange() {
   const p = histPage(S.pageId)
   if (S.mode !== 'edit' || !p) return
@@ -120,7 +120,7 @@ function histOnChange() {
       const [title, icon, blocks, props] = JSON.parse(o.key)
       const before = { title, icon, blocks, props: props || undefined }
       if (!blankState(before)) pushSnapshot(p.id, 'auto', before, o.at)
-    } catch { /* 무시 */ }
+    } catch { /* ignore */ }
   }
   if (!H.dirty.has(p.id)) H.dirty.set(p.id, setTimeout(() => histFlush(p.id), HIST_EVERY))
 }
@@ -135,7 +135,7 @@ function saveVersionNow(pageId = S.pageId) {
   toast(snap ? tt('Saved the current version') : tt('Same as the last saved version'))
   return snap || histOf(p.id).pop() || null
 }
-/** 이 버전으로 복원(실행 취소 가능). 복원 전의 지금 상태도 버전으로 남긴다. */
+/** Restore to this version (undoable). The current pre-restore state is also kept as a version. */
 async function restoreVersion(snapId) {
   const found = historyOf().find((x) => x.id === snapId)
   const s = found ? await mongoEnsureSnapBlocks(found) : null, p = s && histPage(s.page)
@@ -143,10 +143,10 @@ async function restoreVersion(snapId) {
   if (pageLocked(p)) { toast(tt('This note is locked. Unlock it to restore.')); return false }
   endRun()
   if (!blankState(p) && pushSnapshot(p.id, 'restore', p)) quietTouch()
-  const taken = new Set() // 그사이 다른 페이지로 옮겨 간 블록과 id가 겹치지 않게
+  const taken = new Set() // so ids do not collide with blocks moved to other pages in the meantime
   for (const q of S.doc.pages) { taken.add(q.id); if (q !== p) for (const b of q.blocks) taken.add(b.id) }
   const blocks = cloneJson(s.blocks).map((b) => (taken.has(b.id) ? { ...b, id: uid('b') } : b))
-  // 동기화 블록: 다른 페이지에도 자리가 있는 묶음은 지금 내용을 그대로 둔다(옛 내용이 다른 페이지까지 번지지 않게)
+  // Synced blocks: a group that also lives on other pages keeps its current content (so old content does not spread to other pages)
   const st = syncState(S.doc), holder = { blocks }
   for (const head of blocks.filter((b) => b.type === 'synced')) {
     const canon = st.canon.get(head.sync)
@@ -163,7 +163,7 @@ async function restoreVersion(snapId) {
   toast(tt('Restored the version from {when}. Press Ctrl+Z to undo.', { when: fmtWhen(s.at) }), 4000)
   return true
 }
-/** 버전 복원: 행의 속성 값을 옛 값으로. 지금 없는 속성의 값은 버리고, ID 번호는 지금 것을 지키고, 관계형은 상대 쪽(양방향)도 함께 맞춘다. */
+/** Version restore: row property values go back to their old values. Values for properties that no longer exist are dropped, ID numbers keep their current ones, and relation values are synced on the other side too (both directions). */
 function restoreRowProps(row, old) {
   const d = dbPageOf(row.parent)
   if (!d) { row.props = old; return }
@@ -179,8 +179,8 @@ function restoreRowProps(row, old) {
 }
 const blockSig = (b) => JSON.stringify({ ...b, open: undefined })
 /**
- * 옛 버전과 지금을 블록 단위로 견준다. 반환: [{ b, d }] — 옛 버전의 순서에 지금만 있는 블록을 끼워 넣은 목록.
- * d: '' 같음 · 'chg' 내용이 다름 · 'add' 옛 버전에만 있음(그 뒤 삭제됨 — 복원하면 되살아난다) · 'del' 지금만 있음(그 뒤 추가됨 — 복원하면 사라진다)
+ * Compare an old version with the current one block by block. Returns: [{ b, d }] — the old version's order with current-only blocks inserted.
+ * d: '' same · 'chg' content differs · 'add' only in the old version (deleted since — restoring revives it) · 'del' only in the current version (added since — restoring removes it)
  */
 function diffBlocks(oldList, curList) {
   const cur = new Map(curList.map((b, i) => [b.id, i])), old = new Set(oldList.map((b) => b.id))
@@ -201,7 +201,7 @@ function openHistory(pageId = S.pageId) {
   const p = histPage(pageId)
   if (!p) { toast(isTrashView() ? tt('This note is in the trash. Restore it to see its version history.') : tt("Database notes don't support version history (row notes do)")); return }
   if ($('.modal.xp.wide')) return
-  if (S.mode === 'edit') { endRun(); histFlush(p.id) } // 지금까지 고친 것을 먼저 버전으로
+  if (S.mode === 'edit') { endRun(); histFlush(p.id) } // Snapshot edits so far as a version first
   const P = openPanel(tt('🕘 Version history — {title}', { title: titleOf(p) }), 'wide')
   let sel = null, showDiff = true
   const listEl = h('div', { class: 'hist-list' }), view = h('div', { class: 'hist-view' }), foot = h('div', { class: 'xp-bar hist-foot' })

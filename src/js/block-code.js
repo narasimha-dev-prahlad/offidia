@@ -1,8 +1,8 @@
-// ---- 코드 블록: 줄 바꿈 · 캡션 · 복사 ---------------------------------------------------
-// 모델: b.wrap(true면 긴 줄을 접어 보여 줌, 블록마다 저장) · b.caption(인라인 서식 HTML, 없으면 필드 없음).
-// 도구(복사 · 캡션 · 줄 바꿈)는 블록 오른쪽 위에 둔다 — 왼쪽 위는 언어 이름과 Mermaid 보기 전환이 쓴다.
-const codeCapOpen = new Set() // 빈 캡션 칸을 열어 둔 블록(화면 상태. 글자를 넣기 전에는 문서에 남기지 않는다)
-/** 코드와 이미지 블록에 더한 속성을 정규화한다(없던 문서는 그대로 읽힌다). */
+// ---- Code block: wrap · caption · copy ---------------------------------------------------
+// Model: b.wrap (true folds long lines on screen, saved per block) · b.caption (inline-format HTML, field absent if none).
+// Tools (copy · caption · wrap) sit top-right of block — top-left is language name and Mermaid view toggle.
+const codeCapOpen = new Set() // Block with empty caption field opened (screen state; not saved to document until text entered)
+/** Normalize properties added to code and image blocks (documents without them read as-is). */
 function normalizeMediaProps(out, b) {
   if (out.type === 'code') {
     if (b.wrap) out.wrap = true; else delete out.wrap
@@ -14,7 +14,7 @@ function normalizeMediaProps(out, b) {
     if (b.align === 'center' || b.align === 'right') out.align = b.align; else delete out.align
   }
 }
-/** renderBlock이 그린 코드 블록에 도구와 캡션을 붙인다. text: renderBlock의 글 칸 만들기 */
+/** Attach tools and caption to code block drawn by renderBlock. text: renderBlock text-cell maker */
 function codeExtras(el, b, edit, text) {
   const body = el.querySelector('.body')
   if (b.wrap) el.classList.add('wrap')
@@ -26,7 +26,7 @@ function codeExtras(el, b, edit, text) {
   if (b.caption || (edit && codeCapOpen.has(b.id))) {
     const cap = text(b.caption, b.id + ':caption', tt('Caption'))
     cap.classList.add('code-cap')
-    // 비워 둔 채 떠나면 캡션 칸을 다시 접는다
+    // Leaving it empty folds caption field again
     if (edit) cap.addEventListener('blur', () => { if (!cap.textContent.trim() && document.contains(cap)) { codeCapOpen.delete(b.id); const cur = blockById(b.id); if (cur && !cur.caption) cap.remove() } })
     el.append(cap)
   }

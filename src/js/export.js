@@ -1,6 +1,6 @@
-// ---- 내보내기 대화상자: Markdown · HTML · PDF --------------------------------------------
-// 범위(이 페이지 / 하위 페이지 포함 / 전체) × 형식. 여러 파일은 zip으로: 하위 페이지는 "부모 이름/" 폴더에,
-// 이미지는 그 페이지의 폴더에, 데이터베이스는 .csv + 행 페이지. 페이지끼리의 링크는 상대 경로가 된다.
+// ---- Export dialog: Markdown . HTML . PDF --------------------------------------------
+// Scope (this page / including subpages / everything) x format. Several files go in a zip: subpages in a "parent name/" folder,
+// images in that page's folder, databases as .csv + row pages. Links between pages become relative paths.
 const EXPORT_KEY = 'offidia:export'
 const exportName = (s) => str(s).replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').slice(0, 80).replace(/^[\s.]+|[\s.]+$/g, '') || tt('Untitled')
 const encSeg = (s) => s.replace(/[^\p{L}\p{N}._~-]/gu, (c) => { try { return encodeURIComponent(c).replace(/[!'()*]/g, (x) => '%' + x.charCodeAt(0).toString(16).toUpperCase()) } catch { return '_' } })
@@ -30,11 +30,11 @@ function exportOpts(o) {
 }
 function exportSet(scope) {
   const cur = curPage()
-  const noTpl = (list) => list.filter((p) => !p.tpl || p === cur) // 행 템플릿은 내보내지 않는다(지금 페이지가 템플릿일 때만)
-  const tplEd = tplEditIds() // 템플릿 편집용 페이지는 전체 내보내기에 넣지 않는다(그 페이지를 열어 두고 내보낼 때만)
+  const noTpl = (list) => list.filter((p) => !p.tpl || p === cur) // Row templates are not exported (only when the current page is a template)
+  const tplEd = tplEditIds() // Template-editing pages are excluded from a full export (only when that page is open for export)
   return scope === 'all' ? noTpl(S.doc.pages).filter((p) => !tplEd.has(p.id) || tplEd.has(cur.id)) : scope === 'subtree' ? noTpl([cur, ...pageDescendants(cur.id)]) : [cur]
 }
-/** 글 안의 멘션을 내보낼 링크로: link(id)가 주소를 주면 보통 링크, 아니면 제목 글자만 */
+/** Mentions in text -> exportable links: a normal link when link(id) gives a URL, else title text only */
 function exportRelink(html, link) {
   html = str(html)
   if (!html.includes('data-page')) return html
@@ -51,21 +51,21 @@ function exportRelink(html, link) {
   }
   return d.innerHTML
 }
-/** 모든 행·모든 속성(보기의 필터·숨김과 상관없이). 값은 다시 가져올 수 있는 모양으로. */
+/** Every row and property (regardless of the view's filter and hidden settings). Values in a shape that can be re-imported. */
 function exportCsvAll(dbp) {
-  const props = dbp.db.props.filter((p) => p.type !== 'button') // 버튼에는 값이 없다
+  const props = dbp.db.props.filter((p) => p.type !== 'button') // Buttons have no value
   const cell = (s) => (/[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s)
   const text = (r, p) => {
-    const v = propVal(r, p), t = effType(p) // csvOf와 같은 규칙(수식·롤업은 결과 유형으로)
+    const v = propVal(r, p), t = effType(p) // Same rules as csvOf (formulas and rollups use their result type)
     if (t === 'checkbox') return v ? 'Yes' : 'No'
-    if (t === 'date') return str(v).replace('/', ' → ') // 기간은 "시작 → 끝" (가져올 때 다시 기간으로 읽는다)
+    if (t === 'date') return str(v).replace('/', ' → ') // A period is "start -> end" (read back as a period on import)
     if (t === 'number') return v == null ? '' : String(v) + (p.type === 'rollup' && str(p.calc).startsWith('percent') ? '%' : '')
     if (t === 'files') return v.map((f) => (f.src.startsWith('asset:') ? f.name : f.src)).join(', ')
     return valText(r, p)
   }
   return [props.map((p) => cell(p.name)).join(','), ...dbRows(dbp).map((r) => props.map((p) => cell(text(r, p))).join(','))].join('\r\n')
 }
-/** Markdown용 블록 사본: 멘션·페이지 링크·이미지·데이터베이스를 파일 사이의 상대 경로로 바꿔 기존 변환기(blocksToMarkdown)에 넘긴다 */
+/** Copy of blocks for Markdown: mentions . page links . images . databases become relative paths between files, handed to the existing converter (blocksToMarkdown) */
 function exportMdBlocks(p, ctx) {
   const para = (b, html) => ({ id: b.id, type: 'p', html, ...(b.indent ? { indent: b.indent } : {}) })
   const a = (href, text) => (href ? `<a href="${escapeHtml(href)}">${escapeHtml(text)}</a>` : escapeHtml(text))
@@ -73,13 +73,13 @@ function exportMdBlocks(p, ctx) {
   for (const b of p.blocks) {
     const c = { ...b }
     if (c.type === 'table' && Array.isArray(c.rows)) c.rows = c.rows.map((r) => (Array.isArray(r) ? r.slice() : r))
-    mapBlockHtml(c, (s) => exportRelink(s, ctx.link)) // 글·캡션·표의 칸
-    if (c.type === 'breadcrumb') { out.push(para(b, crumbTrail(p).map((q) => a(q === p ? null : ctx.link(q.id), q.title || tt('Untitled'))).join(' / '))); continue } // 이동 경로는 그 페이지 기준으로
+    mapBlockHtml(c, (s) => exportRelink(s, ctx.link)) // Text, captions and table cells
+    if (c.type === 'breadcrumb') { out.push(para(b, crumbTrail(p).map((q) => a(q === p ? null : ctx.link(q.id), q.title || tt('Untitled'))).join(' / '))); continue } // Move paths relative to that page
     if (c.type === 'image') {
       if (!c.src) continue
       if (c.src.startsWith('asset:')) { c.src = ctx.asset(c.src.slice(6)); if (!c.src) continue }
     } else if (MEDIA_TYPES.has(c.type) && str(c.src).startsWith('asset:')) {
-      const rel = ctx.asset(c.src.slice(6), c.name) // 담긴 파일을 꺼내 상대 경로 링크로(빼고 내보낼 때는 이름만 남는다)
+      const rel = ctx.asset(c.src.slice(6), c.name) // Extract embedded files as relative-path links (name only when exporting without them)
       if (rel) { if (!c.name) c.name = MEDIA_META[c.type].label; c.src = rel }
     } else if (c.type === 'page') {
       const q = pageById(c.page)
@@ -96,17 +96,17 @@ function exportMdBlocks(p, ctx) {
 function exportPageMd(p, ctx) {
   const head = '# ' + (p.title || tt('Untitled')) + '\n\n'
   if (p.db) return head + dbToMarkdown(p) + '\n'
-  const dbp = isRowPage(p) ? dbPageOf(p.parent) : null // 행의 속성은 노션처럼 "이름: 값" 줄로
-  // 파일 속성: 파일에 담긴 것은 zip 안의 파일로 꺼내 링크한다(이미지를 빼고 내보내면 이름만)
+  const dbp = isRowPage(p) ? dbPageOf(p.parent) : null // Row properties as "name: value" lines, like Notion
+  // File property: embedded files become files in the zip and are linked (name only when exporting without images)
   const val = (q) => (q.type === 'files' ? fileList(p, q).map((f) => { const href = f.src.startsWith('asset:') ? (ctx && ctx.asset ? ctx.asset(f.src.slice(6), f.name) : null) : f.src; return href ? `[${f.name}](${href})` : f.name }).join(', ') : valText(p, q).replace(/\n/g, ' '))
   const props = dbp ? dbp.db.props.filter((q) => q.type !== 'title' && q.type !== 'button' && !isEmptyVal(p, q)).map((q) => `${q.name}: ${val(q)}`).join('\n') : ''
   mdRawTags = true
   try { return head + (props ? props + '\n\n' : '') + blocksToMarkdown(exportMdBlocks(p, ctx)) + '\n' } finally { mdRawTags = false }
 }
 
-// 읽기 전용 HTML: 편집기 없이 내용과 스타일만. 인쇄(PDF)도 같은 마크업을 쓴다. 클래스 이름(page-title, page-body,
-// collection-content …)은 노션의 HTML 내보내기와 맞춰서, 다시 가져올 때 같은 변환기를 탄다.
-/** 선 아이콘의 색: 글자 색 이름 → 글자 색 변수(밝은 · 어두운 화면 모두 exportCss 의 변수를 따른다) */
+// Read-only HTML: content and styles only, no editor. Printing (PDF) uses the same markup. Class names (page-title, page-body,
+// collection-content ...) match Notion's HTML export, so re-import rides the same converter.
+/** Line icon color: text color name -> text color variable (matches exportCss variables in both light and dark screens) */
 const exportIconCss = () => COLOR_NAMES.map((c) => '.xdoc svg.icon-svg[data-c=' + c + ']{color:var(--t-' + c + ')}').join('')
 function exportCss() {
   const vars = (k) => COLOR_NAMES.map((c) => `--t-${c}:${PALETTE.t[c][k]};--b-${c}:${PALETTE.b[c][k]}`).join(';')
@@ -162,7 +162,7 @@ ${COLOR_NAMES.map((c) => `.xdoc [data-color=${c}]{color:var(--t-${c})}.xdoc [dat
 @media print{.xdoc{background:#fff}.xdoc .xp{max-width:none;padding:0}.xdoc .xp+.xp{break-before:page}.xdoc .xcrumbs{display:none}.xdoc pre{white-space:pre-wrap;word-break:break-all}.xdoc a{color:inherit}}
 @page{margin:18mm 16mm}`
 }
-/** 속성 값 하나 → HTML. 파일은 링크(파일에 담긴 것은 "이미지 포함"일 때 data: 주소로 함께), 관계형은 함께 내보내는 행으로 가는 링크. */
+/** One property value -> HTML. Files become links (embedded ones as data: URLs when "include images"), relations link to jointly exported rows. */
 function exportValHtml(r, p, ctx) {
   if (p.type === 'files') return fileList(r, p).map((f) => {
     const own = f.src.startsWith('asset:'), href = own ? (ctx.images ? str(S.doc.assets[f.src.slice(6)]) : '') : /^https?:/i.test(f.src) || !/^[a-z][\w+.-]*:/i.test(f.src) ? f.src : ''
@@ -182,8 +182,8 @@ function exportDbHtml(dbp, ctx, lk = '') {
   }
   return `<table class="collection-content"><thead><tr>${props.map((p) => `<th>${escapeHtml(p.name)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${props.map((p) => td(r, p)).join('')}</tr>`).join('')}</tbody></table>`
 }
-/** 아이콘: 이모지는 글자로, 이미지 아이콘은 <img>(이미지를 빼고 내보낼 때는 fallback 글자), 선 아이콘은 <svg>.
- *  선 아이콘은 data-icon 에 값을 남겨 offidia 로 다시 가져올 때 그대로 살린다 */
+/** Icon: emoji as text, image icons as <img> (fallback text when exporting without images), line icons as <svg>.
+ *  Line icons keep their value in data-icon so re-import to offidia restores them as-is */
 function exportIcon(icon, fallback, ctx) {
   if (isPageIcon(icon)) {
     const c = pageIconOf(icon).color
@@ -193,7 +193,7 @@ function exportIcon(icon, fallback, ctx) {
   const src = str(icon).startsWith('asset:') && !ctx.images ? '' : safeSrc(resolveSrc(icon))
   return src ? `<img class="icon-img" src="${escapeHtml(src)}" alt="">` : escapeHtml(fallback)
 }
-/** 커버: 이미지만(단색·그라데이션 프리셋은 내보내지 않는다) */
+/** Cover: images only (solid and gradient presets are not exported) */
 function exportCover(p, ctx) {
   const c = str(p.cover)
   if (!c || c.startsWith('preset:') || (c.startsWith('asset:') && !ctx.images)) return ''
@@ -201,7 +201,7 @@ function exportCover(p, ctx) {
   return src ? `<img class="page-cover-image" src="${escapeHtml(src)}" alt="" style="object-position:center ${Number.isFinite(Number(p.coverPos)) ? Number(p.coverPos) : 50}%">` : ''
 }
 function exportBlocksHtml(blocks, ctx) {
-  // 들여쓰기 → 나무: 더 깊이 들여쓴 뒤따르는 블록이 자식
+  // Indentation -> tree: following more-indented blocks are children
   const root = { kids: [] }, stack = [{ ind: -1, node: root }]
   for (const b of blocks) {
     const ind = indentOf(b)
@@ -210,10 +210,10 @@ function exportBlocksHtml(blocks, ctx) {
     stack[stack.length - 1].node.kids.push(node)
     stack.push({ ind, node })
   }
-  const nc = (c) => c.replace(/_bg$/, '_background') // 노션식 클래스 이름: 다시 가져올 때 색으로 읽힌다
+  const nc = (c) => c.replace(/_bg$/, '_background') // Notion-style class names: read as colors on re-import
   const inline = (html) => exportRelink(html, ctx.link).replace(/<span data-color="([a-z_]+)">/g, (m0, c) => `<span data-color="${c}" class="highlight-${nc(c)}">`)
-    .replace(/<span data-tex="([^"]*)">[^<]*<\/span>/g, (m0, t) => `<span class="imath" data-tex="${t}">${texToMathML(htmlToText(t), false)}</span>`) // 글 안의 수식은 MathML로
-  const anchors = blocks.some((b) => b.type === 'toc') // 목차가 있으면 제목에 닻(id)을 단다
+    .replace(/<span data-tex="([^"]*)">[^<]*<\/span>/g, (m0, t) => `<span class="imath" data-tex="${t}">${texToMathML(htmlToText(t), false)}</span>`) // Formulas in text as MathML
+  const anchors = blocks.some((b) => b.type === 'toc') // With a table of contents, anchor headings with ids
   const col = (b, cls = '') => { const c = [cls, b.color ? 'block-color-' + nc(b.color) : ''].filter(Boolean).join(' '); return (b.color ? ` data-color="${b.color}"` : '') + (c ? ` class="${c}"` : '') }
   const kids = (n) => (n.kids.length ? `<div class="kids">${list(n.kids)}</div>` : '')
   const item = (n) => {
@@ -239,14 +239,14 @@ function exportBlocksHtml(blocks, ctx) {
     switch (b.type) {
       case 'h1': case 'h2': case 'h3': {
         const hd = `<${b.type}${anchors ? ` id="b-${escapeHtml(b.id)}"` : ''}${col(b)}>${inline(b.html)}</${b.type}>`
-        return b.toggle ? `<details class="toggle-heading"${b.open || ctx.openAll ? ' open' : ''}><summary>${hd}</summary>${kids(n)}</details>` : hd + kids(n) // 토글 제목
+        return b.toggle ? `<details class="toggle-heading"${b.open || ctx.openAll ? ' open' : ''}><summary>${hd}</summary>${kids(n)}</details>` : hd + kids(n) // Toggle heading
       }
-      case 'table': { // 단순 표: 머리글 행·열은 <th>, 칸 색은 data-color
+      case 'table': { // Simple table: header row and column as <th>, cell color in data-color
         const rows = Array.isArray(b.rows) ? b.rows : []
         const cell = (c, y, x) => { const t = (b.hrow && y === 0) || (b.hcol && x === 0) ? 'th' : 'td', bg = validColor(((b.bg || [])[y] || [])[x]); return `<${t}${bg ? ` data-color="${bg}"` : ''}>${inline(c)}</${t}>` }
         return `<table${col(b, 'simple-table')}><tbody>${rows.map((r, y) => `<tr>${r.map((c, x) => cell(c, y, x)).join('')}</tr>`).join('')}</tbody></table>` + kids(n)
       }
-      case 'columns': return `<div class="column-list">${n.kids.map((k) => (k.b.type === 'column' ? `<div class="column" style="flex:${Number(k.b.w) > 0 ? Number(k.b.w) : 1} 1 0">${list(k.kids)}</div>` : one(k))).join('')}</div>` // 다단
+      case 'columns': return `<div class="column-list">${n.kids.map((k) => (k.b.type === 'column' ? `<div class="column" style="flex:${Number(k.b.w) > 0 ? Number(k.b.w) : 1} 1 0">${list(k.kids)}</div>` : one(k))).join('')}</div>` // Multi-column
       case 'column': return list(n.kids)
       case 'toc': {
         const es = tocEntries(blocks), top = Math.min(3, ...es.map((e) => e.level))
@@ -273,26 +273,26 @@ function exportBlocksHtml(blocks, ctx) {
         return `<p class="plink">${href ? `<a href="${escapeHtml(href)}">${text}</a>` : text}</p>` + kids(n)
       }
       case 'database': {
-        const d = blockDb(b) // 링크된 보기는 지금 탭의 원본
+        const d = blockDb(b) // A linked view uses the current tab's source
         if (!d) return kids(n)
         const href = ctx.link(d.id), title = escapeHtml(d.title || '')
         return `<div class="xdb">${title ? `<div class="xdb-title">${href ? `<a href="${escapeHtml(href)}">${title}</a>` : title}</div>` : ''}${exportDbHtml(d, ctx, Array.isArray(b.views) ? b.id : '')}</div>` + kids(n)
       }
-      case 'synced': return list(n.kids) // 동기화 블록: 머리 줄은 빼고 내용만
+      case 'synced': return list(n.kids) // Synced block: body only, without the head line
       case 'video': case 'audio': case 'file': case 'pdf': {
-        // 파일에 담긴 미디어: "이미지 포함"이면 data: 주소로 함께 담는다(아니면 이름만)
+        // Embedded media: included as data: URLs with "include images" (name only otherwise)
         const data = ctx.images && str(b.src).startsWith('asset:') ? S.doc.assets[b.src.slice(6)] : ''
         return `<div${col(b)}>${mediaHtml(data ? { ...b, src: data, name: b.name || MEDIA_META[b.type].label } : b)}</div>` + kids(n)
       }
       default:
-        // 다른 곳에서 더해진 블록 종류는 클립보드용 변환기(blocksToHtml)에 맡긴다
+        // Block types added elsewhere go to the clipboard converter (blocksToHtml)
         if (KNOWN_TYPES.has(b.type) && !TEXT_TYPES.has(b.type)) return `<div${col(b)}>${blocksToHtml([{ ...b, indent: 0 }])}</div>` + kids(n)
         return `<p${col(b)}>${inline(b.html)}</p>` + kids(n)
     }
   }
   return list(root.kids)
 }
-/** 페이지 하나 → <article>. ctx: { link(id) → 주소|null, images, openAll(토글 모두 펼침), crumbs } */
+/** One page -> <article>. ctx: { link(id) -> URL|null, images, openAll(all toggles expanded), crumbs } */
 function exportPageHtml(p, ctx) {
   const trail = ctx.crumbs ? ancestors(p).map((q) => { const href = ctx.link(q.id); return href ? `<a href="${escapeHtml(href)}">${escapeHtml(q.title || tt('Untitled'))}</a>` : '' }).filter(Boolean) : []
   const dbp = isRowPage(p) ? dbPageOf(p.parent) : null
@@ -307,10 +307,10 @@ function exportPageHtml(p, ctx) {
 function exportHtmlDoc(title, body) {
   return `<!DOCTYPE html>\n<html lang="${UI_LANG}">\n<head>\n<meta charset="UTF-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<meta name="generator" content="offidia export">\n<title>${escapeHtml(title)}</title>\n<style>\n${exportCss()}\n</style>\n</head>\n<body class="xdoc">\n${body}\n</body>\n</html>\n`
 }
-/** 내보낼 파일 목록 [{ name: '폴더/파일', data: 문자열 | Uint8Array }] (Markdown · HTML) */
+/** Files to export [{ name: 'folder/file', data: string | Uint8Array }] (Markdown . HTML) */
 function exportBuild(o) {
   const cur = curPage(), set = exportSet(o.scope)
-  const csvOnly = new Set() // "이 페이지"만 낼 때: 이 페이지에 놓인 데이터베이스는 CSV만 곁들인다
+  const csvOnly = new Set() // Exporting "this page" only: databases on this page get just CSV beside them
   if (o.scope === 'page' && o.csv) for (const b of cur.blocks) { const d = b.type === 'database' ? dbPageOf(b.db) : null; if (d && !set.includes(d)) { set.push(d); csvOnly.add(d.id) } }
   const ids = new Set(set.map((p) => p.id))
   const path = new Map(), stem = new Map(), taken = new Set()
@@ -335,7 +335,7 @@ function exportBuild(o) {
       asset: (key, file) => {
         const d = o.images ? dataUrlBytes(S.doc.assets[key]) : null
         if (!d) return null
-        const fx = extOf(file) // 미디어 파일은 원래 이름의 확장자를 따른다
+        const fx = extOf(file) // Media files keep their original file extension
         const name = `${stem.get(p.id)}/${key.replace(/[^\w.-]+/g, '_')}.${d.ext === 'bin' && /^[a-z0-9]{1,8}$/.test(fx) ? fx : d.ext}`
         add(name, d.bytes)
         return relPath(me, name)
@@ -348,7 +348,7 @@ function exportBuild(o) {
   }
   return files
 }
-/** PDF: 인쇄용 사본을 만들어 브라우저 인쇄 창을 연다. 화면의 앱은 인쇄에서 빠지고 사본만 찍힌다(하위 페이지는 새 쪽에서 이어진다). */
+/** PDF: make a print copy and open the browser print window. The on-screen app is excluded from print and only the copy prints (subpages continue on new pages). */
 let printRoot = null
 function endPrint() {
   if (!printRoot) return
@@ -368,7 +368,7 @@ async function exportPdf(o) {
   document.body.classList.add('x-printing')
   await Promise.all($$('img', printRoot).map((img) => img.decode().catch(() => {})))
   if (!printRoot) return
-  document.title = o.scope === 'all' ? S.doc.title : curPage().title || tt('Untitled') // "PDF로 저장"의 기본 파일 이름
+  document.title = o.scope === 'all' ? S.doc.title : curPage().title || tt('Untitled') // Default file name for "Save as PDF"
   window.addEventListener('afterprint', endPrint, { once: true })
   window.print()
 }
@@ -377,7 +377,7 @@ async function runExport(o) {
   o = exportOpts(o)
   try {
     if (o.format === 'pdf') { await exportPdf(o); return }
-    await pageIconsReady() // 선 아이콘의 SVG 글을 쓰려면 묶음이 풀려 있어야 한다
+    await pageIconsReady() // Writing a line icon's SVG text requires the bundle unpacked
     const files = exportBuild(o)
     if (files.length === 1) {
       const f = files[0], ext = f.name.split('.').pop()

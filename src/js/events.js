@@ -1,4 +1,4 @@
-// ---- 전역 이벤트 ---------------------------------------------------------------
+// ---- Global events ---------------------------------------------------------------
 function bindEvents() {
   bindDbEvents()
   bindBlockEvents()
@@ -7,7 +7,7 @@ function bindEvents() {
   ui.page.addEventListener('compositionend', (e) => {
     composing = false
     const el = editableOf(e.target)
-    setTimeout(() => { // 바로 다음 글자의 조합이 시작됐으면 건너뛴다(그 조합이 끝날 때 다시 온다)
+    setTimeout(() => { // Skip when the next character's composition has just started (it returns when that composition ends)
       if (composing || !el || !document.contains(el) || S.mode !== 'edit') return
       const b = blockById(el.dataset.edit)
       if (b && b.type === 'code') { syncEditable(el); highlightLive(el, b) }
@@ -16,7 +16,7 @@ function bindEvents() {
   ui.page.addEventListener('keydown', onKeydown)
   ui.page.addEventListener('paste', onPaste)
   ui.page.addEventListener('click', onPageClick)
-  ui.page.addEventListener('dragstart', (e) => { if (S.mode === 'edit' && e.target.nodeType === 1 && e.target.closest('img')) e.preventDefault() }) // 블록은 손잡이로 옮긴다
+  ui.page.addEventListener('dragstart', (e) => { if (S.mode === 'edit' && e.target.nodeType === 1 && e.target.closest('img')) e.preventDefault() }) // Blocks move by their handle
   ui.page.addEventListener('beforeinput', (e) => {
     if (e.target.tagName === 'INPUT') return
     if (e.inputType === 'historyUndo') { e.preventDefault(); undo() }
@@ -25,7 +25,7 @@ function bindEvents() {
   })
   ui.scroller.addEventListener('mousedown', onScrollerMouseDown)
   ui.scroller.addEventListener('mousemove', onScrollerMove)
-  document.addEventListener('selectionchange', syncUiUpdate) // 캐럿이 든 동기화 블록에 테두리와 막대
+  document.addEventListener('selectionchange', syncUiUpdate) // Border and bar on the synced block holding the caret
   ui.scroller.addEventListener('mouseleave', () => hideGutter())
   ui.tree.addEventListener('pointerdown', onTreePointerDown)
   bindSideEvents()
@@ -50,7 +50,7 @@ function bindEvents() {
     if ($('.modal-back')) return
     if (e.target === blockCmd?.input && (e.isComposing || e.keyCode === 229)) return
     const mod = (e.ctrlKey || e.metaKey) && !e.altKey, k = (e.key || '').toLowerCase()
-    if (mod && k === 's' && !e.shiftKey) { e.preventDefault(); saveNow(); return } // Ctrl+Shift+S는 취소선
+    if (mod && k === 's' && !e.shiftKey) { e.preventDefault(); saveNow(); return } // Ctrl+Shift+S is strikethrough
     if (mod && (k === 'p' || (k === 'k' && !e.defaultPrevented))) { e.preventDefault(); openSearch(); return }
     if (mod && e.key === '\\') { e.preventDefault(); toggleSidebar(); return }
     if (globalShortcut(e)) return
@@ -67,7 +67,7 @@ function bindEvents() {
     if (e.key === 'Escape') hideFmt()
   })
   window.addEventListener('beforeunload', (e) => {
-    if (!dirty() || S.reloading) return // S.reloading: 언어 바꾸기가 변경을 남긴 뒤 다시 여는 중
+    if (!dirty() || S.reloading) return // S.reloading: a language change left a change behind and is reopening
     if (F.handle) flush()
     e.preventDefault()
     e.returnValue = ''

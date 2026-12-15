@@ -1,4 +1,4 @@
-// ---- CSV 합치기 (기존 DB에) ---------------------------------------------------------------
+// ---- Merge CSV (into an existing DB) ---------------------------------------------------------------
 const csvKeyOfRaw = (p, raw) => {
   raw = str(raw).trim()
   if (!raw) return ''
@@ -12,14 +12,14 @@ const csvKeyOfRow = (row, p) => {
   if (p.type === 'date') return normDateVal(v) || str(v)
   return valText(row, p).trim().toLowerCase()
 }
-/** 열-속성 매핑 화면 → 모드 → 미리보기 요약 → 적용(실행 취소 한 번) */
+/** Column-property mapping screen -> mode -> preview summary -> apply (one undo) */
 async function mergeCsv(dbId, text) {
   const table = parseCsv(text), dbp0 = dbPageOf(dbId)
   if (!dbp0 || dbLockGuard(dbId)) return
   if (table.length < 2) { toast(tt('No rows to merge (the first line must contain property names)')); return }
   const [head, ...body] = table
   const targets = dbp0.db.props.filter((p) => p.type === 'title' || editableProp(p))
-  // 자동 매칭: 이름이 같은 속성 → (제목이 아직 안 잡혔으면) 이름/Name/제목/Title 열 → 나머지는 새 속성
+  // Auto-match: property with the same name -> (if the title is not chosen yet) the 이름/Name/제목/Title column -> the rest become new properties
   const st = { map: [], mode: 'upsert', key: 'title' }
   const used = new Set()
   head.forEach((name, ci) => {

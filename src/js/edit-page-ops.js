@@ -1,4 +1,4 @@
-// ---- 페이지 조작 --------------------------------------------------------------
+// ---- Page operations --------------------------------------------------------------
 function addPage(parentId, { link = false, afterBlock = null } = {}) {
   const np = newPage(tt('New note'), parentId)
   commit(() => {
@@ -14,7 +14,7 @@ function addPage(parentId, { link = false, afterBlock = null } = {}) {
 async function deletePage(id) {
   const p = pageById(id)
   if (!p) return
-  if (pageLocked(p)) { // 잠긴 페이지는 한 번 묻는다
+  if (pageLocked(p)) { // Ask once for a locked page
     const name = p.title || tt('Untitled')
     const ok = await modal({ title: tt('Delete locked note'),
       body: p.db ? tt('“{name}” is a locked database. Move it to the trash? If you restore it from the trash, it will still be locked.', { name })
@@ -22,7 +22,7 @@ async function deletePage(id) {
       actions: [{ label: tt('Cancel') }, { label: tt('Move to trash'), value: true, danger: true }] })
     if (!ok) return
   }
-  trashPage(id) // 휴지통으로. 묻지 않는다(알림의 "되돌리기"나 휴지통에서 복원)
+  trashPage(id) // To the trash. No prompt (restore via the notification's "Undo" or the trash)
 }
 function movePage(id, dir) {
   const pages = S.doc.pages, p = pageById(id)
@@ -37,16 +37,16 @@ function duplicatePage(id) {
     const c = { ...JSON.parse(JSON.stringify(p)), id: uid('p'), parent, created: nowIso(), ...extra }
     c.blocks = (c.blocks || []).map((b) => ({ ...b, id: uid('b') }))
     cmStripPage(c)
-    delete c.fav // 사본은 즐겨찾기가 아니다
+    delete c.fav // A copy is not a favorite
     idMap.set(p.id, c.id)
     return c
   }
-  const idMap = new Map() // 원본 id → 사본 id (데이터베이스의 관계형·ID 속성 뒤처리에 쓴다)
+  const idMap = new Map() // Original id -> copy id (used to fix up a database's relation and ID properties)
   const copy = clone(src, src.parent, { title: tt('{name} (copy)', { name: src.title || tt('Untitled') }) })
   const extra = []
   const copyRows = (from, to) => { for (const r of dbRows(from)) extra.push(clone(r, to.id)) }
   if (src.db) copyRows(src, copy)
-  for (const b of copy.blocks) { // 이 페이지에 딸린 인라인 데이터베이스는 함께 복제한다
+  for (const b of copy.blocks) { // Inline databases attached to this page are duplicated too
     const d = b.type === 'database' && dbPageOf(b.db)
     if (!d || d.parent !== src.id) continue
     const dc = clone(d, copy.id)

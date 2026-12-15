@@ -1,12 +1,12 @@
-// ---- 행을 옆 창·가운데 창으로 열기 --------------------------------------------------------
-// 창 안의 편집기는 본 편집기 그대로다. 창이 열려 있는 동안 지금 페이지(S.pageId)는 그 행이고,
-// 편집 영역(ui.scroller)을 창 안으로 옮겨 놓는다 — 블록 편집·슬래시 메뉴·실행 취소가 전체 페이지와 똑같이 동작한다.
-// 뒤에 남는 원래 페이지(host)는 따로 그린 화면이다: 데이터베이스는 그대로 조작할 수 있고, 글은 창을 닫아야 편집된다.
-// 주소(#p/…)는 원래 페이지에 머문다. 창 상태는 문서에 넣지 않는다(보기의 open 설정만 저장).
+// ---- Opening a row in a side pane or center pane --------------------------------------------------------
+// The editor inside the pane is the full editor unchanged. While the pane is open, S.pageId is that row, and
+// the editing area (ui.scroller) is moved into the pane -- block editing, the slash menu and undo behave exactly as on a full page.
+// The original page behind it (host) is a separately drawn screen: the database stays operable, but text is editable only after the pane closes.
+// The URL (#p/...) stays on the original page. Pane state is not stored in the document (only the view's open setting is saved).
 let PEEK = null // { rowId, hostId, dbId, viewId, mode: 'side' | 'center', split, el, hostSc, hostPage, bar }
-const PEEK_SEEN = new Map() // 행 id → 창으로 열었던 맥락. 실행 취소가 그 행으로 돌아갈 때 전체 페이지 대신 창으로 다시 연다.
+const PEEK_SEEN = new Map() // Row id -> context in which it was opened in a pane. When undo returns to that row, reopen it in a pane instead of the full page.
 const PEEK_W = 'offidia:peek-width'
-/** 행 열기. src: 누른 엘리먼트(속한 보기를 찾는다) 또는 { dbId, viewId, focusTitle }. 보기의 "페이지 열기" 설정을 따른다. */
+/** Open a row. src: the clicked element (finds its view) or { dbId, viewId, focusTitle }. Follows the view's "page open" setting. */
 function openRow(rowId, src) {
   const row = pageById(rowId)
   if (!row) return
@@ -26,13 +26,13 @@ function openRow(rowId, src) {
   ui.scroller.scrollTop = 0
   if (focusTitle) focusEditable('title', 'end')
 }
-/** 창을 화면에서 걷어 낸다(다시 그리지는 않는다). 반환: 뒤 페이지의 스크롤 위치 */
+/** Remove the pane from the screen (without redrawing). Returns: scroll position of the page behind */
 function dropPeek() {
   const p = PEEK
   PEEK = null
   if (!p || !p.split) return 0
   const top = p.hostSc.scrollTop
-  moPeekOut(p.el) // 움직임: 창이 그 자리에서 사라진다
+  moPeekOut(p.el) // Motion: the pane vanishes in place
   if (p.mode === 'side') moDrawerSpace(p.el, ui.scroller, false)
   p.split.replaceWith(ui.scroller)
   return top
@@ -46,17 +46,17 @@ function closePeek() {
   renderAll()
   ui.scroller.scrollTop = top
 }
-/** renderAll 맨 앞에서: 창 상태를 지금 페이지와 맞춘다(행이 지워졌거나 다른 곳으로 갔으면 닫는다). */
+/** At the very start of renderAll: align pane state with the current page (close it if the row was deleted or moved elsewhere). */
 function syncPeek() {
   if (!PEEK) return
   const host = pageById(PEEK.hostId)
   let row = pageById(PEEK.rowId)
-  if (!row || !host) { // 행(또는 뒤 페이지)이 사라졌다 → 뒤 페이지로
+  if (!row || !host) { // The row (or the page behind) is gone -> back to the page behind
     if (S.pageId === PEEK.rowId || !pageById(S.pageId)) S.pageId = host ? host.id : S.doc.home
     row = null
   } else if (S.pageId !== PEEK.rowId) {
     const q = pageById(S.pageId)
-    if (q && q.id !== host.id && q.parent === row.parent) { PEEK.rowId = q.id; row = q } // 같은 DB의 다른 행(실행 취소 등) → 창 안에서 바꾼다
+    if (q && q.id !== host.id && q.parent === row.parent) { PEEK.rowId = q.id; row = q } // Another row of the same DB (e.g. from undo) -> change inside the pane
     else row = null
   }
   if (!row) {
@@ -71,7 +71,7 @@ function syncPeek() {
   renderPeekHost()
   renderPeekBar()
 }
-/** restore 맨 앞에서: 창으로 편집했던 행으로 되돌아가는 실행 취소면 창을 다시 연다. */
+/** At the very start of restore: if this undo returns to a row edited in a pane, reopen the pane. */
 function peekBeforeRestore(snap) {
   if (PEEK || snap.pageId === S.pageId) return
   const c = PEEK_SEEN.get(snap.pageId)
@@ -94,7 +94,7 @@ function mountPeek() {
   if (P.mode === 'side') moDrawerSpace(P.el, ui.scroller, true)
   P.hostSc.scrollTop = top
   P.hostTop = top
-  // 뒤 페이지: DB 밖을 누르면 창을 닫는다(글은 창을 닫아야 편집할 수 있다)
+  // Page behind: clicking outside the DB closes the pane (text is editable only after the pane closes)
   P.hostPage.addEventListener('mousedown', (e) => { if (e.button === 0 && !e.target.closest('.db')) closePeek() })
   P.hostSc.addEventListener('scroll', () => closePop(), { passive: true })
   P.el.addEventListener('mousedown', (e) => { if (e.target === P.el && P.mode === 'center') closePeek() })
@@ -109,23 +109,23 @@ function mountPeek() {
     window.addEventListener('pointermove', move); window.addEventListener('pointerup', up)
   })
 }
-/** 뒤 페이지를 그린다: 잠깐 지금 페이지를 host로 바꿔 renderPage를 그대로 쓴다. */
+/** Draw the page behind: briefly make the host the current page and reuse renderPage as-is. */
 function renderPeekHost() {
   initPageLook()
   const P = PEEK, keep = [ui.page, ui.blocks, S.pageId, ui.cover]
   const top = P.hostPage.firstChild ? P.hostSc.scrollTop : P.hostTop
-  // 커버는 편집 영역(ui.scroller)에 하나뿐이다: 뒤 페이지에는 따로 둔 자리에 그린다
+  // There is only one cover, in the editing area (ui.scroller): the page behind draws it in a separate slot
   if (!P.hostCover) { P.hostCover = h('figure', { class: 'page-cover', hidden: true }); P.hostPage.before(P.hostCover) }
   ui.page = P.hostPage
   ui.cover = P.hostCover
   S.pageId = P.hostId
   try { renderPage() } finally { [ui.page, ui.blocks, S.pageId, ui.cover] = keep }
   P.hostCover.onpointerdown = null
-  for (const el of P.hostCover.querySelectorAll('button')) el.remove() // 커버 바꾸기·위치 조정은 창을 닫고
+  for (const el of P.hostCover.querySelectorAll('button')) el.remove() // Changing the cover or its position closes the pane first
   for (const el of P.hostPage.querySelectorAll('[contenteditable]')) el.removeAttribute('contenteditable')
   P.hostSc.scrollTop = top
 }
-/** 창에서 이전/다음으로 갈 행 목록: 열었던 보기의 필터·정렬 그대로 */
+/** Rows before/after this one in the pane: the opened view's filter and sort unchanged */
 function peekRows() {
   const dbp = PEEK && dbPageOf(PEEK.dbId)
   if (!dbp) return []
@@ -157,8 +157,8 @@ function renderPeekBar() {
     h('span', { class: 'grow' }),
     btn(PEEK.mode === 'side' ? withIcon('square', tt('Center peek')) : withIcon('panel-right', tt('Side peek')), tt('Switch peek mode'), () => { PEEK.mode = PEEK.mode === 'side' ? 'center' : 'side'; PEEK.el.className = 'peek ' + PEEK.mode; renderPeekBar() }))
 }
-// 창에서 제목을 입력하는 동안(타이핑 런은 화면을 다시 그리지 않는다) 뒤 화면의 보기에 제목이 바로 따라오게 한다.
-// 다른 변경은 commit → renderAll이 뒤 화면까지 다시 그린다.
+// While typing the title in the pane (a typing run does not redraw the screen), make the title follow immediately in the view behind.
+// Other changes go through commit -> renderAll, which redraws behind the pane too.
 let peekLiveTimer = 0
 changeHooks.push(() => {
   if (!PEEK || S.run !== 'title' || S.pageId !== PEEK.rowId) return
@@ -166,7 +166,7 @@ changeHooks.push(() => {
   peekLiveTimer = setTimeout(() => {
     const row = PEEK && pageById(PEEK.rowId), host = PEEK && PEEK.hostPage
     if (!row || !host || !row.parent || !host.querySelector(`.db[data-db="${CSS.escape(row.parent)}"]`)) return
-    if (host.querySelector('.db-cell-input') || pop) return // 뒤 화면에서 칸을 고치는 중이면 건드리지 않는다
+    if (host.querySelector('.db-cell-input') || pop) return // Do nothing while a cell is being edited on the screen behind
     for (const el of host.querySelectorAll(`.db[data-db="${CSS.escape(row.parent)}"]`)) {
       const d = dbPageOf(row.parent), b = el.querySelector(':scope > .db-body')
       if (!d || !b) continue
@@ -177,7 +177,7 @@ changeHooks.push(() => {
     }
   }, 120)
 })
-/** 보기 설정의 "페이지 열기" 줄 */
+/** The "page open" row in view settings */
 function openModeRow(dbId, viewId) {
   const view = viewOf(dbId, viewId)
   return h('label', { class: 'row' }, h('span', { class: 'lb' }, tt('Open notes in')),

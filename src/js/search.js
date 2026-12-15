@@ -1,16 +1,16 @@
-// ---- 검색 (Ctrl+P) ----------------------------------------------------------
-// 검색어는 공백으로 나눈 낱말이 모두 들어 있어야 한다. 필터: 범위(제목+내용 / 제목만 / 지금 페이지 안),
-// 위치(어느 페이지 아래), 종류(페이지 / 데이터베이스 / 행), 날짜(수정일·생성일), 정렬. 검색어가 없으면 최근 페이지부터.
+// ---- Search (Ctrl+P) ----------------------------------------------------------
+// The search query must contain every word obtained by splitting on whitespace. Filters: scope (title + content / title only / within the current page),
+// location (under which page), kind (page / database / row), date (modified·created), sort. With no query, most recent pages first.
 const blockPlain = (b) => (BLOCK_DEFS[b.type] ? (BLOCK_DEFS[b.type].plain ? BLOCK_DEFS[b.type].plain(b) : '') : b.type === 'code' ? (b.text || '') + codeCapPlain(b) : MEDIA_TYPES.has(b.type) ? mediaPlain(b) : htmlToText(b.html || b.caption || b.label || ''))
 const pageKind = (p) => (p.db ? 'db' : isRowPage(p) ? 'row' : 'page')
 const dayStart = (d = new Date()) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
-/** 글에서 낱말이 나온 곳을 <mark>로 감싼 조각들. */
+/** Fragments of text with occurrences of the terms wrapped in <mark>. */
 function markTerms(text, terms) {
   if (!terms.length || !text) return [text]
   const re = new RegExp('(' + terms.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'gi')
   return text.split(re).map((part, i) => (i % 2 ? h('mark', null, part) : part)).filter((x) => x !== '')
 }
-/** 검색 결과의 블록으로 가기: 블록 링크와 같은 동작(jumpToBlock). */
+/** Go to a search result's block: same behavior as a block link (jumpToBlock). */
 const revealBlock = (id) => jumpToBlock(id)
 function openSearch() {
   if ($('.modal-back')) return
@@ -20,10 +20,10 @@ function openSearch() {
   const results = h('div', { class: 'results' })
   const bar = h('div', { class: 'sf' })
   const tplEd = tplEditIds()
-  const index = S.doc.pages.filter((p) => !p.tpl && !tplEd.has(p.id)).map((p) => ({ p, title: (p.title || '').toLowerCase(), blocks: null })) // 행 템플릿은 찾지 않는다
-  // 댓글도 찾는다: 블록 댓글은 그 블록으로, 페이지 토론은 페이지로 간다
+  const index = S.doc.pages.filter((p) => !p.tpl && !tplEd.has(p.id)).map((p) => ({ p, title: (p.title || '').toLowerCase(), blocks: null })) // Row templates are not searched
+  // Comments are searched too: a block comment goes to that block, a page discussion to the page
   const commentsOf = (p) => (Array.isArray(p.comments) ? p.comments.map((t) => ({ id: t.block && blockById(t.block, p) ? t.block : null, text: cmSearchText({ comments: [t] }).trim() })).map((c) => ({ id: c.id, text: c.text && '💬 ' + c.text })) : [])
-  const propsOf = (p) => (isRowPage(p) ? [{ id: null, text: rowSearchText(p).trim() }] : []) // 행의 속성 값(관계형·파일·수식 결과 포함)
+  const propsOf = (p) => (isRowPage(p) ? [{ id: null, text: rowSearchText(p).trim() }] : []) // A row's property values (including relation, file, and formula results)
   const blocksOf = (it) => it.blocks || (it.blocks = [...it.p.blocks.map((b) => ({ id: b.id, text: blockPlain(b) })), ...commentsOf(it.p), ...propsOf(it.p)].filter((b) => b.text.trim()))
   const recent = recentIds()
   const stamp = (p, field) => Date.parse(field === 'created' ? p.created : p.updated || p.created) || 0
@@ -88,7 +88,7 @@ function openSearch() {
         let body = null
         if (st.scope === 'all') {
           const bl = blocksOf(it)
-          // 낱말이 모두 한 블록에 있으면 그 블록, 아니면 처음으로 하나라도 나온 블록을 보여 준다
+          // If all terms are in one block, show that block; otherwise show the first block containing any term
           body = bl.find((b) => { const low = b.text.toLowerCase(); return terms.every((t) => low.includes(t)) }) || bl.find((b) => { const low = b.text.toLowerCase(); return terms.some((t) => low.includes(t)) }) || null
           if (inTitle < terms.length) {
             const all = bl.map((b) => b.text.toLowerCase()).join('\n')
@@ -107,7 +107,7 @@ function openSearch() {
       created: (a, b) => stamp(b.p, 'created') - stamp(a.p, 'created'),
       name: (a, b) => cmpText(a.p.title || tt('Untitled'), b.p.title || tt('Untitled')),
     }
-    hits.sort(by[st.sort]) // 안정 정렬: 같은 값이면 문서 순서
+    hits.sort(by[st.sort]) // Stable sort: ties keep document order
     return { terms, hits }
   }
   const render = () => {
@@ -125,7 +125,7 @@ function openSearch() {
           path ? h('small', null, path) : null,
           !inPage && it.text ? h('small', null, markTerms(snippet(it.text, terms), terms)) : null),
         when ? h('span', { class: 'rd' }, new Date(when).toLocaleDateString(UI_LOCALE)) : null)
-      // 검색어도 필터도 없을 때: 최근 연 페이지를 먼저 보여 준다
+      // With neither query nor filters: show recently opened pages first
       if (!inPage && !it.pick && !terms.length && st.sort === 'rel') {
         const isRecent = recent.includes(p.id), prev = list[i - 1]
         if (i === 0 && isRecent) out.push(h('div', { class: 'sec' }, tt('Recent notes')))
@@ -165,6 +165,6 @@ function openSearch() {
   document.body.append(back)
   renderBar()
   render()
-  if (!(matchMedia('(pointer:coarse)').matches || innerWidth <= 760)) input.focus() // 모바일: 키보드 자동 오픈 금지
+  if (!(matchMedia('(pointer:coarse)').matches || innerWidth <= 760)) input.focus() // Mobile: do not auto-open the keyboard
 }
 

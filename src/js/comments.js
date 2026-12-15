@@ -1,12 +1,12 @@
-// ---- 댓글 -------------------------------------------------------------------
-// 혼자 쓰는 메모용 댓글. 페이지의 comments 필드에 스레드로 저장한다(없으면 필드도 없다 — 예전 문서와 호환).
+// ---- Comments -------------------------------------------------------------------
+// Comments for solo memos. Stored as threads in page comments field (field absent when none — compatible with old documents).
 //   comments: [{ id, block?, inline?, quote?, resolved?, items: [{ id, text, created, edited?, by? }] }]
-//   · by: 쓴 사람(구성원 id — people.js). 다른 앱에서 가져온 댓글에만 있다. 이 앱에서 쓴 댓글은 없다.
-//   · block이 없으면 페이지 토론, block만 있으면 블록 댓글.
-//   · inline이면 글 일부 댓글: 글 안의 <span data-comment="스레드 id">가 자리를 표시하고(해결되면 data-resolved가 붙는다)
-//     block은 그 표시가 있는 블록을 따라간다.
-// 블록이나 표시한 글이 사라지면 스레드도 지운다(cmPrune, 변경마다). 실행 취소는 페이지 통째로 되돌리므로 댓글도 함께 돌아온다.
-// 복제·붙여넣기한 블록에는 댓글이 따라가지 않고, 다른 페이지로 옮기면 함께 간다. Markdown 내보내기에는 넣지 않는다.
+//   · by: author (member id — people.js). Only on comments imported from other apps. This app writes none.
+//   · No block: page discussion; block only: block comment.
+//   · inline: partial-text comment: <span data-comment="thread id"> in text marks spot (data-resolved when resolved)
+//     block follows block containing that mark.
+// Thread deleted with vanished block or marked text (cmPrune, on every change). Undo reverts whole page, so comments return with it.
+// Copied·pasted blocks do not carry comments; moving to another page carries them. Not in Markdown export.
 function commentMark(el) {
   const v = el.getAttribute('data-comment')
   return v && /^[\w~.-]+$/.test(v) ? v : null
@@ -38,7 +38,7 @@ function cmTime(iso) {
   const d = new Date(iso)
   return iso && !isNaN(d) ? d.toLocaleString(UI_LOCALE, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''
 }
-/** 글 안의 댓글 표시: 스레드 id → 그 표시가 있는 첫 블록 id */
+/** Anchor→block id (by thread id)        */
 function cmMarks(page) {
   const map = new Map()
   for (const b of page.blocks) for (const s of blockHtmls(b)) {
@@ -47,7 +47,7 @@ function cmMarks(page) {
   }
   return map
 }
-/** 자리가 살아 있는 스레드만(블록이 있고, 글 일부 댓글이면 표시가 남아 있는 것). */
+/** Live-spot threads only (block+anchor alive)    */
 function cmThreads(page) {
   const list = page && Array.isArray(page.comments) ? page.comments : []
   if (!list.length) return []
@@ -59,7 +59,7 @@ function cmThreads(page) {
     return !!at
   })
 }
-/** html에서 댓글 표시를 걷어낸다(drop(id)가 참인 것만). */
+/** Drop anchors from html(drop(id))     */
 function cmEditMarks(html, fn) {
   if (typeof html !== 'string' || !html.includes('data-comment')) return html
   const d = INERT.createElement('div')
@@ -76,7 +76,7 @@ function cmStripBlocks(list, drop) {
 }
 function cmStripPage(p) { delete p.comments; cmStripBlocks(p.blocks || []) }
 function cmStripPasted(r) { if (r && r.blocks) cmStripBlocks(r.blocks) }
-/** 자리를 잃은 스레드와 스레드 없는 표시를 치운다. */
+/** Prune dead threads+anchors  */
 function cmPrune(page) {
   if (!page || !Array.isArray(page.blocks)) return
   if ('comments' in page) {
@@ -84,8 +84,8 @@ function cmPrune(page) {
     if (live.length) { if (live.length !== page.comments.length) page.comments = live } else delete page.comments
   }
   const known = new Set((page.comments || []).map((t) => t.id))
-  // 동기화 블록 안의 글은 다른 페이지의 자리와 같은 글이다: 스레드가 문서 어딘가에 있으면 표시를 둔다
-  // (여기서 걷어내면 동기화가 원본 쪽 표시까지 지워 그 댓글이 사라진다)
+  // Synced text=other-page spot text:anchor if thread exists
+  // (Strip here erases orig anchor too)    
   let docKnown = null
   const anywhere = (id) => (docKnown || (docKnown = new Set(S.doc.pages.flatMap((q) => (Array.isArray(q.comments) ? q.comments.map((t) => t.id) : []))))).has(id)
   page.blocks.forEach((b, i) => {
@@ -110,7 +110,7 @@ function cmCountHint() {
   return n ? tt('{n} open comments', { n }) : tt('Comments on this note')
 }
 
-// 모델 조작: 모두 commit 안에서 부른다. 페이지와 스레드는 id로 다시 찾는다(실행 취소로 객체가 바뀌어도 되게).
+// Model ops: all inside commit;page/thread re-found by id (undo-safe)
 function cmAdd(page, target, text) {
   const t = { id: uid('cm'), ...target, items: [{ id: uid('ci'), text, created: nowIso() }] }
   if (!Array.isArray(page.comments)) page.comments = []
@@ -127,7 +127,7 @@ function cmRemoveThread(page, t) {
   if (!page.comments.length) delete page.comments
   if (t.inline) cmStripBlocks(page.blocks, (id) => id === t.id)
 }
-/** 스레드 하나를 고친다: fn(page, thread). 실행 취소 한 번. 열려 있는 댓글 팝오버도 다시 그린다. */
+/** Edit thread fn(page,thread); 1 undo; redraw open popover        */
 function cmDo(pageId, tid, fn) {
   const ok = () => { const p = pageById(pageId); return p && (!tid || cmFind(p, tid)) ? p : null }
   if (!ok()) return
@@ -135,13 +135,13 @@ function cmDo(pageId, tid, fn) {
   if (cmPopOpen()) rebuildPop()
 }
 
-// 화면
-// pop: 열린 스레드 팝오버의 상태, editing: 고치는 중인 댓글 "스레드/댓글",
-// compose: ⋯ 메뉴의 "댓글 추가"로 연 페이지 댓글 칸의 페이지 id, focusNew: 다음 그리기에서 그 칸에 초점을 준다
+// UI
+//pop=popover state; editing=thread/comment edited, 
+// compose: page id for Add-comment box (⋯ menu); focusNew: focus next draw  
 const CM = { pop: null, editing: null, tab: 'open', compose: null, focusNew: false }
 const cmPopOpen = () => !!pop && pop.cls.includes('cm-pop')
 const cmBtn = (label, onclick, title, cls = '') => h('button', { class: 'cm-btn ' + cls, type: 'button', title, onmousedown: (e) => e.preventDefault(), onclick }, ico(label))
-/** 댓글 입력 칸: Enter로 보내고 Shift+Enter로 줄을 바꾼다. 칸 안의 입력·실행 취소는 문서 편집기로 새지 않게 한다. */
+/** Comment box: Enter send, Shift+Enter newline; box input/undo stays here   */
 function cmInput(value, ph, onEnter, onEsc) {
   const ta = h('textarea', { class: 'cm-input', rows: '1', placeholder: ph, spellcheck: 'false' })
   ta.value = value
@@ -163,13 +163,13 @@ function cmComposer(ph, onSubmit, icon = '') {
   const ta = cmInput('', ph, send, () => { if (cmPopOpen() && pop.el.contains(ta)) closePop(); else ta.blur() })
   return h('div', { class: 'cm-compose' + (icon ? ' has-ic' : '') }, icon ? h('span', { class: 'cm-ic' }, svgIcon(icon)) : null, ta, h('div', { class: 'cm-row' }, cmBtn(tt('Send'), send, 'Enter', 'primary')))
 }
-/** 편집 상태처럼 모델이 안 바뀌는 화면 변화 뒤: 팝오버와 페이지 토론을 다시 그린다. */
+/** Model-same change: redraw popover+discussion    */
 function cmRefresh() {
   if (cmPopOpen()) rebuildPop()
   const old = $('.cm-page', ui.page), p = curPage()
   if (!old || !p) return
   const fresh = cmRenderPageDiscussion(p, S.mode === 'edit')
-  // 쓰던 페이지 댓글 칸은 그대로 옮겨 둔다(적던 글과 초점이 남게)
+  // Typed box kept (text+focus stay)    
   const oldC = old.querySelector(':scope > .cm-compose'), newC = fresh && fresh.querySelector(':scope > .cm-compose')
   if (oldC && newC) newC.replaceWith(oldC)
   if (fresh) old.replaceWith(fresh); else old.remove()
@@ -213,15 +213,15 @@ function cmThreadEl(pageId, t, edit, { quote = true } = {}) {
   return box
 }
 
-// 페이지 토론: 제목 아래. 열린 스레드는 늘 보이고, 새 댓글 칸은 ⋯ 메뉴의 "댓글 추가"를 눌렀을 때만 열린다.
-// 페이지 사용자 지정에서 페이지 맨 위 댓글을 숨기면 그 단추가 빠진다(열린 스레드는 그대로 보인다).
+// Discussion under title: threads shown; box only via⋯ Add comment
+// Custom hides top comments: button gone (threads stay)   
 const cmPageComposeOn = (p) => p.discussion !== 'off'
 function cmRenderPageDiscussion(p, edit) {
   if (!edit && CM.compose === p.id) CM.compose = null
   const list = cmThreads(p).filter((t) => cmKind(t) === 'page' && !t.resolved)
   const compose = edit && CM.compose === p.id
   if (!list.length && !compose) return null
-  // contenteditable=false: 빈 곳에서 끌어도 블록 사각형 선택이 시작되지 않는다(NO_RUBBER)
+  // editable=false:empty drag starts no rubber-band (NO_RUBBER)    
   const box = h('div', { class: 'cm-page', contenteditable: 'false' })
   for (const t of list) { const el = cmThreadEl(p.id, t, edit); el.dataset.mo = 'cm:' + t.id; box.append(el) }
   if (compose) box.append(cmPageComposer(p.id))
@@ -229,23 +229,23 @@ function cmRenderPageDiscussion(p, edit) {
 }
 function cmPageComposer(pageId) {
   const el = cmComposer(tt('Add a comment…'), (text) => { CM.compose = null; cmDo(pageId, null, (page) => cmAdd(page, {}, text)) }, 'message-square')
-  el.dataset.mo = 'cm-new' // 움직임: 열면 떠오르고 아래 글은 미끄러져 내려간다
+  el.dataset.mo = 'cm-new' // Motion: rise+slide-down     
   const ta = el.querySelector('.cm-input')
-  // 비운 채로 초점이 나가면 접는다. 누른 곳에 글자 커서가 먼저 놓이도록 한 박자 뒤에.
+  // Focus-out empty folds (delayed: caret first)    
   ta.addEventListener('blur', () => setTimeout(() => {
     if (ta.isConnected && document.activeElement !== ta && !ta.value.trim() && CM.compose === pageId) cmClosePageCompose()
   }, 0))
   return el
 }
-/** ⋯ 메뉴의 "댓글 추가": 제목 아래에 새 댓글 칸을 열고 초점을 준다(이미 열려 있으면 초점만) */
+/** ⋯ Add comment: open box under title+focus(else focus)  */
 function cmOpenPageCompose(pageId) {
   const cur = ui.page.querySelector('.cm-page > .cm-compose .cm-input')
   if (CM.compose === pageId && cur) { cur.focus({ preventScroll: true }); return }
   CM.compose = pageId
-  CM.focusNew = true // renderPageBody가 칸을 붙이자마자 초점을 준다(자리를 재기 전에 — 보내기 줄까지 그린 크기로 미끄러지게)
+  CM.focusNew = true // Focus box right after attach (pre-measure; slide incl send row)  
   try { renderPage() } finally { CM.focusNew = false }
 }
-/** renderPageBody가 페이지 토론을 붙인 뒤 부른다 */
+/** After discussion attach          */
 function cmAfterAppend(box) {
   if (!CM.focusNew) return
   CM.focusNew = false
@@ -258,9 +258,9 @@ function cmClosePageCompose() {
   if (!el) return
   const box = el.parentElement, rect = moOn() ? el.getBoundingClientRect() : null
   moPageShift(ui.page, () => { el.remove(); if (!box.children.length) box.remove() })
-  if (rect && rect.height) moGhost(el, rect) // 칸은 사본으로 흐려지며 사라지고, 아래 글은 미끄러져 올라온다
+  if (rect && rect.height) moGhost(el, rect) // Box fades as copy; below slides up
 }
-// 블록 오른쪽 말풍선: 열린 블록 댓글의 개수
+// Block bubble: open count
 function cmDecorateRow(el, b) {
   const p = curPage()
   if (!p || !Array.isArray(p.comments)) return
@@ -270,7 +270,7 @@ function cmDecorateRow(el, b) {
   el.append(h('button', { class: 'cm-badge', type: 'button', tabindex: '-1', contenteditable: 'false', title: tt('{n} comments', { n }),
     onmousedown: (e) => e.preventDefault(), onclick: (e) => { e.stopPropagation(); cmOpenForBlock(b.id, e.currentTarget) } }, svgIcon('message-square'), h('span', null, String(n))))
 }
-// 스레드 팝오버. 상태 st: { kind: 'block'|'inline', block, tid, start?, end?, quote? } — tid가 없으면 새 댓글을 쓰는 중.
+// Thread popover st:{kind:block|inline,block,tid,start?,end?,quote?}; no tid=new                     
 function cmOpenThreadPop(anchor, st, focus) {
   CM.pop = st
   CM.editing = null
@@ -285,7 +285,7 @@ function cmBuildPop() {
   const live = cmThreads(page)
   const t = st.tid ? live.find((x) => x.id === st.tid) : st.kind === 'block' ? live.find((x) => cmKind(x) === 'block' && x.block === st.block && !x.resolved) : null
   if (t) { st.tid = t.id; return h('div', null, cmThreadEl(page.id, t, edit)) }
-  if (st.tid || !edit || !blockById(st.block, page)) return null // 스레드가 사라졌다(삭제, 실행 취소)
+  if (st.tid || !edit || !blockById(st.block, page)) return null // Thread vanished     
   return h('div', null, st.quote ? h('div', { class: 'cm-quote' }, st.quote) : null, cmComposer(tt('Add a comment…'), (text) => cmSubmitNew(st, text)))
 }
 function cmSubmitNew(st, text) {
@@ -304,7 +304,7 @@ function cmSubmitNew(st, text) {
   } else commit(() => { st.tid = cmAdd(page, { block: st.block }, text).id })
   if (cmPopOpen()) rebuildPop()
 }
-/** 편집 영역의 글자 구간 [a, b)를 댓글 표시로 감싼다(글자 노드마다 따로: 다른 서식 태그를 가로질러도 된다). */
+/** Wrap edit text [a,b) in anchor (per node; crosses format tags)   */
 function cmWrapRange(el, a, b, id) {
   const r = rangeOf(el, a, b), parts = []
   for (const t of textNodes(el)) {
@@ -322,24 +322,24 @@ function cmWrapRange(el, a, b, id) {
     w.append(mid)
   }
 }
-// 새 글 일부 댓글을 쓰는 동안 고른 글을 칠해 둔다(CSS Custom Highlight API가 있으면)
+// Partial-comment draft: keep selection lit (Highlight API)  
 function cmSetPending(el, a, b) {
-  try { if (window.Highlight && CSS.highlights) CSS.highlights.set('cm-pending', new Highlight(rangeOf(el, a, b))) } catch { /* 없어도 된다 */ }
+  try { if (window.Highlight && CSS.highlights) CSS.highlights.set('cm-pending', new Highlight(rangeOf(el, a, b))) } catch { /* Skip   */ }
 }
-function cmClearPending() { try { if (window.CSS && CSS.highlights) CSS.highlights.delete('cm-pending') } catch { /* 무시 */ } }
-/** 블록 댓글: 열린 스레드가 있으면 보여 주고(답글), 없으면 새로 쓴다. */
+function cmClearPending() { try { if (window.CSS && CSS.highlights) CSS.highlights.delete('cm-pending') } catch { /* No */ } }
+/** Block comment: open thread or new one    */
 function cmOpenForBlock(bid, anchor) {
   if (!bid || !blockById(bid)) return
   const row = rowEl(bid)
   anchor = anchor || (row && (row.querySelector(':scope > .cm-badge') || row))
   if (anchor) cmOpenThreadPop(anchor, { kind: 'block', block: bid, tid: null }, true)
 }
-/** 서식 도구의 💬: 고른 글에 댓글. 보내기 전에는 문서를 바꾸지 않는다. */
+/** 💬:comment on sel, pre-send no doc change */
 function cmStartInline() {
   const el = selectionEditable(), sel = getSelection()
   if (!el || !sel.rangeCount || sel.isCollapsed) return
   const key = el.dataset.edit, b = blockById(key.split(':')[0])
-  if (!b || !(key === b.id ? isRich(b.type) : key.includes(':c:'))) return // 글 블록, 그리고 표의 칸
+  if (!b || !(key === b.id ? isRich(b.type) : key.includes(':c:'))) return // Text blocks   
   const start = caretOffset(el, 'start'), end = caretOffset(el, 'end')
   if (end <= start) return
   const rect = sel.getRangeAt(0).getBoundingClientRect()
@@ -347,13 +347,13 @@ function cmStartInline() {
   hideFmt()
   if (cmOpenThreadPop({ getBoundingClientRect: () => rect }, { kind: 'inline', block: b.id, key, start, end, quote, tid: null }, true)) cmSetPending(el, start, end)
 }
-/** Ctrl+Shift+M: 글을 골랐으면 그 글에, 아니면 블록에 댓글. */
+/** Ctrl+Shift+M:sel else block comment     */
 function cmShortcut(bid, el) {
   const b = blockById(bid)
   if (b && ((isRich(b.type) && el.dataset.edit === bid) || el.dataset.edit.startsWith(bid + ':c:')) && !getSelection().isCollapsed) cmStartInline()
   else cmOpenForBlock(bid)
 }
-/** 글 안의 댓글 표시를 누르면 스레드를 연다. 캐럿과 나머지 클릭 처리는 그대로 둔다(항상 false). */
+/** Anchor click opens thread; caret/other untouched (false)  */
 function cmClick(e) {
   let m = e.target.closest ? e.target.closest('.txt span[data-comment]') : null
   while (m && m.hasAttribute('data-resolved')) m = m.parentElement && m.parentElement.closest('.txt span[data-comment]')
@@ -363,7 +363,7 @@ function cmClick(e) {
   if (t) cmOpenThreadPop(m, { kind: 'inline', block: t.block, tid: id }, false)
   return false
 }
-// 댓글 보기 패널(더 보기 메뉴): 이 페이지의 열린 댓글과 해결된 댓글. 위치를 누르면 그리로 간다.
+// Panel (More menu): page comments; spot click jumps      
 function cmOpenPanel(anchor) {
   CM.pop = null
   CM.editing = null

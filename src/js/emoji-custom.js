@@ -1,7 +1,7 @@
-// ---- 사용자 이모지 -------------------------------------------------------------------
-// 그림을 올려 이름을 붙여 두면 아이콘 고르기의 "사용자 이모지" 칸에 나오고, 이름으로 검색된다(페이지·콜아웃 아이콘).
-// 모델(문서 맨 위, 선택): emojis: [{ name, src }]  — src는 'asset:키'(파일에 담긴 그림) 또는 https 주소.
-// 설정에 가까운 변경이라 실행 취소에 남기지 않는다(quietTouch). 그림 자산은 usedAssets가 이 목록도 세므로 지워지지 않는다.
+// ---- Custom emoji -------------------------------------------------------------------
+// Upload a picture and give it a name, and it appears in the icon picker's "custom emoji" section, searchable by name (page and callout icons).
+// Model (top of the document, optional): emojis: [{ name, src }]  -- src is 'asset:key' (an image embedded in the file) or an https URL.
+// Near settings, so it is not left in undo (quietTouch). Image assets are safe: usedAssets counts this list too, so they are never deleted.
 function emojiNameOk(n) { return /^[\p{L}\p{N}_+-]{1,32}$/u.test(n) }
 function normalizeEmojis(doc) {
   const seen = new Set(), out = []
@@ -22,7 +22,7 @@ function searchCustomEmoji(q) {
   if (!k) return []
   return customEmojis().filter((e) => e.name.includes(k)).sort((a, b) => (b.name.startsWith(k) - a.name.startsWith(k)) || a.name.localeCompare(b.name))
 }
-/** 고르기 창의 "사용자 이모지" 칸. 편집 모드에서는 + 단추(새로 추가)와 오른쪽 클릭 메뉴(이름 바꾸기·삭제)를 단다. */
+/** The "custom emoji" section of the picker. In edit mode the + button (add new) and right-click menu (rename, delete) apply. */
 function customEmojiGrid(list, pick, { add = false } = {}) {
   const edit = S.mode === 'edit'
   const grid = h('div', { class: 'emoji-grid ep-custom' }, list.map((e) => h('button', { title: `:${e.name}:`, dataset: { emoji: e.name }, onclick: () => pick(e.src),

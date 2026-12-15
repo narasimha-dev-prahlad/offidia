@@ -1,4 +1,4 @@
-/* 블록·글자 색 (노션 팔레트). 문서에는 이름(red, red_bg …)만 저장한다. */
+/* Block · text colors (Notion palette). Only names (red, red_bg …) are stored in the document. */
 :root{
   --t-gray:#787774;--t-brown:#9f6b53;--t-orange:#d9730d;--t-yellow:#cb912f;--t-green:#448361;--t-blue:#337ea9;--t-purple:#9065b0;--t-pink:#c14c8a;--t-red:#d44c47;
   --b-gray:#f1f1ef;--b-brown:#f4eeee;--b-orange:#fbecdd;--b-yellow:#fbf3db;--b-green:#edf3ec;--b-blue:#e7f3f8;--b-purple:#f6f3f9;--b-pink:#faf1f5;--b-red:#fdebec;
@@ -12,7 +12,7 @@
 html,body{margin:0;height:100%}
 body{background:var(--bg);color:var(--fg);font:16px/1.5 var(--font);-webkit-font-smoothing:antialiased}
 button{font:inherit;color:inherit}
-/* 탐색과 조작에 쓰는 UI. 문서 본문과 패널 안의 읽기 콘텐츠는 선택할 수 있다. */
+/* UI used for navigation and operation. Reading content in the document body and panels can be selected. */
 :where(button,select,[role="button"],[role="tab"],[role="menuitem"]):not(:where(.page *)),
 :where(.sidebar,.topbar,.banner,.toast,.fmtbar,.menu,.hint-tip,.modal.search,.peek-bar,.db-bar,.ai-top,.cm-row,
   .modal>h2,.modal label,.xp-head,.dbpop label,.dbpop .sec,.dbpop .row>.lb,.dbpop .oi,.dbpop .ptog){
@@ -22,7 +22,7 @@ button{font:inherit;color:inherit}
   -webkit-user-select:text;user-select:text;
 }
 ::selection{background:var(--sel)}
-/* 높이는 지금 보이는 화면(dvh). 모바일에서 100vh는 주소창이 숨었을 때의 높이라 화면보다 길어 문서 전체가 스크롤되고,
-   좁은 화면의 서랍(사이드바)이 그만큼 위로 밀려 머리 줄이 잘리고 아래에 빈 띠가 생긴다. dvh를 모르는 브라우저는 100vh */
+/* Height is the currently visible viewport (dvh). On mobile 100vh is the height when the address bar is hidden, so it is taller than the screen, the whole document scrolls, and
+   the narrow-screen drawer (sidebar) is pushed up by that much, cutting off the header line and leaving an empty band below. Browsers that do not know dvh use 100vh */
 #app{display:flex;height:100vh;height:100dvh;overflow:hidden}
 

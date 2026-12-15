@@ -1,12 +1,12 @@
-// ---- 이모지 그림 데이터 (자동 생성: node tools/twemoji.mjs — 손으로 고치지 않는다) ----------------
-// 소스(src/js, src/doc.json)에 적힌 이모지 1048개의 Twemoji SVG. 그리는 쪽은 twemoji.js.
-//  - EMOJI_KEYS  이모지 키(코드포인트 16진수를 '-'로 이음, FE0F는 뺌). 빈칸·줄바꿈으로 나눈다
-//  - EMOJI_PACK  키 순서대로 SVG의 <svg viewBox="0 0 36 36"> 안쪽을 줄바꿈으로 이어 deflate-raw로 압축한 base64
-//                (평문 1343744바이트 → 압축 460494바이트. 줄바꿈은 atob이 무시한다)
-// 출처: @twemoji/svg 15.0.0
-// 그림: Twemoji (https://github.com/jdecked/twemoji) — Copyright 2019 Twitter, Inc and other contributors.
+// ---- Emoji image data (auto-generated: node tools/twemoji.mjs — do not edit by hand) ----------------
+// Twemoji SVGs for the 1048 emoji written in the sources (src/js, src/doc.json). Rendering lives in twemoji.js.
+//  - EMOJI_KEYS  Emoji keys (code points in hex joined by '-', FE0F omitted). Separated by spaces/newlines
+//  - EMOJI_PACK  Base64 of the inside of each SVG's <svg viewBox="0 0 36 36">, in key order, joined by newlines and compressed with deflate-raw
+//                (1343744 bytes plain → 460494 bytes compressed. atob ignores the newlines)
+// Source: @twemoji/svg 15.0.0
+// Images: Twemoji (https://github.com/jdecked/twemoji) — Copyright 2019 Twitter, Inc and other contributors.
 //   CC-BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
-// SVG 최적화본: @twemoji/svg — MIT License, Copyright (c) 2023 Samuel Kopp
+// Optimized SVGs: @twemoji/svg — MIT License, Copyright (c) 2023 Samuel Kopp
 // Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation
 // files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy,
 // modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the

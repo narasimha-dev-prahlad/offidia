@@ -1,6 +1,6 @@
-// ---- 페이지 멘션 ------------------------------------------------------------------
-// 글 안의 페이지 링크는 <a href="#p/ID" data-page="ID">제목</a>. 그릴 때 지금 제목·아이콘으로 바꿔 보여 주고,
-// 편집 모드에서는 한 덩어리(contenteditable=false)로 다룬다. 이 속성들은 저장할 때 정화로 빠진다.
+// ---- Page mentions ------------------------------------------------------------------
+// A page link in text is <a href="#p/ID" data-page="ID">제목</a>. When drawn, show it with the current title·icon,
+// and in edit mode handle it as one chunk (contenteditable=false). These attributes are removed by sanitization on save.
 function decorateMentions(root, edit = S.mode === 'edit') {
   for (const a of root.querySelectorAll('a[data-page]')) {
     if (a.dataset.block) { decorateBlockMention(a, edit); continue }
@@ -13,7 +13,7 @@ function decorateMentions(root, edit = S.mode === 'edit') {
     if (edit) a.contentEditable = 'false'
   }
 }
-/** 다른 문서에서 붙여 넣은 멘션 중 이 문서에 없는 페이지는 글자로 남긴다 */
+/** Mentions pasted from another document for pages not in this document remain as text */
 function unwrapMissingMentions(html) {
   if (!str(html).includes('data-page')) return html
   const d = INERT.createElement('div')
@@ -23,13 +23,13 @@ function unwrapMissingMentions(html) {
 }
 const pathHint = (p) => ancestors(p).map((q) => q.title || tt('Untitled')).join(' / ')
 let linkCtx = null // { el, id, start, trig, len, miss, block }
-/** trig: '[[' · '@' (글 안 멘션) · '' (블록: /페이지 링크) */
+/** trig: '[[' · '@' (in-text mention) · '' (block: /page link) */
 function openLinkMenu(el, id, start, trig, block = false) {
   const ctx = { el, id, start, trig, len: trig.length, miss: 0, block }
   openMenu(caretRect() || el.getBoundingClientRect(), linkItems('', ctx), { keyboard: true, onClose: () => { if (linkCtx === ctx) linkCtx = null } })
   linkCtx = ctx
 }
-/** composingNow: 한글 조합 중(ㅂ→브→블)에는 못 찾아도 세지 않는다 */
+/** composingNow: while Korean composing (ㅂ→브→블), do not count even if not found */
 function updateLinkMenu(composingNow = false) {
   const ctx = linkCtx
   if (!ctx || !document.contains(ctx.el)) return closeMenu()
@@ -39,7 +39,7 @@ function updateLinkMenu(composingNow = false) {
   if (q.length > 40 || /\n/.test(q) || (ctx.trig === '@' && /^\s/.test(q))) return closeMenu()
   const items = linkItems(q, ctx)
   ctx.miss = items.some((it) => it.page || it.date || it.person) ? 0 : composingNow ? ctx.miss : ctx.miss + 1
-  if (ctx.trig === '@' && ctx.miss > 2) return closeMenu() // 이메일·일반 글자의 @
+  if (ctx.trig === '@' && ctx.miss > 2) return closeMenu() // @ in email·plain text
   fillMenu(items)
 }
 function linkItems(q, ctx) {
@@ -54,7 +54,7 @@ function linkItems(q, ctx) {
   if (ctx.trig === '@') {
     const days = mentionDateItems(q, ctx)
     if (days.length) out.unshift({ section: tt('Date') }, ...days)
-    const people = personLinkItems(q, ctx) // 문서의 구성원
+    const people = personLinkItems(q, ctx) // Document members
     if (people.length) out.unshift(...people)
   }
   if (ql) out.push({ section: tt('New') }, { label: tt('New note “{title}”', { title: q.trim() }), icon: '＋', hint: tt('Create inside this note and link to it'), action: () => pickLink(ctx, null, q.trim()) })
@@ -72,7 +72,7 @@ function pickLink(ctx, pageId, newTitle = '') {
   const end = Math.max(caretOffset(el), ctx.start + ctx.len)
   const np = pageId ? null : newPage(newTitle, S.pageId)
   const id = pageId || np.id
-  if (ctx.block) { // 블록 자체를 페이지 링크로
+  if (ctx.block) { // Block itself as a page link
     rangeOf(el, ctx.start, end).deleteContents()
     const empty = !el.textContent.trim()
     commit(() => {
@@ -90,7 +90,7 @@ function pickLink(ctx, pageId, newTitle = '') {
     a.setAttribute('href', '#p/' + id)
     a.setAttribute('data-page', id)
     a.textContent = (np || pageById(id)).title || tt('Untitled')
-    const sp = document.createTextNode(' ') // 멘션 뒤에 캐럿이 설 자리
+    const sp = document.createTextNode(' ') // Place for the caret behind the mention
     r.insertNode(sp)
     r.insertNode(a)
     decorateMentions(el)

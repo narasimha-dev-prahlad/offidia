@@ -1,24 +1,24 @@
-// ---- 가져오기 실행(공통): 진행 창 · 접기 · 실시간 미리 보기 · 넣기 전 확인 · 결과 ----------------------------------------
-// 모든 가져오기(파일 · zip · 옵시디언 볼트 · Word · Evernote · CSV · offidia 문서(통째로 · 골라서), 노션 API)가 같은 틀로 돈다.
-//  - importStart(제목, o)     한 번에 하나(IMPORT_RUN). 진행 창의 "접기"로 화면 구석의 막대가 되고, 그동안 문서를 편집할 수 있다.
-//                             o.source(): 미리 보기 원본 — "미리 보기"로 지금까지 읽은 페이지를 읽기 전용으로 본다(importPreview)
-//                             o.onCancel · o.label · o.stopping: 취소 단추(importProgress)
-//  - importBusy()             이미 가져오는 중이면 그 창을 펼치고 알린 뒤 true(새 가져오기는 시작하지 않는다)
-//  - importReady(run, 부모)   넣기 직전 확인: 같은 문서인가 · 편집 모드인가(아니면 들어간다) · 넣을 부모가 아직 있는가(없으면 맨 위로)
-//  - importFinish(run, r)     끝: 접혀 있으면 자리를 옮기지 않고 막대를 "끝남"으로(결과 보기), 펼쳐 있으면 첫 페이지로 가서 결과 창
-//  - importStop(run)          실패 · 취소: 진행 창과 미리 보기를 닫는다
-// 미리 보기 원본(source): {
-//   list()           → [{ id, up(부모 id | ''), title, icon, kind: 'page' | 'db' | 'row' | 'folder', done(다 읽음), n(바뀌면 다시 그린다),
-//                         rows?(데이터베이스의 행 수 — 없으면 하위 항목 수) }] 읽은 순서
-//   view(항목)       → 본문 블록 목록(읽기 전용으로 그린다. _pv: 누르면 갈 항목 id). 데이터베이스 · 폴더는 아래에 하위 항목 목록이 붙는다
-//   jump(항목, 요소) → 본문에서 누른 링크가 가리키는 항목 id | ''
-//   assets           → 아직 문서에 넣지 않은 자산(열쇠 → 데이터) | null }
+// ---- Import run (shared): progress window · collapse · live preview · pre-insert check · result ----------------------------------------
+// All imports (files · zip · Obsidian vault · Word · Evernote · CSV · offidia documents (whole · selected), Notion API) run in same frame.
+//  - importStart(title, o)     One at a time (IMPORT_RUN). Progress window "Collapse" becomes bar in screen corner; document editable meanwhile.
+//                             o.source(): preview source — view pages read so far read-only via "Preview" (importPreview)
+//                             o.onCancel · o.label · o.stopping: cancel button (importProgress)
+//  - importBusy()             If already importing, expand that window, notify, then true (new import not started)
+//  - importReady(run, parent)   Check just before inserting: same document? · edit mode? (enter if not) · insert parent still there? (top if not)
+//  - importFinish(run, r)     Done: if collapsed do not move spot, bar becomes "Done" (view result); if expanded go to first page and result window
+//  - importStop(run)          Failure · cancel: close progress window and preview
+// Preview source (source): {
+//   list()           → [{ id, up(parent id | ''), title, icon, kind: 'page' | 'db' | 'row' | 'folder', done(fully read), n(redraw when changed),
+//                         rows?(database row count — else child count) }] in read order
+//   view(item)       → body block list (drawn read-only. _pv: item id to go to on click). Database · folder get child list below
+//   jump(item, el)   → item id pointed by clicked link in body | ''
+//   assets           → assets not yet inserted into document (key → data) | null }
 let IMPORT_RUN = null
 
-/** 진행 창. onCancel을 주면 취소 단추가 생긴다(누르면 한 번 부르고, 그 뒤의 글은 바꾸지 않는다).
- *  o.label · o.stopping: 단추 이름과 누른 뒤의 글(기본 "취소" · "취소하는 중…"). set(글, 비율, 보조 줄): 보조 줄은 막대 아래(남은 시간 등).
- *  o.collapse: "접기" 단추 — 창을 화면 구석의 작은 막대로 줄여, 가져오는 동안 문서를 편집할 수 있게 한다(막대를 누르면 다시 펼친다).
- *  o.preview(): "미리 보기" 단추가 부를 함수. finish(글, 단추 이름, 누르면 할 일): 접혀 있을 때 막대를 "끝남" 모양으로 바꾸고 true(펼쳐 있으면 false) */
+/** Progress window. With onCancel, cancel button appears (called once on click, text after unchanged).
+ *  o.label · o.stopping: button name and text after click (default "취소" · "취소하는 중…"). set(text, ratio, sub-line): sub-line below bar (remaining time etc.).
+ *  o.collapse: "Collapse" button — window shrinks to small bar in screen corner so document editable during import (click bar to expand).
+ *  o.preview(): function Preview button calls. finish(text, button name, click action): collapsed → bar becomes "끝남" look and true (expanded false) */
 function importProgress(title, onCancel = null, o = {}) {
   const msg = h('p', { class: 'x-msg' }, tt('Preparing…')), fill = h('i'), sub = h('p', { class: 'x-note x-eta', hidden: true })
   let stopped = false, folded = false, lastFrac = 0, lastNote = ''
@@ -36,7 +36,7 @@ function importProgress(title, onCancel = null, o = {}) {
   const back = h('div', { class: 'modal-back' }, h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true' }, h('h2', null, title), msg, h('div', { class: 'x-bar' }, fill), sub, acts))
   document.body.append(back)
   const paintPill = () => {
-    const pct = Math.round(lastFrac * 100) + '%', eta = lastNote.split(' · ').filter((x) => !/\d+ \/ \d/.test(x)).join(' · ') // "n / 전체개"는 빼고 남은 시간만
+    const pct = Math.round(lastFrac * 100) + '%', eta = lastNote.split(' · ').filter((x) => !/\d+ \/ \d/.test(x)).join(' · ') // Remaining time only, no "n / total"
     pillText.textContent = eta ? pct + ' · ' + eta : pct
     pillFill.style.width = pct
   }
@@ -50,7 +50,7 @@ function importProgress(title, onCancel = null, o = {}) {
       lastFrac = Math.max(0, Math.min(1, frac))
       fill.style.width = Math.round(lastFrac * 100) + '%'
       if (folded) paintPill()
-      // 화면이 그려질 틈. 숨은 탭에서는 그릴 것이 없고, 연달아 건 타이머는 Chrome이 1분에 한 번으로 늦춰 가져오기가 거의 멈춘다(intensive throttling)
+      // Chance for screen to draw. Hidden tab has nothing to draw, and consecutive timers slowed by Chrome to once a minute (intensive throttling) nearly stops import
       if (!document.hidden && performance.now() - last > 50) { await new Promise((r) => setTimeout(r)); last = performance.now() }
     },
     get folded() { return folded },
@@ -79,9 +79,9 @@ function importStart(title, o = {}) {
   IMPORT_RUN = run
   return run
 }
-/** 넣기 직전 확인(접고 편집하는 사이에 바뀌었을 수 있다: 다른 문서를 열었거나, 보기 모드로 바꿨거나, 넣을 곳을 지웠거나). 넣을 부모 id | null. 넣을 수 없으면 오류 */
+/** Check just before inserting (may have changed while collapsed editing: other document opened, view mode switched, insert spot deleted). Parent id to insert under | null. Error if cannot insert */
 async function importReady(run, parent) {
-  const stale = (msg) => Object.assign(new Error(msg), { quiet: true }) // 사용자가 한 일 때문: 알림만(콘솔 오류로 남기지 않는다)
+  const stale = (msg) => Object.assign(new Error(msg), { quiet: true }) // Caused by user action: notification only (not left as console error)
   if (S.doc.docId !== run.docId) throw stale(tt('Another document was opened during the import, so nothing was added'))
   if (S.mode !== 'edit') { await enterEdit(); if (S.mode !== 'edit') throw stale(tt("Couldn't add to the document because it isn't in edit mode")) }
   if (run.pv) run.pv.close()
@@ -93,11 +93,11 @@ function importStop(run) {
   if (run.pv) run.pv.close()
   run.prog.close()
 }
-/** r: { title(결과 창 제목), first(넣은 첫 페이지 id), parent(넣은 곳), summary(접혀 있었나) → 결과 창 Promise } */
+/** r: { title(result window title), first(first inserted page id), parent(inserted under), summary(was collapsed) → result window Promise } */
 async function importFinish(run, r) {
   if (IMPORT_RUN === run) IMPORT_RUN = null
   if (run.pv) run.pv.close()
-  // 접어 두고 편집하던 중이면 자리를 옮기지 않는다: 사이드바만 다시 그리고(넣을 곳이 지금 페이지면 페이지도), 구석의 막대에서 결과를 본다
+  // If collapsed and editing, do not move spot: redraw sidebar only (page too if insert spot is current page), view result from corner bar
   if (run.prog.finish(r.title, tt('View result'), () => r.summary(true))) {
     if (r.parent && r.parent === S.pageId) renderAll(); else renderTree()
     return
@@ -106,13 +106,13 @@ async function importFinish(run, r) {
   if (r.first && pageById(r.first)) go(r.first); else renderAll()
   await r.summary(false)
 }
-/** 결과 창: 접혀 있었으면 "열기"(넣은 첫 페이지로)를 함께 둔다 */
+/** Result window: if was collapsed, include "Open" (to first inserted page) */
 function importSummary(title, body, first, folded) {
   return modal({ title, body, actions: folded && first && pageById(first) ? [{ label: tt('Close') }, { label: tt('Open'), primary: true, run: () => { if (pageById(first)) go(first); return true } }] : undefined })
 }
 
-// ---- 가져오는 중 미리 보기(읽기 전용): 지금까지 읽은 페이지 나무와 본문. 1초마다 새로 읽은 것을 반영한다 ----
-/** 본문에서 하위 페이지 · 데이터베이스를 가리키는 줄(누르면 그 항목으로) */
+// ---- Preview during import (read-only): page tree and bodies read so far. Reflects new reads every second ----
+/** Line in body pointing to child page · database (click goes to that item) */
 const ipvLine = (b, text, id) => ({ id: b.id, type: 'p', html: escapeHtml(text), ...(b.indent ? { indent: b.indent } : {}), _pv: id || '' })
 function importPreview(run) {
   if (run.pv || !run.source) return
@@ -120,9 +120,9 @@ function importPreview(run) {
   const P = openPanel(tt('Notes being imported'), 'ipv')
   const tree = h('div', { class: 'ipv-tree' }), view = h('div', { class: 'ipv-view' })
   P.body.append(h('p', { class: 'x-note ipv-note' }, tt('Shows the notes read so far, read-only. They are added to the document all at once when reading finishes.')), h('div', { class: 'ipv-split' }, tree, view))
-  EXTRA_ASSETS = src.assets || null // 아직 문서에 넣지 않은 그림 · 파일
+  EXTRA_ASSETS = src.assets || null // Images · files not yet inserted into document
   let sel = '', sigT = '', sigV = '', items = [], byId = new Map(), kids = new Map(), tops = []
-  const open = new Map() // 나무에서 펼친 것(데이터베이스는 처음에 접혀 있다)
+  const open = new Map() // Expanded in tree (databases collapsed at first)
   const isOpen = (it) => (open.has(it.id) ? open.get(it.id) : it.kind !== 'db')
   const icon = (it) => h('span', { class: 'ipv-ic' }, it.icon ? iconNode(it.icon) : it.kind === 'db' ? '🗃️' : it.kind === 'folder' ? '📁' : '📄')
   const busy = (it) => (it.done ? null : h('span', { class: 'ipv-busy' }, tt('Reading')))
@@ -178,7 +178,7 @@ function importPreview(run) {
     }
     view.scrollTop = keep
   }
-  // 하위 페이지 · 데이터베이스 줄과 링크 · 멘션을 누르면 그 항목으로(읽기 전용 목록은 클릭을 막으므로 그보다 먼저 받는다)
+  // Clicking child page · database lines and links · mentions goes to that item (received before read-only list blocks clicks)
   view.addEventListener('click', (e) => {
     const it = byId.get(sel) || items[0], el = e.target.closest('[data-pv]')
     const id = el ? el.dataset.pv : it && e.target.closest('a') ? src.jump(it, e.target) : ''

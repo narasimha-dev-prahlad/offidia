@@ -1,14 +1,14 @@
-// ---- 렌더링 -------------------------------------------------------------------
+// ---- Rendering -------------------------------------------------------------------
 const DBUI = { view: new Map(), query: new Map(), month: new Map(), filterChips: new Map(), sortChips: new Map() }
 function activeView(dbp, lk = '') {
   const vs = dbViews(dbp, lk), id = DBUI.view.get(lk || dbp.id), b = lk ? linkedBlock(lk) : null
-  const mine = b && vs === b.views ? linkedViewsIn(b, dbp.id) : vs // 링크된 보기: 이 원본을 보여 주는 탭 중에서
+  const mine = b && vs === b.views ? linkedViewsIn(b, dbp.id) : vs // Linked view: among the tabs showing this source
   return mine.find((v) => v.id === id) || mine[0] || vs[0]
 }
 function dbCommit(fn) { closeMenu(); commit(fn) }
 
 function renderDb(dbp, opts = {}) {
-  if (opts.lk) { const b = linkedBlock(opts.lk), d = b && blockDb(b); if (d && d.db) dbp = d } // 링크된 보기: 지금 탭의 원본을 그린다(탭마다 다를 수 있다)
+  if (opts.lk) { const b = linkedBlock(opts.lk), d = b && blockDb(b); if (d && d.db) dbp = d } // Linked view: draw the current tab's source (may differ per tab)
   const edit = S.mode === 'edit', view = activeView(dbp, opts.lk)
   const root = h('div', { class: 'db' + (opts.inline ? ' inline' : ''), dataset: { db: dbp.id } })
   root._opts = opts
@@ -32,8 +32,8 @@ function renderDbBody(dbp, view, edit) {
   const rows = viewRows(dbp, view, DBUI.query.get(dbp.id) || '')
   return keepBodyScroll(decorateDbBody(VIEW_RENDER[view.type](dbp, view, rows, edit), dbp, view, edit), view.id)
 }
-/** 가로로 스크롤되는 본문(표·보드)은 다시 그려도 보던 가로 위치를 지킨다(오른쪽 끝 칸을 고칠 때마다 왼쪽으로 튀지 않게). 화면 상태라 문서에 넣지 않는다. */
-const DB_SCROLL = new Map() // 보기 id → scrollLeft
+/** A horizontally scrolling body (table, board) keeps its horizontal position across redraws (so editing the rightmost cell does not jump left). Screen state, not stored in the document. */
+const DB_SCROLL = new Map() // View id -> scrollLeft
 function keepBodyScroll(body, viewId) {
   if (!body.classList.contains('db-table') && !body.classList.contains('db-board')) return body
   const left = DB_SCROLL.get(viewId)
@@ -56,7 +56,7 @@ function refreshDb(dbId, bodyOnly = false) {
       return next
     })
   }
-  if (!bodyOnly) markTreeViews() // 탭을 바꿨으면 사이드바의 보기 줄 표시도
+  if (!bodyOnly) markTreeViews() // Also update sidebar view lines when the tab changed
 }
 function renderDbBar(dbp, view, edit, lk = '', inline = false) {
   const tabs = h('div', { class: 'db-tabs' })
@@ -90,8 +90,8 @@ function renderDbBar(dbp, view, edit, lk = '', inline = false) {
     edit && h('button', { class: 'db-new-more', title: tt('Templates'), 'aria-label': tt('Templates'), onclick: (e) => openTemplateMenu(dbp.id, view.id, e.currentTarget) }, svgIcon('chevron-down')))
   return h('div', { class: 'db-bar' }, tabs, tools)
 }
-/** 보기 탭이 넘칠 때: 다시 그려도 보던 가로 위치를 지키고, 지금 보기의 탭이 가려져 있으면 보이는 곳으로 민다. 화면 상태라 문서에 넣지 않는다. */
-const DB_TAB_SCROLL = new Map() // 보기 묶음 열쇠(링크된 블록 id 또는 DB id) → scrollLeft
+/** When view tabs overflow: keep the horizontal position across redraws, and scroll the current view's tab into view when hidden. Screen state, not stored in the document. */
+const DB_TAB_SCROLL = new Map() // View set key (linked block id or DB id) -> scrollLeft
 function keepTabScroll(tabs, key) {
   const place = () => {
     if (!tabs.isConnected) return false
@@ -161,7 +161,7 @@ function renderDbChips(dbp, view, edit) {
   return box
 }
 
-/** 속성 값 하나를 그린다(읽기용) */
+/** Draw one property value (read-only) */
 function renderValue(row, p) {
   const v = propVal(row, p)
   switch (effType(p)) {
@@ -184,12 +184,12 @@ function renderValue(row, p) {
     default: return valText(row, p)
   }
 }
-/** 상태 알약은 점이 붙고, 완료 그룹은 점 대신 ✓ */
+/** Status pills get a dot; the done group gets ✓ instead of a dot */
 const pillCls = (o, status) => 'pill' + (status ? ' st' + (statusGroup(o) === 'done' ? ' done' : '') : '')
 function pill(o, status = false) { return h('span', { class: pillCls(o, status), dataset: { c: o.color } }, o.name || ' ') }
 const isEmptyVal = (row, p) => { if (p.type === 'button') return false; const v = propVal(row, p); return v == null || v === '' || v === false || (Array.isArray(v) && !v.length) }
 
-/** 값 칸의 클릭: 보기 모드는 제목만 페이지 열기, 편집 모드는 유형별 편집기 */
+/** Value cell click: in view mode only the title opens the page, in edit mode the per-type editor */
 function bindValueCell(cell, dbId, rowId, propId, { openOnTitle = false } = {}) {
   cell.dataset.row = rowId
   cell.dataset.prop = propId

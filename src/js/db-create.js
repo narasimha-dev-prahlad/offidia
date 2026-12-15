@@ -1,6 +1,6 @@
-// ---- 칸 찾기 · DB 추가 이벤트 --------------------------------------------------------------
-let lastDbRoot = null // 마지막으로 누른 DB 화면: { db, lk, inPage } — 같은 DB가 여러 군데 보일 때(링크된 보기, 옆 창 뒤) 그 자리의 칸을 고른다
-/** startCellEdit에서: 방금 쓰던 자리의 칸. inProps면 지금 페이지의 속성 영역. 못 찾으면 null(기존 방식으로 찾는다). */
+// ---- Finding cells . DB add event --------------------------------------------------------------
+let lastDbRoot = null // Last clicked DB screen: { db, lk, inPage } -- when the same DB is shown in several places (linked view, behind the side pane), pick the cell at that spot
+/** From startCellEdit: the cell just being edited. With inProps, the property area of the current page. null if not found (fall back to the existing search). */
 function findCell(dbId, rowId, propId, inProps) {
   const q = `[data-row="${CSS.escape(rowId)}"][data-prop="${CSS.escape(propId)}"]`
   if (inProps) return (S.pageId === rowId && ui.page.querySelector('.db-props ' + q)) || null
@@ -18,7 +18,7 @@ function bindDbExtras() {
     const r = e.target.closest && e.target.closest('.db')
     if (r) lastDbRoot = { db: r.dataset.db, lk: r.dataset.lk || '', inPage: ui.page.contains(r) }
   }, true)
-  // 창이 열려 있을 때 Ctrl+Shift+J/K: 다음/이전 행 (편집기의 단축키보다 먼저)
+  // While a pane is open, Ctrl+Shift+J/K: next/previous row (before the editor's shortcut)
   document.addEventListener('keydown', (e) => {
     if (!PEEK || !(e.ctrlKey || e.metaKey) || !e.shiftKey || e.altKey || $('.modal-back')) return
     const k = (e.key || '').toLowerCase()
@@ -26,7 +26,7 @@ function bindDbExtras() {
     e.preventDefault(); e.stopPropagation()
     peekMove(k === 'j' ? 1 : -1)
   }, true)
-  // 빈 행 페이지에 글을 쓰기 시작하면 템플릿 안내를 치운다
+  // Starting to write on an empty row page clears the template notice
   ui.page.addEventListener('input', () => { const x = ui.page.querySelector('.db-tpl-hint'); if (x && ui.blocks && ui.blocks.textContent.trim()) x.remove() })
 }
 
@@ -36,12 +36,12 @@ function addRootDatabase() {
   go(pages[0].id, { focusTitle: 'select' })
 }
 
-// ---- 슬래시 메뉴에서 만들기 ----------------------------------------------------------------
-/** kind: table|board|list|gallery|calendar (인라인) · page (전체 페이지 DB + 링크 블록) · csv (CSV에서 인라인 표) */
+// ---- Create from the slash menu ----------------------------------------------------------------
+/** kind: table|board|list|gallery|calendar (inline) . page (full-page DB + link block) . csv (inline table from CSV) */
 function createDbFromSlash(kind, b, el, empty) {
   if (kind === 'linked') { linkedFromSlash(b, el, empty); return }
   if (kind === 'csv') {
-    commit(() => syncEditable(el), { render: false }) // 입력한 "/…"를 지운 상태를 모델에
+    commit(() => syncEditable(el), { render: false }) // Model state with the typed "/..." removed
     const blockId = b.id
     pickFile('.csv,.tsv,text/csv,text/plain', (text, f) => {
       const blk = blockById(blockId)

@@ -1,4 +1,4 @@
-/* ---- 즐겨찾기 단추, 이름 바꾸기 · 옮기기 팝오버 (즐겨찾기 · 최근 구획은 sidebar.css의 구획) ---- */
+/* ---- Favorite button, rename · move popover (Favorites · Recent sections are in sidebar.css) ---- */
 .fav-btn{color:var(--muted)}
 .fav-btn.on{color:#e3a008}
 .dbpop .rn{display:flex;gap:6px;align-items:center}

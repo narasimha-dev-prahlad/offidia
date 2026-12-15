@@ -1,4 +1,4 @@
-// ---- 내비게이션 --------------------------------------------------------------
+// ---- Navigation --------------------------------------------------------------
 function pageFromHash() {
   const m = location.hash.match(/^#p\/(.+)$/)
   if (!m) return null
@@ -29,20 +29,20 @@ function go(id, { replace = false, focusTitle = false } = {}) {
 }
 function onHashChange() {
   const id = pageFromHash()
-  // 행을 창으로 열어 둔 동안 주소는 뒤 페이지다: 그 주소로 온 알림(한 번의 이동에 popstate·hashchange가 잇달아 온다)에 창을 닫지 않는다
+  // While a row is open as a window, the address is the page behind it: do not close the window on a notification arriving at that address (popstate and hashchange arrive in succession for a single navigation)
   if (PEEK && id === PEEK.hostId && !pendingJump) return
   if (id && id !== S.pageId) { endRun(); BS.ids = []; S.pageId = id; expandAncestors(id); renderAll(); ui.scroller.scrollTop = 0 }
   flushBlockJump(id)
 }
-// ---- 방문 기록 (Ctrl+[ · Ctrl+]) · 최근 페이지 ------------------------------------
-// 방문 기록은 이 탭 안에서만, 최근 페이지는 문서(docId)별로 이 브라우저에 기억한다(파일은 바뀌지 않는다).
+// ---- Visit history (Ctrl+[ · Ctrl+]) · Recent pages ------------------------------------
+// Visit history is remembered only within this tab; recent pages are remembered per document (docId) in this browser (the file does not change).
 const NAV = { stack: [], idx: -1, last: null, moving: false }
 const recentKey = () => 'offidia:recent:' + S.doc.docId
 function recentIds() {
   const v = lsGet(recentKey(), [])
   return (Array.isArray(v) ? v : []).filter((id) => typeof id === 'string' && pageById(id))
 }
-/** renderAll이 부른다: 보는 페이지가 바뀌었으면 방문 기록과 최근 페이지에 적는다. */
+/** Called by renderAll: if the page being viewed has changed, record it in the visit history and recent pages. */
 function noteVisit() {
   const id = S.pageId
   if (!id || !pageById(id) || (id === NAV.last && NAV.doc === S.doc.docId)) return

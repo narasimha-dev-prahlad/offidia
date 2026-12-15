@@ -1,6 +1,6 @@
-// ---- Firebase 프로젝트 설정 (Offidia) ---------------------------------------------------
-// 공개 클라이언트 설정이다(비밀 아님). FCM 푸시 등록(fcm-push.js)이 쓴다.
-// VAPID 공개키는 Firebase Console 프로젝트 설정 → Cloud Messaging → Web Push certificates에서 생성했다.
+// ---- Firebase project settings (Offidia) ---------------------------------------------------
+// Public client settings (not secret). Used by FCM push registration (fcm-push.js).
+// VAPID public key generated in Firebase Console project settings → Cloud Messaging → Web Push certificates.
 const FCM_CONFIG = {
   apiKey: 'AIzaSyAOGMu7Xw2kARIn5btKdiuvXzK0f1ZKgLs',
   authDomain: 'offidia-notes.firebaseapp.com',

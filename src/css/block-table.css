@@ -1,4 +1,4 @@
-/* 단순 표 */
+/* Simple table */
 .tbl-wrap{position:relative;margin:4px 0;width:fit-content;max-width:100%}
 .editing .tbl-wrap{padding:0 26px 26px 0}
 .tbl-scroll{overflow-x:auto}
@@ -11,14 +11,14 @@
 .tbl-h:hover{background:var(--accent);border-color:var(--accent);color:#fff}
 .tbl-rh{width:14px;height:22px;letter-spacing:-2px;padding-right:2px}
 .tbl-ch{width:28px;height:14px}
-/* ＋ 막대(노션처럼): 표에서 8px 떨어진 오른쪽 · 아래 막대와 모서리 동그라미. 누르면 하나, 끌면 여럿(block-table.js tblAddDown) */
+/* ＋ bars (like Notion): a right · bottom bar 8px from the table and a corner circle. Click adds one, drag adds many (block-table.js tblAddDown) */
 .tbl-add{position:absolute;display:grid;place-items:center;background:var(--hover);color:var(--faint);border-radius:4px;opacity:0;transition:opacity .15s,background-color .12s,color .12s;font-size:13px;line-height:1;user-select:none;touch-action:none}
 .tbl-wrap:hover .tbl-add,.tbl-add.drag{opacity:1}
 .tbl-add:hover,.tbl-add.drag{background:var(--press);color:var(--muted)}
 .tbl-add-col{top:0;bottom:26px;right:2px;width:16px;cursor:col-resize}
 .tbl-add-row{left:0;right:26px;bottom:2px;height:16px;cursor:row-resize}
 .tbl-add-both{right:2px;bottom:2px;width:16px;height:16px;border-radius:50%;font-size:11px;cursor:nwse-resize}
-/* 열 너비 손잡이: 칸 경계 위의 세로 선(block-table.js tblResizeDown) */
+/* Column-width handle: a vertical line over the cell boundary (block-table.js tblResizeDown) */
 .tbl-rz{position:absolute;z-index:4;width:8px;cursor:col-resize;touch-action:none}
 .tbl-rz::after{content:'';position:absolute;left:3px;top:0;bottom:0;width:2px;border-radius:1px;background:var(--accent);opacity:.8}
 body.tbl-resizing-col,body.tbl-resizing-col *{cursor:col-resize!important}

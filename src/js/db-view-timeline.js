@@ -1,5 +1,5 @@
-// ---- 타임라인 보기 ----------------------------------------------------------------------
-// 날짜 속성으로 행을 가로 막대로 놓는다. 끝 날짜: (a) 날짜 값의 끝 → (b) 보기의 "끝 날짜 속성" → (c) 하루.
+// ---- Timeline view ----------------------------------------------------------------------
+// Rows are placed as horizontal bars by a date property. End date: (a) end of the date value -> (b) the view's "end date property" -> (c) one day.
 const TL_UNITS = {
   day: { label: tt('Day', null, 'unit'), ppd: 36, pad: 21, max: 1500 }, week: { label: tt('Week', null, 'unit'), ppd: 14, pad: 56, max: 5000 }, month: { label: tt('Month', null, 'unit'), ppd: 5, pad: 150, max: 20000 },
   quarter: { label: tt('Quarter', null, 'unit'), ppd: 2, pad: 365, max: 40000 }, year: { label: tt('Year', null, 'unit'), ppd: 0.7, pad: 1095, max: 90000 },
@@ -16,7 +16,7 @@ function tlState(dbId, viewId) {
   if (!VX.tl.has(k)) VX.tl.set(k, { left: null, from: null, to: null, unit: null })
   return VX.tl.get(k)
 }
-/** 행의 기간(날 번호). 시작이 없으면 null */
+/** A row's period (day numbers). null when there is no start */
 function tlSpan(row, dp, ep) {
   const r = dateRangeOf(propVal(row, dp)), s = dayNum(datePart(r.start))
   if (s == null) return null
@@ -24,14 +24,14 @@ function tlSpan(row, dp, ep) {
   const own = e != null
   if (!own && ep) e = dayNum(datePart(dateRangeOf(propVal(row, ep)).start))
   if (e == null || e < s) e = s
-  return { s, e, own, resizable: own || !!ep || dp.type === 'date' } // 끝 날짜 속성이 없어도 날짜 값 자체가 기간('시작/끝')이 될 수 있다
+  return { s, e, own, resizable: own || !!ep || dp.type === 'date' } // Without an end date property the date value itself may still be a period ('start/end')
 }
-/** 막대를 옮기거나 늘인 결과를 값에 쓴다(값의 모양과 시간 부분은 지킨다) */
+/** Write the result of moving or stretching a bar into the value (value shape and time part preserved) */
 function tlSetSpan(row, dp, ep, s, e) {
   const v = propVal(row, dp), r = dateRangeOf(v)
   const start = keepTime(r.start, dayStr(s))
   if (r.end) { setPropVal(row, dp, withDateRange(v, start, e > s || str(r.end).includes('T') ? keepTime(r.end, dayStr(e)) : '')); return }
-  if (!ep && e > s && dp.type === 'date') { setPropVal(row, dp, withDateRange(v, start, dayStr(e))); return } // 막대를 늘이면 값이 기간이 된다
+  if (!ep && e > s && dp.type === 'date') { setPropVal(row, dp, withDateRange(v, start, dayStr(e))); return } // Stretching a bar turns the value into a period
   setPropVal(row, dp, withDateRange(v, start, ''))
   if (!ep) return
   const ov = propVal(row, ep), had = !!datePart(dateRangeOf(ov).start)
@@ -59,7 +59,7 @@ function timelineView(dbp, view, rows, edit) {
   const dbId = dbp.id, viewId = view.id, dp = propById(dbp, view.date)
   if (!dp || dp.type !== 'date') { body.append(h('div', { class: 'db-empty' }, tt('No date property. Choose one in ⋯ View settings.'))); return body }
   const c = tlCfg(dbp, view), st = tlState(dbId, viewId), ep = c.end ? propById(dbp, c.end) : null
-  const local = !edit || viewLocked(dbId, viewId) // 보기 모드·잠긴 보기: 눈금 단위는 화면에서만 바꾼다
+  const local = !edit || viewLocked(dbId, viewId) // View mode and locked views: tick unit changes only on screen
   const unit = local && st.unit && TL_UNITS[st.unit] ? st.unit : c.unit, U = TL_UNITS[unit], ppd = U.ppd
   const today = dayNum(ymd(new Date()))
   const items = rows.map((r) => ({ r, span: tlSpan(r, dp, ep) }))
@@ -73,9 +73,9 @@ function timelineView(dbp, view, rows, edit) {
   const W = Math.round((hi - lo + 1) * ppd), X = (n) => (n - lo) * ppd
   const cols = c.table ? c.cols.map((id) => propById(dbp, id)) : []
   const sideW = c.table ? TL_TITLE_W + cols.length * TL_COL_W : 0
-  const gp = propById(dbp, view.group) || null // 그룹화 설정(그룹 팝오버)은 다른 보기와 같이 쓴다
+  const gp = propById(dbp, view.group) || null // Grouping settings (group popover) shared with other views
 
-  // 도구 줄: 눈금 단위, 이전/오늘/다음
+  // Toolbar: tick unit, previous/today/next
   const sc = h('div', { class: 'tl-scroll' })
   const viewW = () => Math.max(60, sc.clientWidth - sideW)
   const setUnit = (u) => {
@@ -99,7 +99,7 @@ function timelineView(dbp, view, rows, edit) {
     h('button', { class: 'tl-nav', type: 'button', title: tt('Next'), onclick: () => page(1) }, '›')))
 
   const inner = h('div', { class: 'tl-inner', style: `width:${sideW + W}px;--tls:${sideW}px` })
-  // 눈금
+  // Ticks
   const scale = h('div', { class: 'tl-scale', style: `width:${W}px` }), grid = h('div', { class: 'tl-grid', style: `left:${sideW}px;width:${W}px` })
   const topUnit = unit === 'day' || unit === 'week' ? 'month' : unit === 'year' ? null : 'year'
   if (topUnit) for (let n = tlFloor(lo, topUnit); n <= hi; n = tlNext(n, topUnit)) {
@@ -184,7 +184,7 @@ function timelineView(dbp, view, rows, edit) {
   body.append(sc)
   const undated = items.filter((it) => !it.span).length
   body.append(h('div', { class: 'db-count' }, tt('Count {n}', { n: rows.length }) + (undated ? ' · ' + tt('{n} rows without a date', { n: undated }) : '') + (edit ? ' · ' + tt('Drag bars to change dates') : '')))
-  // 스크롤 위치: 다시 그려도 보던 날짜를 지킨다. 처음엔 오늘이 가운데.
+  // Scroll position: keep the viewed date across redraws. Today centered at first.
   let placed = false
   onSized(sc, () => {
     if (placed) return
@@ -193,17 +193,17 @@ function timelineView(dbp, view, rows, edit) {
     sc.addEventListener('scroll', () => { st.left = lo + sc.scrollLeft / ppd }, { passive: true })
     tlFitLabels(inner)
   })
-  depDecorate(dbp, view, inner, { edit, sideW, W, dp, ep }) // 종속성 화살표
+  depDecorate(dbp, view, inner, { edit, sideW, W, dp, ep }) // Dependency arrows
   return body
 }
-/** 이름이 막대보다 길면 막대 오른쪽 바깥에 적는다(노션처럼). 너비를 한꺼번에 잰 뒤 한꺼번에 표시한다. */
+/** Names longer than the bar go right outside it (like Notion). Measure all widths, then show all at once. */
 function tlFitLabels(inner) {
   const bars = Array.from(inner.querySelectorAll('.tl-barx'))
   const ws = bars.map((bar) => { const t = bar.querySelector('.tl-bt'); return t ? t.offsetWidth : 0 })
   bars.forEach((bar, i) => { bar._tw = ws[i]; tlFitLabel(bar) })
 }
 function tlFitLabel(bar) { if (bar._tw != null) bar.classList.toggle('out', bar._tw + 16 > (parseFloat(bar.style.width) || bar.offsetWidth)) }
-/** 막대 끌기: 가운데는 옮기기, 양 끝(.rz)은 길이 조절. 움직이지 않고 떼면 행 페이지 열기. Esc로 취소. */
+/** Bar dragging: center moves, both ends (.rz) resize. Releasing unmoved opens the row page. Esc cancels. */
 function tlDrag(e, ctx, rowId, bar, sp) {
   if (e.button !== 0) return
   e.preventDefault(); e.stopPropagation()
@@ -213,7 +213,7 @@ function tlDrag(e, ctx, rowId, bar, sp) {
   let moved = false, s = sp.s, en = sp.e, lx = x0, raf = 0, depRaf = 0
   const tip = h('span', { class: 'tl-dtip' })
   const inner = bar.closest('.tl-inner')
-  const redrawDeps = () => { depRaf = 0; if (inner && inner._depDraw) inner._depDraw() } // 종속성 화살표가 막대를 따라오게(프레임마다 한 번)
+  const redrawDeps = () => { depRaf = 0; if (inner && inner._depDraw) inner._depDraw() } // Dependency arrows follow the bar (once per frame)
   const apply = () => {
     const dd = Math.round((lx - x0 + sc.scrollLeft - sl0) / ppd)
     s = sp.s; en = sp.e
@@ -224,7 +224,7 @@ function tlDrag(e, ctx, rowId, bar, sp) {
     tip.textContent = tlFmt(s) + (en > s ? ' → ' + tlFmt(en) : '')
     if (inner && inner._depDraw && !depRaf) depRaf = requestAnimationFrame(redrawDeps)
   }
-  const tick = () => { // 가장자리에서는 가로로 스크롤
+  const tick = () => { // Scroll sideways at the edge
     raf = 0
     const r = sc.getBoundingClientRect(), v = lx > r.right - 36 ? 12 : lx < r.left + 36 + (sc.querySelector('.tl-side') ? sc.querySelector('.tl-side').offsetWidth : 0) && lx >= r.left ? -12 : 0
     if (!v || !moved) return

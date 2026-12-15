@@ -1,4 +1,4 @@
-/* ---- 구성원(people.js): 얼굴 · 사람 칩(데이터베이스 칸 · 댓글 · 페이지 정보) · 글 안 사람 멘션 · 사람 고르기 ---- */
+/* ---- People (people.js): faces · person chips (database cells · comments · page info) · person mentions in text · person picker ---- */
 .pf{display:inline-grid;place-items:center;flex:none;width:20px;height:20px;border-radius:50%;font-size:11px;font-weight:600;line-height:1;color:#fff;background:var(--pfc,var(--t-gray)) center/cover no-repeat;user-select:none}
 .pf[data-c=brown]{--pfc:var(--t-brown)}
 .pf[data-c=orange]{--pfc:var(--t-orange)}
@@ -22,8 +22,8 @@
 .ppop .person-pill{display:inline-flex;align-items:center;gap:4px}
 .ppop .person-pill .pf{width:16px;height:16px;font-size:9px}
 .ppop .oi .person{flex:1}
-/* 구성원 고치기(문서 메뉴 › 구성원…) */
-/* 구성원 창: 창 너비 안에서 줄고(입력 칸이 창 밖으로 나가지 않게), 목록만 스크롤된다. 위아래 선으로 목록이 잘리는 자리를 보인다 */
+/* Edit people (document menu › People…) */
+/* People window: shrinks within the window width (so inputs do not overflow), only the list scrolls. Lines above and below show where the list is clipped */
 .modal.pd-modal{width:min(600px,100%);max-height:88vh;display:flex;flex-direction:column}
 .modal.pd-modal>h2,.modal.pd-modal>.acts{flex:none}
 .pd{display:flex;flex-direction:column;min-width:0;min-height:0;flex:1 1 auto}

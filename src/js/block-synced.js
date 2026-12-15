@@ -1,10 +1,10 @@
-// ---- 동기화 블록 ---------------------------------------------------------------
-// { type: 'synced', sync: 묶음 id, orig?: true } 머리 블록 + 자식 블록들. 같은 sync를 가진 머리 블록은 모두 같은 내용을 보여 준다.
-// 저장: 내용(자식)은 원본(orig)의 자리 한 곳에만 쓰고, 사본은 머리 블록만 쓴다(syncStripped).
-// 메모리: 읽을 때 사본에도 자식을 펼쳐 두고(자식 id = 원본 쪽 id + '@' + 사본 머리 id), 변경이 생길 때마다
-//        바뀐 자리의 내용을 나머지 자리에 옮긴다(syncEnforce). 그래서 편집기는 동기화 블록을 따로 알 필요가 없다.
-// 원본이 사라지면 남은 사본 하나가 원본이 된다. 동기화 블록 안의 동기화 블록은 보통 블록으로 푼다.
-const SYNC_STATE = new WeakMap() // 문서 → { canon: sync id → 내용(JSON 글자), known: 본 적 있는 머리 블록 id }
+// ---- Synced blocks ---------------------------------------------------------------
+// { type: 'synced', sync: bundle id, orig?: true } head block + child blocks. All head blocks with same sync show same contents.
+// Storage: contents (children) written in one place only at original (orig), copies write head block only (syncStripped).
+// Memory: on load, children expanded into copies too (child id = orig-side id + '@' + copy head id), and on every change
+//        changed contents moved to other places (syncEnforce). So editor need not know synced blocks separately.
+// Original gone: one remaining copy becomes original. Synced block inside synced block unrolled to ordinary blocks.
+const SYNC_STATE = new WeakMap() // Document → { canon: sync id → contents (JSON text), known: head block ids ever seen }
 function normalizeSynced(out) {
   delete out.html
   out.sync = str(out.sync) || 's-' + out.id
@@ -15,7 +15,7 @@ function syncFind(doc, sid) {
   for (const page of doc.pages) for (const b of page.blocks || []) if (b.type === 'synced' && b.sync === sid) out.push({ page, head: b })
   return out
 }
-/** 한 자리의 내용을 자리와 무관한 모양으로: 들여쓰기는 머리 기준, id는 사본 꼬리표를 뗀 것. */
+/** Contents of one place in place-independent shape: indent relative to head, ids with copy suffix removed. */
 function syncCanon(page, head) {
   const blocks = page.blocks, r = kidRange(blocks, head), base = indentOf(head) + 1, suf = '@' + head.id
   return blocks.slice(r[0], r[1]).map((b) => {
@@ -27,7 +27,7 @@ function syncCanon(page, head) {
 }
 function syncFill(page, head, canon) {
   const blocks = page.blocks, r = kidRange(blocks, head), base = indentOf(head) + 1, suf = '@' + head.id
-  // 이 자리에 이미 있던 블록은 id를 그대로 둔다(화면의 줄·캐럿이 id로 이어지므로)
+  // Blocks already at this place keep ids (screen lines · carets continue by id)
   const had = new Set(blocks.slice(r[0], r[1]).map((b) => b.id))
   blocks.splice(r[0], r[1] - r[0], ...canon.map((c) => {
     const { indent, ...rest } = c
@@ -36,7 +36,7 @@ function syncFill(page, head, canon) {
     return nb
   }))
 }
-/** 모든 동기화 묶음을 맞춘다. 돌려주는 값: { changed: 내용을 고쳐 쓴 자리들, promoted: 원본이 사라져 사본을 원본으로 올렸는가 } */
+/** Sync all synced bundles to match. Returns { changed: places rewritten, promoted: copy promoted to original because original gone } */
 function syncEnforce(doc, st) {
   const groups = new Map(), changed = []
   let promoted = false
@@ -47,13 +47,13 @@ function syncEnforce(doc, st) {
     for (let i = 0; i < blocks.length; i++) {
       const b = blocks[i]
       if (b.type !== 'synced') continue
-      if (i < outerEnd) { // 동기화 블록 안의 동기화 블록: 머리를 없애고 자식을 한 단계 내어쓴다
+      if (i < outerEnd) { // Synced block inside synced block: remove head, write children one level out
         const end = subtreeEnd(blocks, i)
         for (let j = i + 1; j < end; j++) setIndent(blocks[j], indentOf(blocks[j]) - 1)
         blocks.splice(i, 1); i--; outerEnd--
         continue
       }
-      if (indentOf(b) > 7) setIndent(b, 7) // 자식이 들어갈 깊이를 남긴다
+      if (indentOf(b) > 7) setIndent(b, 7) // Leave depth for children to enter
       if (!b.sync) b.sync = 's-' + b.id
       outerEnd = subtreeEnd(blocks, i)
       if (!groups.has(b.sync)) groups.set(b.sync, [])
@@ -69,18 +69,18 @@ function syncEnforce(doc, st) {
     const seen = list.map((x) => st.known.has(x.head.id))
     let src = -1
     if (prev === undefined || !seen.some(Boolean)) {
-      // 처음 보는 묶음: 원본(내용이 있으면), 아니면 내용이 있는 첫 자리
+      // First-seen bundle: original (if it has contents), else first place with contents
       src = orig && canons[list.indexOf(orig)] !== '[]' ? list.indexOf(orig) : canons.findIndex((c) => c !== '[]')
       if (src < 0) src = 0
     } else {
-      // 지난번과 달라진 자리가 바뀐 쪽이다(여럿이면 지금 페이지 먼저). 처음 보는 자리(붙여넣기·복제)는 받는 쪽.
+      // Place differing from last time is changed side (current page first if several). First-seen place (paste · duplicate) is receiving side.
       const cand = list.map((x, i) => i).filter((i) => seen[i] && canons[i] !== prev)
       const mine = cand.find((i) => list[i].page.id === here)
       src = mine !== undefined ? mine : cand.length ? cand[0] : -1
     }
     let canon = src >= 0 ? canons[src] : prev
-    if (canon === '[]') canon = JSON.stringify([{ id: uid('b'), type: 'p', html: '' }]) // 빈 묶음에는 빈 문단 하나
-    if (!orig) { // 원본이 없다: 바뀐 자리(없으면 첫 자리)를 원본으로
+    if (canon === '[]') canon = JSON.stringify([{ id: uid('b'), type: 'p', html: '' }]) // Empty bundle gets one empty paragraph
+    if (!orig) { // No original: changed place (or first place) becomes original
       orig = list[src >= 0 ? src : 0]
       orig.head.orig = true
       if (prev !== undefined) promoted = true
@@ -93,7 +93,7 @@ function syncEnforce(doc, st) {
   }
   return { changed, promoted }
 }
-/** 저장용 문서: 사본 자리의 자식을 뺀다(원본이 없는 묶음은 첫 자리가 내용을 가진다). 바꿀 것이 없으면 받은 문서 그대로. */
+/** Document for storage: remove children at copy places (bundle without original: first place holds contents). Unchanged if nothing to change. */
 function syncStripped(doc) {
   const keep = new Map()
   for (const p of doc.pages) for (const b of p.blocks || []) {
@@ -118,7 +118,7 @@ function syncState(doc) {
   if (!st) { st = { canon: new Map(), known: new Set() }; SYNC_STATE.set(doc, st) }
   return st
 }
-// 변경마다(저장·다시 그리기보다 먼저) 묶음을 맞춘다. 타이핑처럼 다시 그리지 않는 변경이면 같은 페이지의 다른 자리 화면도 고친다.
+// On every change (before save · redraw) sync bundles. For non-redrawing changes like typing, also fix other places on same page screen.
 changeHooks.unshift(() => {
   const r = syncEnforce(S.doc, syncState(S.doc))
   if (r.promoted) toast(tt('The original synced block was removed, so one of the remaining copies became the original'), 4000)
@@ -137,7 +137,7 @@ function syncRepaint(p, head) {
     const fresh = renderBlock(b, 1, edit)
     const m0 = row.querySelector(':scope > .marker'), m1 = fresh.querySelector(':scope > .marker')
     if (b.type === 'number' && m0 && m1) m1.textContent = m0.textContent
-    if (def && def.container) { // 다단: 그 안의 줄까지 한꺼번에 다시 그린다
+    if (def && def.container) { // Columns: redraw lines inside too all at once
       const stop = Math.min(r[1], subtreeEnd(p.blocks, i))
       def.renderKids(b, fresh, p.blocks, i + 1, stop, edit)
       i = stop - 1
@@ -145,7 +145,7 @@ function syncRepaint(p, head) {
     row.replaceWith(fresh)
   }
 }
-/** 블록 i를 품은 동기화 머리 블록(없으면 null) */
+/** Synced head block containing block i (null if none) */
 function syncOwner(blocks, i) {
   let ind = indentOf(blocks[i])
   for (let j = i - 1; j >= 0 && ind > 0; j--) {
@@ -154,13 +154,13 @@ function syncOwner(blocks, i) {
   }
   return null
 }
-// ---- 화면: 노션처럼 평소에는 보통 글과 같고, 마우스를 올리면 옅은 테두리, 캐럿이 안에 있으면(또는 블록을 고르면)
-// 진한 테두리와 왼쪽 위의 작은 막대(원본/사본 · 쓰인 곳 · 복사해서 동기화 · ⋯)가 나타난다.
-// 머리 블록 줄은 테두리의 윗변 자리만 차지하고(손잡이로 묶음 전체를 끌 수 있다), 막대는 그 위에 떠 있다.
-const SYNC_UI = { hot: null, on: null, keep: null } // 마우스가 올라간 묶음 · 캐럿이 든 묶음 · 막대의 메뉴가 열려 있는 묶음(머리 블록 id)
+// ---- Screen: like Notion normally same as ordinary text, mouse-over gives faint outline, caret inside (or block selected)
+// dark outline and small bar top-left (original/copy · used places · Copy to sync · ⋯) appear.
+// Head block line occupies only top edge spot of outline (can drag whole bundle by handle), bar floats above it.
+const SYNC_UI = { hot: null, on: null, keep: null } // Bundle mouse is over · bundle with caret · bundle whose bar menu is open (head block id)
 function syncRender(el, b, edit) {
   const where = syncFind(S.doc, b.sync), n = where.length, orig = where.find((x) => x.head.orig)
-  el.append(h('div', { class: 'sync-bar', role: 'toolbar', 'aria-label': tt('Synced block'), onmousedown: (e) => e.preventDefault() }, // 캐럿을 글에 둔 채로 누른다
+  el.append(h('div', { class: 'sync-bar', role: 'toolbar', 'aria-label': tt('Synced block'), onmousedown: (e) => e.preventDefault() }, // Click while caret stays in text
     h('button', { class: 'sync-tag', title: n > 1 ? tt('Where this block is used') : tt('This block is only used here so far'), onclick: (e) => syncWhereMenu(e.currentTarget, b) },
       svgIcon('refresh-cw'), b.orig ? tt('Editing original') : tt('Editing copy'), n > 1 && h('span', { class: 'n' }, tt('· {n} places', { n })), svgIcon('chevron-down', 'dd')),
     !b.orig && orig && h('button', { title: tt('Go to the original on {page}', { page: orig.page.title || tt('Untitled') }), onclick: () => syncGoTo(orig) }, tt('Go to original'), svgIcon('arrow-up-right')),
@@ -168,7 +168,7 @@ function syncRender(el, b, edit) {
     h('button', { title: shortcutLabel(tt('Copy, then paste elsewhere (Ctrl+V) to create a copy that stays in sync')), onclick: () => syncCopy(b) }, svgIcon('copy'), tt('Copy and sync')),
     edit && h('button', { class: 'more', title: tt('More'), 'aria-label': tt('More'), onclick: (e) => syncMoreMenu(e.currentTarget, b) }, svgIcon('ellipsis'))))
 }
-/** 막대에서 여는 메뉴: 열려 있는 동안은 캐럿이 빠져도 막대를 띄워 둔다 */
+/** Menu opened from bar: while open, keep bar shown even if caret leaves */
 function syncBarMenu(anchor, b, items) {
   SYNC_UI.keep = b.id
   syncUiUpdate()
@@ -185,16 +185,16 @@ function syncMoreMenu(anchor, b) {
     n > 1 && { label: tt('Unsync all copies'), icon: 'unlink', hint: tt('Turn all {n} places into regular blocks', { n }), action: () => syncUnsyncAll(b.sync) },
   ].filter(Boolean))
 }
-/** 한 묶음(머리 블록 id)의 화면 줄들: 머리 줄과 그 안의 줄(다단은 다단 줄 하나) */
+/** Screen lines of one bundle (head block id): head line and lines inside (columns as one column line) */
 const syncGroupRows = (id) => (id && ui.blocks ? $$(`.blk[data-grp="${CSS.escape(id)}"]`, ui.blocks) : [])
 function syncSetCls(cls, key, id) {
   if (SYNC_UI[key] !== id) {
     for (const r of syncGroupRows(SYNC_UI[key])) r.classList.remove(cls)
     SYNC_UI[key] = id
   }
-  for (const r of syncGroupRows(id)) r.classList.add(cls) // 같은 묶음이어도: 그 사이 다시 그린 줄에는 표시가 없다
+  for (const r of syncGroupRows(id)) r.classList.add(cls) // Redrawn lines: no marks        
 }
-/** 캐럿(또는 블록 선택)이 든 묶음 */
+/** Caret bundle       */
 function syncFocusId() {
   if (S.mode !== 'edit' || !ui.blocks) return null
   if (SYNC_UI.keep && syncGroupRows(SYNC_UI.keep).length) return SYNC_UI.keep
@@ -206,12 +206,12 @@ function syncFocusId() {
   return picked ? picked.dataset.grp : null
 }
 function syncUiUpdate() { syncSetCls('grp-on', 'on', syncFocusId()) }
-/** 손잡이가 가리키는 줄(없으면 null)의 묶음에 옅은 테두리 */
+/** Faint outline: handle bundle      */
 function syncHover(row) {
   const g = row && S.mode === 'edit' ? row.closest('.blk[data-grp]') : null
   syncSetCls('grp-hot', 'hot', g ? g.dataset.grp : null)
 }
-/** 다시 그린 줄에 지금 상태를 입힌다(decorateGroups 끝에서) */
+/** State onto redraw lines(decorateGroups) */
 let syncUiFrame = 0
 function syncUiApply() {
   if (!ui.blocks) return
@@ -220,11 +220,11 @@ function syncUiApply() {
     r.classList.toggle('grp-hot', r.dataset.grp === SYNC_UI.hot)
     r.classList.toggle('grp-on', r.dataset.grp === SYNC_UI.on)
   }
-  // 다시 그리는 동안 캐럿이 잠깐 빠졌다가 같은 글 칸으로 돌아오면 선택 바뀜 이벤트가 오지 않는다: 그린 뒤 한 번 더 본다
+  // Caret blips out+back in redraw: no event; recheck after             
   cancelAnimationFrame(syncUiFrame)
   syncUiFrame = requestAnimationFrame(syncUiUpdate)
 }
-/** blocks[i] 뒤에 들여쓰기 ind로 놓일 블록이 동기화 블록 안인가(그렇다면 화면에서는 한 단계 덜 들여 그린다) */
+/** Block after blocks[i]@ind in synced? (screen: 1 indent less)       */
 function syncShiftAt(blocks, i, ind) {
   for (let j = i; j >= 0 && ind > 0; j--) {
     const ix = indentOf(blocks[j])
@@ -238,7 +238,7 @@ function syncShiftAt(blocks, i, ind) {
 function syncGoTo(x) {
   if (!x || !pageById(x.page.id)) return
   if (x.page.id !== S.pageId) go(x.page.id)
-  const rows = syncGroupRows(x.head.id).filter((r) => r.offsetParent) // 보기 모드에서는 머리 줄이 숨어 있다
+  const rows = syncGroupRows(x.head.id).filter((r) => r.offsetParent) // View: head hidden   
   if (!rows.length) return
   rows[0].scrollIntoView({ block: 'center' })
   for (const r of rows) {
@@ -249,13 +249,13 @@ function syncGoTo(x) {
 function syncCopy(b) {
   copyText('offidia-sync:' + b.sync, tt('Synced block copied. Press Ctrl+V where you want to paste it.'))
 }
-/** 클립보드에 "복사해서 동기화" 표식이 있고 그 묶음이 이 문서에 있으면 사본 머리 블록 하나를 돌려준다(내용은 syncEnforce가 채운다). */
+/** Paste "복사해서 동기화" marker, bundle in doc → copy head block (syncEnforce fills)     */
 function syncFromClip(dt) {
   const m = /^offidia-sync:(\S+)$/.exec(str(dt.getData('text/plain')).trim())
   if (!m || !syncFind(S.doc, m[1]).length) return null
   return [{ id: uid('b'), type: 'synced', sync: m[1] }]
 }
-/** 고른 블록(이어져 있어야 한다)을 새 동기화 원본으로 묶는다. */
+/** Bind selection as synced original  */
 function syncWrap() {
   const ranges = selRanges(), blocks = curPage().blocks
   if (ranges.length !== 1) { toast(tt('Only consecutive blocks can be turned into a synced block')); return }
@@ -269,7 +269,7 @@ function syncWrap() {
   })
   toast(tt('Turned into a synced block. Click inside it and use “Copy and sync” to paste it elsewhere.'), 4000)
 }
-/** 머리 블록을 없애고 자식을 보통 블록으로 남긴다. */
+/** Drop head, keep kids plain  */
 function syncDissolve(page, head) {
   const blocks = page.blocks, r = kidRange(blocks, head)
   if (!r) return

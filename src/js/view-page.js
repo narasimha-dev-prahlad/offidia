@@ -1,16 +1,16 @@
-// ---- 페이지 ----------------------------------------------------------------
+// ---- Page ----------------------------------------------------------------
 function renderPage() {
-  const mo = moPageBefore(ui.page) // 움직임: 블록 · 행 · 머리 요소의 이전 자리
+  const mo = moPageBefore(ui.page) // Motion: previous positions of blocks, rows, head elements
   const head = headBefore()
   renderPageBody()
-  // 페이지 바로 아래 상자(블록 묶음 · 속성 · 전체 페이지 DB 등)도 한 덩어리로 미끄러지게 열쇠를 단다.
-  // 머리(.page-head)와 댓글(.cm-page)은 안의 요소가 따로 움직이므로 상자 자체에는 달지 않는다.
+  // Attach a key so the box directly below the page (block group, properties, full-page DB, etc.) also slides as one mass.
+  // The head (.page-head) and comments (.cm-page) move their inner elements separately, so do not attach it to the box itself.
   for (const el of ui.page.children) if (!el.dataset.mo && !el.matches('.page-head, .cm-page')) el.dataset.mo = 'x:' + (el.classList[0] || el.tagName)
-  moPageAfter(ui.page, mo) // 같은 페이지면 남은 것은 미끄러지고 새것은 떠오른다
+  moPageAfter(ui.page, mo) // On the same page, remaining ones slide and new ones rise
   headIconAfter(head)
 }
-// 머리 연출: 같은 페이지에서 아이콘이 새로 생기거나 바뀌면 튀어 오르고, 지우면 사본이 오그라들며 사라진다.
-const HEAD_SEEN = new WeakMap() // 페이지 상자 → 지난번에 그린 { doc, id, icon } (문서를 새로 불러오면 연출하지 않는다)
+// Head animation: on the same page, a new/changed icon pops up, and removing it shrinks a copy away.
+const HEAD_SEEN = new WeakMap() // Page box → last drawn { doc, id, icon } (no animation after reloading the document)
 function headBefore() {
   const old = ui.page.querySelector(':scope > .page-head'), el = old && old.querySelector(':scope > .page-icon')
   return { seen: HEAD_SEEN.get(ui.page), el, rect: el && moOn() ? el.getBoundingClientRect() : null }
@@ -32,7 +32,7 @@ function renderPageBody() {
   ui.page.classList.toggle('db-page', !!p.db)
   if (pageHeadExtras(p)) return
   if (CM.compose && CM.compose !== p.id) CM.compose = null
-  // 머리: 아이콘 · 제목 · 수정 시각 · 백링크. 아이콘·커버·댓글·알림·백링크 열기는 ⋯ 메뉴(pageToolItems).
+  // Head: icon, title, modified time, backlinks. Opening icon/cover/comments/reminder/backlinks lives in the ⋯ menu (pageToolItems).
   const head = h('div', { class: 'page-head' })
   const pickIcon = (anchor) => openEmojiPicker(anchor, (em) => commit(() => { p.icon = em }), { onRemove: p.icon ? () => commit(() => { p.icon = '' }) : null })
   if (p.icon) head.append(h('div', { class: 'page-icon', dataset: { mo: 'icon' }, title: edit ? tt('Change icon') : null, onclick: edit ? (e) => pickIcon(e.currentTarget) : null }, iconNode(p.icon)))
@@ -48,7 +48,7 @@ function renderPageBody() {
   const discussion = cmRenderPageDiscussion(p, edit)
   if (discussion) { ui.page.append(discussion); cmAfterAppend(discussion) }
   ui.blocks = h('div', { class: 'blocks' })
-  if (p.db) { // 전체 페이지 데이터베이스: 블록 대신 보기
+  if (p.db) { // Full-page database: a view instead of blocks
     ui.page.append(renderDb(p, { full: true }))
     ui.blocks.hidden = true
     ui.page.append(ui.blocks)
@@ -63,8 +63,8 @@ function renderPageBody() {
   if (owner) appendTemplateHint(p, owner, edit)
   renderTplHint(p, edit)
 }
-/** ⋯ 메뉴 항목: 아이콘 추가 · 커버 추가 · 댓글 추가 · 페이지 알림 · 백링크 (제목 위 단추 줄 대신).
- *  아이콘이 있으면 아이콘을 눌러 피커의 '제거'로 지운다. anchor는 메뉴를 연 ⋯ 단추(행 요소는 메뉴가 닫히면 사라진다). */
+/** ⋯ menu items: add icon, add cover, add comment, page reminder, backlinks (instead of a button row above the title).
+ *  If an icon exists, remove it via the picker's '제거'. anchor is the ⋯ button that opened the menu (a row element disappears when the menu closes). */
 function pageToolItems(p, edit, anchor) {
   if (!p) return []
   return [
@@ -78,7 +78,7 @@ function pageToolItems(p, edit, anchor) {
 
 function renderBlocks() {
   const p = curPage(), edit = S.mode === 'edit' && !pageLocked(p)
-  const mo = moBlocksBefore(ui.blocks) // 움직임: 그리기 전 자리
+  const mo = moBlocksBefore(ui.blocks) // Motion: positions before drawing
   mediaStash(ui.blocks)
   ui.blocks.textContent = ''
   if (edit && !p.blocks.length) p.blocks.push(newBlock('p'))
@@ -86,13 +86,13 @@ function renderBlocks() {
   decorateGroups()
   paintBlockSel()
   hideGutter()
-  moBlocksAfter(ui.blocks, mo) // 움직임: 남은 블록은 미끄러지고 새 블록은 떠오른다
+  moBlocksAfter(ui.blocks, mo) // Motion: surviving blocks slide, new blocks rise in
 }
-/** blocks[i, end)를 box 안에 그린다. base: 이 상자의 맨 왼쪽에 해당하는 들여쓰기(다단의 열 안에서는 0이 아니다).
- *  동기화 블록의 내용은 머리 블록과 같은 깊이로 그린다(노션처럼 둘레의 글과 줄이 맞는다. 모델에서는 머리의 자식이다). */
+/** Draw blocks[i, end) inside box. base: the indentation corresponding to this box's far left (non-zero inside multi-column columns).
+ *  Draw synced-block content at the same depth as its head block (like Notion, surrounding text/lines align. In the model it is the head's child). */
 function renderRange(box, blocks, i, end, base, edit) {
-  let hideBelow = -1 // 닫힌 토글의 들여쓰기. 그보다 깊은 블록은 숨긴다.
-  let syncAt = -1 // 열려 있는 동기화 머리 블록의 들여쓰기
+  let hideBelow = -1 // Indentation of a closed toggle. Deeper blocks are hidden.
+  let syncAt = -1 // Indentation of the open synced head block
   const counters = []
   while (i < end) {
     const b = blocks[i], ind = indentOf(b)
@@ -104,7 +104,7 @@ function renderRange(box, blocks, i, end, base, edit) {
     const el = renderBlock(b, counters[vis], edit, vis)
     box.append(el)
     const def = BLOCK_DEFS[b.type]
-    if (def && def.container) { // 자식을 스스로 배치하는 블록(다단)
+    if (def && def.container) { // Blocks that lay out their own children (multi-column)
       const stop = Math.min(end, subtreeEnd(blocks, i))
       def.renderKids(b, el, blocks, i + 1, stop, edit)
       i = stop
@@ -116,11 +116,11 @@ function renderRange(box, blocks, i, end, base, edit) {
     i++
   }
 }
-/** 상자 안의 들여쓰기: 다단의 열 안에 있으면 그 열을 기준으로 센다(편집 규칙도 이 값을 쓴다). */
+/** Indentation inside a box: inside a multi-column column, count from that column (editing rules use this value too). */
 function visIndentOf(b, blocks = curPage().blocks) {
   return boxIndentOf(b, blocks, false)
 }
-/** 화면에 그리는 들여쓰기: visIndentOf에서 동기화 블록 안이면 한 단계 덜 들인다(renderRange와 같은 규칙). */
+/** On-screen indentation: visIndentOf indents one level less inside a synced block (same rule as renderRange). */
 function drawIndentOf(b, blocks = curPage().blocks) {
   return boxIndentOf(b, blocks, true)
 }
@@ -139,7 +139,7 @@ function boxIndentOf(b, blocks, draw) {
 
 const roman = (n) => [[10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i']].reduce((s, [v, r]) => { while (n >= v) { s += r; n -= v } return s }, '')
 const numLabel = (n, ind) => (ind % 3 === 1 ? String.fromCharCode(96 + ((n - 1) % 26) + 1) : ind % 3 === 2 ? roman(n) : n) + '.'
-let EXTRA_ASSETS = null // 가져오는 중 미리 보기: 아직 문서에 넣지 않은 자산(열쇠 → 데이터)
+let EXTRA_ASSETS = null // Import preview: assets not yet in the document (key → data)
 const assetData = (key) => S.doc.assets[key] || (EXTRA_ASSETS && EXTRA_ASSETS[key]) || MONGO.assetUrls[key] || ''
 function resolveSrc(src) {
   if (!src) return ''
@@ -212,7 +212,7 @@ function renderBlock(b, num, edit, vis) {
       const img = h('img', { src, alt: htmlToText(b.caption), loading: 'lazy', referrerpolicy: 'no-referrer' })
       const fig = h('figure', null, img)
       if (isRemote(b.src)) {
-        // 다른 사이트의 이미지: 이 파일에 담기지 않았다. 원본이 사라지거나 만료되면 보이지 않는다.
+        // Image from another site: not stored in this file. It disappears if the original is gone or expires.
         img.addEventListener('error', () => img.replaceWith(h('div', { class: 'img-missing' }, tt("🖼 Couldn't load image"), h('small', null, b.src))))
         if (edit) fig.append(h('div', { class: 'img-remote' }, h('span', null, isSignedUrl(b.src) ? tt('⏳ Temporary image URL — it will expire soon and stop showing. Copy and paste the original image, or choose a file') : tt('🔗 Linked image — not stored in this file')),
           h('button', { onclick: () => embedRemoteImages([b.src]) }, tt('Embed in file')),
@@ -239,7 +239,7 @@ function renderBlock(b, num, edit, vis) {
     default: {
       const def = BLOCK_DEFS[b.type]
       if (def && def.render) { def.render(b, el, { edit, text }); break }
-      if (isToggle(b)) { // 토글 제목
+      if (isToggle(b)) { // Toggle title
         el.dataset.toggle = ''
         el.append(h('div', { class: 'marker', title: tt('Expand/collapse'), onclick: () => toggleOpen(b.id) }, svgIcon('play', 'tri')))
         if (b.open) el.classList.add('open')
@@ -254,8 +254,8 @@ function renderBlock(b, num, edit, vis) {
 function toggleOpen(id) {
   const b = blockById(id)
   if (!b) return
-  if (pageLocked()) { if (b.open) delete b.open; else b.open = true; renderBlocks(); return } // 잠긴 페이지: 화면 상태만
+  if (pageLocked()) { if (b.open) delete b.open; else b.open = true; renderBlocks(); return } // Locked page: view state only
   if (S.mode === 'edit') commit(() => { if (b.open) delete b.open; else b.open = true }, { focus: [id, 'end'] })
-  else { if (b.open) delete b.open; else b.open = true; renderBlocks() } // 보기 모드: 화면 상태만
+  else { if (b.open) delete b.open; else b.open = true; renderBlocks() } // View mode: view state only
 }
 

@@ -1,5 +1,5 @@
-// ---- 캐럿 ------------------------------------------------------------------
-// 오프셋은 텍스트 노드의 글자 수로 센다(<br>은 0). caretOffset과 pointAt은 같은 규칙을 쓴다.
+// ---- Caret ------------------------------------------------------------------
+// Offsets counted in text-node characters (<br> is 0). caretOffset and pointAt use same rules.
 function textNodes(el) {
   const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
   const out = []
@@ -65,7 +65,7 @@ function caretRect() {
   r.collapse(true)
   return r.getClientRects()[0] || null
 }
-/** 캐럿이 첫 줄(dir<0) 또는 마지막 줄(dir>0)에 있는가. 잴 수 없으면 true. */
+/** Is caret on first line (dir<0) or last line (dir>0). true if unmeasurable. */
 function onEdgeLine(el, dir) {
   const c = caretRect()
   if (!c) return true
@@ -76,7 +76,7 @@ function onEdgeLine(el, dir) {
   const lh = parseFloat(getComputedStyle(el).lineHeight) || 22
   return dir < 0 ? c.top - rects[0].top < lh / 2 : rects[rects.length - 1].bottom - c.bottom < lh / 2
 }
-/** 위/아래 블록으로 옮길 때 가로 위치를 유지한다. */
+/** Keep horizontal position when moving to block above/below. */
 function focusAtX(el, x, fromBelow) {
   el.focus({ preventScroll: true })
   const all = document.createRange()

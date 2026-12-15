@@ -1,14 +1,14 @@
-// ---- AI 에이전트: 그 밖의 도구 (댓글 · 휴지통 · 복제 · 즐겨찾기 · 페이지 템플릿 · 버전 기록) ------------------------
-// ai-agent.js의 도구 목록에 더한다(aiAddTools). 바꾸기는 앱의 함수(cmAdd · cmSetResolved · restoreTrash …)를 그대로 쓴다.
-// 되돌리기 어려운 것(휴지통 비우기 · 영구 삭제 · 버전 되돌리기)은 plan.ask로 편집 자동 허용이어도 늘 묻는다.
+// ---- AI agent: other tools (comments · trash · duplicate · favorites · page templates · version history) ------------------------
+// Adds to the tool list in ai-agent.js (aiAddTools). Writes use the app's functions (cmAdd · cmSetResolved · restoreTrash …) as they are.
+// Hard-to-undo things (empty trash · permanent delete · revert a version) always ask via plan.ask, even when edit auto-allow is on.
 
-// ---- 댓글 ----
-/** read_page에 붙일 댓글 스레드(자리가 살아 있는 것만) */
+// ---- Comments ----
+/** Comment threads to attach to read_page (only those whose position is still alive) */
 function aiComments(p) {
   return cmThreads(p).map((t) => ({ id: t.id, kind: cmKind(t), ...(t.block ? { block_id: t.block } : null), ...(t.quote ? { quote: t.quote } : null),
     ...(t.resolved ? { resolved: true } : null), comments: t.items.map((c) => ({ id: c.id, text: c.text, created: c.created, ...(c.edited ? { edited: true } : null) })) }))
 }
-/** 블록 html에서 quote 글자를 찾아 댓글 표시로 감싼 html. 못 찾으면 null */
+/** Find the quote text in block html and wrap it in html marked as a comment. null if not found */
 function aiWrapQuote(html, quote, id) {
   const d = INERT.createElement('div')
   d.innerHTML = html
@@ -99,14 +99,14 @@ aiAddTools([
   },
 ])
 
-// ---- 휴지통 · 복제 · 즐겨찾기 ----
-/** 휴지통 항목 찾기: 항목 id 또는 그 안의 페이지 id */
+// Trash·Dup·Favorites      
+/** Find trash:item/page ids inside */
 function aiTrashEntry(key) {
   const k = str(key), e = trashOf().find((t) => t.id === k) || trashEntryOf(k)
   if (!e) throw aiErr(`Nothing in the trash with id ${JSON.stringify(k)}. list_trash shows what is there.`)
   return e
 }
-/** commit 안에서: duplicatePage와 같은 복제(이 페이지 · 행 · 인라인 데이터베이스). with_subpages면 하위 페이지까지 */
+/** In commit: duplicate like duplicatePage (page·row·inline DB). with_subpages:+subs */
 function aiDuplicate(src, subpages) {
   const idMap = new Map()
   const clone = (p, parent, extra = {}) => {
@@ -202,7 +202,7 @@ aiAddTools([
         apply() {
           let c = null
           aiCommit(() => {
-            c = isRowPage(p) ? pageById(dupRowTree(p.id)) : aiDuplicate(p, !!a.with_subpages) // 행: 앱의 행 복제(하위 항목 · ID 번호 · 관계)
+            c = isRowPage(p) ? pageById(dupRowTree(p.id)) : aiDuplicate(p, !!a.with_subpages) // Row duplication (sub·ID·rel)  
             if (typeof a.title === 'string' && a.title.trim()) c.title = a.title.trim().slice(0, 300)
             dbCacheClear()
           })
@@ -243,7 +243,7 @@ aiAddTools([
   },
 ])
 
-// ---- 페이지 템플릿 · 버전 기록 ----
+// -- Page tpl · Versions --
 function aiTemplate(id) {
   const t = allTemplates().find((x) => x.id === str(id))
   if (!t) throw aiErr(`No note template ${JSON.stringify(str(id))}. list_templates shows them.`)
@@ -381,7 +381,7 @@ aiAddTools([
   },
 ])
 
-// ---- 워크스페이스 · 사용자 이모지 · 버튼 누르기 · 동기화 해제 ----
+// Workspace·user emoji·button press·unsync    
 const aiDocIcon = (v, ctx) => {
   const s = str(v).trim()
   if (!s) return ''

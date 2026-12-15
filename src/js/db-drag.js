@@ -1,9 +1,9 @@
-// ---- 끌기: 표 행, 보드 카드, 캘린더 일정 ---------------------------------------------------
-/** 포인터로 끌기. 5px 넘게 움직이지 않고 떼면 click. locate(x, y, line)이 놓을 곳을 돌려주고 표시도 한다. */
+// ---- Drag: table rows, board cards, calendar events ---------------------------------------------------
+/** Drag with the pointer. Releasing without moving more than 5px is a click. locate(x, y, line) returns where to drop and shows it. */
 function dbDrag(e, { ghost, locate, drop, click }) {
   if (e.button !== 0 || e.target.closest('input,a,button:not(.db-rh)')) return
   e.preventDefault()
-  const x0 = e.clientX, y0 = e.clientY, scroller = e.target.closest('.scroller') // 끌기가 시작된 쪽(옆 창이 열려 있으면 뒤 화면일 수 있다)
+  const x0 = e.clientX, y0 = e.clientY, scroller = e.target.closest('.scroller') // Side the drag started on (may be the screen behind the side pane if one is open)
   let on = false, gh = null, target = null, lx = x0, ly = y0
   const line = h('div', { class: 'db-drop-line', hidden: true })
   const relocate = () => { target = locate(lx, ly, line) }
@@ -36,7 +36,7 @@ function dbDrag(e, { ghost, locate, drop, click }) {
 function showLine(line, rect, y) { line.hidden = false; Object.assign(line.style, { left: rect.left + 'px', top: Math.round(y - 1) + 'px', width: rect.width + 'px' }) }
 function onRowHandle(e, dbId, viewId, rowId, tr) {
   const table = tr.closest('.db-table')
-  if (subDragOn(dbId, viewId)) return onSubRowDrag(e, dbId, viewId, rowId, tr) // 하위 항목: 행 위에 놓으면 그 행의 하위로
+  if (subDragOn(dbId, viewId)) return onSubRowDrag(e, dbId, viewId, rowId, tr) // Subitems: dropping on a row makes it that row's subitem
   if (tr.closest('.db-grp')) return onGroupDrag(e, dbId, viewId, rowId, tr, () => rowMenu(rowId, tr.querySelector('.db-rh')))
   dbDrag(e, {
     ghost: () => (pageById(rowId) || {}).title || tt('Untitled'),
@@ -61,7 +61,7 @@ function onCardDown(e, dbId, viewId, rowId, cardEl) {
     ghost: () => (pageById(rowId) || {}).title || tt('Untitled'),
     click: (ev) => rowClick(ev, rowId, cardEl),
     locate: (x, y, line) => {
-      const bb = board.getBoundingClientRect() // 칸 끝으로 끌면 보드를 가로로 스크롤
+      const bb = board.getBoundingClientRect() // Dragging to a cell edge scrolls the board sideways
       if (x > bb.right - 40) board.scrollLeft += 16; else if (x < bb.left + 40) board.scrollLeft -= 16
       for (const c of board.querySelectorAll('.drop-on')) c.classList.remove('drop-on')
       const col = Array.from(board.querySelectorAll('.db-col:not(.hd)')).find((c) => { const b = c.getBoundingClientRect(), lb = c.dataset.sub === undefined ? null : c.closest('.db-lane').getBoundingClientRect(); return x >= b.left && x <= b.right && (!lb || (y >= lb.top && y <= lb.bottom)) })
@@ -100,7 +100,7 @@ function onEventDown(e, dbId, viewId, rowId, evEl) {
       const dbp = dbPageOf(dbId), view = viewOf(dbId, viewId), dp = dbp && propById(dbp, view.date), row = pageById(rowId)
       if (!dp || !row) return
       const old = str(propVal(row, dp)), from = (evEl.closest('.day') || {}).dataset
-      // 잡은 날에서 놓은 날까지의 차이만큼 옮긴다(기간이면 길이와 시각을 그대로)
+      // Move by the difference between the grabbed day and the drop day (length and times kept for a period)
       if (dateRange(old) && from && from.date) setPropVal(row, dp, shiftDateVal(old, dayDiff(t.date, from.date)))
       else setPropVal(row, dp, t.date)
     }),
@@ -108,16 +108,16 @@ function onEventDown(e, dbId, viewId, rowId, evEl) {
 }
 
 
-// ---- 페이지의 블록을 끌어 데이터베이스에 놓기 ---------------------------------------------
-// 블록 손잡이로 끌어 인라인 데이터베이스의 본문(행이 보이는 곳)이나 사이드바의 데이터베이스에 놓으면 블록마다 행 하나가 된다(노션과 같다).
-// 글이 있는 블록은 그 글이 제목, 하위 블록이 본문이 되고, 하위 페이지 블록은 그 페이지가 그대로 행이 된다.
-// 그 밖의 블록(이미지·표·구분선 등)은 제목 없는 행의 본문으로 들어간다.
-// 표·목록·갤러리·보드는 놓은 자리(정렬이 없을 때)와 그룹·칸을, 캘린더는 놓은 날을 따른다. 보기의 단순 필터는 행의 값으로 채워 바로 보이게 한다.
+// ---- Dragging page blocks onto a database ---------------------------------------------
+// Dragging by a block handle onto an inline database body (where rows show) or a sidebar database makes one row per block (like Notion).
+// A block with text gives that text as the title and its subblocks as the body; a subpage block becomes that page itself as a row.
+// Other blocks (images, tables, dividers, etc.) go into the body of an untitled row.
+// Table, list, gallery and board follow the drop spot (when unsorted), group and column; calendar follows the drop day. A view's simple filters are filled into values so rows show immediately.
 function clearBlockDbDrop() {
   for (const el of document.querySelectorAll('.db.block-drop')) el.classList.remove('block-drop')
   for (const el of document.querySelectorAll('.db .drop-on')) el.classList.remove('drop-on')
 }
-/** 옮기는 블록에 딸린 하위 페이지·인라인 DB가 그 DB 자신이거나 그 DB를 품고 있으면 넣을 수 없다(페이지 트리가 고리가 된다). */
+/** Cannot insert when a subpage or inline DB attached to a moved block is that DB itself or contains it (the page tree would become a cycle). */
 function blocksCanEnterDb(moved, dbp) {
   const page = curPage()
   return !!page && !moved.some((b) => {
@@ -125,8 +125,8 @@ function blocksCanEnterDb(moved, dbp) {
     return c && c.parent === page.id && (c === dbp || pageDescendants(c.id).includes(dbp))
   })
 }
-/** 블록 끌기 중 DB 본문(.db > .db-body) 위: 놓을 곳을 찾아 표시한다(line = 블록 끌기의 놓을 선).
- *  반환 { db, view, g?, s?, date?, ref, after } 또는 null(보기를 찾을 수 없음). ref가 없으면 맨 끝에 놓는다. */
+/** Over a DB body (.db > .db-body) while dragging blocks: find and show the drop spot (line = the block-drag drop line).
+ *  Returns { db, view, g?, s?, date?, ref, after } or null (view not found). Without ref, drop at the very end. */
 function blockDropOnDb(body, x, y, line) {
   const root = body.parentElement, dbId = root.dataset.db, viewId = root.dataset.view, view = viewOf(dbId, viewId)
   line.hidden = true
@@ -135,7 +135,7 @@ function blockDropOnDb(body, x, y, line) {
   const t = { db: dbId, view: viewId, ref: null, after: false }
   let items = [], grid = false
   if (body.classList.contains('db-board')) {
-    const bb = body.getBoundingClientRect() // 칸 끝으로 끌면 보드를 가로로 스크롤(오른쪽 끝 40px은 블록 끌기가 새 열 자리로 쓰므로 그 안쪽에서)
+    const bb = body.getBoundingClientRect() // Dragging to a cell edge scrolls the board sideways (inside the rightmost 40px, which block dragging uses for a new column)
     if (x > bb.right - 80) body.scrollLeft += 16; else if (x < bb.left + 40) body.scrollLeft -= 16
     const col = Array.from(body.querySelectorAll('.db-col:not(.hd)')).find((c) => { const b = c.getBoundingClientRect(), lb = c.dataset.sub === undefined ? null : c.closest('.db-lane').getBoundingClientRect(); return x >= b.left && x <= b.right && (!lb || (y >= lb.top && y <= lb.bottom)) })
     if (!col) return t
@@ -154,7 +154,7 @@ function blockDropOnDb(body, x, y, line) {
     items = Array.from((grp || body).querySelectorAll('.db-tr[data-row], .db-li[data-row], .db-gcard[data-row]'))
     grid = view.type === 'gallery'
   }
-  // 정렬된 보기는 자리가 값으로 정해지고, 하위 항목(중첩) 표는 행 사이가 곧 단계라 자리를 고르지 않는다(맨 끝에 놓는다)
+  // A sorted view's position is fixed by values, and a nested subitem table's rows are levels themselves, so no position is chosen (drop at the very end)
   if (!items.length || view.sorts.length || subDragOn(dbId, viewId)) return t
   let ref = null
   for (const c of items) { const b = c.getBoundingClientRect(); if (grid ? y < b.top || (y <= b.bottom && x < b.left + b.width / 2) : y < b.top + b.height / 2) { ref = c; break } }
@@ -169,17 +169,17 @@ function blockDropOnDb(body, x, y, line) {
   line.hidden = false
   return t
 }
-/** 지금 페이지의 블록(ranges = [시작, 끝) 구간들)을 DB의 행으로 옮긴다. t = blockDropOnDb의 결과, 또는 사이드바에서 { db }. 실행 취소 한 번. */
+/** Move the current page's blocks (ranges = [start, end) spans) into DB rows. t = blockDropOnDb result, or { db } from the sidebar. One undo. */
 function moveBlocksToDb(ranges, t) {
   const page = curPage(), dbp = dbPageOf(t.db)
   if (!page || !dbp) return
   if (pageLocked()) { toast(tt('This note is locked. Unlock it to move blocks')); return }
-  const blocks = page.blocks, groups = [] // 맨 위 블록마다 [머리, ...하위 블록]
+  const blocks = page.blocks, groups = [] // Per top-level block [head, ...subblocks]
   for (const [a, b] of ranges) for (let i = a; i < b;) { const j = Math.min(subtreeEnd(blocks, i), b); groups.push(blocks.slice(i, j)); i = j }
   if (!groups.length) return
   if (!blocksCanEnterDb(groups.flat(), dbp)) { toast(tt("Can't move a database into itself")); return }
   const view = t.view ? viewOf(t.db, t.view) : null, ref = t.ref && view && !view.sorts.length ? t.ref : null
-  DBUI.query.delete(t.db) // 검색어가 남아 있으면 새 행이 가려진다
+  DBUI.query.delete(t.db) // Leftover search text would hide the new rows
   BS.ids = []
   const rows = []
   dbCommit(() => {
@@ -189,7 +189,7 @@ function moveBlocksToDb(ranges, t) {
     for (const [head, ...kids] of groups) {
       const ind = indentOf(head), sub = head.type === 'page' ? pageById(head.page) : null
       let row, body
-      if (sub && sub.parent === page.id && !sub.db) { // 하위 페이지: 그 페이지가 그대로 행이 된다. 하위 블록은 그 페이지 끝으로
+      if (sub && sub.parent === page.id && !sub.db) { // Subpage: that page itself becomes the row. Subblocks go to that page's end
         row = sub
         body = kids
         for (const k of body) setIndent(k, indentOf(k) - ind - 1)
@@ -214,9 +214,9 @@ function moveBlocksToDb(ranges, t) {
         Object.assign(row.props, groupPreset(dbp, view, t.g, t.s))
         const dp = t.date ? propById(dbp, view.date) : null
         if (dp && dp.type === 'date') row.props[dp.id] = t.date
-        for (const [k, v] of Object.entries(barPreset(dbp.id, view.id))) if (row.props[k] == null) row.props[k] = v // 캘린더·타임라인: 날짜가 없으면 오늘
+        for (const [k, v] of Object.entries(barPreset(dbp.id, view.id))) if (row.props[k] == null) row.props[k] = v // Calendar . timeline: today when there is no date
       }
-      // 여러 블록은 놓은 자리에서 차례대로 이어 놓는다
+      // Several blocks go in order at the drop spot
       const prev = rows[rows.length - 1], refPage = !prev && ref ? pageById(ref) : null
       const at = prev ? pages.indexOf(prev) + 1 : refPage ? pages.indexOf(refPage) + (t.after ? 1 : 0) : -1
       if (at >= 0) { pages.splice(at, 0, row); afterRowInsert(dbp, row) } else insertRowPage(dbp.id, row)

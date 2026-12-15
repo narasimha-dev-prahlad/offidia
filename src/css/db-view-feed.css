@@ -1,4 +1,4 @@
-/* 피드 보기: 행마다 카드 한 장, 본문은 읽기 전용 */
+/* Feed view: one card per row, body is read-only */
 .db-feed{display:flex;flex-direction:column;gap:14px;padding:12px 0;max-width:760px}
 .db-fcard{border-radius:8px;box-shadow:0 0 0 1px var(--line),0 2px 4px rgba(15,15,15,.05);padding:14px 18px 10px;cursor:pointer;background:var(--bg)}
 .db-fcard:hover{box-shadow:0 0 0 1px var(--line),0 3px 10px rgba(15,15,15,.1)}

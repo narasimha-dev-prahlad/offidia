@@ -1,6 +1,6 @@
-// ---- 수식: 인라인(<span data-tex>) · 블록(equation) -------------------------------------
-// 글 안의 수식은 <span data-tex="TeX">TeX</span>로 저장한다(정화가 이 모양으로 되돌린다). 그릴 때 MathML로 바꿔 보여 주고
-// 편집 모드에서는 한 덩어리(contenteditable=false)로 다룬다. 누르면 TeX 편집 팝오버가 열린다.
+// ---- Equations: inline (<span data-tex>) · block (equation) -------------------------------------
+// Equations in text stored as <span data-tex="TeX">TeX</span> (sanitizing restores this shape). Drawn as MathML, and
+// handled as one lump (contenteditable=false) in edit mode. Click opens TeX edit popover.
 function decorateMath(root, edit = S.mode === 'edit') {
   for (const s of root.querySelectorAll('span[data-tex]')) {
     const tex = s.getAttribute('data-tex')
@@ -18,7 +18,7 @@ function mathSpan(tex) {
   decorateMath(box, true)
   return s
 }
-/** 붙여 넣은 HTML의 수식 요소에서 TeX 원문을 꺼낸다: <span data-tex>, MathML·KaTeX의 TeX 주석. 수식이 아니면 ''. */
+/** Extract TeX source from equations in pasted HTML: <span data-tex>, MathML·KaTeX TeX comments. Empty string if not equation. */
 function texOfNode(n) {
   if (n.hasAttribute('data-tex')) return n.getAttribute('data-tex').trim()
   if (n.localName !== 'math' && !/\bkatex\b/.test(classOf(n))) return ''
@@ -26,9 +26,9 @@ function texOfNode(n) {
   return a ? a.textContent.trim() : ''
 }
 let texPop = null
-/** TeX 편집 팝오버. onInput(지금 입력), onDone(결과 | null(취소), 키보드로 끝냈는가). Enter: 완료, Shift+Enter: 줄바꿈, Esc: 취소. */
+/** TeX edit popover. onInput (typing now), onDone (result | null (cancel), finished by keyboard?). Enter: done, Shift+Enter: newline, Esc: cancel. */
 function openTexPop(anchor, tex, { block = false, onInput, onDone }) {
-  if (popRepress(anchor.getBoundingClientRect())) { closeTexPop(true); return } // 수식을 다시 눌렀다: 닫기만(ui-menu.js)
+  if (popRepress(anchor.getBoundingClientRect())) { closeTexPop(true); return } // Equation clicked again: close only (ui-menu.js)
   closeTexPop(true)
   closeMenu(); hideFmt()
   const ta = h('textarea', { spellcheck: 'false', rows: block ? '3' : '1', placeholder: block ? '\\int_0^1 x^2 \\, dx = \\frac{1}{3}' : 'E = mc^2' })
@@ -40,7 +40,7 @@ function openTexPop(anchor, tex, { block = false, onInput, onDone }) {
   texPop = { el, ta, onDone }
   ta.addEventListener('input', () => { paint(); if (onInput) onInput(ta.value) })
   ta.addEventListener('keydown', (e) => {
-    e.stopPropagation() // 문서의 단축키(실행 취소 등)가 입력 상자의 것을 가로채지 않게
+    e.stopPropagation() // So document shortcuts (undo etc.) do not hijack input box ones
     if (e.isComposing) return
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); closeTexPop(true, true) }
     else if (e.key === 'Escape') { e.preventDefault(); closeTexPop(false, true) }
@@ -65,10 +65,10 @@ function editInlineMath(span) {
   openTexPop(span, before, { onInput: (v) => show(v.trim()), onDone: (tex, byKey) => {
     if (!document.contains(span)) return
     show(before)
-    if (tex == null ? !before : !tex) { domEdit(el, () => span.remove()); if (byKey) el.focus({ preventScroll: true }); return } // 빈 수식은 지운다
+    if (tex == null ? !before : !tex) { domEdit(el, () => span.remove()); if (byKey) el.focus({ preventScroll: true }); return } // Delete empty equation
     if (tex != null && tex !== before) domEdit(el, () => show(tex))
     if (!byKey) return
-    const r = document.createRange() // 캐럿을 수식 바로 뒤에
+    const r = document.createRange() // Caret just after equation
     r.setStartAfter(span)
     r.collapse(true)
     el.focus({ preventScroll: true })
@@ -76,7 +76,7 @@ function editInlineMath(span) {
     getSelection().addRange(r)
   } })
 }
-/** 서식바의 √x · Ctrl+Shift+E · /인라인 수식: 고른 글자를 수식으로 바꾼다. 고른 글자가 없으면 빈 수식을 넣고 편집을 연다. */
+/** Toolbar √x · Ctrl+Shift+E · /inline equation: turn selected text into equation. No selection: insert empty equation and open editor. */
 function inlineMathCommand() {
   const el = selectionEditable(), sel = getSelection()
   if (!el || !sel.rangeCount || el.dataset.edit === 'title' || el.contentEditable === 'plaintext-only') return
@@ -86,7 +86,7 @@ function inlineMathCommand() {
     span = mathSpan(tex)
     r.deleteContents()
     r.insertNode(span)
-    const after = document.createTextNode('​') // 수식 뒤에 캐럿이 설 자리(저장할 때 지워진다)
+    const after = document.createTextNode('​') // Where caret stands after equation (deleted on save)
     span.after(after)
     const c = document.createRange()
     c.setStart(after, 1)

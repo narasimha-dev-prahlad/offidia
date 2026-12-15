@@ -1,4 +1,4 @@
-// ---- 목차 · 이동 경로 ----------------------------------------------------------------
+// ---- Table of contents · Breadcrumb ----------------------------------------------------------------
 function tocEntries(list = curPage().blocks) {
   return list.filter((b) => isHeading(b.type)).map((b) => ({ id: b.id, level: +b.type[1], text: htmlToText(b.html).trim() })).filter((e) => e.text)
 }
@@ -17,7 +17,7 @@ defineBlock('toc', {
   slash: [{ t: 'toc', label: tt('Table of contents'), hint: tt('Links to the headings on this note'), icon: '☰', kw: 'toc table of contents outline 목차 차례 개요', make: () => [newBlock('toc'), newBlock('p')] }],
 })
 const crumbTrail = (p = curPage()) => [...ancestors(p), p]
-const crumbText = (q) => `${iconText(q.icon, q.db ? '🗂️' : '📄')} ${q.title || tt('Untitled')}` // 글자만 쓰는 곳(sig · html)
+const crumbText = (q) => `${iconText(q.icon, q.db ? '🗂️' : '📄')} ${q.title || tt('Untitled')}` // Text only(sig/html) 
 defineBlock('breadcrumb', {
   live: true,
   sig: () => crumbTrail().map((q) => q.id + '\n' + str(q.icon) + '\n' + crumbText(q)).join('\n'),

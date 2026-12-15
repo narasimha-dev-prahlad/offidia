@@ -1,15 +1,15 @@
 /* ---- sidebar ---- */
 .sidebar{position:relative;width:var(--side-w,250px);flex:none;background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0;font-size:14px}
 body.side-hidden .sidebar{display:none}
-/* 접힌 사이드바 엿보기: 왼쪽 끝이나 사이드바 단추에 마우스를 올리면 본문 위에 떠서 나온다(view-shell.js sidePeekInit).
-   빠져 들어가는 동안(mo-peek-leaving)은 그려 두기만 하고 누를 수 없다 */
+/* Collapsed-sidebar peek: hovering the left edge or the sidebar button floats it over the body (view-shell.js sidePeekInit).
+   While it slides out (mo-peek-leaving) it stays drawn but cannot be clicked */
 body.side-hidden.side-peek .sidebar,body.side-hidden .sidebar.mo-peek-leaving{display:flex;position:fixed;top:0;left:0;bottom:0;z-index:40;box-shadow:var(--shadow)}
 .sidebar.mo-peek-leaving{pointer-events:none}
 .side-header{height:46px;flex:none;display:flex;align-items:center;gap:4px;padding:0 8px 0 46px}
 .side-header>.tb-btn{position:relative;display:grid;place-items:center;width:30px;height:28px;padding:0;color:var(--muted)}
 .side-header>.tb-btn:hover{color:var(--fg)}
 .menu.side-new-menu{min-width:180px}
-/* 너비 손잡이: 오른쪽 경계선 위. 끌면 너비가 바뀌고, 왼쪽 끝 가까이 끌거나 누르기만 하면 접힌다(view-shell.js sideRzDown) */
+/* Width handle: on the right border. Dragging resizes it; dragging near the left end, or just clicking, collapses it (view-shell.js sideRzDown) */
 .side-rz{position:absolute;top:0;bottom:0;right:-4px;width:8px;z-index:6;cursor:col-resize;touch-action:none}
 .side-rz::after{content:'';position:absolute;top:0;bottom:0;left:3px;width:2px;background:transparent;transition:background-color .12s}
 .side-rz:hover::after,body.side-resizing .side-rz::after{background:var(--press)}
@@ -36,8 +36,8 @@ body.side-resizing iframe{pointer-events:none}
 .menu.doc-menu{max-width:calc(100vw - 16px);max-height:min(75vh,560px);border:1px solid var(--line)}
 .side-btn{display:flex;align-items:center;gap:8px;margin:0 6px;padding:5px 8px;border:0;background:none;border-radius:5px;cursor:pointer;color:var(--muted);text-align:left;width:calc(100% - 12px)}
 .side-btn:hover{background:var(--hover)}
-/* 구획(즐겨찾기 · 최근 · 페이지): 한 스크롤 안에 선다(sidebar-sections.js). 머리 줄은 노션처럼 마우스를 올리면 바탕이 깔리고
-   이름 옆에 접힘 화살표, 오른쪽 끝에 ↗(라이브러리) · •••(구획 메뉴) · +(새 페이지)가 나온다. 머리를 누르면 접고 편다 */
+/* Sections (Favorites · Recent · Pages): all stand within one scroll (sidebar-sections.js). Like Notion, the header line gets a background on hover, and
+   a collapse arrow beside the name, with ↗ (Library) · ••• (section menu) · + (new page) at the right end. Clicking the header collapses and expands it */
 .side-scroll{flex:1;min-height:0;overflow:auto;padding:0 6px 12px;user-select:none}
 .side-label{display:flex;align-items:center;gap:4px;height:30px;margin-top:10px;padding:0 4px 0 8px;border-radius:5px;font-size:12px;font-weight:600;color:var(--faint);cursor:pointer}
 .side-label:hover,.side-label:has([aria-expanded="true"].sl-menu){background:var(--hover);color:var(--muted)}
@@ -53,7 +53,7 @@ body.side-resizing iframe{pointer-events:none}
 .side-label .sl-a button{display:grid;place-items:center;border:0;background:none;width:22px;height:22px;border-radius:4px;cursor:pointer;color:var(--muted);padding:0}
 .side-label .sl-a button:hover{background:var(--press);color:var(--fg)}
 .side-label .sl-a .icn{width:16px;height:16px}
-/* 표시 개수를 넘은 구획 끝의 "더 보기" 줄(라이브러리로) */
+/* The "See more" row at the end of a section past its display limit (to the library) */
 .side-more{display:flex;align-items:center;gap:2px;height:30px;border-radius:5px;cursor:pointer;color:var(--faint);padding:0 4px 0 2px;font-size:13px}
 .side-more:hover{background:var(--hover);color:var(--muted)}
 .side-more .tw{width:20px;flex:none}
@@ -81,5 +81,5 @@ body.side-resizing iframe{pointer-events:none}
 .tnode .ta button{border:0;background:none;width:22px;height:22px;border-radius:4px;cursor:pointer;color:var(--muted);padding:0}
 .tnode .ta button:hover{background:var(--press)}
 .side-btn .si{width:18px;flex:none;text-align:center}
-/* 데이터베이스 아래 보기 줄(view-sidebar.js treeViewRows): 노션처럼 아이콘 자리에 작은 점 */
+/* View rows under a database (view-sidebar.js treeViewRows): a small dot in the icon slot, like Notion */
 .tnode .ti .tv-dot{display:inline-block;width:4px;height:4px;border-radius:50%;background:currentColor;vertical-align:middle}

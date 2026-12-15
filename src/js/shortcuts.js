@@ -1,6 +1,6 @@
-// ---- 단축키: 전역 분기와 도움말 ---------------------------------------------------
-// 물리 키(e.code)로 가린다: Shift와 함께 누른 숫자·기호, 한글 입력 상태에서도 같은 키로 잡힌다.
-const TURN_KEYS_SHIFT = { ...TURN_KEYS, 9: 'page' } // Ctrl+Shift+숫자 (노션 Windows)
+// ---- Shortcuts: global dispatch and help ---------------------------------------------------
+// Distinguish by physical key (e.code): numbers/symbols pressed with Shift, and the same key is caught even in Korean input state.
+const TURN_KEYS_SHIFT = { ...TURN_KEYS, 9: 'page' } // Ctrl+Shift+digit (Notion on Windows)
 function shortcutLabel(text) {
   if (window.Capacitor?.getPlatform?.() === 'android' || /Android/i.test(navigator.userAgent)) return text
   const platform = navigator.userAgentData?.platform || navigator.platform || ''
@@ -14,18 +14,18 @@ function globalShortcut(e) {
   const composing = e.isComposing || e.keyCode === 229
   const hit = (fn, leave) => {
     e.preventDefault()
-    // 조합 중인 한글은 먼저 확정한다(페이지가 다시 그려지면 조합 중인 글자가 엉킨다)
+    // Commit any composing Korean text first (if the page re-renders, composing text gets garbled)
     if (leave && composing && document.activeElement && document.activeElement !== document.body) document.activeElement.blur()
     fn()
     return true
   }
   if (plain && (c === 'BracketLeft' || c === 'BracketRight')) return hit(() => navStep(c === 'BracketLeft' ? -1 : 1), true)
   if (shift && c === 'KeyU') return hit(goParent, true)
-  if ((shift || alt) && c === 'KeyL') return hit(toggleTheme) // Ctrl+Alt+L: Edge가 Ctrl+Shift+L(붙여넣고 검색)을 가져갈 때
+  if ((shift || alt) && c === 'KeyL') return hit(toggleTheme) // Ctrl+Alt+L: when Edge takes Ctrl+Shift+L (paste and search)
   if (shift && c === 'Slash') return hit(openShortcutHelp, true)
   if (alt && c === 'KeyT') return hit(toggleAllToggles, true)
-  if (alt && X_SHORTCUT[c]) return hit(X_SHORTCUT[c], true) // 버전 기록 · 지금 버전 저장
-  if (plain && c === 'KeyJ') return hit(aiChatToggle, true) // AI 채팅 (노션과 같은 키)
+  if (alt && X_SHORTCUT[c]) return hit(X_SHORTCUT[c], true) // Version history · Save version now
+  if (plain && c === 'KeyJ') return hit(aiChatToggle, true) // AI chat (same key as Notion)
   if (S.mode !== 'edit' || composing || pageLocked()) return false
   if (plain && (c === 'Slash' || e.key === '/')) return hit(openBlockCmd)
   if (shift && /^Digit\d$/.test(c)) {
@@ -78,7 +78,7 @@ function openShortcutHelp() {
     windows && h('p', { class: 'keys-note' }, tt('If the Windows IME takes Ctrl+Shift+0, or Edge takes Ctrl+Shift+L · Ctrl+Shift+S, use the alternative keys listed alongside them (Ctrl+Alt+0 · Ctrl+Alt+L · Ctrl+Shift+X).'))),
   actions: [{ label: tt('Close'), value: true, primary: true }] })
 }
-/** ⋯ 메뉴에 덧붙는 항목: 즐겨찾기(페이지 묶음) / 테마, 단축키, 언어, AI 프로바이더(설정 묶음). */
+/** Items added to the ⋯ menu: favorites (page group) / theme, shortcuts, language, AI provider (settings group). */
 function moreMenuFav() {
   const p = curPage()
   return S.mode === 'edit' && p ? { label: isFav(p) ? tt('Remove from favorites') : tt('Add to favorites'), icon: isFav(p) ? '★' : '☆', action: () => toggleFav(p.id) } : null
@@ -90,7 +90,7 @@ function moreMenuExtra(anchor) {
     { label: tt('Keyboard shortcuts'), icon: '⌨', hint: 'Ctrl+Shift+/', action: openShortcutHelp },
     { label: tt('Language') + (UI_LANG === 'en' ? '' : ' · Language'), icon: 'languages', hint: UI_LANGS[UI_LANG], action: () => openUiLangMenu(rect) },
     { label: tt('AI provider'), icon: 'key-round', hint: aiStatusHint(), action: openAiSettings },
-    updMenuItem(), // 업데이트 확인 / 새 버전으로 업데이트…
+    updMenuItem(), // Check for updates / Update to the new version…
   ].filter(Boolean)
 }
 

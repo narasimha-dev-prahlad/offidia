@@ -1,7 +1,7 @@
-// ---- 키 처리 -----------------------------------------------------------------
-// Ctrl+Alt+숫자: 노션과 같은 블록 전환 단축키
+// ---- Key handling -----------------------------------------------------------------
+// Ctrl+Alt+number: the same block-switch shortcuts as Notion
 const TURN_KEYS = { 0: 'p', 1: 'h1', 2: 'h2', 3: 'h3', 4: 'todo', 5: 'bullet', 6: 'number', 7: 'toggle', 8: 'code' }
-/** 선택의 끝점(focus)이 편집 영역 안 몇 번째 글자에 있는가. 영역 밖이면 -1. */
+/** Which character of the editing area the selection end (focus) is at. -1 when outside the area. */
 function focusOffset(el) {
   const s = getSelection()
   if (!s.rangeCount || !el.contains(s.focusNode)) return -1
@@ -15,7 +15,7 @@ function onKeydown(e) {
   if (pageLocked()) return
   const el = editableOf(e.target)
   if (!el) return
-  if (!e.ctrlKey && !e.metaKey) hideGutter() // 입력하는 동안 손잡이는 숨긴다(마우스를 움직이면 다시 나타남)
+  if (!e.ctrlKey && !e.metaKey) hideGutter() // Hide the handle while typing (it reappears when the mouse moves)
   if (menuKeydown(e)) return
   const key = el.dataset.edit
   const mod = (e.ctrlKey || e.metaKey) && !e.altKey
@@ -36,7 +36,7 @@ function onKeydown(e) {
     if (t) { e.preventDefault(); turnInto([b.id], t, { focusText: true }) }
     return
   }
-  // Shift+↑/↓ 를 블록의 처음/끝에서 누르면 블록 선택으로 넘어간다
+  // Shift+Up/Down at a block's first/last line moves into block selection
   if (e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && !slash && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
     const up = e.key === 'ArrowUp'
     if (focusOffset(el) === (up ? 0 : el.textContent.length)) {
@@ -48,7 +48,7 @@ function onKeydown(e) {
   if (mod) {
     const k = e.key.toLowerCase()
     if (k === 'a') {
-      // 첫 번째 Ctrl+A는 이 블록의 글을, 이미 다 골랐거나 빈 블록이면 페이지의 모든 블록을 고른다
+      // First Ctrl+A selects this block's text; already fully selected or an empty block selects every block on the page
       const len = el.textContent.length
       if (!len || (!getSelection().isCollapsed && caretOffset(el, 'start') === 0 && caretOffset(el, 'end') === len)) { e.preventDefault(); selectAllBlocks() }
       return
@@ -78,7 +78,7 @@ function onKeydown(e) {
     case 'Tab': return onTab(e, el, b)
     case 'ArrowUp': case 'ArrowDown': return arrowNav(e, el)
     case 'ArrowLeft': case 'ArrowRight': return arrowLR(e, el)
-    case 'Escape': e.preventDefault(); selectBlocks([b.id]); return // 노션처럼: Esc는 지금 블록을 선택한다
+    case 'Escape': e.preventDefault(); selectBlocks([b.id]); return // Like Notion: Esc selects the current block
   }
 }
 function titleKeydown(e, el) {
@@ -115,7 +115,7 @@ function onEnter(e, el, b) {
         const range = sel.getRangeAt(0)
         if (tail) range.setEnd(el, el.childNodes.length)
         range.deleteContents()
-        // 끝 줄의 캐럿을 세우기 위해 Chromium이 넣는 두 번째 줄바꿈을 폭 없는 공백으로 대신한다.
+        // The second line break Chromium inserts to set the caret on the last line is replaced with a zero-width space.
         const line = document.createTextNode('\n\u200b')
         range.insertNode(line)
         sel.collapse(line, 1)
@@ -126,7 +126,7 @@ function onEnter(e, el, b) {
   e.preventDefault()
   if (slash) closeSlash()
   const text = el.textContent
-  // 빈 목록 항목에서 Enter: 내어쓰기, 이미 맨 왼쪽이면 문단으로
+  // Enter on an empty list item: indent; already at the far left: turn into a paragraph
   if (LIST_TYPES.has(b.type) && !text.trim() && !el.querySelector('br')) {
     if (canShift(b.id, -1)) commit(() => shiftIndent(b.id, -1), { focus: [b.id, 0] })
     else commit(() => convertBlock(b, 'p'), { focus: [b.id, 0] })
@@ -134,7 +134,7 @@ function onEnter(e, el, b) {
   }
   const sel = getSelection()
   const cur = sel.getRangeAt(0)
-  // 내용이 있는 블록 맨 앞에서 Enter: 위에 빈 블록을 넣고 캐럿은 그대로
+  // Enter at the very start of a non-empty block: insert an empty block above, caret stays
   if (cur.collapsed && caretOffset(el) === 0 && text) {
     const nb = newBlock(LIST_TYPES.has(b.type) && b.type !== 'toggle' ? b.type : 'p')
     setIndent(nb, indentOf(b))
@@ -194,7 +194,7 @@ function onBackspace(e, el, b) {
     return
   }
   const pb = blockById(prevId)
-  if (BLOCK_DEFS[pb.type]) { // 표·수식 같은 블록은 바로 지우지 않고 먼저 선택한다(한 번 더 누르면 지워진다)
+  if (BLOCK_DEFS[pb.type]) { // Blocks like tables and formulas are selected before deleting (press again to delete)
     if (!el.textContent && curPage().blocks.length > 1 && subtreeEnd(curPage().blocks, blockIndex(b.id)) === blockIndex(b.id) + 1) commit(() => removeBlock(b.id))
     selectBlocks([pb.id])
     return

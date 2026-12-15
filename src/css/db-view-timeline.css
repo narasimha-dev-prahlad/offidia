@@ -1,4 +1,4 @@
-/* 타임라인 */
+/* Timeline */
 .db-tl{padding:6px 0}
 .tl-bar{display:flex;align-items:center;gap:4px;padding:4px 0 8px}
 .tl-nav{border:0;background:none;border-radius:4px;padding:2px 8px;cursor:pointer;color:var(--muted)}
@@ -15,7 +15,7 @@
 .tl-c input[type=checkbox]{width:16px;height:16px;margin:0;vertical-align:middle;accent-color:var(--accent);pointer-events:none}
 .editing .tl-c.ed{cursor:pointer}
 .editing .tl-c.ed:hover{background:var(--hover)}
-/* 제목 칸의 [열기]: 표와 같이 글과 한 줄에 나란히 둔다. 보이면 제목이 그 앞에서 말줄임으로 줄어든다(겹치지 않는다) */
+/* Title cell [Open]: placed side by side with the text on one line, as in tables. When visible, the title ellipsizes before it (no overlap) */
 .tl-c.title{display:flex;align-items:center}
 .tl-c.title>.tv{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .tl-c .db-open{flex:none;margin-left:auto;display:none;border:1px solid var(--line);background:var(--bg);border-radius:4px;font-size:12px;line-height:20px;padding:0 6px;color:var(--muted);cursor:pointer;font-weight:400}

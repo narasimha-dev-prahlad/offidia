@@ -1,41 +1,41 @@
-// ---- 그룹화 · 하위 그룹 ----------------------------------------------------------
-// view.group / view.subGroup = 속성 id. view.groupCfg / view.subGroupCfg = { by, step, sort, hideEmpty, collapsed: [키], hidden: [키] }
-//  - by: 날짜는 단위(relative·day·week·month·year), 글자는 'alpha'(첫 글자). step: 숫자 구간 크기(없으면 값 그대로).
-//  - 속성 유형을 직접 가리지 않고 opKind(필터와 같은 갈래)와 값 헬퍼(propVal·valText·fromText)를 거친다.
-const GROUP_VIEWS = new Set(['table', 'board', 'list', 'gallery', 'timeline']) // 타임라인은 그룹만(하위 그룹 없음)
+// ---- Grouping . subgroups ----------------------------------------------------------
+// view.group / view.subGroup = property id. view.groupCfg / view.subGroupCfg = { by, step, sort, hideEmpty, collapsed: [keys], hidden: [keys] }
+//  - by: for dates a unit (relative, day, week, month, year), for text 'alpha' (first character). step: numeric bucket size (value itself if absent).
+//  - Does not branch on property type directly; goes through opKind (the same branch as filters) and value helpers (propVal, valText, fromText).
+const GROUP_VIEWS = new Set(['table', 'board', 'list', 'gallery', 'timeline']) // Timeline groups only (no subgroups)
 const GROUP_DATE_UNITS = [['relative', tt('Relative')], ['day', tt('Day', null, 'unit')], ['week', tt('Week', null, 'unit')], ['month', tt('Month', null, 'unit')], ['year', tt('Year', null, 'unit')]]
 const GROUP_TEXT_MODES = [['exact', tt('Exact value')], ['alpha', tt('First letter')]]
 const GROUP_SORTS = [['', tt('Default order')], ['asc', tt('Ascending')], ['desc', tt('Descending')]]
-// 상대 날짜 묶음: [화면 이름, 정렬용 날짜(오늘+n), 이 그룹으로 옮길 때의 날짜(오늘+n)]. 그룹 키(저장 값)는 last30 같은 영어 키다.
+// Relative date groups: [display name, sort date (today+n), date when moved to this group (today+n)]. Group keys (stored values) are English keys like last30.
 const GROUP_REL = { last30: [tt('Last 30 days'), -30, -30], last7: [tt('Last 7 days'), -7, -7], yesterday: [tt('Yesterday'), -1, -1], today: [tt('Today'), 0, 0], tomorrow: [tt('Tomorrow'), 1, 1], next7: [tt('Next 7 days'), 2, 7], next30: [tt('Next 30 days'), 8, 30] }
-const GROUP_TEXT_WRITE = new Set(['title', 'text', 'url', 'email', 'phone']) // 그룹 이름을 그대로 값으로 써도 되는 유형
-const DBG = { fold: new Map(), dragAt: 0 } // 문서에 넣지 않는 상태: 보기 모드에서 접은 그룹, 끌기를 끝낸 시각
+const GROUP_TEXT_WRITE = new Set(['title', 'text', 'url', 'email', 'phone']) // Types whose group name may be used as the value as-is
+const DBG = { fold: new Map(), dragAt: 0 } // State not stored in the document: groups collapsed in view mode, time when a drag ended
 const dayShift = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return ymd(d) }
 const dateUnit = (cfg) => (GROUP_DATE_UNITS.some(([k]) => k === cfg.by) ? cfg.by : 'relative')
-/** 숫자로 읽기(없거나 숫자가 아니면 null) */
+/** Read as a number (null if absent or not numeric) */
 function numOf(row, p) {
   const v = propVal(row, p)
   if (v == null || v === '' || typeof v === 'boolean' || typeof v === 'object') return null
   const n = Number(v)
   return Number.isFinite(n) ? n : null
 }
-/** 날짜(YYYY-MM-DD)로 읽기. 기간('시작/끝')은 시작 날짜. valDate의 얇은 별칭 */
+/** Read as a date (YYYY-MM-DD). A period ('start/end') yields its start date. Thin alias of valDate */
 function dateOf(row, p) {
   const r = valDate(row, p)
   return r ? datePart(r.start) : datePart(propVal(row, p))
 }
-/** 기간의 끝 날짜(YYYY-MM-DD). 기간이 아니면 시작 날짜와 같다 */
+/** End date of a period (YYYY-MM-DD). Equals the start date when not a period */
 function dateEndOf(row, p) {
   const r = valDate(row, p)
   return r ? datePart(r.end || r.start) : datePart(propVal(row, p))
 }
-/** 상태 속성을 상태 그룹(할 일·진행 중·완료)으로 묶는가: groupCfg.by === 'group' */
+/** Whether a status property is grouped by status group (to do, in progress, done): groupCfg.by === 'group' */
 const byStatusGroup = (p, cfg) => !!p && p.type === 'status' && !!cfg && cfg.by === 'group'
 function dateGroupKey(d, by) {
   const [y, m, dd] = d.split('-').map(Number)
   if (by === 'day') return d
   if (by === 'year') return d.slice(0, 4)
-  if (by === 'week') { const t = new Date(y, m - 1, dd); t.setDate(t.getDate() - t.getDay()); return ymd(t) } // 캘린더와 같이 일요일 시작
+  if (by === 'week') { const t = new Date(y, m - 1, dd); t.setDate(t.getDate() - t.getDay()); return ymd(t) } // Starts on Sunday, like the calendar
   if (by === 'relative') {
     const now = new Date(), n = Math.round((Date.UTC(y, m - 1, dd) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5)
     if (n === 0) return 'today'
@@ -54,7 +54,7 @@ function dateGroupLabel(key, by) {
   if (/^\d{4}-\d{2}$/.test(key)) return fmtYM(+key.slice(0, 4), +key.slice(5))
   return by === 'week' ? tt('Week of {date}', { date: fmtDate(key) }) : fmtDate(key)
 }
-/** 그 그룹에 들어가도록 날짜를 옮긴다(되도록 요일·일·시간은 유지) */
+/** Move the date so it lands in that group (keeping weekday, day and time where possible) */
 function dateForGroup(old, by, key) {
   const base = datePart(old), time = str(old).includes('T') && base ? str(old).slice(10) : ''
   const clamp = (y, m, d) => `${y}-${pad2(m)}-${pad2(Math.min(d, new Date(y, m, 0).getDate()))}`
@@ -67,10 +67,10 @@ function dateForGroup(old, by, key) {
   return out + time
 }
 const numStep = (cfg) => (Number(cfg.step) > 0 ? Number(cfg.step) : 0)
-/** 행이 속하는 그룹 키들. 빈 값은 ''. 다중 선택은 옵션마다 하나씩. */
+/** Group keys a row belongs to. Empty value is ''. Multi-select gives one per option. */
 function groupKeys(row, p, cfg) {
   const v = propVal(row, p)
-  if (p.type === 'relation') { const ids = relIds(row, p); return ids.length ? ids : [''] } // 관계형: 이어진 행마다 한 그룹
+  if (p.type === 'relation') { const ids = relIds(row, p); return ids.length ? ids : [''] } // Relation: one group per linked row
   if (byStatusGroup(p, cfg)) { const o = optOf(p, v); return [o ? 'g:' + statusGroup(o) : ''] }
   switch (opKind(p)) {
     case 'option': return [optOf(p, v) ? v : '']
@@ -81,7 +81,7 @@ function groupKeys(row, p, cfg) {
     default: { const t = valText(row, p).trim(); return [t ? (cfg.by === 'alpha' ? Array.from(t)[0].toUpperCase() : t) : ''] }
   }
 }
-/** 키 → 그룹 정보 { key, label, opt?, ord(정렬 기준), empty? }. key는 저장·비교에 쓰는 값, label은 화면 이름(지금 언어). */
+/** Key -> group info { key, label, opt?, ord(sort key), empty? }. key is the stored/compared value, label is the display name (current language). */
 function groupInfo(p, cfg, key) {
   if (key === '') return { key, label: tt('No {name}', { name: p.name }), ord: null, empty: true }
   if (p.type === 'relation') { const r = pageById(key), label = r ? r.title || tt('Untitled') : key; return { key, label, ord: label, named: true } }
@@ -94,13 +94,13 @@ function groupInfo(p, cfg, key) {
     default: return { key, label: key, ord: key }
   }
 }
-/** 행들을 그룹으로 나눈다 → [{ key, label, opt?, rows }] (보이는 순서).
- *  none: 빈 값 그룹을 행이 없어도 만든다(보드). emptyFirst: 빈 값 그룹을 맨 앞에. */
+/** Split rows into groups -> [{ key, label, opt?, rows }] (visible order).
+ *  none: make the empty-value group even with no rows (board). emptyFirst: empty-value group first. */
 function buildGroups(p, cfg, rows, { none = false, emptyFirst = false } = {}) {
   const map = new Map(), kind = opKind(p)
   const get = (key) => { let g = map.get(key); if (!g) { g = { ...groupInfo(p, cfg, key), rows: [] }; map.set(key, g) } return g }
   if (byStatusGroup(p, cfg)) for (const g of Object.keys(STATUS_GROUPS)) get('g:' + g)
-  else if (p.type === 'relation') { /* 이어진 행이 있는 대상만 */ }
+  else if (p.type === 'relation') { /* Only targets that have linked rows */ }
   else if (kind === 'option' || kind === 'multi') for (const o of p.options || []) get(o.id)
   if (kind === 'checkbox') { get('1'); get('0') }
   else if (none) get('')
@@ -113,7 +113,7 @@ function buildGroups(p, cfg, rows, { none = false, emptyFirst = false } = {}) {
   const hidden = new Set(cfg.hidden || [])
   return list.filter((g) => !hidden.has(g.key) && !(cfg.hideEmpty && !g.rows.length))
 }
-/** 행을 그 그룹에 넣으려면 속성 값이 무엇이어야 하는가. undefined = 바꾸지 않는다(이미 그 그룹이거나 바꿀 수 없는 속성). */
+/** What a property value must be for a row to join that group. undefined = leave unchanged (already in that group, or a property that cannot change). */
 function groupValueFor(row, p, cfg, key, fromKey) {
   if (key === undefined || key === fromKey || !editableProp(p)) return undefined
   const kind = opKind(p), cur = propVal(row, p)
@@ -123,11 +123,11 @@ function groupValueFor(row, p, cfg, key, fromKey) {
     return ids.includes(key) ? ids : [...ids, key]
   }
   if (groupKeys(row, p, cfg).includes(key)) return undefined
-  if (byStatusGroup(p, cfg)) return key ? boardColValue(p, key, cur) || undefined : null // 그 그룹의 첫 옵션
+  if (byStatusGroup(p, cfg)) return key ? boardColValue(p, key, cur) || undefined : null // The group's first option
   switch (kind) {
     case 'option': return key || null
     case 'checkbox': return key === '1'
-    case 'date': { // 기간은 길이를 지키며 시작을 그 그룹으로 옮긴다
+    case 'date': { // A period moves its start to that group, keeping its length
       if (p.type !== 'date') return undefined
       if (!key) return null
       const r = dateRange(cur), start = dateForGroup(r ? r.start : '', dateUnit(cfg), key)
@@ -139,7 +139,7 @@ function groupValueFor(row, p, cfg, key, fromKey) {
       return key || (p.type === 'title' ? '' : null)
   }
 }
-/** 끌어 놓기: 행을 그룹(g)·하위 그룹(s)에 맞게 값 바꾸기. commit 안에서 부른다. */
+/** Drop: change values to match group (g) and subgroup (s). Called inside a commit. */
 function groupDrop(dbp, view, row, to, from = {}) {
   for (const [p, cfg, key, was] of [[propById(dbp, view.group), view.groupCfg, to.g, from.g], [propById(dbp, view.subGroup), view.subGroupCfg, to.s, from.s]]) {
     if (!p) continue
@@ -147,7 +147,7 @@ function groupDrop(dbp, view, row, to, from = {}) {
     if (v !== undefined) setPropVal(row, p, v)
   }
 }
-/** 그 그룹에서 만든 새 행이 가질 값 */
+/** Values a new row made in that group will have */
 function groupPreset(dbp, view, gkey, skey) {
   const out = {}
   for (const [p, cfg, key] of [[propById(dbp, view.group), view.groupCfg, gkey], [propById(dbp, view.subGroup), view.subGroupCfg, skey]]) {
@@ -162,7 +162,7 @@ function groupFolded(dbp, view, sub, key) {
   if (DBG.fold.has(k) && (S.mode !== 'edit' || viewLocked(dbp.id, view.id))) return DBG.fold.get(k)
   return (((sub ? view.subGroupCfg : view.groupCfg) || {}).collapsed || []).includes(key)
 }
-/** 접기/펴기. 편집 모드에서는 보기에 저장하고, 보기 모드·잠긴 보기에서는 화면에서만 바꾼다. */
+/** Collapse/expand. Saved to the view in edit mode; screen-only in view mode or a locked view. */
 function toggleGroupFold(dbId, viewId, sub, key) {
   const dbp = dbPageOf(dbId), view = viewOf(dbId, viewId)
   if (!view) return
@@ -181,22 +181,22 @@ function groupLabel(p, g, asPill = false) {
   if (g.opt) return pill(g.opt, p.type === 'status')
   return h('span', { class: asPill ? 'pill' : 'gl' + (g.empty ? ' faint' : '') }, g.label)
 }
-/** 그룹 머리글: 접기, 이름, 개수(또는 고른 계산), 이 그룹에 새 행 */
+/** Group header: collapse, name, count (or chosen calculation), new row in this group */
 function groupHead(dbp, view, p, g, sub, foldKey, edit, folded, gkey, skey) {
   return h('div', { class: 'db-gh' + (sub ? ' sub' : '') },
     h('button', { class: 'tg', type: 'button', title: folded ? tt('Expand') : tt('Collapse'), 'aria-expanded': String(!folded), onclick: () => toggleGroupFold(dbp.id, view.id, sub, foldKey) }, folded ? '▸' : '▾'),
     groupLabel(p, g), h('span', { class: 'cnt' }, groupCalcText(dbp, view, g.rows)),
     edit && h('button', { class: 'ga', type: 'button', title: tt('New in this group'), onclick: () => addRow(dbp.id, view.id, { preset: groupPreset(dbp, view, gkey, skey), edit: true }) }, svgIcon('plus')))
 }
-/** 표·목록·갤러리 본문을 채운다. 그룹이 없으면 행을 그대로, 있으면 그룹(과 하위 그룹) 머리글 아래에.
- *  mk(row) → 행 요소. o.foot(rows) → 그룹 끝에 붙일 요소(표의 계산 줄). o.drag: 행 요소를 끌어 다른 그룹으로. o.itemsClass: 행 묶음의 class(갤러리 격자). */
+/** Fill a table, list or gallery body. No group: rows as-is; grouped: under group (and subgroup) headers.
+ *  mk(row) -> row element. o.foot(rows) -> element appended at a group's end (table totals row). o.drag: drag row elements to another group. o.itemsClass: gallery grid class. */
 function groupedBody(dbp, view, rows, edit, body, mk, o = {}) {
   const gp = GROUP_VIEWS.has(view.type) ? propById(dbp, view.group) : null
   if (!gp) { for (const s of subSeq(dbp, view, rows, true, { add: edit })) body.append(subEl(dbp, view, s, mk, edit)); return false }
   const sp = propById(dbp, view.subGroup)
   body.classList.add('grouped')
   if (o.itemsClass) body.classList.replace(o.itemsClass, o.itemsClass + '-g')
-  body.addEventListener('click', (e) => { if (Date.now() - DBG.dragAt < 80) { e.stopPropagation(); e.preventDefault() } }, true) // 끈 직후의 클릭(페이지 열기)을 막는다
+  body.addEventListener('click', (e) => { if (Date.now() - DBG.dragAt < 80) { e.stopPropagation(); e.preventDefault() } }, true) // Block the click right after a drag (page opening)
   const fill = (el, rs, gkey, skey) => {
     const items = h('div', { class: 'db-gitems' + (o.itemsClass ? ' ' + o.itemsClass : '') })
     for (const s of subSeq(dbp, view, rs, false, { add: edit })) {
@@ -222,9 +222,9 @@ function groupedBody(dbp, view, rows, edit, body, mk, o = {}) {
   }
   return true
 }
-/** 그룹화한 본문에 그룹(머리글의 +, 펼친 그룹의 "+ 새로 만들기")이 하나라도 그려졌는가 — 그러면 본문 맨 아래의 "+ 새로 만들기"는 겹치므로 뺀다. */
+/** Whether any "+" of a group (the header's +, an expanded group's "+ New") was drawn in the grouped body -- if so, the body-bottom "+ New" would duplicate it and is removed. */
 const groupHasAdd = (body, grouped) => !!grouped && !!body.querySelector('.db-grp')
-/** 그룹이 있는 표·목록·갤러리에서 행 끌기: 놓은 그룹의 값으로 바꾸고(정렬이 없으면) 순서도 옮긴다 */
+/** Dragging rows in a grouped table, list or gallery: change to the dropped group's value and (unless sorted) move the order too */
 function onGroupDrag(e, dbId, viewId, rowId, el, click = null) {
   const root = el.closest('.db-body'), src = el.closest('.db-grp.leaf')
   if (!root || !src) return
@@ -261,7 +261,7 @@ function onGroupDrag(e, dbId, viewId, rowId, el, click = null) {
     }),
   })
 }
-/** 그룹 설정 팝오버: 기준 속성, 단위, 정렬, 빈 그룹 숨기기, 그룹별 표시, 하위 그룹, 머리글 계산 */
+/** Group settings popover: grouping property, unit, sort, hide empty groups, per-group display, subgroup, header calculation */
 function openGroupPop(dbId, viewId, anchor) {
   if (viewLockGuard(dbId, viewId)) return
   openPop(anchor, () => {
@@ -276,7 +276,7 @@ function openGroupPop(dbId, viewId, anchor) {
     const part = (sub) => {
       const gk = sub ? 'subGroup' : 'group', ck = gk + 'Cfg', p = propById(dbp, view[gk]), cfg = view[ck] || {}
       const setCfg = (fn) => popCommit(() => { const v = V(), c = v[ck] || (v[ck] = {}); fn(c); if (!Object.keys(c).length) delete v[ck] })
-      const rekey = (c) => { delete c.collapsed; delete c.hidden } // 묶는 법이 바뀌면 그룹 키도 바뀐다
+      const rekey = (c) => { delete c.collapsed; delete c.hidden } // Group keys change when the grouping way changes
       const pairs = [...(sub || view.type !== 'board' ? [['', tt('None')]] : []), ...propPairs.filter(([id]) => !sub || id !== view.group)]
       box.append(h('div', { class: 'sec' }, sub ? (view.type === 'board' ? tt('Sub-group (rows)') : tt('Sub-group')) : tt('Group')),
         line(tt('Group by'), popSel(pairs, view[gk] || '', (id) => popCommit(() => { const v = V(); if (id) v[gk] = id; else delete v[gk]; delete v[ck]; dbViewFix(dbPageOf(dbId).db, v) }))))
@@ -287,7 +287,7 @@ function openGroupPop(dbId, viewId, anchor) {
         const steps = [['0', tt('Exact value')], ['1', '1'], ['10', '10'], ['100', '100'], ['1000', '1,000'], ['10000', '10,000']]
         if (numStep(cfg) && !steps.some(([k]) => k === String(numStep(cfg)))) steps.push([String(numStep(cfg)), String(numStep(cfg))])
         box.append(line(tt('Interval'), popSel(steps, String(numStep(cfg)), (s) => setCfg((c) => { if (+s) c.step = +s; else delete c.step; rekey(c) }))))
-      } else if (p.type === 'status') { // 상태는 옵션마다 또는 그룹(할 일·진행 중·완료)마다 묶는다
+      } else if (p.type === 'status') { // Status groups per option, or per group (to do . in progress . done)
         box.append(line(tt('Grouping'), popSel([['opt', tt('Each option')], ['group', tt('Each status group')]], cfg.by === 'group' ? 'group' : 'opt', (m) => setCfg((c) => { if (m === 'group') c.by = 'group'; else delete c.by; rekey(c) }))))
       } else if (kind !== 'option' && kind !== 'multi' && kind !== 'checkbox' && p.type !== 'relation') {
         box.append(line(tt('Grouping'), popSel(GROUP_TEXT_MODES, cfg.by === 'alpha' ? 'alpha' : 'exact', (m) => setCfg((c) => { if (m === 'alpha') c.by = 'alpha'; else delete c.by; rekey(c) }))))

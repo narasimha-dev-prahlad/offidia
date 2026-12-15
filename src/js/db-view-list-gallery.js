@@ -1,4 +1,4 @@
-// ---- 목록 · 갤러리 ----------------------------------------------------------------
+// ---- List . gallery ----------------------------------------------------------------
 function listView(dbp, view, rows, edit) {
   const body = h('div', { class: 'db-body db-list' })
   const shown = visibleProps(dbp, view).filter((p) => p.type !== 'title')
@@ -21,7 +21,7 @@ function firstImage(row) {
 function galleryView(dbp, view, rows, edit) {
   const body = h('div', { class: 'db-body db-gallery' + (view.card === 'small' || view.card === 'large' ? ' cs-' + view.card : '') })
   const shown = visibleProps(dbp, view).filter((p) => p.type !== 'title')
-  // 카드 미리보기: 기본은 페이지 커버(없으면 첫 이미지나 앞부분 글), view.cover가 파일 속성 id면 그 속성의 첫 이미지, 'none'이면 없음
+  // Card preview: page cover by default (else first image or leading text), view.cover as a file property id uses that property's first image, 'none' = none
   const cp = view.cover && view.cover !== 'none' ? propById(dbp, view.cover) : null
   const cover = cp && cp.type === 'files' ? cp : null
   const mkRow = (r) => {

@@ -1,4 +1,4 @@
-/* 보드 */
+/* Board */
 .db-board{display:flex;gap:12px;overflow-x:auto;padding:10px 0 8px;align-items:flex-start}
 .db-col{flex:none;width:260px;border-radius:6px;padding:4px;min-height:60px}
 .db-col.drop-on{background:var(--hover)}

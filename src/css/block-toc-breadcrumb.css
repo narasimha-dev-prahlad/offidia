@@ -1,4 +1,4 @@
-/* 목차 · 이동 경로 */
+/* Table of contents · breadcrumb */
 .toc{display:flex;flex-direction:column;padding:4px 0;font-size:15px}
 .toc-i{color:var(--muted);text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px;padding:3px 4px 3px calc(var(--lv,0)*22px + 4px);border-radius:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .toc-i:hover{background:var(--hover);color:var(--fg)}

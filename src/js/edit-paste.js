@@ -1,24 +1,24 @@
-// ---- 붙여넣기 ----------------------------------------------------------------
-// 클립보드는 이 순서로 읽는다: ① offidia 블록(JSON, 그대로 복원) ② HTML(노션·구글 문서·웹 페이지 → 블록)
-// ③ 이미지 파일 ④ 평문(여러 줄이면 마크다운처럼). 결과가 한 문단이면 캐럿 자리에 글자로 넣는다.
-/** rawHtml: 파일 가져오기 — 글 안의 <u> <mark> <br> 같은 인라인 태그를 그대로 살린다(붙여넣기에서는 글자로 둔다). */
+// ---- Paste ----------------------------------------------------------------
+// The clipboard is read in this order: (1) offidia blocks (JSON, restored as-is) (2) HTML (Notion, Google Docs, web pages -> blocks)
+// (3) image files (4) plain text (multiple lines like markdown). A single-paragraph result goes in as text at the caret.
+/** rawHtml: file import -- keeps inline tags like <u> <mark> <br> in text as-is (paste leaves them as text). */
 function mdInline(s, rawHtml = false) {
-  const keep = [] // 코드·수식·이스케이프·링크 주소는 치워 두었다가 마지막에 되돌린다(강조 기호로 읽히지 않게)
+  const keep = [] // Code, formulas, escapes and link URLs are set aside and restored at the end (so they are not read as emphasis markers)
   const stash = (html) => '\u0001' + (keep.push(html) - 1) + '\u0001'
   const unstash = (x) => x.replace(/\u0001(\d+)\u0001/g, (m0, n) => keep[+n])
-  const tex = (t) => stash(`<span data-tex="${escapeHtml(t)}">${escapeHtml(t)}</span>`) // 수식: $$식$$, $식$
+  const tex = (t) => stash(`<span data-tex="${escapeHtml(t)}">${escapeHtml(t)}</span>`) // Formula: $$expr$$, $expr$
   let out = str(s).replace(/[\u0000\u0001]/g, '')
-    .replace(/\\\\|\\`|``(.+?)``|`([^`]+)`/g, (m0, a, b) => (m0 === '\\\\' ? m0 : m0 === '\\`' ? stash('`') : stash('<code>' + escapeHtml(a != null ? a.trim() : b) + '</code>'))) // \` 는 글자 그대로의 백틱
+    .replace(/\\\\|\\`|``(.+?)``|`([^`]+)`/g, (m0, a, b) => (m0 === '\\\\' ? m0 : m0 === '\\`' ? stash('`') : stash('<code>' + escapeHtml(a != null ? a.trim() : b) + '</code>'))) // \` is a literal backtick
     .replace(/\$\$([^$\n]+)\$\$/g, (m0, t) => (t.trim() ? tex(t.trim()) : m0))
     .replace(/(^|[^\\$\w\u0001])\$(?!\s)([^$\n\u0001]*?[^\s$\\\u0001])\$(?![\d$])/g, (m0, pre, t) => pre + tex(t))
     .replace(/\\([\\`*_{}[\]()#+\-.!~|<>$])/g, (m0, c) => stash(escapeHtml(c)))
     .replace(/<((?:https?:\/\/|mailto:)[^>\s]+)>/gi, (m0, u) => stash(`<a href="${escapeHtml(u)}">${escapeHtml(u.replace(/^mailto:/i, ''))}</a>`))
   out = escapeHtml(out)
   if (rawHtml) out = out.replace(/&lt;(\/?)(b|strong|i|em|u|s|del|strike|ins|mark|code)&gt;/gi, '<$1$2>').replace(/&lt;br\s*\/?&gt;/gi, '<br>')
-  out = out.replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1') // 글 안의 이미지는 대체 글자만
+  out = out.replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1') // Images in text: alt text only
     .replace(/\[((?:[^[\]]|\[[^[\]]*\])+)\]\(\s*(?:&lt;([^)]*?)&gt;|((?:[^()\s]|\([^()\s]*\))+))(?:\s+(?:&quot;.*?&quot;|'[^']*'))?\s*\)/g, (m0, t, u1, u2) => {
       let u = htmlToText(unstash(u1 != null ? u1 : u2)).trim()
-      // "노트.md" 같은 맨 파일 이름이 도메인으로 읽히지 않게(가져오기에서 페이지 링크로 다시 잇는다)
+      // So a bare file name like "notes.md" is not read as a domain (import re-links it as a page link)
       if (/^(?![a-z][\w+.-]*:|[./#])[^?#]+\.(md|markdown|html?|csv|txt)([?#].*)?$/i.test(u)) u = './' + u
       const href = safeHref(u)
       return href ? stash(`<a href="${escapeHtml(href)}">`) + t + '</a>' : m0
@@ -32,14 +32,14 @@ function mdInline(s, rawHtml = false) {
   return sanitizeInline(unstash(out))
 }
 const EMOJI_HEAD = /^(\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*)\s+/u
-/** Markdown 글 → 블록. 붙여넣기(줄마다 한 블록)와 파일 가져오기(opt.join: 이어지는 줄은 한 문단, 프런트매터·HTML 블록)에서 쓴다.
- *  opt.image(주소, 대체 글자) → 이미지 블록의 src (가져오기: zip 안의 상대 경로를 자산으로).
- *  opt.breaks: 이어지는 줄도 줄바꿈으로(옵시디언 기본값 — 빈 줄 없는 줄들은 한 문단 안에서 줄을 바꾼다).
- *  opt.special(줄들, i, opt) → { blocks, last } | null: 코드 블록이 아닌 줄을 먼저 받아 블록으로 바꾼다(옵시디언 콜아웃 · 임베드). last는 쓴 마지막 줄 */
+/** Markdown text -> blocks. Used by paste (one block per line) and file import (opt.join: consecutive lines one paragraph, front matter and HTML blocks).
+ *  opt.image(url, alt text) -> image block src (import: relative paths in a zip become assets).
+ *  opt.breaks: consecutive lines also break (Obsidian default -- lines without blank lines break within one paragraph).
+ *  opt.special(lines, i, opt) -> { blocks, last } | null: takes non-code lines first and turns them into blocks (Obsidian callouts . embeds). last is the last line written */
 function mdToBlocks(text, opt = {}) {
   const out = []
   const lines = str(text).replace(/\r\n?/g, '\n').split('\n')
-  const widths = [] // 지금까지 나온 들여쓰기 폭의 계단. 깊이 = 계단 수 (2칸·4칸·탭 들여쓰기를 모두 받는다)
+  const widths = [] // Staircase of indentation widths seen so far. Depth = number of steps (accepts 2-space, 4-space and tab indents)
   const depth = (lead) => {
     while (widths.length && lead < widths[widths.length - 1]) widths.pop()
     if (!widths.length || lead > widths[widths.length - 1]) widths.push(lead)
@@ -47,7 +47,7 @@ function mdToBlocks(text, opt = {}) {
   }
   const addAll = (list, lead) => { const d = depth(lead); for (const b of list) { setIndent(b, indentOf(b) + d); out.push(b) } }
   const cells = (s) => s.trim().replace(/^\|/, '').replace(/\\\|/g, '\u0001').replace(/\|\s*$/, '').split('|').map((c) => mdInline(c.replace(/\u0001/g, '|').trim(), !!opt.join))
-  let prev = null, prevRaw = '' // 빈 줄 없이 바로 앞에서 만든 글 블록(opt.join일 때 이어 붙인다)
+  let prev = null, prevRaw = '' // A text block made right before with no blank line (joined when opt.join)
   for (let i = 0; i < lines.length; i++) {
     const raw = lines[i]
     if (!raw.trim()) { prev = null; continue }
@@ -64,22 +64,22 @@ function mdToBlocks(text, opt = {}) {
       continue
     }
     if (opt.special) { const sp = opt.special(lines, i, opt); if (sp) { addAll(sp.blocks, lead); i = sp.last; prev = null; continue } }
-    if (line.startsWith('$$')) { // 블록 수식: $$ … $$ (여러 줄 가능)
+    if (line.startsWith('$$')) { // Block formula: $$ ... $$ (may span lines)
       const sp = mdSpecialAt(lines, i)
       if (sp && sp.block.type === 'equation') { setIndent(sp.block, 0); addAll([sp.block], lead); i = sp.last; prev = null; continue }
     }
-    // 표: htmlToBlocks의 표 변환(표 블록)을 그대로 따라간다
+    // Table: follow htmlToBlocks' table conversion (table blocks) as-is
     if (line.includes('|') && i + 1 < lines.length && /\|/.test(lines[i + 1]) && /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(lines[i + 1])) {
       const head = cells(line), rows = []
       i++
       while (i + 1 < lines.length && lines[i + 1].trim() && lines[i + 1].includes('|')) rows.push(cells(lines[++i]))
-      const thead = head.some(Boolean) ? `<thead><tr>${head.map((c) => `<th>${c}</th>`).join('')}</tr></thead>` : '' // 머리 칸이 모두 비었으면 머리글 없는 표
+      const thead = head.some(Boolean) ? `<thead><tr>${head.map((c) => `<th>${c}</th>`).join('')}</tr></thead>` : '' // All header cells empty: a table without a header row
       addAll(htmlToBlocks(`<table>${thead}<tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`), lead)
       prev = null
       continue
     }
     if (opt.join) {
-      // HTML 블록: 노션은 콜아웃을 <aside>로 내보낸다. 그 밖의 태그는 HTML 변환기에 맡긴다.
+      // HTML block: Notion exports callouts as <aside>. Other tags go to the HTML converter.
       if ((m = line.match(/^<(aside|details|table|div|figure|ul|ol|blockquote|pre|p|img|hr)\b/i))) {
         const tag = m[1].toLowerCase(), buf = [raw], end = new RegExp('</' + tag + '\\s*>', 'i')
         if (!/^(img|hr)$/.test(tag) && !end.test(line)) while (++i < lines.length) { buf.push(lines[i]); if (end.test(lines[i])) break }
@@ -97,13 +97,13 @@ function mdToBlocks(text, opt = {}) {
         prev = null
         continue
       }
-      // 밑줄식 제목 (=== / ---)
+      // Setext heading (=== / ---)
       if (prev && !prev.quoted && prev.b.type === 'p' && /^(=+|-+)$/.test(line)) { prev.b.type = line[0] === '=' ? 'h1' : 'h2'; prev = null; continue }
     }
-    let join = false // 이 블록에 다음 줄을 이어 붙일 수 있는가
+    let join = false // Can the next line join this block?
     if ((m = line.match(/^!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)$/))) {
       const src = opt.image ? opt.image(m[2], m[1]) : /^(https?:|data:image\/)/i.test(m[2]) ? m[2] : ''
-      // 노션은 대체 글자에 파일 이름을 넣는다 — 그건 캡션이 아니다
+      // Notion puts a file name in alt text -- that is not a caption
       b = newBlock('image', { src: str(src), caption: opt.join && m[1] && !/\.\w{2,5}$/.test(m[1]) && !/^(image|untitled)$/i.test(m[1]) ? mdInline(m[1]) : '' })
     }
     else if (/^(-{3,}|\*{3,}|_{3,}|(?:-\s+){2,}-|(?:\*\s+){2,}\*)$/.test(line)) b = newBlock('divider')
@@ -113,8 +113,8 @@ function mdToBlocks(text, opt = {}) {
     else if ((m = line.match(/^\d+[.)]\s+(.*)$/))) { b = newBlock('number', { html: mdInline(m[1], !!opt.join) }); join = true }
     else if ((m = line.match(/^>\s?(.*)$/))) {
       const inner = mdInline(m[1], !!opt.join)
-      if (opt.join && prev && prev.quoted) { prev.b.html = sanitizeInline(prev.b.html + '<br>' + inner); prevRaw = raw; continue } // 이어지는 인용 줄은 한 블록
-      const em = opt.join ? inner.match(EMOJI_HEAD) : null // "> 💡 …" 는 offidia가 콜아웃을 내보내는 모양
+      if (opt.join && prev && prev.quoted) { prev.b.html = sanitizeInline(prev.b.html + '<br>' + inner); prevRaw = raw; continue } // Consecutive quote lines are one block
+      const em = opt.join ? inner.match(EMOJI_HEAD) : null // "> 💡 ..." is the shape offidia exports callouts as
       b = em ? newBlock('callout', { html: inner.slice(em[0].length), icon: em[1] }) : newBlock('quote', { html: inner })
       addAll([b], lead)
       prev = { b, quoted: true }
@@ -123,7 +123,7 @@ function mdToBlocks(text, opt = {}) {
     }
     else {
       const html = mdInline(/\\$/.test(line) ? line.slice(0, -1) : line, !!opt.join)
-      if (opt.join && prev) { // 빈 줄 없이 이어지는 줄은 같은 문단. 줄 끝 공백 둘(또는 \)은 줄바꿈.
+      if (opt.join && prev) { // Lines continuing without a blank line are one paragraph. Two spaces (or backslash) at a line end break the line.
         prev.b.html = sanitizeInline(prev.b.html + (opt.breaks || /( {2,}|\\)$/.test(prevRaw) ? '<br>' : ' ') + html)
         prevRaw = raw
         continue
@@ -139,7 +139,7 @@ function mdToBlocks(text, opt = {}) {
 }
 const CLIP_TYPE = 'application/x-offidia+json'
 const imageFiles = (dt) => Array.from((dt && dt.files) || []).filter((f) => f.type.startsWith('image/'))
-/** 클립보드 → { blocks } | { files } | { text } | null */
+/** Clipboard -> { blocks } | { files } | { text } | null */
 function readClipboard(dt) {
   const synced = syncFromClip(dt)
   if (synced) return { blocks: synced }
@@ -149,7 +149,7 @@ function readClipboard(dt) {
   const html = dt.getData('text/html'), text = dt.getData('text/plain')
   if (html && !fromCodeEditor(html)) {
     const list = htmlToBlocks(html)
-    // 웹 페이지에서 "이미지 복사"를 하면 파일과 <img>가 함께 온다. 바이트가 든 파일 쪽이 낫다.
+    // Copying an image from a web page brings both a file and <img>. The file with bytes wins.
     if (files.length && !list.some((b) => b.type !== 'image')) return { files }
     if (list.length) return { blocks: list }
   }
@@ -157,7 +157,7 @@ function readClipboard(dt) {
   if (text.trim()) return { text }
   return files.length ? { files } : null
 }
-/** offidia끼리 복사한 블록. 아무 페이지나 이 형식을 흉내 낼 수 있으니 문서를 읽을 때처럼 정화한다. */
+/** Blocks copied between offidia documents. Safer to sanitize like a read document, since any page can mimic this format. */
 function parseOwnClip(json) {
   let raw
   try { raw = JSON.parse(json) } catch { return null }
@@ -172,22 +172,22 @@ function parseOwnClip(json) {
       else if (!S.doc.assets[k]) nb.src = ''
     }
     if (MEDIA_TYPES.has(nb.type)) mediaAdoptClip(nb, assets)
-    if (nb.type === 'page' && !pageById(nb.page)) { // 다른 문서의 페이지 링크는 제목 글자로 남긴다
+    if (nb.type === 'page' && !pageById(nb.page)) { // Page links to other documents remain as title text
       const info = isObj(pages[nb.page]) ? pages[nb.page] : {}
       nb = normalizeBlock({ type: 'p', indent: nb.indent, color: nb.color, html: escapeHtml(`${iconText(str(info.icon), '📄')} ${str(info.title) || tt('Untitled')}`) }, nb.id)
     }
     if (nb.type === 'database' && !dbPageOf(nb.db)) {
       const info = isObj(pages[nb.db]) ? pages[nb.db] : {}
       nb = normalizeBlock({ type: 'p', indent: nb.indent, html: escapeHtml(`🗂️ ${str(info.title) || tt('Database')}`) }, nb.id)
-    } else if (nb.type === 'database' && Array.isArray(nb.views)) nb.views = nb.views.filter((v) => !isObj(v) || !v.db || dbPageOf(v.db)) // 링크된 보기: 원본이 이 문서에 없는 탭은 뺀다
+    } else if (nb.type === 'database' && Array.isArray(nb.views)) nb.views = nb.views.filter((v) => !isObj(v) || !v.db || dbPageOf(v.db)) // Linked view: drop tabs whose source is not in this document
     return nb
   })
-  // 열이나 토글 안에서 복사한 블록은 깊이 들여쓰여 있다: 가장 얕은 것을 맨 왼쪽으로 당긴다
+  // Blocks copied inside a column or toggle are deeply indented: pull the shallowest to the far left
   const min = list.length ? Math.min(...list.map(indentOf)) : 0
   if (min) for (const nb of list) setIndent(nb, indentOf(nb) - min)
   return list
 }
-/** VS Code 같은 코드 편집기는 줄마다 색칠한 <div>를 준다. 그런 HTML은 평문(마크다운)으로 읽는 편이 낫다. */
+/** Editors like VS Code give a colored <div> per line. Such HTML reads better as plain text (markdown). */
 function fromCodeEditor(html) {
   return /white-space:\s*pre/i.test(html.slice(0, 2000)) && !/<(p|h[1-6]|li|table|img|blockquote|pre)[\s>]/i.test(html)
 }

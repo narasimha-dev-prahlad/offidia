@@ -1,9 +1,9 @@
-// ---- 피드 보기 -------------------------------------------------------------------
-// 행마다 카드 한 장을 위에서 아래로: 아이콘·제목, 값이 있는 속성, 그리고 행 본문(읽기 전용).
-// 본문이 길면 아래를 흐리게 잘라 두고, 카드를 누르면 행을 연다(보기의 "페이지 열기" 설정을 따른다).
-// 보기 필드(선택): view.feed = { body: false } — 본문을 숨긴다. 없으면 본문을 보인다.
-// 본문은 renderRange로 그린 뒤 편집 표시(data-id·contenteditable)를 걷어 내고 inert로 막는다:
-// 편집기·거터·블록 선택은 data-id가 있는 줄만 다루므로 피드 안의 줄은 지금 페이지의 블록으로 잡히지 않는다.
+// ---- Feed view -------------------------------------------------------------------
+// One card per row, top to bottom: icon and title, properties that have values, then the row body (read-only).
+// A long body is cut off faded below; clicking a card opens the row (following the view's "page open" setting).
+// Optional view field: view.feed = { body: false } -- hides the body. Shown when absent.
+// The body is drawn with renderRange, then editing marks (data-id, contenteditable) are stripped and it is blocked with inert:
+// The editor, gutter and block selection only handle lines with data-id, so lines inside the feed are never taken as blocks of the current page.
 Object.assign(VIEW_TYPES, { feed: { label: tt('Feed'), icon: 'newspaper' } })
 const FEED_MAX_BLOCKS = 60
 function feedView(dbp, view, rows, edit) {
@@ -26,7 +26,7 @@ function feedView(dbp, view, rows, edit) {
   if (edit) body.append(h('div', { class: 'db-add-row', onclick: () => addRow(dbp.id, view.id, { edit: true }) }, ico(tt('+ New'))))
   return body
 }
-/** 행 본문의 읽기 전용 그림(내용이 없으면 null). 안쪽 데이터베이스는 이름만 보인다(피드 안에 보기를 다시 그리지 않는다). */
+/** Read-only rendering of a row body (null when empty). Inner databases show only their name (views are not redrawn inside the feed). */
 function feedBody(r) {
   const blocks = Array.isArray(r.blocks) ? r.blocks : []
   if (!blocks.some((b) => b.type !== 'p' || htmlToText(b.html || '').trim())) return null
@@ -46,7 +46,7 @@ function feedBody(r) {
   return wrap
 }
 Object.assign(VIEW_RENDER, { feed: feedView })
-/** 보기 설정의 피드 줄: 본문 보이기 */
+/** The feed row in view settings: show body */
 function feedSettingsRow(dbId, viewId) {
   const view = viewOf(dbId, viewId)
   const ck = h('input', { type: 'checkbox' })

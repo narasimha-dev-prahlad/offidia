@@ -1,10 +1,10 @@
-// ---- 사이드바에서 페이지 끌어 옮기기 ---------------------------------------------
-// 페이지 줄의 위쪽·아래쪽에 놓으면 그 앞·뒤로, 가운데에 놓으면 그 페이지의 하위 페이지로.
-// 지금 페이지의 본문에 놓으면 노션처럼 그 자리에 하위 페이지 블록이 서고 페이지는 지금 페이지 아래로 온다(dropPageInBody).
+// ---- Dragging pages in the sidebar ---------------------------------------------
+// Drop above/below a page line to place before/after it; center places it as that page's subpage.
+// Dropping into the current page body puts a subpage block there and the page under the current page (dropPageInBody), like Notion.
 let treeDragEnd = 0
 function onTreePointerDown(e) {
   if (S.mode !== 'edit' || e.button !== 0) return
-  const node = e.target.closest('.tnode[data-id]') // 보기 줄(.tview)은 페이지가 아니라 끌지 않는다
+  const node = e.target.closest('.tnode[data-id]') // View lines (.tview) are not dragged: they are not pages
   if (!node || e.target.closest('.ta, .tw')) return
   const st = { id: node.dataset.id, x0: e.clientX, y0: e.clientY, started: false, target: null }
   const move = (ev) => {
@@ -52,7 +52,7 @@ function treeDragUpdate(st, x, y) {
   if (!node) { treeBodyDragUpdate(st, x, y, hit); return }
   stopAutoScroll()
   const tid = node.dataset.id
-  if (tid === st.id || pageDescendants(st.id).some((p) => p.id === tid)) return // 자기 아래로는 못 옮긴다
+  if (tid === st.id || pageDescendants(st.id).some((p) => p.id === tid)) return // Never move under itself
   const r = node.getBoundingClientRect(), f = (y - r.top) / r.height
   const zone = f < 0.28 ? 'before' : f > 0.72 ? 'after' : 'in'
   st.target = { id: tid, zone }
@@ -61,16 +61,16 @@ function treeDragUpdate(st, x, y) {
   Object.assign(st.line.style, { top: (zone === 'before' ? r.top - 2 : r.bottom - 2) + 'px', left: r.left + inset + 'px', width: Math.max(30, r.width - inset) + 'px' })
   st.line.hidden = false
 }
-/** 이 블록이 서 있는 하위 페이지(하위 페이지 블록 · 원본 인라인 데이터베이스). 링크된 보기는 원본을 품지 않는다. */
+/** Subpage this block stands at (subpage block . source inline database). A linked view does not contain its source. */
 const heldPage = (b) => pageById(b.type === 'page' ? b.page : b.type === 'database' && !Array.isArray(b.views) ? b.db : '')
 const holdsPage = (id) => (b) => (b.type === 'page' && b.page === id) || (b.type === 'database' && b.db === id && !Array.isArray(b.views))
-/** 페이지 p를 page의 본문에 놓을 수 있는가: 자기 자신이나 자기 아래 페이지, 데이터베이스 · 템플릿 편집 · 잠긴 페이지, 행 창이 열린 때는 안 된다. */
+/** Can page p be dropped into page's body: not itself or a page under it, a database . template editing . locked page, nor while a row pane is open. */
 function treeCanDropInBody(p, page) {
   return !!p && !!page && S.mode === 'edit' && !PEEK && !!ui.blocks && p.id !== page.id && !page.db && !page.tplEdit && !pageLocked(page)
     && !pageDescendants(p.id).some((q) => q.id === page.id)
 }
-/** 사이드바의 페이지를 본문 위로 끌어 왔을 때: 블록 끌기와 같은 선으로 놓을 자리(블록 사이 · 블록 옆 새 열)를 보인다.
- *  들여쓰기는 위 블록을 따르고, 왼쪽 바깥은 사이드바에서 오는 길이라 따로 왼쪽으로 끌지 않아도 왼쪽 열 자리가 된다. */
+/** When a sidebar page is dragged over the body: show the drop spot with the same line as block dragging (between blocks . new column beside a block).
+ *  Indentation follows the block above, and far-left is a left-column spot anyway since it came from the sidebar, even without dragging left separately. */
 function treeBodyDragUpdate(st, x, y, hit) {
   const page = curPage(), p = pageById(st.id)
   if (!hit || hit.closest('.scroller') !== ui.scroller || !treeCanDropInBody(p, page)) { stopAutoScroll(); return }
@@ -80,9 +80,9 @@ function treeBodyDragUpdate(st, x, y, hit) {
   blockDropAt(bst, hit, () => { if (st.x != null) treeDragUpdate(st, st.x, st.y) })
   if (bst.target) st.target = { body: bst.target }
 }
-/** 사이드바의 페이지를 지금 페이지의 본문에 놓는다(노션처럼): 그 페이지는 지금 페이지의 하위 페이지가 되고, 놓은 자리에 하위 페이지 블록이 선다.
- *  이 페이지에 그 페이지의 블록이 이미 있으면 그 블록을 옮기고, 없으면 원래 부모 본문의 하위 페이지 블록을 데려온다(그것도 없으면 새로 만든다).
- *  사이드바에서의 순서도 본문의 하위 페이지 블록 순서를 따른다. 실행 취소 한 번. */
+/** Drop a sidebar page into the current page's body (like Notion): that page becomes a subpage of the current page and a subpage block stands at the drop spot.
+ *  Its block already on this page is moved; else the subpage block is fetched from the original parent's body (created when there is none).
+ *  Sidebar order also follows the body subpage block order. One undo. */
 function dropPageInBody(id, t) {
   const page = curPage(), p = pageById(id)
   if (!treeCanDropInBody(p, page)) return
@@ -93,10 +93,10 @@ function dropPageInBody(id, t) {
   const moved = own || away || [newBlock('page', { page: id })]
   const set = new Set(moved), rest = blocks.filter((b) => !set.has(b))
   if (t.side || t.cols ? !rest.some((b) => b.id === (t.side || t.cols))
-    : own && p.parent === page.id && t.indent === indentOf(own[0]) && blockMoveOrder(rest, own, t).every((b, k) => b === blocks[k])) return // 제자리
+    : own && p.parent === page.id && t.indent === indentOf(own[0]) && blockMoveOrder(rest, own, t).every((b, k) => b === blocks[k])) return // No-op spot
   BS.ids = []
   commit(() => {
-    if (away) { // 원래 부모 본문에서 빼 온다
+    if (away) { // Detached from the original parent's body
       const fb = from.blocks, gone = new Set(away)
       fb.splice(0, fb.length, ...fb.filter((b) => !gone.has(b)))
       if (!fb.length) fb.push(newBlock('p'))
@@ -119,7 +119,7 @@ function dropPageInBody(id, t) {
 function movePageTo(id, targetId, zone) {
   const p = pageById(id), t = pageById(targetId)
   if (!p || !t || id === targetId || pageDescendants(id).some((q) => q.id === targetId)) return
-  if (zone === 'after' && S.expanded.has(t.id) && childPages(t.id).some((q) => q.id !== id)) zone = 'first' // 펼친 페이지 바로 밑 = 첫 하위 페이지
+  if (zone === 'after' && S.expanded.has(t.id) && childPages(t.id).some((q) => q.id !== id)) zone = 'first' // Right below an expanded page = its first subpage
   const from = p.parent
   commit(() => {
     const pages = S.doc.pages
@@ -135,7 +135,7 @@ function movePageTo(id, targetId, zone) {
       pages.splice(pages.indexOf(t) + (zone === 'after' ? 1 : 0), 0, p)
     }
     const d = p.parent !== from && dbPageOf(p.parent)
-    if (d) afterRowInsert(d, p) // 데이터베이스 안으로 옮겨 행이 됐다: ID 번호를 매긴다
+    if (d) afterRowInsert(d, p) // Moved into a database and became a row: assign an ID number
   })
 }
 

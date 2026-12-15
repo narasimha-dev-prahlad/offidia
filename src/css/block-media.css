@@ -1,4 +1,4 @@
-/* ---- 미디어: 북마크 · 동영상 · 오디오 · 파일 · PDF · 임베드 ---- */
+/* ---- Media: bookmark · video · audio · file · PDF · embed ---- */
 .blk figure.md{flex:1;margin:6px 0;min-width:0;position:relative}
 .blk figure.md figcaption{font-size:14px;color:var(--muted);min-height:0;padding:6px 2px 0}
 .blk figure.md figcaption:empty{padding:0}

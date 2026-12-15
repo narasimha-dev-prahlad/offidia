@@ -1,4 +1,4 @@
-/* ---- 버튼 블록 · 동기화 블록 · Mermaid 미리보기 ---- */
+/* ---- Button block · synced block · Mermaid preview ---- */
 .blk[data-type=button] .body{flex:1;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:3px 0;min-width:0}
 .ubtn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:4px 12px;font-size:14px;font-weight:500;cursor:pointer;box-shadow:0 1px 2px rgba(15,15,15,.06)}
 .ubtn:hover{background:var(--hover)}
@@ -21,8 +21,8 @@
 .bcfg .mini:hover{background:var(--hover);color:var(--fg)}
 .bcfg .mini.add{border:1px dashed var(--line)}
 .bcfg .mini.lnk{color:var(--accent)}
-/* 동기화 블록(노션처럼): 머리 줄은 테두리 윗변 자리(4px)만 차지한다. 평소에는 테두리도 막대도 없고,
-   마우스를 올리면(.grp-hot) 옅은 테두리, 캐럿이 안에 있거나 블록을 고르면(.grp-on) 진한 테두리와 왼쪽 위에 뜬 막대 */
+/* Synced block (like Notion): the header line occupies only the border's top-edge space (4px). Normally there is no border or bar,
+   on hover (.grp-hot) a faint border, and when the caret is inside or the block is selected (.grp-on) a darker border and a bar floating at the top left */
 .blk[data-type=synced]{height:4px;margin:4px 0 0}
 .sync-bar{position:absolute;left:calc(var(--indent,0)*26px - 8px);bottom:calc(100% + 6px);display:flex;align-items:center;gap:1px;padding:3px;border-radius:8px;background:var(--bg);box-shadow:var(--shadow);font-size:12.5px;line-height:1;color:var(--muted);white-space:nowrap;user-select:none;
   visibility:hidden;opacity:0;transform:translateY(3px);transition:opacity .12s var(--ease-out,ease),transform .12s var(--ease-out,ease),visibility 0s linear .12s}
@@ -55,7 +55,7 @@ body.editing .blk.grp-sync.grp-last{margin-bottom:10px}
 .blk[data-type=h3].grp-in>.grp-frame{top:calc(-1em - 2px)}
 .blk.grp-flash{animation:grp-flash 1.4s ease-out}
 @keyframes grp-flash{from{background:var(--sel)}to{background:transparent}}
-/* 보기 모드: 동기화 머리 줄과 테두리는 숨긴다(자식은 편집 모드에서도 머리 줄과 같은 깊이로 그린다: renderRange) */
+/* View mode: hide the synced header line and border (children are drawn at the same depth as the header line even in edit mode: renderRange) */
 body:not(.editing) .grp-frame,body:not(.editing) .blk[data-type=synced]{display:none}
 .blk[data-type=code] .mmd-modes{position:absolute;top:5px;left:84px;display:flex;gap:2px}
 .mmd-modes button{border:0;background:none;color:var(--faint);padding:2px 6px;border-radius:4px;cursor:pointer;font-size:12px}

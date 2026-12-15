@@ -1,4 +1,4 @@
-/* 행 페이지의 속성 */
+/* Row page properties */
 .db-props{margin:0 0 14px;padding-bottom:10px;border-bottom:1px solid var(--line);font-size:14px}
 .db-prop{display:flex;align-items:flex-start;gap:4px;min-height:34px}
 .db-prop .k{width:160px;flex:none;display:flex;align-items:center;gap:6px;color:var(--muted);padding:6px;border-radius:4px;user-select:none;min-width:0}

@@ -1,7 +1,7 @@
-// ---- 미디어: 북마크, 동영상·오디오·파일·PDF, 임베드 -------------------------------
-// 모델: bookmark {url,title,desc,thumb,caption} · embed {url,height?,caption}
-//       video|audio|file|pdf {src,name,size?,caption} (pdf는 height?도)
-// src는 이미지처럼 'asset:<키>'(이 파일에 담김) · http(s) 주소 · 상대 경로(HTML 파일 옆의 파일) 가운데 하나다.
+// ---- Media: bookmarks, video·audio·file·PDF, embeds -------------------------------
+// Model: bookmark {url,title,desc,thumb,caption} · embed {url,height?,caption}
+//       video|audio|file|pdf {src,name,size?,caption} (pdf also height?)
+// src is one of 'asset:<key>' (embedded in this file) like images · http(s) address · relative path (file beside HTML file).
 const MEDIA_META = {
   bookmark: { icon: '🔖', label: tt('Web bookmark'), add: tt('Add a web bookmark — click to enter a URL') },
   video: { icon: '🎬', label: tt('Video'), add: tt('Add a video — click to choose a file or enter a URL'), accept: 'video/*' },
@@ -11,29 +11,29 @@ const MEDIA_META = {
   embed: { icon: '🌐', label: tt('Embed'), add: tt('Add an embed — click to enter a URL (YouTube · Vimeo · Figma · Google Maps · CodePen …)') },
 }
 const MEDIA_KEYS = ['url', 'title', 'desc', 'thumb', 'name', 'size', 'height']
-const MEDIA_WARN = 5 * 1024 * 1024 // 이보다 크면 담을지 링크로 둘지 묻는다
-const MEDIA_MAX = 100 * 1024 * 1024 // 이보다 크면 담지 않는다(링크만)
+const MEDIA_WARN = 5 * 1024 * 1024 // Larger than this: ask embed-or-link
+const MEDIA_MAX = 100 * 1024 * 1024 // Larger than this: do not embed (link only)
 const isLinkMedia = (t) => t === 'bookmark' || t === 'embed'
 const clampHeight = (n) => Math.max(120, Math.min(2000, Math.round(n)))
 
-/** 자산으로 담을 수 있는 data: 주소. 이미지는 예전 그대로, 그 밖에는 base64로 된 것만. */
+/** data: addresses embeddable as assets. Images as before, others base64 only. */
 function validAssetData(v) {
-  return /^data:image\//i.test(v) || /^data:[\w.+-]+\/[\w.+-]+[;,]/i.test(v) // 데이터베이스의 파일 속성은 어떤 형식이든 담는다
+  return /^data:image\//i.test(v) || /^data:[\w.+-]+\/[\w.+-]+[;,]/i.test(v) // Database file properties embed any format
 }
-/** 북마크·임베드 주소: http(s)만. */
+/** Bookmark · embed addresses: http(s) only. */
 function httpUrl(v) {
   v = str(v).trim()
   if (!/^https?:\/\/[^\s<>"']+$/i.test(v)) return ''
   try { return new URL(v).href ? v : '' } catch { return '' }
 }
-/** 사용자가 친 주소 → http(s) 주소. bare가 참이면 example.com/… 꼴에 https://를 붙인다. */
+/** User-typed address → http(s) address. If bare, prefix https:// to example.com/… shapes. */
 function toHttpUrl(v, bare = true) {
   v = str(v).trim()
   if (/^https?:\/\//i.test(v)) return httpUrl(v)
   if (bare ? /^[\w-]+(\.[\w-]+)+([/?#:]|$)/.test(v) : /^www\.[\w-]+\.[\w-]+/i.test(v)) return httpUrl('https://' + v)
   return ''
 }
-/** 파일 블록의 src: 자산 · http(s) · 상대 경로. 그 밖의 스킴(javascript:, data:, file: …)은 버린다. */
+/** File block src: asset · http(s) · relative path. Other schemes (javascript:, data:, file: …) discarded. */
 function mediaSrc(v) {
   v = str(v).trim()
   if (/^asset:/i.test(v)) return v
@@ -111,8 +111,8 @@ function findBlockAnywhere(id) {
   return null
 }
 
-// -- 자산: 파일 → data: 주소(문서에 저장) → blob: 주소(화면에 쓸 때) --
-/** 파일 하나를 문서에 담거나(작으면 바로, 크면 물어보고) 같은 폴더의 상대 경로 링크로 둔다. 취소하면 null. */
+// -- Assets: file → data: address (saved in document) → blob: address (for screen use) --
+/** Embed one file in document (small: at once, large: ask) or leave as same-folder relative path link. null if cancelled. */
 async function fileToMedia(file) {
   const name = file.name || tt('File'), size = file.size || 0
   if (size > MEDIA_WARN) {
@@ -133,12 +133,12 @@ async function fileToMedia(file) {
   try { data = await readAsDataURL(file) } catch { toast(tt("Couldn't read ‘{name}’", { name })); return null }
   if (!validAssetData(data)) data = 'data:application/octet-stream;base64,' + data.slice(data.indexOf(',') + 1)
   const key = 'file-' + cyrb53(data).toString(36)
-  if (!S.doc.assets[key] && !docRoom(data.length)) return null // 문서 하나에 담을 수 있는 크기를 넘는다(doc-split.js)
+  if (!S.doc.assets[key] && !docRoom(data.length)) return null // Exceeds 1-doc size (doc-split.js)   
   S.doc.assets[key] = data
   return { src: 'asset:' + key, name, size }
 }
 const blobUrls = new Map()
-/** 자산의 blob: 주소(한 번 만들어 재사용). type을 주면 그 형식으로 못박는다 — 내장 뷰어/다운로드가 엉뚱한 형식으로 열지 않게. */
+/** Asset blob: URL (cached, reused). type pins format (viewer/dl: no mismatch)   */
 function assetBlobUrl(key, type) {
   const ck = key + '|' + (type || '')
   const data = assetData(key)
@@ -164,7 +164,7 @@ async function setMediaFile(id, file) {
   if (!got || !b || !MEDIA_TYPES.has(b.type) || isLinkMedia(b.type)) return
   commit(() => { Object.assign(b, got); if (!got.size) delete b.size })
 }
-/** 끌어 놓거나 붙여 넣은 파일들: 이미지는 이미지 블록, 나머지는 종류에 맞는 블록으로. */
+/** Dropped/pasted files → image or typed blocks     */
 async function addMediaFiles(files, afterId) {
   const nbs = []
   for (const f of files) {
@@ -179,13 +179,13 @@ async function addMediaFiles(files, afterId) {
     if (!anchor) { blocks.push(...nbs); return }
     for (const nb of nbs) setIndent(nb, indentOf(anchor))
     const i = blockIndex(anchor.id)
-    // 빈 문단이나 아직 비어 있는 파일 블록 위에 놓으면 그 자리를 채운다
+    // On empty para/file block: fill spot   
     const emptyMedia = MEDIA_TYPES.has(anchor.type) && !isLinkMedia(anchor.type) && !anchor.src
     if ((anchor.type === 'p' && !htmlToText(anchor.html)) || emptyMedia) blocks.splice(i, 1, ...nbs)
     else blocks.splice(i + 1, 0, ...nbs)
   })
 }
-/** 외부 주소의 파일을 이 파일 안으로(그 사이트가 다른 출처의 읽기를 허용할 때만). 실행 취소 단계는 만들지 않는다. */
+/** Fetch external file in (site CORS permitting). No undo step       */
 async function embedRemoteMedia(id) {
   const hit = findBlockAnywhere(id)
   if (!hit || !isRemote(hit[1].src)) return
@@ -204,7 +204,7 @@ async function embedRemoteMedia(id) {
       S.doc.assets[key] = data
       got = { src: 'asset:' + key, size: blob.size }
     }
-  } catch { /* 허용하지 않음, 네트워크 오류 */ }
+  } catch { /* Denied/net error */ }
   const now = findBlockAnywhere(id)
   if (!got || !now || now[1].src !== url) { if (!got) toast(tt("Couldn't embed it in this file because the source site doesn't allow it. Download the file, then choose it or drag and drop it."), 7000); return }
   Object.assign(now[1], got)
@@ -214,29 +214,29 @@ async function embedRemoteMedia(id) {
   toast(tt('Embedded the file in this file'))
 }
 
-// -- 임베드: 주소 → 임베드용 주소 --
-// iframe에는 http(s) 주소만 넣고 sandbox를 건다(스크립트·같은 출처는 그 사이트 자신의 것. 이 문서(file:)와는 다른 출처다).
-// 맨 위 창을 다른 곳으로 보내는 권한(allow-top-navigation)은 주지 않는다.
+// Embed addr→embed addr  
+// iframes: http(s) only + sandbox (script/same-origin = site own; unlike file: docs) 
+// No top-navigation permission granted               
 const EMBED_SANDBOX = 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms allow-presentation'
 const EMBED_ALLOW = 'fullscreen; picture-in-picture; encrypted-media; clipboard-write'
-/** "1h2m3s" · "90" → 초 */
+/** 1h2m3s·90→sec       */
 function parseStart(v) {
   v = str(v)
   if (/^\d+$/.test(v)) return Number(v)
   const m = v.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/)
   return m && m[0] ? (Number(m[1]) || 0) * 3600 + (Number(m[2]) || 0) * 60 + (Number(m[3]) || 0) : 0
 }
-/** <iframe src="…"> 코드를 붙여 넣었으면 그 src를 꺼낸다. */
+/** Pasted iframe code → extract its src     */
 function iframeSrcOf(v) {
   v = str(v).trim()
   const m = v.match(/<iframe[^>]*?\ssrc\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/i)
   if (!m) return v
   const d = INERT.createElement('textarea')
-  d.innerHTML = m[1] || m[2] || m[3] // &amp; 같은 엔티티 풀기(textarea 안에서는 글자로만 읽힌다)
+  d.innerHTML = m[1] || m[2] || m[3] // Unescape &amp;-likes(textarea:text)    
   const src = d.value.trim()
   return src.startsWith('//') ? 'https:' + src : src
 }
-/** 주소 → { kind, label, icon, src, ratio|height, video?, thumb?, note? }. http(s)가 아니면 null. kind 'link'는 임베드할 수 없는 주소. */
+/** URL → {kind,label,icon,src,ratio|height,video?,thumb?,note?}. Non-http(s) null. kind link = unembeddable URL.       */
 function embedInfo(url) {
   let u
   try { u = new URL(url) } catch { return null }
@@ -271,7 +271,7 @@ function embedInfo(url) {
     const p = new URLSearchParams()
     const at = path.match(/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)(?:,(\d+(?:\.\d+)?)z)?/)
     let place = (m = path.match(/^\/maps\/(?:place|search)\/([^/@]+)/)) ? m[1] : q.get('q') || q.get('query') || ''
-    try { place = decodeURIComponent(place.replace(/\+/g, ' ')) } catch { /* 그대로 */ }
+    try { place = decodeURIComponent(place.replace(/\+/g, ' ')) } catch { /* As-is */ }
     if (place) p.set('q', place); else if (at) p.set('q', `${at[1]},${at[2]}`)
     if (at) { p.set('ll', `${at[1]},${at[2]}`); if (at[3]) p.set('z', String(Math.round(Number(at[3])))) }
     if (p.has('q')) { p.set('output', 'embed'); return mk('https://www.google.com/maps?' + p.toString()) }
@@ -291,10 +291,10 @@ function embedInfo(url) {
   return { kind: 'iframe', label: host, icon: '🌐', height: 480, src: u.href }
 }
 
-// -- 살아 있는 노드(iframe·video·audio) 지키기 --
-// 블록 목록은 구조가 바뀔 때마다 통째로 다시 그려진다. 그때마다 영상이 처음으로 돌아가고 임베드가 다시 불려 오지 않게,
-// 다시 그리기 직전에 살아 있는 노드를 숨은 보관함으로 옮겨 두었다가(moveBefore: 상태를 지킨 채 옮긴다) 새 줄의 자리로 되돌린다.
-// moveBefore가 없는 브라우저에서는 그냥 새로 만든다.
+// Keep live iframe/video/audio nodes    
+// List redraws whole per structure change — video resetting prevented
+// Pre-redraw: move live nodes to vault (moveBefore keeps state), restore after  
+// No moveBefore: recreate fresh    
 const mediaKeep = new Map()
 let mediaHold = null, mediaSweep = 0
 const canMoveNode = typeof Element !== 'undefined' && typeof Element.prototype.moveBefore === 'function'
@@ -303,22 +303,22 @@ function mediaStash(root) {
   for (const n of root.querySelectorAll('[data-keep]')) {
     if (n.classList.contains('md-ph') || !n.isConnected) continue
     if (!mediaHold) { mediaHold = h('div', { hidden: true, 'data-transient': '' }); document.body.append(mediaHold) }
-    try { mediaHold.moveBefore(n, null); mediaKeep.set(n.dataset.keep, n) } catch { /* 옮길 수 없으면 새로 만든다 */ }
+    try { mediaHold.moveBefore(n, null); mediaKeep.set(n.dataset.keep, n) } catch { /* Move fails: new */ }
   }
-  if (mediaKeep.size && !mediaSweep) mediaSweep = setTimeout(() => { // 되찾아 가지 않은 것(지워진 블록, 다른 페이지)은 버린다
+  if (mediaKeep.size && !mediaSweep) mediaSweep = setTimeout(() => { // Drop stale leftovers            
     mediaSweep = 0
     for (const n of mediaKeep.values()) n.remove()
     mediaKeep.clear()
   }, 0)
 }
-/** 살아 있는 노드의 자리 표시. 그리기가 끝난 직후(마이크로태스크) 보관해 둔 노드나 새로 만든 노드로 바뀐다. */
+/** Live-node spot; swapped post-draw (microtask) to kept/new     */
 function keepNode(key, make) {
   const ph = h('div', { class: 'md-ph', 'data-keep': key })
   queueMicrotask(() => {
     if (!ph.parentNode) return
     const old = mediaKeep.get(key)
     if (old && ph.isConnected) {
-      try { ph.parentNode.moveBefore(old, ph); ph.remove(); mediaKeep.delete(key); return } catch { /* 아래에서 새로 만든다 */ }
+      try { ph.parentNode.moveBefore(old, ph); ph.remove(); mediaKeep.delete(key); return } catch { /* Made below  */ }
     }
     const n = make()
     n.dataset.keep = key
@@ -327,7 +327,7 @@ function keepNode(key, make) {
   return ph
 }
 
-// -- 렌더링 --
+// Render   
 function renderMedia(el, b, edit, text) {
   const t = b.type, meta = MEDIA_META[t]
   if (!(isLinkMedia(t) ? b.url : b.src)) {
@@ -351,7 +351,7 @@ function bookmarkCard(b) {
       const img = h('img', { src: new URL('/favicon.ico', b.url).href, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' })
       img.addEventListener('error', () => img.replaceWith(h('span', null, '🔗')))
       fav = img
-    } catch { /* 주소를 읽을 수 없음 */ }
+    } catch { /* Bad URL     */ }
   }
   const a = h('a', { class: 'bm', href: b.url, target: '_blank', rel: 'noopener noreferrer', draggable: 'false' },
     h('div', { class: 'bm-t' },
@@ -366,7 +366,7 @@ function bookmarkCard(b) {
   }
   return a
 }
-/** 임베드할 수 없을 때(오프라인, 지원하지 않는 주소)와 인쇄할 때의 링크 카드. */
+/** Link card: unembeddable/offline + print      */
 function mediaLinkCard(url, icon, title, note) {
   return h('a', { class: 'md-file', href: url, target: '_blank', rel: 'noopener noreferrer', draggable: 'false' },
     h('span', { class: 'ic' }, icon),
@@ -381,7 +381,7 @@ function startMediaResize(e, id, frame) {
   e.preventDefault()
   const y0 = e.clientY, h0 = Math.round(frame.getBoundingClientRect().height)
   let hh = h0
-  document.body.classList.add('md-resizing') // 끄는 동안 iframe이 마우스를 가로채지 않게
+  document.body.classList.add('md-resizing') // Off: block iframe mouse   
   const move = (ev) => {
     hh = clampHeight(h0 + ev.clientY - y0)
     frame.style.aspectRatio = 'auto'
@@ -406,8 +406,8 @@ function renderEmbed(fig, b, edit) {
   }
   const frame = h('div', { class: 'md-frame', style: b.height ? `height:${b.height}px` : info.ratio ? `aspect-ratio:${info.ratio}` : `height:${info.height || 480}px` })
   if (info.kind === 'youtube' && !/^https?:$/.test(location.protocol)) {
-    // YouTube 플레이어는 리퍼러를 보낼 수 없는 페이지(로컬 파일)에서 재생을 거부한다(오류 153).
-    // 그래서 로컬 파일에서는 썸네일 카드로 보여 주고 누르면 새 탭에서 연다. http(s)로 열린 문서에서는 플레이어를 넣는다.
+    // YouTube: no playback w/o referrer (local file, 153)      
+    // Local file: thumbnail card, click→new tab. http(s): player           
     const img = info.thumb ? h('img', { src: info.thumb, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }) : null
     if (img) img.addEventListener('error', () => img.remove())
     frame.append(h('a', { class: 'md-poster', href: b.url, target: '_blank', rel: 'noopener noreferrer', draggable: 'false', title: tt('Open in YouTube') },
@@ -426,7 +426,7 @@ function mediaFileCard(b, name) {
     h('span', { class: 'nm' }, h('b', null, name), sub ? h('small', null, sub) : null),
     h('span', { class: 'dl' }, ico(asset ? tt('⬇ Download') : tt('↗ Open'))))
   if (asset) {
-    // 내려받기 전용: 형식을 octet-stream으로 못박아 브라우저가 내용을 페이지로 열지 않게 한다
+    // Download-only: octet-stream pin (no page render)       
     a.setAttribute('download', name)
     assetBlobUrl(b.src.slice(6), 'application/octet-stream').then((u) => { if (u) a.setAttribute('href', u) })
   } else {
@@ -455,7 +455,7 @@ function renderMediaFile(fig, b, edit) {
     }))
     fig.append(h('div', { class: 'md-src md-print' }, h('span', null, meta.icon + ' ' + name)))
   } else if (t === 'pdf' && (asset || /\.pdf$/i.test(b.src.split(/[?#]/)[0])) && !(remote && navigator.onLine === false)) {
-    // 내장 뷰어. 담긴 파일은 형식을 application/pdf로 못박은 blob: 주소로만 연다(다른 형식이 페이지로 열리지 않게).
+    // Built-in viewer: embedded files only via application/pdf blob:           
     const frame = h('div', { class: 'md-frame', style: `height:${b.height || 600}px` })
     frame.append(keepNode(keepKey, () => { const f = h('iframe', { title: name, referrerpolicy: 'no-referrer' }); setSrc(f, 'application/pdf'); return f }))
     if (edit) frame.append(resizeHandle(b.id, frame))
@@ -466,7 +466,7 @@ function renderMediaFile(fig, b, edit) {
     remote ? h('button', { onclick: () => embedRemoteMedia(b.id) }, tt('Embed in file')) : null,
     h('button', { onclick: () => pickMediaFile(t, (f) => setMediaFile(b.id, f)) }, tt('Choose file'))))
 }
-/** 온라인/오프라인이 바뀌면 임베드·북마크·PDF 줄을 다시 그린다(링크 카드 ↔ 임베드). */
+/** Net change: redraw embed/bookmark/PDF lines       */
 function refreshMediaRows() {
   if (!S.doc || !ui.blocks) return
   const p = curPage()
@@ -476,9 +476,9 @@ function refreshMediaRows() {
 window.addEventListener('online', refreshMediaRows)
 window.addEventListener('offline', refreshMediaRows)
 
-// -- 북마크: 메타데이터 --
-// 이 페이지는 로컬 파일이라 다른 사이트의 HTML을 읽으려면 그 사이트가 허용(CORS)해야 한다. 대부분은 허용하지 않는다.
-// 되는 데까지 해 보고(조용히), 안 되면 도메인과 주소만으로 카드를 그린다. 제3자 서비스에는 주소를 보내지 않는다.
+// Bookmark meta   
+// Local file: other-site HTML needs CORS (most refuse)                  
+// Try quietly; fail → card from domain+URL only. No 3rd-party send 
 async function fetchPageMeta(url) {
   const out = {}, info = embedInfo(url)
   if (!info) return null
@@ -492,7 +492,7 @@ async function fetchPageMeta(url) {
       } catch { return null } finally { clearTimeout(timer) }
     }
     const clip = (v, n) => str(v).replace(/\s+/g, ' ').trim().slice(0, n)
-    // 그 서비스 자신의 oEmbed (다른 출처의 읽기를 허용하는 곳만 응답이 읽힌다)
+    // Service own oEmbed (CORS sources only)       
     const oembed = info.kind === 'youtube' ? 'https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent(url)
       : info.kind === 'vimeo' ? 'https://vimeo.com/api/oembed.json?url=' + encodeURIComponent(url) : ''
     if (oembed) {
@@ -503,13 +503,13 @@ async function fetchPageMeta(url) {
           if (j.author_name) out.desc = clip(j.author_name, 300)
           if (!out.thumb && httpUrl(j.thumbnail_url)) out.thumb = httpUrl(j.thumbnail_url)
         }
-      } catch { /* 조용히 */ }
+      } catch { /* Shh */ }
     }
     if (!out.title) {
       try {
         const res = await get(url)
         if (res && /html/i.test(res.headers.get('content-type') || '')) {
-          const d = new DOMParser().parseFromString((await res.text()).slice(0, 400000), 'text/html') // 실행되지 않는 문서
+          const d = new DOMParser().parseFromString((await res.text()).slice(0, 400000), 'text/html') // Dead doc  
           const metaOf = (...names) => {
             for (const n of names) {
               const el = d.querySelector(`meta[property="${n}"],meta[name="${n}"]`)
@@ -526,18 +526,18 @@ async function fetchPageMeta(url) {
           if (desc && !out.desc) out.desc = desc
           if (img && !out.thumb) out.thumb = img
         }
-      } catch { /* 조용히 */ }
+      } catch { /* Shh */ }
     }
   }
   return Object.keys(out).length ? out : null
 }
-/** 북마크의 빈 칸(force면 전부)을 가져온 정보로 채운다. 실행 취소 단계는 만들지 않는다. 가져온 게 있으면 true. */
+/** Fill bookmark gaps (force=all) from fetched. No undo. true if got    */
 async function fillBookmark(id, force = false) {
   const first = findBlockAnywhere(id)
   if (!first || first[1].type !== 'bookmark' || !first[1].url) return false
   const url = first[1].url
   const meta = await fetchPageMeta(url)
-  const hit = findBlockAnywhere(id) // 그사이 문서가 바뀌었을 수 있다
+  const hit = findBlockAnywhere(id) // Doc may change   
   if (!meta || !hit || hit[1].type !== 'bookmark' || hit[1].url !== url) return false
   const [p, b] = hit
   let changed = false
@@ -545,7 +545,7 @@ async function fillBookmark(id, force = false) {
   if (changed) { touched(); if (p.id === S.pageId && rowEl(b.id)) refreshRow(b) }
   return !!(meta.title || meta.desc)
 }
-/** 북마크 편집: 주소·제목·설명·썸네일을 직접 고친다. */
+/** Edit bookmark fields directly */
 async function editBookmark(id) {
   const b = blockById(id)
   if (!b || b.type !== 'bookmark' || S.mode !== 'edit') return
@@ -598,7 +598,7 @@ async function editBookmark(id) {
   })
 }
 
-// -- 넣기·바꾸기 대화상자 --
+// Insert/replace   
 async function openMediaDialog(id) {
   const b = blockById(id)
   if (!b || S.mode !== 'edit' || !MEDIA_TYPES.has(b.type)) return
@@ -644,13 +644,13 @@ function applyMediaUrl(id, raw) {
   const url = toHttpUrl(raw, false), src = url || mediaSrc(raw)
   if (!src || src.startsWith('asset:') || (/^https?:/i.test(raw.trim()) && !url)) { toast(tt("Couldn't read the URL")); return }
   const info = t === 'video' && url ? embedInfo(url) : null
-  if (info && info.video) { // YouTube·Vimeo 주소는 플레이어 임베드로
+  if (info && info.video) { // YouTube/Vimeo→player       
     commit(() => { const cap = b.caption; convertBlock(b, 'embed'); b.url = url; b.caption = cap || '' })
     return
   }
   commit(() => { b.src = src; b.name = nameOfUrl(src); delete b.size })
 }
-/** ⋮⋮ 블록 메뉴에 덧붙는 항목. */
+/** ⋮⋮ menu +item     */
 function mediaMenuItems(b) {
   if (!b || !MEDIA_TYPES.has(b.type)) return []
   const t = b.type, link = isLinkMedia(t), id = b.id
@@ -673,8 +673,8 @@ function mediaMenuItems(b) {
   ]
 }
 
-// -- 붙여넣기·끌어 놓기 --
-/** 미디어 블록을 캐럿이 있던 글 블록 자리에 만든다: 글이 비었으면 그 블록을 바꾸고, 아니면 아래에 넣는다. 다음 줄로 캐럿을 옮긴다. */
+// Paste·drop      
+/** Media block at caret spot: empty text→replace, else below. Caret→next line  */
 function placeMediaBlock(b, type, fields) {
   let nid = null, next = null
   commit(() => {
@@ -690,7 +690,7 @@ function placeMediaBlock(b, type, fields) {
   if (next && isRich(next.type)) focusEditable(next.id, 0)
   return nid
 }
-/** 주소 하나만 붙여 넣었을 때: 링크로 넣고 "링크로 두기 / 북마크 / 임베드" 메뉴를 띄운다. 파일(이미지 아닌 것)은 블록으로 넣는다. */
+/** One URL pasted: link + menu (link/bookmark/embed). Non-image file→block       */
 function mediaPaste(dt, el, b) {
   const text = (dt.getData('text/plain') || '').trim()
   const files = Array.from(dt.files || [])
@@ -700,7 +700,7 @@ function mediaPaste(dt, el, b) {
   if (html && htmlToText(html.replace(/<(style|script|title)[\s\S]*?<\/\1\s*>/gi, '')).trim() !== text) return false
   const url = httpUrl(text)
   if (!url) return false
-  if (!getSelection().isCollapsed) { document.execCommand('createLink', false, url); return true } // 고른 글자에 링크 걸기
+  if (!getSelection().isCollapsed) { document.execCommand('createLink', false, url); return true } // Link sel    
   const start = caretOffset(el)
   document.execCommand('insertHTML', false, `<a href="${escapeHtml(url)}">${escapeHtml(text)}</a>`)
   openUrlMenu(el, b.id, start, text, url)
@@ -711,7 +711,7 @@ function openUrlMenu(el, id, start, text, url) {
   const make = (type) => () => {
     const b = blockById(id)
     if (!b || !document.contains(el)) return
-    // 붙여 넣은 글자가 그 자리에 그대로 있을 때만 걷어낸다
+    // Remove only if pasted text still there as-is
     if (el.textContent.slice(start, start + text.length) === text) rangeOf(el, start, start + text.length).deleteContents()
     syncEditable(el)
     const nid = placeMediaBlock(b, type, isLinkMedia(type) ? { url } : { src: url, name: nameOfUrl(url) })
@@ -724,9 +724,9 @@ function openUrlMenu(el, id, start, text, url) {
     { label: tt('Embed'), icon: '🌐', hint: info && info.kind !== 'iframe' && info.kind !== 'link' ? info.label : tt('View inside the note'), action: make('embed') },
     ft && { label: tt('Insert as {type} block', { type: MEDIA_META[ft].label }), icon: MEDIA_META[ft].icon, action: make(ft) },
   ].filter(Boolean), { keyboard: true, onClose: () => ui.page.removeEventListener('input', onType) })
-  ui.page.addEventListener('input', onType) // 계속 입력하면 메뉴는 닫힌다(링크로 남는다)
+  ui.page.addEventListener('input', onType) // Continuing typing closes menu (stays as link)
 }
-/** 바깥에서 끌어온 파일 가운데 이미지가 아닌 것이 있으면 여기서 모두 넣는다. */
+/** If any non-image among externally dragged files, insert all here. */
 function mediaDrop(e) {
   const files = Array.from(e.dataTransfer.files || []).filter((f) => !/\.html?$/i.test(f.name || ''))
   if (!files.some((f) => !f.type.startsWith('image/'))) return false
@@ -736,7 +736,7 @@ function mediaDrop(e) {
   addMediaFiles(files, row ? row.dataset.id : null)
   return true
 }
-/** offidia끼리 복사·붙여넣기: 담긴 파일과 썸네일도 함께 옮긴다. */
+/** Copy·paste within offidia: embedded files and thumbnails move along. */
 function mediaClipAssets(b, assets) {
   if (!MEDIA_TYPES.has(b.type)) return
   for (const v of [b.src, b.thumb]) {
@@ -754,7 +754,7 @@ function mediaAdoptClip(nb, assets) {
   }
 }
 
-// -- 검색 · 내보내기 --
+// -- Search · export --
 function mediaPlain(b) {
   return [b.title, b.desc, b.name, b.url, isRemote(b.src) ? b.src : '', htmlToText(b.caption || '')].filter(Boolean).join(' ')
 }

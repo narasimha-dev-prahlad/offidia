@@ -1,39 +1,39 @@
 // ===================================================================
-// F. 편집 모드의 핵심: 이 HTML 파일과 실시간 동기화 (File System Access API)
+// F. Core of edit mode: real-time sync with this HTML file (File System Access API)
 // ===================================================================
-// · 쓰기: 변경 → 400ms 디바운스(연속 입력 중에도 최대 2초) → 디스크의 실제 바이트에서 문서를 뺀 셸(F.shell)에
-//   문서 블록(큰 문서는 + 자산 블록 — core-fileformat.js)만 다시 넣어 쓴다. 앱 코드는 바이트 그대로 남는다.
-// · 스탬프: 파일 시스템이 알려 주는 lastModified+size. 쓰기 직전에 다시 읽어 우리가 마지막으로 본 것과
-//   다르면 쓰지 않는다 — 다른 프로그램(편집기, AI 에이전트)의 수정을 덮어쓰지 않기 위해서.
-// · 감시: 1초마다 스탬프를 확인. 바뀌었고 여기 변경이 없으면 자동으로 다시 불러오고,
-//   양쪽 다 바뀌었으면 어느 쪽을 남길지 묻는다. 문서 블록이 깨져 있으면(누가 고치는 중) 기다린다.
-// · 모든 디스크 읽기/쓰기는 diskTask로 한 줄로 세운다: 우리 쓰기를 외부 수정으로 착각하지 않게.
-// · 클라우드(cloud-core.js) · 서버(sync-dav.js): F.handle이 그 파일이면 스탬프는 서버의 버전(rev)이고, 쓰기는 handle.save가
-//   "마지막으로 본 버전일 때만" 한다(어긋나면 ConflictError → 아래 외부 변경 처리). 간격은 handle.pace를 따른다.
+// · Write: change → 400ms debounce (max 2s even during continuous input) → into the shell with the document removed from the actual disk bytes (F.shell)
+//   put back only the document block (large documents + asset block — core-fileformat.js) and write. App code stays byte-for-byte identical.
+// · Stamp: lastModified+size as reported by the filesystem. Re-read just before writing and compare with what we last saw;
+//   if different, do not write — so as not to overwrite edits by other programs (editors, AI agents).
+// · Watch: check the stamp every second. If it changed and there are no local changes, reload automatically;
+//   if both sides changed, ask which to keep. If the document block is broken (someone is editing it), wait.
+// · All disk reads/writes are queued in one line via diskTask: so our own writes are not mistaken for external edits.
+// · Cloud (cloud-core.js) · server (sync-dav.js): if F.handle is that file, the stamp is the server version (rev), and writes go through handle.save,
+//   only "마지막으로 본 버전일 때만" (last-seen version only) (on mismatch, ConflictError → external-change handling below). Intervals follow handle.pace.
 const hasFsa = typeof window.showOpenFilePicker === 'function'
 const F = {
-  // shell: 파일에서 문서를 뺀 셸(문서 블록이 비고 자산 블록이 없다) · lastBody · lastAssets: 파일에 마지막으로 있던 문서 블록의 글과 자산 블록들 · size: 그 문서의 크기
+  // shell: the shell with the document removed from the file (document block emptied, no asset block) · lastBody · lastAssets: the text of the document block and asset blocks last in the file · size: that document's size
   handle: null, shell: null, stamp: null, seen: null, lastBody: null, lastAssets: null, size: 0, chain: Promise.resolve(),
   timer: 0, firstPending: 0, flushQueued: false, pollQueued: false, writing: false,
   conflict: null, error: null, savedAt: null, poll: 0,
-  own: false, // 이은 곳이 이 페이지 자신의 파일인가(sync-connect.js의 isOwnBlock)
+  own: false, // Whether the connected target is this page's own file (isOwnBlock in sync-connect.js)
 }
 const stampOf = (f) => (f ? (f.rev != null ? { r: f.rev, s: f.size } : { m: f.lastModified, s: f.size }) : null)
 const sameStamp = (a, f) => !!a && !!f && (a.r != null || f.rev != null ? a.r === f.rev : a.m === f.lastModified && a.s === f.size)
 const normBlock = (s) => (s || '').replace(/\r\n/g, '\n').trim()
 function diskTask(fn) { const t = F.chain.then(fn); F.chain = t.catch(() => {}); return t }
-// 저장 · 감시 간격(ms): write 디바운스, max 연속 입력 중 최대 대기, again 쓰는 동안 들어온 변경, retry 실패 뒤, poll 감시
+// Save · watch intervals (ms): write debounce, max maximum wait during continuous input, again changes arriving while writing, retry after failure, poll watching
 const LOCAL_PACE = { write: 400, max: 2000, again: 250, retry: 3000, poll: 1000 }
-// 큰 문서(at 글자 이상)는 저장 한 번에 파일 전체(수백 MB)를 다시 쓴다: 그보다 자주 쓰지 않는다
+// Large documents (at characters or more) rewrite the whole file (hundreds of MB) on each save: do not write more often than that
 const BIG_PACE = { at: 256e6, write: 3000, max: 15000, again: 3000 }
 const pace = () => {
   const p = (F.handle && F.handle.pace) || LOCAL_PACE
   return F.size < BIG_PACE.at ? p : { ...p, write: Math.max(p.write, BIG_PACE.write), max: Math.max(p.max, BIG_PACE.max), again: Math.max(p.again, BIG_PACE.again) }
 }
-/** 상태 · 알림에 보일 저장 대상 이름: 로컬은 파일 이름, 클라우드는 "Dropbox · 파일 이름", 서버는 "호스트 · 파일 이름" */
+/** Save-target name shown in status · notifications: local is the file name, cloud is "Dropbox · file name", server is "host · file name" */
 const handleLabel = (hd) => (!hd ? '' : hd.mongo ? 'MongoDB · ' + ((S.doc && S.doc.title) || hd.name) : hd.cloud ? CLOUD[hd.cloud].name + ' · ' + hd.name
   : hd.dav ? (hd.davTarget ? new URL(hd.davTarget).host : location.host) + ' · ' + hd.name : hd.name)
-/** 저장 대상의 종류에 맞는 글을 고른다: 클라우드 · 서버(WebDAV) · 로컬 파일 */
+/** Pick text matching the save-target kind: cloud · server (WebDAV) · local file */
 const byKind = (hd, cloud, dav, disk) => (hd.mongo ? dav : hd.cloud ? cloud : hd.dav ? dav : disk)
 
 function renderStatus() {
@@ -70,7 +70,7 @@ function renderStatus() {
     F.handle && h('span', { style: 'color:var(--faint)' }, '· ' + handleLabel(F.handle))].filter(Boolean))
 }
 function onStatusClick() {
-  if (F.handle && docTooBigErr(F.error)) { void splitFlow(); return } // 크기 때문에 저장하지 못했다: 나누기(doc-split.js)
+  if (F.handle && docTooBigErr(F.error)) { void splitFlow(); return } // Could not save because of size: split (doc-split.js)
   if (F.handle?.mongo) { openDocumentMenu(ui.status); return }
   if (F.handle) { openConnMenu(); return }
   if (window.offidiaMobile) { openDocumentMenu(ui.status); return }
@@ -78,7 +78,7 @@ function onStatusClick() {
   if (hasFsa || davMaybe()) connectFlow()
   else cloudConnectFlow(cloudLink())
 }
-/** 이어져 있을 때 상태 표시를 누르면: 연결 메뉴(끊기, 클라우드면 열 때 바로 연결) */
+/** Clicking the status indicator while connected: the connect menu (disconnect; for cloud, connect immediately on open) */
 function openConnMenu() {
   const hd = F.handle
   openMenu(ui.status.getBoundingClientRect(), [
@@ -93,7 +93,7 @@ function openConnMenu() {
   ].filter(Boolean), { keyboard: true, cls: 'conn-menu' })
 }
 
-// ---- 쓰기 ------------------------------------------------------------------
+// ---- Writing ------------------------------------------------------------------
 function scheduleWrite(delay = pace().write) {
   if (!F.handle || F.conflict) return
   if (!F.firstPending) F.firstPending = Date.now()
@@ -113,20 +113,20 @@ async function writeNow() {
   F.writing = true
   renderStatus()
   try {
-    // 저장할 데이터: 작은 문서는 HTML 글 하나, 큰 문서는 Blob(문서 블록 + 자산 블록들 — 문자열 하나로 합치지 않는다)
+    // Data to save: a small document is one HTML text; a large document is a Blob (document block + asset blocks — not merged into a single string)
     const o = handle.mongo ? null : docOut(F.shell, S.doc), data = handle.mongo ? null : await docOutData(o)
     if (F.handle !== handle) return
     let after
     if (handle.mongo) {
       after = await handle.save(null, F.stamp)
     } else if (handle.save) {
-      // 클라우드 · 서버: 미리 확인하지 않고 "마지막으로 본 버전일 때만" 쓴다. 그 사이 바뀌었으면 ConflictError(아래 catch)
+      // Cloud · server: write without pre-checking, only "마지막으로 본 버전일 때만" (last-seen version only). If it changed in between, ConflictError (catch below)
       after = await handle.save(data, F.stamp)
     } else {
       const file = await handle.getFile()
       if (!sameStamp(F.stamp, file)) { F.seen = stampOf(file); await diskChanged(handle, file); return }
       const w = await handle.createWritable()
-      try { await w.write(data) } catch (err) { try { await w.abort() } catch { /* 무시 */ } throw err }
+      try { await w.write(data) } catch (err) { try { await w.abort() } catch { /* Ignore */ } throw err }
       await w.close()
       after = await handle.getFile()
     }
@@ -135,11 +135,11 @@ async function writeNow() {
     if (o) { F.shell = o.shell; F.lastBody = o.body; F.lastAssets = o.lastAssets; F.size = o.size }
     F.error = null
     F.savedAt = new Date()
-    if (S.rev === rev) { S.savedRev = rev; F.firstPending = 0; clearDraft() } // 쓰는 동안 들어온 변경은 다음 쓰기로(임시본도 그때 지운다)
-    if (o) docSizeSeen(o.size) // 문서 하나에 담을 수 있는 크기에 가까우면 알린다(doc-split.js)
+    if (S.rev === rev) { S.savedRev = rev; F.firstPending = 0; clearDraft() } // Changes arriving while writing go to the next write (the draft is cleared then too)
+    if (o) docSizeSeen(o.size) // Notify when close to the size that fits in one document (doc-split.js)
   } catch (err) {
     if (F.handle !== handle) return
-    if (err && err.name === 'ConflictError') { // 클라우드 · 서버: 다른 곳에서 먼저 저장했다 → 외부 변경과 같은 처리
+    if (err && err.name === 'ConflictError') { // Cloud · server: saved elsewhere first → same handling as an external change
       try {
         const file = await handle.getFile()
         if (F.handle === handle) { F.seen = stampOf(file); await diskChanged(handle, file) }
@@ -147,17 +147,17 @@ async function writeNow() {
       return
     }
     F.error = err
-    // 큰 문서의 자산 Blob을 다시 쓰다 실패했을 수 있다: 다음 쓰기는 새로 만든다(오프라인 · 권한은 Blob과 상관없다)
+    // Rewriting a large document's asset Blob may have failed: create a fresh one on the next write (offline · permissions are unrelated to the Blob)
     if (!err || !/^(NetworkError|NotAllowedError|SecurityError)$/.test(err.name)) ASSET_BLOBS.clear()
-    if (docTooBigErr(err)) { console.warn('[offidia] 저장 실패: 문서가 너무 큼', err.message); void docTooBig('save'); return } // 다시 시도해도 같다: 나눌 때까지 멈춘다
-    // 예상되는 실패(오프라인, 클라우드 로그인 만료 · 서버 권한 · 파일 없음)는 알림으로 다루므로 경고로만 남긴다
-    if (err && (err.name === 'NetworkError' || (handle.save && (err.name === 'NotAllowedError' || err.name === 'NotFoundError')))) console.warn('[offidia] 저장 실패', err.message)
-    else console.error('[offidia] 저장 실패', err)
+    if (docTooBigErr(err)) { console.warn('[offidia] Save failed: document too large', err.message); void docTooBig('save'); return } // Retrying gives the same result: stop until split
+    // Expected failures (offline, expired cloud login · server permission · missing file) are handled as notifications, so they are only logged as warnings
+    if (err && (err.name === 'NetworkError' || (handle.save && (err.name === 'NotAllowedError' || err.name === 'NotFoundError')))) console.warn('[offidia] Save failed', err.message)
+    else console.error('[offidia] Save failed', err)
     if (err && (err.name === 'NotAllowedError' || err.name === 'SecurityError')) {
       toast(byKind(handle, handle.cloud && tt('Your {service} sign-in expired or lacks permission. Click the status indicator to reconnect. {detail}', { service: CLOUD[handle.cloud].name, detail: cloudErrMsg(err) }),
         tt("You don't have permission to save to the server. Click the status indicator to reconnect. {detail}", { detail: cloudErrMsg(err) }),
         tt('No permission to write to the file. Click the status indicator to reconnect.')), 6000)
-      disconnect(false); scheduleDraft() // 저장 못 한 변경은 이 브라우저의 임시본으로
+      disconnect(false); scheduleDraft() // Unsaved changes go to this browser's draft
     } else if (err && err.name === 'NotFoundError') {
       toast(byKind(handle, tt("Can't find the file in the cloud (moved or deleted?). Reconnect or download a copy."),
         tt("Couldn't find the file on the server (moved or deleted?). Reconnect or download a copy."),
@@ -171,12 +171,12 @@ async function writeNow() {
   }
 }
 
-// ---- 외부 변경 감지 -------------------------------------------------------------
+// ---- External-change detection -------------------------------------------------------------
 async function diskChanged(handle, file) {
-  const r = await readDocFile(file) // 큰 파일은 조각으로 읽는다
+  const r = await readDocFile(file) // Large files are read in pieces
   if (F.handle !== handle) return
   if (r.body !== null && normBlock(r.body) === normBlock(F.lastBody) && sameAssets(r.assets, F.lastAssets)) {
-    // 문서는 그대로 — 앱 코드나 시각만 바뀌었다. 새 셸을 받아들이고 계속 쓴다.
+    // The document is unchanged — only app code or timestamps changed. Accept the new shell and keep writing.
     const codeChanged = r.shell !== F.shell
     F.shell = r.shell
     F.stamp = stampOf(file)
@@ -190,7 +190,7 @@ async function diskChanged(handle, file) {
   showConflict()
   renderStatus()
 }
-/** 디스크의 문서를 화면에 반영. 실행 취소로 이전 상태로 돌아갈 수 있다. r: 그 파일을 읽은 것(readDocFile) */
+/** Apply the disk document to the screen. Undo can return to the previous state. r: what was read from that file (readDocFile) */
 function applyDisk(incoming, r, file) {
   const caret = captureCaret(), scroll = ui.scroller.scrollTop
   endRun()
@@ -226,7 +226,7 @@ function pollDisk() {
     if (handle.mongo) { await mongoPoll().catch((err) => { F.error = err; renderStatus() }); return }
     let file
     try { file = await handle.getFile() } catch (err) {
-      if (handle.save && err && err.name === 'NotAllowedError') { // 로그인이 풀렸거나 서버가 읽기를 막았다: 끊고 임시본으로
+      if (handle.save && err && err.name === 'NotAllowedError') { // Login expired or the server blocked reading: disconnect and fall back to the draft
         toast(handle.cloud ? tt('Your {service} sign-in expired or lacks permission. Click the status indicator to reconnect.', { service: CLOUD[handle.cloud].name })
           : tt("The server won't let you read the file. Click the status indicator to reconnect. {detail}", { detail: cloudErrMsg(err) }), 6000)
         disconnect(false); scheduleDraft()
@@ -239,7 +239,7 @@ function pollDisk() {
       }
       return
     }
-    // 읽기가 다시 되면 감시 중에 난 오류를 걷는다(저장 안 된 변경이 있으면 쓰기가 다시 시도하며 걷는다)
+    // When reading works again, clear errors raised while watching (if there are unsaved changes, the next write retry clears them)
     const hadError = !!F.error
     if (F.error && (F.error.name === 'NotFoundError' || !dirty())) F.error = null
     if (sameStamp(F.seen, file)) { if (hadError && !F.error) renderStatus(); return }
@@ -262,7 +262,7 @@ function showConflict() {
     c.kind === 'both' && h('button', { onclick: () => resolveConflict('disk') }, tt('Load file contents')),
     h('button', { class: 'primary', onclick: () => resolveConflict('mine') }, tt('Overwrite with my version'))])
 }
-// 위쪽 띠는 하나를 돌려 쓴다(임시본 · 충돌 · 클라우드 다시 잇기 …). kind로 지금 무엇을 묻는 띠인지 적어 둔다
+// The top banner reuses one element (draft · conflict · cloud reconnect …). Record in kind which banner is currently asking.
 function showBanner(kind, children) { ui.banner.replaceChildren(...children.filter(Boolean)); ui.banner.dataset.kind = kind; ui.banner.hidden = false }
 function hideBanner() { if (ui.banner) { ui.banner.hidden = true; ui.banner.textContent = ''; delete ui.banner.dataset.kind } }
 const bannerKind = () => (ui.banner && !ui.banner.hidden && ui.banner.dataset.kind) || ''
@@ -277,7 +277,7 @@ function resolveConflict(which) {
       applyDisk(incoming, r, file)
       toast(tt('Loaded the file contents. Press Ctrl+Z to go back to your version.'), 4000)
     } else {
-      if (r.body !== null) F.shell = r.shell // 셸이 망가졌으면 마지막으로 알던 셸로 파일 전체를 복구한다
+      if (r.body !== null) F.shell = r.shell // If the shell is damaged, restore the whole file from the last known shell
       F.stamp = F.seen = stampOf(file)
       F.conflict = null
       hideBanner()

@@ -1,57 +1,57 @@
 // ===================================================================
-// 앱 업데이트: GitHub 릴리즈에 새 버전이 있으면 상단 배지로 알리고, 눌러서 이 파일의 앱을 바꾼다
+// App update: if GitHub release has new version, notify with top badge; click to replace app in this file
 // ===================================================================
-// 서버도 로그인도 쓰지 않는다. 세 단계다.
-// · 확인: api.github.com 의 releases/latest(CORS 열림, 로그인 없이 IP마다 시간당 60번). 초안과 사전 릴리즈는 오지 않는다.
-//   자동 확인은 부팅 몇 초 뒤, 12시간에 한 번. 결과는 localStorage(offidia:update)에 두어 오프라인이어도 알던 새 버전은 배지로 보인다.
-//   file:// 로 연 HTML들은 저장소를 함께 쓰므로(Chrome) 확인도 함께 한 번이고, 비교는 파일마다 자기 APP_VERSION 과 한다.
-//   업데이트 대화상자에서 자동 확인을 끌 수 있다(offidia:update-auto). 자동화 브라우저(navigator.webdriver: 테스트 · 에이전트)는
-//   켜 두지 않은 한 자동 확인을 하지 않는다. 손으로 하는 확인(⋯ 메뉴 › 업데이트 확인)은 언제나 된다.
-// · 받기: 릴리즈 첨부 파일(release-assets.githubusercontent.com)은 CORS 헤더가 없어 페이지에서 읽을 수 없다.
-//   그래서 Publish(tools/release.mjs)는 빌드한 offidia.html 을 넣은 릴리즈 커밋에 태그를 달고, 앱은 그 태그의 파일을
-//   raw.githubusercontent.com(CORS 열림)에서 받는다. 받은 글이 offidia 앱인지, APP_VERSION 이 릴리즈 버전과 같은지 확인한다.
-// · 바꾸기: 받은 새 앱(시작 문서가 든 배포본)의 문서 블록과 <title>만 지금 문서로 바꿔(docOut — 큰 문서는 자산 블록도) 파일 전체를 쓴다.
-//   - 로컬 파일에 연결돼 있으면 그 파일에 쓴다. 그 파일이 이 페이지면 다시 열어 새 앱으로 띄운다.
-//   - 연결이 없고 이 페이지가 file:// 이며 파일에 쓸 수 있는 브라우저면 먼저 연결한다(기억한 핸들 → 파일 선택).
-//   - 그 밖(Firefox · Safari, 클라우드에 연결, 웹 주소로 연 페이지)은 새 파일을 내려받고, 지금 파일 대신 쓰라고 안내한다.
-//   - 받지 못하면 릴리즈 페이지에서 내려받은 offidia.html 을 골라(받은 파일로…) 같은 방법으로 바꾼다.
-const UPDATE_REPO = 'cr545l/offidia' // GitHub 저장소(소유자/이름). Publish 도 이 줄을 읽어 릴리즈할 곳을 정한다
-const UPDATE_KEY = 'offidia:update' // 마지막 확인 { at, tag, version, name, notes, url, published } · 릴리즈가 없으면 { at, none: true }
-const UPDATE_AUTO_KEY = 'offidia:update-auto' // true | false. 없으면 켜짐(자동화 브라우저는 꺼짐)
-const UPDATE_EVERY = 12 * 3600e3 // 자동 확인 간격
-const UPDATE_RETRY = 30 * 60e3 // 확인이 네트워크에서 실패했을 때 다시 해 보기까지
+// No server or login. Three steps.
+// · Check: api.github.com releases/latest (CORS open, 60 per hour per IP without login). Drafts and prereleases do not arrive.
+//   Auto-check a few seconds after boot, once per 12 hours. Result in localStorage (offidia:update), so known new version shows on badge even offline.
+//   HTML files opened via file:// share storage (Chrome), so checking also once together; comparison per file against own APP_VERSION.
+//   Auto-check can be turned off in update dialog (offidia:update-auto). Automated browsers (navigator.webdriver: tests · agents) are
+//   not auto-checked unless enabled. Manual check (⋯ menu › Check for updates) always works.
+// · Fetch: release asset files (release-assets.githubusercontent.com) lack CORS headers, unreadable from page.
+//   So Publish (tools/release.mjs) tags release commit containing built offidia.html, and app fetches that tagged file from
+//   raw.githubusercontent.com (CORS open). Verify fetched text is offidia app and APP_VERSION equals release version.
+// · Replace: swap only document block and <title> of fetched new app (distribution with starter document) to current document (docOut — asset blocks too for large documents), write whole file.
+//   - Connected to local file: write there. If that file is this page, reopen to show new app.
+//   - No connection, this page file:// and browser can write files: connect first (remembered handle → file picker).
+//   - Otherwise (Firefox · Safari, connected to cloud, page opened by web address): download new file and guide to use it instead of current file.
+//   - If fetch fails, pick downloaded offidia.html from release page (via received file…) and replace same way.
+const UPDATE_REPO = 'cr545l/offidia' // GitHub repository (owner/name). Publish reads this line too to decide release target
+const UPDATE_KEY = 'offidia:update' // Last check { at, tag, version, name, notes, url, published } · { at, none: true } if no release
+const UPDATE_AUTO_KEY = 'offidia:update-auto' // true | false. Absent means on (off for automated browsers)
+const UPDATE_EVERY = 12 * 3600e3 // Auto-check interval
+const UPDATE_RETRY = 30 * 60e3 // Delay before retry after network check failure
 const UPDATE_API = 'https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest'
 const UPDATE_PAGE = 'https://github.com/' + UPDATE_REPO + '/releases'
 const updateRawUrl = (tag) => 'https://raw.githubusercontent.com/' + UPDATE_REPO + '/' + encodeURIComponent(tag) + '/offidia.html'
 const UPD = { info: null, checking: null, timer: 0, tried: 0, busy: false }
 
-// ---- 버전 ----
-/** '1.2.3' · 'v1.2.3-beta.1' → { n: [1, 2, 3], pre: 'beta.1' }. 모르는 모양이면 null */
+// ---- Version ----
+/** '1.2.3' · 'v1.2.3-beta.1' → { n: [1, 2, 3], pre: 'beta.1' }. null for unknown shapes */
 function verParse(v) {
   const m = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/.exec(str(v).trim())
   return m ? { n: [+m[1], +m[2], +m[3]], pre: m[4] || '' } : null
 }
-/** a가 b보다 새것이면 1, 같으면 0, 옛것이면 -1. 모르는 모양이 끼면 0 */
+/** 1 if a newer than b, 0 if equal, -1 if older. 0 if either shape unknown */
 function verCmp(a, b) {
   const x = verParse(a), y = verParse(b)
   if (!x || !y) return 0
   for (let i = 0; i < 3; i++) if (x.n[i] !== y.n[i]) return x.n[i] > y.n[i] ? 1 : -1
   if (x.pre === y.pre) return 0
-  if (!x.pre || !y.pre) return x.pre ? -1 : 1 // 사전 릴리즈(1.5.0-beta)는 정식(1.5.0)보다 앞
+  if (!x.pre || !y.pre) return x.pre ? -1 : 1 // Prerelease (1.5.0-beta) precedes release (1.5.0)
   return x.pre > y.pre ? 1 : -1
 }
-/** 알고 있는 새 버전 정보(없으면 null) */
+/** Known new version info (null if none) */
 const updAvailable = () => { const i = UPD.info; return isObj(i) && !i.none && verCmp(i.version, APP_VERSION) > 0 ? i : null }
 const updAutoOn = () => { const v = lsGet(UPDATE_AUTO_KEY, null); return v == null ? !navigator.webdriver : !!v }
 function updError(name, message) { const e = new Error(message); e.name = name; return e }
 
-// ---- 확인 ----
+// ---- Check ----
 function updInit() {
   const saved = lsGet(UPDATE_KEY, null)
   UPD.info = isObj(saved) ? saved : null
   renderUpdateBadge()
   updSchedule()
-  // 같은 저장소를 쓰는 다른 창(다른 offidia 파일)이 확인한 결과도 배지에 반영한다
+  // Reflect checks by other windows using same repository (other offidia files) on badge too
   addEventListener('storage', (e) => {
     if (e.key !== UPDATE_KEY) return
     const v = lsGet(UPDATE_KEY, null)
@@ -66,11 +66,11 @@ function updSchedule() {
   const wait = Math.min(UPDATE_EVERY, Math.max(4000, at + UPDATE_EVERY - now, UPD.tried + UPDATE_RETRY - now))
   UPD.timer = setTimeout(() => {
     const last = (UPD.info && +UPD.info.at) || 0
-    if (Date.now() - last < UPDATE_EVERY - 1000 || navigator.onLine === false) { UPD.tried = Date.now(); updSchedule(); return } // 다른 창이 이미 확인했거나 오프라인
-    updCheck().catch(() => { /* 자동 확인의 실패는 조용히: 다음 차례에 다시 */ }).finally(updSchedule)
+    if (Date.now() - last < UPDATE_EVERY - 1000 || navigator.onLine === false) { UPD.tried = Date.now(); updSchedule(); return } // Another window already checked, or offline
+    updCheck().catch(() => { /* Auto-check failure is quiet: retry next turn */ }).finally(updSchedule)
   }, wait)
 }
-/** releases/latest 를 묻고 결과를 저장한다(UPD.info). 실패하면 던진다. manual: 사람이 누른 확인이라 HTTP 캐시를 거치지 않는다 */
+/** Ask releases/latest and save result (UPD.info). Throws on failure. manual: human-clicked check bypasses HTTP cache */
 function updCheck({ manual = false } = {}) {
   if (UPD.checking) return UPD.checking
   UPD.tried = Date.now()
@@ -83,12 +83,12 @@ function updCheck({ manual = false } = {}) {
     } catch {
       throw updError('NetworkError', ctl.signal.aborted ? tt('GitHub isn’t responding') : tt('Can’t reach GitHub (offline?)'))
     } finally { clearTimeout(timer) }
-    if (r.status === 403 || r.status === 429) { // 요청 한도: 알던 정보는 두고 시각만 남겨 한동안 묻지 않는다
+    if (r.status === 403 || r.status === 429) { // Rate limit: keep known info, record time only, do not ask for a while
       updSave({ ...(UPD.info || { none: true }), at: Date.now() })
       throw updError('RateLimit', tt('Hit GitHub’s request limit. Try again in about an hour.'))
     }
     if (!r.ok && r.status !== 404) throw updError('HttpError', tt('GitHub returned an error ({status})', { status: r.status }))
-    let info = { at: Date.now(), none: true } // 404: 아직 릴리즈가 없다
+    let info = { at: Date.now(), none: true } // 404: no release yet
     const tag = isObj(j) ? str(j.tag_name).trim() : ''
     if (verParse(tag)) {
       info = { at: Date.now(), tag, version: tag.replace(/^v/, ''), name: str(j.name), notes: str(j.body).slice(0, 20000),
@@ -100,7 +100,7 @@ function updCheck({ manual = false } = {}) {
   return UPD.checking
 }
 function updSave(info) { UPD.info = info; lsSet(UPDATE_KEY, info); renderUpdateBadge() }
-/** ⋯ 메뉴 › 업데이트 확인 */
+/** ⋯ menu › Check for updates */
 async function updManualCheck() {
   toast(tt('Checking for a new version…'), 20000)
   let err = null
@@ -110,7 +110,7 @@ async function updManualCheck() {
   return openUpdateDialog(err)
 }
 
-// ---- 배지 · 메뉴 · 대화상자 ----
+// ---- Badge · menu · dialog ----
 function renderUpdateBadge() {
   const el = ui.updBadge
   if (!el) return
@@ -121,16 +121,16 @@ function renderUpdateBadge() {
   el.setAttribute('aria-label', el.title)
   el.replaceChildren(svgIcon('arrow-up'), h('span', null, tt('New version {version}', { version: i.version })))
 }
-/** ⋯ 메뉴의 설정 칸 */
+/** Settings row in ⋯ menu */
 function updMenuItem() {
   const i = updAvailable()
   return i ? { label: tt('Update to the new version…'), icon: 'arrow-up', hint: APP_VERSION + ' → ' + i.version, action: () => openUpdateDialog() }
     : { label: tt('Check for updates'), icon: 'refresh-cw', hint: 'v' + APP_VERSION, action: updManualCheck }
 }
-/** 새 앱을 어디에 쓰는가: 'file' 연결된 로컬 파일 · 서버(WebDAV)의 이 파일 · 'connect' 이 파일에 먼저 연결 · 'download' 새 파일 내려받기 */
+/** Where to write new app: 'file' connected local file · server (WebDAV) this file · 'connect' connect to this file first · 'download' download new file */
 function updMode() {
   if (F.handle && !F.handle.cloud) return 'file'
-  if (!F.handle && hasFsa && location.protocol === 'file:' && !S.detached) return 'connect' // 새 문서는 이 파일의 문서가 아니다: 이 파일에 잇지 않고 내려받는다
+  if (!F.handle && hasFsa && location.protocol === 'file:' && !S.detached) return 'connect' // New document is not this file's document: download without connecting to this file
   return 'download'
 }
 function updModeNote(mode) {
@@ -139,7 +139,7 @@ function updModeNote(mode) {
       : S.detached ? tt('Downloads a file with the new version and the current (new) document. The file open now is left unchanged.')
         : tt('Downloads the new version with your current document inside. Open that file instead of this one.')
 }
-/** 릴리즈 노트(Markdown)를 읽기 좋게: 제목 줄은 굵게, 목록 줄은 점, **굵게** · `코드` · [글](주소)는 글만 남긴다. 모두 글자로 넣는다(HTML로 읽지 않는다) */
+/** Release notes (Markdown) made readable: heading lines bold, list lines bullets, **bold** · `code` · [text](url) keep text only. All inserted as text (not read as HTML) */
 function updNotesEl(md) {
   const plain = (s) => s.replace(/\*\*(.+?)\*\*/g, '$1').replace(/`([^`]+)`/g, '$1').replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '$1')
   return h('div', { class: 'upd-notes' }, str(md).replace(/\r\n?/g, '\n').trim().split('\n').map((line) => {
@@ -150,7 +150,7 @@ function updNotesEl(md) {
   }))
 }
 const updDate = (iso) => { const d = iso ? new Date(iso) : null; return d && !isNaN(d) ? d.toLocaleDateString(UI_LOCALE) : '' }
-/** 업데이트 대화상자. 새 버전이 있으면 릴리즈 노트와 [업데이트], 없으면 지금 버전과 확인 결과. err: 방금 확인이 실패한 까닭 */
+/** Update dialog. With new version: release notes and [Update]; without: current version and check result. err: reason just-checked failed */
 async function openUpdateDialog(err = null) {
   const i = updAvailable(), mode = updMode(), last = UPD.info
   const auto = h('input', { type: 'checkbox' })
@@ -174,14 +174,14 @@ async function openUpdateDialog(err = null) {
     actions: i
       ? [{ label: tt('From a downloaded file…'), value: 'file' }, { label: tt('Close'), value: null }, { label: mode === 'download' ? tt('Download the new version') : tt('Update'), value: 'go', primary: true }]
       : [{ label: tt('From a downloaded file…'), value: 'file' }, { label: tt('Check again'), value: 'check' }, { label: tt('Close'), value: null, primary: true }] })
-  // 아래는 모두 단추 클릭(사용자 제스처) 안에서 이어진다: 파일 고르기 창 · 쓰기 권한 요청이 막히지 않는다
+  // All below continues inside button click (user gesture): file picker · write permission prompt never blocked
   if (v === 'go') return updFromRelease(i)
   if (v === 'file') return updFromFile()
   if (v === 'check') return updManualCheck()
 }
 
-// ---- 받기 ----
-/** 받은 글이 offidia 앱인지 확인하고 그 앱 버전을 돌려준다. want가 있으면 그 버전이어야 한다 */
+// ---- Fetch ----
+/** Verify fetched text is offidia app and return its app version. Must match want if given */
 function updCheckHtml(html, want) {
   if (!str(html).slice(0, 4000).includes('<meta name="generator" content="offidia">') || !locateDocBlock(html)) throw updError('InvalidFile', tt('Not an offidia file'))
   const m = /\nconst APP_VERSION = '([^'\n]+)'/.exec(html)
@@ -204,10 +204,10 @@ async function updFetch(info) {
     return html
   } finally { clearTimeout(timer) }
 }
-/** 쓰기 대상(이 페이지 파일)에 잇는다. 클릭 안에서 불러야 한다. 이었으면 true */
+/** Connect to write target (this page file). Must call inside click. true if connected */
 async function updConnect() {
   const re = await rememberedHandle()
-  if (re && (await adopt(re, true, false, true))) return true // 이 페이지 자신의 파일일 때만(아니면 아래에서 고르게 한다)
+  if (re && (await adopt(re, true, false, true))) return true // Only when this is page own file (otherwise let user pick below)
   if (IS_WINDOWS_PATH) await copyQuiet(FILE_PATH)
   toast(IS_WINDOWS_PATH ? tt('In the file picker, choose this file you have open. Its path is on the clipboard (Ctrl+V).')
     : tt('In the file picker, choose this file you have open.'), 6000)
@@ -224,7 +224,7 @@ async function updFromRelease(info) {
   } catch (err) { UPD.busy = false; hideToast(); return updFailed(err) }
   return updInstall(html, info.version)
 }
-/** 릴리즈 페이지에서 내려받아 둔 offidia.html 을 골라 업데이트한다. 클릭 안에서 불러야 한다(파일 고르기 창) */
+/** Pick downloaded offidia.html from release page to update. Must call inside click (file picker) */
 function updFromFile() {
   const input = h('input', { type: 'file', accept: '.html,.htm,text/html', hidden: true })
   input.addEventListener('cancel', () => input.remove())
@@ -248,8 +248,8 @@ function updFromFile() {
   input.click()
 }
 
-// ---- 바꾸기 ----
-/** 새 앱(html)에 지금 문서를 담아 연결된 파일에 쓰거나 내려받는다. UPD.busy 를 켠 채로 부르고, 여기서 끈다 */
+// ---- Replace ----
+/** Put current document into new app (html), write to connected file or download. Call with UPD.busy on; turned off here */
 async function updInstall(html, version) {
   try {
     if (updMode() !== 'file') {
@@ -262,11 +262,11 @@ async function updInstall(html, version) {
     }
     const handle = F.handle
     await updWrite(html)
-    // 이 페이지 자신의 파일에 썼으면 다시 열어 새 앱을 띄운다(서버의 파일은 언제나 이 페이지의 주소다). 새 문서가 쓰는 파일은 이 페이지의 파일이 아니다
+    // If written to this page own file, reopen to show new app (server file is always this page address). New document write file is not this page file
     if (!S.detached && !handle.davTarget && (handle.dav || (handle.name === FILE_NAME && location.protocol === 'file:'))) {
       toast(tt('Reopening with the new version ({version})…', { version }), 10000)
-      if (dirty()) draftPut() // 쓰는 사이 들어온 변경: 다시 열면 복구를 묻는다
-      S.reloading = true // 떠나기 확인(beforeunload)을 건너뛴다
+      if (dirty()) draftPut() // Changes arriving while writing: reopening asks recovery
+      S.reloading = true // Skip leave confirmation (beforeunload)
       location.reload()
     } else {
       hideToast()
@@ -277,7 +277,7 @@ async function updInstall(html, version) {
     void updFailed(err)
   } finally { UPD.busy = false }
 }
-/** 연결된 로컬 파일(또는 서버의 이 파일) 전체를 새 앱 + 지금 문서로 쓴다. 저장 엔진(sync-file.js)과 같은 줄(diskTask)에 서서 같은 규칙을 따른다 */
+/** Write whole connected local file (or server this-file) as new app + current document. Queues on same line (diskTask) as save engine (sync-file.js), same rules */
 async function updWrite(html) {
   endRun()
   if (dirty()) await flush()
@@ -286,14 +286,14 @@ async function updWrite(html) {
     if (!handle || handle.cloud) throw updError('NotConnected', tt('No file is connected'))
     if (F.conflict) throw updError('Conflict', tt('Resolve the conflict with the file first'))
     const changed = () => updError('Changed', tt('The file was changed elsewhere. Load the changes, then try again.'))
-    const rev = S.rev, o = docOut(html, S.doc), out = await docOutData(o) // 큰 문서는 Blob(core-fileformat.js)
+    const rev = S.rev, o = docOut(html, S.doc), out = await docOutData(o) // Large document is Blob (core-fileformat.js)
     let after
-    if (handle.save) { // 서버: "마지막으로 본 버전일 때만" 쓴다(sync-dav.js)
+    if (handle.save) { // Server: write only if version last seen (sync-dav.js)
       try { after = await handle.save(out, F.stamp) } catch (err) { throw err && err.name === 'ConflictError' ? changed() : err }
     } else {
       if (!sameStamp(F.stamp, await handle.getFile())) throw changed()
       const w = await handle.createWritable()
-      try { await w.write(out) } catch (err) { try { await w.abort() } catch { /* 무시 */ } throw err }
+      try { await w.write(out) } catch (err) { try { await w.abort() } catch { /* Ignore */ } throw err }
       await w.close()
       after = await handle.getFile()
     }
@@ -309,7 +309,7 @@ async function updWrite(html) {
   }).finally(renderStatus)
 }
 async function updFailed(err) {
-  console.warn('[offidia] 업데이트 실패', err)
+  console.warn('[offidia] Update failed', err)
   const v = await modal({ title: tt('Couldn’t update'), body: h('div', null,
     h('p', null, (err && err.message) || String(err)),
     h('p', null, tt('Download offidia.html from the releases page, then click “From a downloaded file…” and choose it to update the same way.'))),

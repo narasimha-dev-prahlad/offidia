@@ -6,11 +6,11 @@
 - Date: 2026-12-15.
 - Intent source: user request in chat, 2026-12-15 (Bengali, translated): store all Offidia data in a new `offidia` database on the host MongoDB, disable Dropbox and Google Drive everywhere, backend on Bun with Mongoose, realtime save with version history, easy deactivation, CPU- and query-optimized. Follow-up: deepen plan per feature; every feature's data must store in MongoDB; no manual "store what was written" prompt may appear.
 - Decisions locked in chat: reuse host `mongod` on 27017 with database `offidia`; per-page storage; disable Dropbox + Google Drive only; Bun + Elysia + Mongoose (house default, unanswered in form); token required when exposed beyond loopback (unanswered in form, default taken).
-- Revision log: r1 2026-12-15 initial from approved chat plan plus two read-only research waves (12 subagents). r2 2026-12-15 notebook switching (FR-11) and tunnel backend repoint to port 8788.
+- Revision log: r1 2026-12-15 initial from approved chat plan plus two read-only research waves (12 subagents). r2 2026-12-15 notebook switching (FR-11) and tunnel backend repoint to port 8788. r3 2026-12-15 English-only sources: tt literals and comments converted to English (functional Korean keywords/regex kept).
 
 ## 2. Problem and intent
 
-Offidia today stores its document inside one HTML file. Live save writes the whole file through File System Access, Dropbox, Google Drive, or WebDAV (`src/js/sync-file.js:4-12`). When no handle is connected, the user sees manual-save prompts such as `저장 안 된 변경 (Ctrl+S)` (`src/js/sync-file.js:49`), a draft-recovery banner naming the time of unsaved changes (`src/js/app-mode-save.js:174-176`), and exit-edit text telling the user to press Ctrl+S (`src/js/app-mode-save.js:50`). Browser-only state (AI chats, theme, sidebar state, recent pages) lives in `localStorage` and never roams or backs up.
+Offidia today stores its document inside one HTML file. Live save writes the whole file through File System Access, Dropbox, Google Drive, or WebDAV (`src/js/sync-file.js:4-12`). When no handle is connected, the user sees manual-save prompts such as `Unsaved changes (Ctrl+S)` (`src/js/sync-file.js:49`), a draft-recovery banner naming the time of unsaved changes (`src/js/app-mode-save.js:174-176`), and exit-edit text telling the user to press Ctrl+S (`src/js/app-mode-save.js:50`). Browser-only state (AI chats, theme, sidebar state, recent pages) lives in `localStorage` and never roams or backs up.
 
 Intent: one Bun server serves the app and stores every feature's data in MongoDB database `offidia`. Saving is silent and automatic in server mode. No manual-save prompt appears. Dropbox and Google Drive are disabled everywhere. Version history remains available from server storage.
 
@@ -64,7 +64,7 @@ Anti-goal: a backend that forces editor rewrites. The existing `F.handle` save s
 
 ## 8. Surfaces and flows
 
-HTTP surfaces: `GET /`, `GET /offidia.html`, `GET /health`, document import/meta/page/version/draft endpoints, asset check/upload/download, prefs get/put, chats bulk get/put, docs list. States: loading (boot probe ≤3 s then fallback), empty database (first boot imports embedded document), error (generic envelope, client maps 401 to not-allowed handling, 404 import path), success (status `저장됨 {time}`), unauthorized (token prompt once, stored only in browser).
+HTTP surfaces: `GET /`, `GET /offidia.html`, `GET /health`, document import/meta/page/version/draft endpoints, asset check/upload/download, prefs get/put, chats bulk get/put, docs list. States: loading (boot probe ≤3 s then fallback), empty database (first boot imports embedded document), error (generic envelope, client maps 401 to not-allowed handling, 404 import path), success (status `Saved {time}`), unauthorized (token prompt once, stored only in browser).
 Client surfaces unchanged except: status text in server mode, no draft banner, no Ctrl+S download in server mode, version preview/restore hydrate async.
 
 ## 9. Data and contracts

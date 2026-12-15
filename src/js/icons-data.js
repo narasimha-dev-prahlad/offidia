@@ -1,6 +1,6 @@
-// ---- 아이콘 데이터 (자동 생성: node tools/icons.mjs — 손으로 고치지 않는다) ----------------------
-// 쓰는 것만 담은 149개. 각 값은 24×24 <svg> 의 안쪽(선 속성은 svgIcon 이 <svg> 에 단다).
-// 출처: Iconify @iconify-json/lucide 1.2.165
+// ---- Icon data (auto-generated: node tools/icons.mjs — do not edit by hand) ----------------------
+// 149 in use only. Each value is inside of 24×24 <svg> (svgIcon puts stroke attrs on <svg>).
+// Source: Iconify @iconify-json/lucide 1.2.165
 // Lucide (https://lucide.dev) — ISC License
 // Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part of Feather (MIT).
 // All other copyright (c) for Lucide are held by Lucide Contributors 2022.

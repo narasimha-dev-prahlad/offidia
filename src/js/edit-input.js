@@ -1,4 +1,4 @@
-// ---- 입력 → 모델 ---------------------------------------------------------------
+// ---- Input -> model ---------------------------------------------------------------
 function readCodeText(el) {
   let out = ''
   const walk = (n) => {
@@ -9,18 +9,18 @@ function readCodeText(el) {
     }
   }
   walk(el)
-  if (el.lastChild && el.lastChild.nodeName === 'BR' && out.endsWith('\n')) out = out.slice(0, -1) // 마지막 빈 줄 표시용 <br>(글자 뒤 홀로 붙은 것도 화면엔 줄이 없다)
+  if (el.lastChild && el.lastChild.nodeName === 'BR' && out.endsWith('\n')) out = out.slice(0, -1) // <br> marking the last empty line (one stuck alone after text still shows no line on screen)
   return out
 }
-/** 편집 영역의 DOM을 모델로. 입력 이벤트 없이 DOM을 바꾼 뒤(서식 적용 등)에도 부른다. */
+/** Editing area DOM -> model. Also called after changing the DOM without an input event (formatting etc.). */
 function syncEditable(el) {
   const key = el.dataset.edit
   if (key === 'title') { curPage().title = el.textContent.replace(/\n/g, ' '); renderTree(); renderCrumbs(); updateDocTitle(); return }
   const [id, part] = key.split(':')
   const b = blockById(id)
   if (!b) return
-  if (part === 'caption') { b.caption = sanitizeInline(el.innerHTML); if (b.type === 'code' && !b.caption) delete b.caption; return } // 코드의 빈 캡션은 필드를 두지 않는다(읽을 때의 정규화와 같게)
-  if (part && (BLOCK_DEFS[b.type] || {}).sync) { BLOCK_DEFS[b.type].sync(b, key, el); return } // 표의 칸처럼 블록 안의 편집 영역
+  if (part === 'caption') { b.caption = sanitizeInline(el.innerHTML); if (b.type === 'code' && !b.caption) delete b.caption; return } // An empty code caption leaves no field (same as normalization on read)
+  if (part && (BLOCK_DEFS[b.type] || {}).sync) { BLOCK_DEFS[b.type].sync(b, key, el); return } // An editing area inside a block, like a table cell
   if (b.type === 'code') { b.text = readCodeText(el); return }
   if (el.innerHTML === '<br>') el.innerHTML = ''
   b.html = sanitizeInline(el.innerHTML)
@@ -30,26 +30,26 @@ function onInput(e) {
   if (pageLocked()) return
   const el = editableOf(e.target)
   if (!el) return
-  const fmt = /^format/.test(e.inputType || '') // Ctrl+B 같은 서식 조작은 타이핑 묶음에 섞지 않고 따로 되돌린다
+  const fmt = /^format/.test(e.inputType || '') // Formatting operations like Ctrl+B are undone separately, not mixed into the typing batch
   if (fmt) endRun()
-  beginRun(el.dataset.edit) // 실행 취소 지점은 이 입력이 모델에 들어가기 전
+  beginRun(el.dataset.edit) // The undo point is before this input entered the model
   syncEditable(el)
   noteInput(el.dataset.edit)
   if (fmt) endRun()
-  if (el.querySelector('span[data-tex]:not(.imath)')) decorateMath(el) // 글자로 붙여 넣은 수식을 그린다
+  if (el.querySelector('span[data-tex]:not(.imath)')) decorateMath(el) // Draw a formula pasted as text
   if (slash) { updateSlash(); return }
   if (linkCtx) { updateLinkMenu(e.isComposing); return }
   if (emojiCtx && updateEmojiMenu(e.isComposing)) return
   if (e.isComposing) return
   dropZwsp()
   const b = blockById(el.dataset.edit)
-  if (!b) { // 블록 안의 편집 영역(표의 칸)과 캡션: 입력 중 인라인 서식(`코드` **굵게** $$수식$$ …)만
+  if (!b) { // Editing areas inside blocks (table cells) and captions: only inline formatting while typing (`code` **bold** $$formula$$ ...)
     if (!(el.dataset.edit.includes(':c:') || el.dataset.edit.endsWith(':caption')) || e.inputType !== 'insertText') return
     const tb = blockById(el.dataset.edit.split(':')[0])
     if (!tb) return
-    if (inputAssist(e, el, tb, true)) return // 자동 바꿈 · :이모지
+    if (inputAssist(e, el, tb, true)) return // Auto-replace . :emoji:
     if (/^[`*~$]$/.test(e.data || '')) { inlineShortcut(el); return }
-    if (e.data === '[' || e.data === '@') { // 칸 안의 페이지 멘션 · 날짜 칩
+    if (e.data === '[' || e.data === '@') { // Page mentions and date chips inside a cell
       const off = caretOffset(el), text = el.textContent
       if (e.data === '[' && text.slice(off - 2, off) === '[[') openLinkMenu(el, tb.id, off - 2, '[[')
       else if (e.data === '@' && (off === 1 || /\s/.test(text[off - 2] || ''))) openLinkMenu(el, tb.id, off - 1, '@')
@@ -64,7 +64,7 @@ function onInput(e) {
     const off = caretOffset(el), before = el.textContent[off - 2]
     if (off === 1 || /\s/.test(before || '')) openSlash(el, b.id, off - 1)
   }
-  // [[ 또는 (줄 앞·공백 뒤의) @ → 페이지 링크
+  // [[ or @ (at line start or after whitespace) -> page link
   if (e.inputType === 'insertText' && isRich(b.type) && (e.data === '[' || e.data === '@')) {
     const off = caretOffset(el), text = el.textContent
     if (e.data === '[' && text.slice(off - 2, off) === '[[') openLinkMenu(el, b.id, off - 2, '[[')
@@ -72,7 +72,7 @@ function onInput(e) {
   }
 }
 
-// ---- 마크다운 단축키 (줄 맨 앞) -------------------------------------------------
+// ---- Markdown shortcuts (at line start) -------------------------------------------------
 const MD_RULES = [
   [/^#\s/, 'h1'], [/^##\s/, 'h2'], [/^###\s/, 'h3'], [/^[-*+]\s/, 'bullet'], [/^\d+[.)]\s/, 'number'],
   [/^\[\s?\]\s/, 'todo'], [/^\[[xX]\]\s/, 'todo', { checked: true }], [/^>>\s/, 'toggle'], [/^>\s/, 'quote'],
@@ -98,7 +98,7 @@ function markdownShortcut(b, el) {
   return false
 }
 
-/** 인라인 서식 뒤에 임시로 둔 폭 없는 공백을, 그 노드에 진짜 글자가 생기면 치운다. 조합 중에는 부르지 않는다. */
+/** Remove a zero-width space placed temporarily after inline formatting once the node gains real text. Not called during composition. */
 function dropZwsp() {
   const sel = getSelection(), n = sel.focusNode
   if (!sel.isCollapsed || !n || n.nodeType !== 3 || n.data === '​' || !n.data.includes('​')) return
@@ -110,9 +110,9 @@ function dropZwsp() {
   sel.removeAllRanges()
   sel.addRange(c)
 }
-// 입력 중 인라인 마크다운: `코드` **굵게** *기울임* ~~취소선~~ (닫는 기호를 칠 때 바뀐다)
+// Inline markdown while typing: `code` **bold** *italic* ~~strike~~ (changes when the closing marker is typed)
 const INLINE_RULES = [[/`([^`]+)`$/, 'code'], [/\*\*([^*]+)\*\*$/, 'b'], [/~~([^~]+)~~$/, 's'], [/(?:^|[^*])\*([^*\s][^*]*)\*$/, 'i'],
-  [/\$\$([^$]+)\$\$$/, 'tex']] // $$식$$ → 인라인 수식
+  [/\$\$([^$]+)\$\$$/, 'tex']] // $$expr$$ -> inline formula
 function inlineShortcut(el) {
   const sel = getSelection()
   const node = sel.focusNode
@@ -132,8 +132,8 @@ function inlineShortcut(el) {
       if (tag !== 'tex') w.textContent = inner
       r.deleteContents()
       r.insertNode(w)
-      // 캐럿을 요소 바깥으로. 요소 바로 뒤(빈 텍스트 노드 포함)에 두면 Chrome이 캐럿을 요소 안으로
-      // 정규화하므로, 폭 없는 공백 노드를 두고 그 뒤에 캐럿을 둔다(공백은 저장할 때 제거).
+      // Caret outside the element. Placed right behind the element (including an empty text node), Chrome
+      // normalizes the caret back inside, so a zero-width space node is placed and the caret goes after it (the space is removed on save).
       const after = document.createTextNode('​')
       w.after(after)
       const c = document.createRange()

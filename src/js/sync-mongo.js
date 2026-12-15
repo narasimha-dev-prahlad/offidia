@@ -1,7 +1,7 @@
-// ---- MongoDB 서버 저장 (server/src/index.ts) --------------------------------
-// 서버가 이 앱을 내려주면(scoped same-origin) health 확인 뒤 Mongo 핸들로 동작한다.
-// 파일 모드(file://)에서는 아무 것도 하지 않는다. Dropbox · Google Drive 코드는 제거됐고,
-// 아래 스텁은 남아 있는 호출 자리(연결 안내 · 상태 표시)가 클라우드 없이도 죽지 않게 한다.
+// ---- MongoDB server storage (server/src/index.ts) --------------------------------
+// When the server serves this app (scoped same-origin), it runs as a Mongo handle after a health check.
+// In file mode (file://) it does nothing. The Dropbox · Google Drive code was removed, and
+// the stubs below keep the remaining call sites (connect guide · status indicator) from breaking without cloud.
 const CLOUD = {}
 let cloudHome = ''
 let cloudResuming = null
@@ -30,7 +30,7 @@ const MONGO = {
   chatsPending: null, chatsDocId: null,
 }
 const MONGO_TOKEN_KEY = 'offidia:server-token'
-const LAST_DOC_KEY = 'offidia:last-doc' // 이 브라우저에서 마지막으로 연 노트북 (prefs-sync 제외)
+const LAST_DOC_KEY = 'offidia:last-doc' // The notebook last opened in this browser (excluded from prefs-sync)
 
 function mongoErr(status, message) {
   const e = new Error(message || 'MongoDB server error')
@@ -57,7 +57,7 @@ async function mongoFetch(path, opt = {}, timeoutMs = 10000, retried = false) {
     if (res.status === 404) throw mongoErr(404, 'Not found')
     if (!res.ok) {
       let msg = 'HTTP ' + res.status, revField = null, codeField = ''
-      try { const j = await res.json(); if (j && j.error && j.error.message) msg = j.error.message; revField = j.rev ?? null; codeField = (j.error && j.error.code) || '' } catch { /* 무시 */ }
+      try { const j = await res.json(); if (j && j.error && j.error.message) msg = j.error.message; revField = j.rev ?? null; codeField = (j.error && j.error.code) || '' } catch { /* Ignore */ }
       const err = mongoErr(res.status, msg); err.rev = revField; err.code = codeField; throw err
     }
     if (opt.raw) return res
@@ -115,7 +115,7 @@ async function mongoPreloadAssets() {
       const res = await mongoFetch('/api/assets/' + hash, { raw: true }, 15000, true)
       const blob = await res.blob()
       MONGO.assetUrls[key] = URL.createObjectURL(blob)
-    } catch { /* 이미지는 깨진 그림으로 남는다 */ }
+    } catch { /* The image stays as a broken picture */ }
   }))
 }
 async function mongoMaterializeAssets() {
@@ -130,7 +130,7 @@ async function mongoMaterializeAssets() {
         r.onerror = reject
         r.readAsDataURL(blob)
       })
-    } catch { /* 내보내기에서 빠진다 */ }
+    } catch { /* Omitted from export */ }
   }
 }
 async function mongoSha256Hex(buf) {
@@ -173,7 +173,7 @@ async function mongoEnsureAssets(doc) {
 async function mongoSaveDoc() {
   const docId = MONGO.docId, epoch = MONGO.epoch
   await mongoEnsureAssets(S.doc)
-  if (epoch !== MONGO.epoch) throw new Error('notebook switching') // 노트북 전환 중: 옛 문서로 쓰지 않음
+  if (epoch !== MONGO.epoch) throw new Error('notebook switching') // Switching notebooks: do not write with the old document
   const collected = mongoCollectPages(S.doc)
   const nowIds = new Set(collected.map((c) => c.page.id))
   for (const pid of Object.keys(MONGO.pageHash)) {
@@ -259,7 +259,7 @@ async function mongoPoll() {
   const meta = await mongoFetch(`/api/docs/${encodeURIComponent(docId)}/meta-rev`, {}, 5000)
   if (epoch !== MONGO.epoch || docId !== MONGO.docId) return
   if (meta.rev === MONGO.docRev) return
-  if (dirty()) return // 다음 flush가 페이지별 CAS로 맞춘다 (서버가 먼저 충돌 버전을 남긴다)
+  if (dirty()) return // The next flush reconciles with per-page CAS (the server keeps the conflict version first)
   const assembled = await mongoApi(`/api/docs/${encodeURIComponent(docId)}`)
   if (epoch !== MONGO.epoch || docId !== MONGO.docId) return
   if (dirty()) return
@@ -335,14 +335,14 @@ async function mongoApplyDraft(assembled, docId = MONGO.docId, baseRev = MONGO.d
 }
 
 function mongoApplyLocalDraft(assembled, docId) {
-  // 서버 모드 이전에 이 브라우저에만 남았던 임시본을 서버 문서에 한 번만 합친다(서버 초안이 있으면 서버가 이긴다).
+  // Merge, once only, a draft that remained only in this browser before server mode into the server document (if a server draft exists, the server wins).
   const key = 'offidia:draft:' + docId
   const d = lsGet(key, null)
   if (!d || typeof d.body !== 'string') return false
   const doc = parseDocText(d.body)
   if (!doc || doc.docId !== docId || docText(doc, true) === docText(assembled.doc, true)) { lsSet(key, null); return false }
   const serverAt = Date.parse(assembled.doc.modified || '') || 0
-  if (d.at && d.at < serverAt) { lsSet(key, null); return false } // 서버 문서가 더 최신이면 서버가 이긴다
+  if (d.at && d.at < serverAt) { lsSet(key, null); return false } // If the server document is newer, the server wins
   if (Array.isArray(doc.pages)) assembled.doc.pages = doc.pages
   if (doc.trash) assembled.doc.trash = doc.trash
   if (doc.templates) assembled.doc.templates = doc.templates
@@ -360,7 +360,7 @@ async function mongoFinishLoad(assembled, docId, deferBaselines = false) {
   if (serverDrafts) lsSet('offidia:draft:' + docId, null)
   else localApplied = mongoApplyLocalDraft(assembled, docId)
   const afterDraft = normalizeDoc(assembled.doc)
-  const baselines = mongoBaselineOf(assembled, normalized) // 기준선은 초안 적용 전 서버 문서: 적용된 페이지는 flush 대상
+  const baselines = mongoBaselineOf(assembled, normalized) // Baseline is the server document before the draft was applied: applied pages are flush targets
   if (!deferBaselines) {
     for (const u of Object.values(MONGO.assetUrls)) URL.revokeObjectURL(u)
     MONGO.assetUrls = {}
@@ -392,14 +392,14 @@ async function mongoBootDoc(embedded) {
     try {
       const chats = await mongoApi(`/api/chats/${encodeURIComponent(MONGO.docId)}`)
       if (chats && Array.isArray(chats.chats) && chats.chats.length) lsSet('offidia:ai-chats:' + MONGO.docId, chats.chats)
-    } catch { /* 채팅은 로컬 캐시 유지 */ }
+    } catch { /* Keep chats in the local cache */ }
     try {
       const savedLang = lsGet('offidia:lang', null)
       if (savedLang && savedLang !== UI_LANG && !sessionStorage.getItem('offidia:lang-reload')) {
         sessionStorage.setItem('offidia:lang-reload', '1')
         location.reload()
       }
-    } catch { /* 무시 */ }
+    } catch { /* Ignore */ }
     return afterDraft || normalized
   } catch (err) {
     console.warn('[offidia] MongoDB load failed, falling back to embedded document', err)
@@ -466,7 +466,7 @@ async function mongoSwitchDoc(targetId) {
     try {
       const chats = await mongoApi(`/api/chats/${encodeURIComponent(targetId)}`)
       if (chats && Array.isArray(chats.chats) && chats.chats.length) lsSet('offidia:ai-chats:' + targetId, chats.chats)
-    } catch { /* 채팅은 로컬 캐시 유지 */ }
+    } catch { /* Keep chats in the local cache */ }
     await mongoPreloadAssets()
     renderAll(); setHash(S.pageId, true)
     if (MONGO.draftPending || loaded.localApplied) {
@@ -517,6 +517,6 @@ async function mongoEnsureSnapBlocks(snap) {
   try {
     const full = await mongoApi(`/api/docs/${encodeURIComponent(MONGO.docId)}/versions/${encodeURIComponent(snap.id)}`)
     if (full) { snap.blocks = full.blocks || []; if (full.props) snap.props = full.props }
-  } catch { /* 그대로 둔다 */ }
+  } catch { /* Leave as-is */ }
   return snap
 }

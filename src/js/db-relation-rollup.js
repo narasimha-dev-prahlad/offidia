@@ -1,5 +1,5 @@
-// ---- 관계형 ---------------------------------------------------------------------------
-/** 이어진 행 id(지금 있는 대상 DB의 행만, 겹침 없이) */
+// ---- Relation ---------------------------------------------------------------------------
+/** Linked row ids (only rows that exist in the target DB, no duplicates) */
 function relIds(row, p) {
   const v = row.props && row.props[p.id]
   if (!Array.isArray(v) || !v.length) return []
@@ -8,7 +8,7 @@ function relIds(row, p) {
   return out
 }
 const relRows = (row, p) => { const pm = pageMap(); return relIds(row, p).map((id) => pm.get(id)) }
-/** 관계 칩 클릭: 대상 행을 그 행의 데이터베이스 설정대로(기본은 옆 창) 연다. Ctrl/⌘/Shift+클릭은 브라우저 기본 동작. */
+/** Relation chip click: open the target row per that row's database setting (side pane by default). Ctrl/Cmd/Shift+click keeps the browser default. */
 function relChipClick(e, rowId) {
   if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return
   const row = pageById(rowId)
@@ -17,7 +17,7 @@ function relChipClick(e, rowId) {
   closePop()
   openRow(rowId, { dbId: row.parent, viewId: '' })
 }
-/** 양방향일 때 대상 DB의 짝 속성 */
+/** Paired property in the target DB when bidirectional */
 function pairOf(p) {
   const t = dbPageOf(p.db), q = t && p.pair ? propById(t, p.pair) : null
   return q && q.type === 'relation' ? q : null
@@ -28,14 +28,14 @@ function relListEdit(row, p, id, add) {
   const nv = add ? (cur.includes(id) ? cur : [...cur, id]) : cur.filter((x) => x !== id)
   if (nv.length) row.props[p.id] = nv; else delete row.props[p.id]
 }
-/** 관계 값을 바꾸고, 양방향이면 상대 행의 짝 속성도 맞춘다 */
+/** Change a relation value, and mirror the paired property on the other row when bidirectional */
 function setRelation(row, p, ids) {
   ids = [...new Set((Array.isArray(ids) ? ids : []).filter((id) => { const q = typeof id === 'string' && pageById(id); return q && q.parent === p.db }))]
   if (!isObj(row.props)) row.props = {}
-  ids = hierGuard(row, p, ids) // 하위 항목(상위는 하나, 순환 금지) · 종속성(순환 금지)
+  ids = hierGuard(row, p, ids) // Subitems (one parent, no cycles) . dependencies (no cycles)
   const old = Array.isArray(row.props[p.id]) ? row.props[p.id] : []
-  const single = ids.length > 0 && subParentProp(row, p) // 하위 항목의 "상위"는 하나뿐: 새 상위를 고르면 휴지통에 있는 옛 상위와의 연결은 놓는다
-  const kept = single ? [] : old.filter((id) => !ids.includes(id) && isTrashed(id)) // 휴지통에 있는 행과의 연결은 보이지 않을 뿐 남겨 둔다(복원하면 되살아난다)
+  const single = ids.length > 0 && subParentProp(row, p) // A subitem has exactly one "parent": choosing a new parent drops the link to a former parent in the trash
+  const kept = single ? [] : old.filter((id) => !ids.includes(id) && isTrashed(id)) // A link to a row in the trash is merely invisible and kept (restoring revives it)
   if (ids.length + kept.length) row.props[p.id] = [...ids, ...kept]; else delete row.props[p.id]
   const q = pairOf(p)
   if (q) {
@@ -44,7 +44,7 @@ function setRelation(row, p, ids) {
   }
   dbCacheClear()
 }
-/** 양방향으로: 대상 DB에 짝 속성을 만들고 지금까지의 연결을 거꾸로도 적는다 */
+/** Bidirectional: create the paired property in the target DB and mirror existing links in reverse too */
 function pairRelation(dbp, p) {
   const t = dbPageOf(p.db)
   if (!t || pairOf(p)) return
@@ -58,7 +58,7 @@ function pairRelation(dbp, p) {
   for (const r of dbRows(dbp)) for (const id of Array.isArray(r.props && r.props[p.id]) ? r.props[p.id] : []) { const o = pageById(id); if (o && o.parent === t.id) relListEdit(o, q, r.id, true) }
   dbCacheClear()
 }
-/** 양방향 끊기. removeOther면 짝 속성을 지우고, 아니면 한쪽 방향 관계로 남긴다. */
+/** Break a bidirectional link. removeOther deletes the paired property; otherwise it stays a one-directional relation. */
 function unpairRelation(dbp, p, removeOther) {
   const q = pairOf(p), t = dbPageOf(p.db)
   delete p.pair
@@ -73,7 +73,7 @@ function setRelationTarget(dbp, p, targetId) {
   p.db = targetId
   dbCacheClear()
 }
-/** 지워지는 페이지(doomed: id Set)를 가리키던 관계 값을 치운다(commit 안에서 부른다) */
+/** Clear relation values pointing at pages being deleted (doomed: id Set) (called inside a commit) */
 function purgeRelations(doomed) {
   const rel = new Map()
   for (const d of S.doc.pages) { if (!d.db || doomed.has(d.id)) continue; const ps = d.db.props.filter((p) => p.type === 'relation'); if (ps.length) rel.set(d.id, ps) }
@@ -89,13 +89,13 @@ function purgeRelations(doomed) {
     }
   }
 }
-/** 이 속성이 그 행의 DB에서 하위 항목의 "상위 항목" 속성인가(값이 하나뿐인 관계형) */
+/** Is this property the subitems' "parent item" property in that row's DB (a single-value relation) */
 function subParentProp(row, p) {
   const d = dbPageOf(row.parent), s = d && isObj(d.db.subitems) ? subCfg(d) : null
   return !!s && s.pp === p
 }
-/** 휴지통에서 돌아온 페이지들(commit 안에서): 행이면 ID 번호는 그대로 두고(없는 것만 매긴다), 양방향 관계의 상대 쪽에 다시 적는다.
- *  하위 항목: 상위는 하나뿐이므로, 그사이 다른 상위를 얻은 행은 돌아온 행의 하위로 되돌리지 않는다. */
+/** Pages returning from the trash (inside a commit): rows keep their ID numbers (only missing ones assigned) and are written back to the other side of bidirectional relations.
+ *  Subitems: a parent is single, so a row that gained another parent meanwhile is not returned under the returning row. */
 function afterRowsRestored(pages) {
   for (const r of pages) {
     const d = !r.tpl && dbPageOf(r.parent)
@@ -103,12 +103,12 @@ function afterRowsRestored(pages) {
     if (!isObj(r.props)) r.props = {}
     const sub = isObj(d.db.subitems) ? subCfg(d) : null
     const liveRow = (id) => { const o = pageById(id); return o && o.parent === d.id && !o.tpl ? o : null }
-    if (sub && Array.isArray(r.props[sub.pp.id])) { // 돌아온 행의 상위: 살아 있는 첫 행 하나(휴지통에 있는 상위는 남겨 둔다)
+    if (sub && Array.isArray(r.props[sub.pp.id])) { // Returning row's parent: first living row only (a parent in the trash stays)
       const v = r.props[sub.pp.id], one = v.filter((id) => id !== r.id && liveRow(id)).slice(0, 1)
       const nv = one.length ? one : v.filter((id) => isTrashed(id)).slice(0, 1)
       if (nv.length) r.props[sub.pp.id] = nv; else delete r.props[sub.pp.id]
     }
-    if (sub && Array.isArray(r.props[sub.cp.id])) { // 돌아온 행의 하위: 다른 (살아 있는) 상위를 얻은 행은 뺀다
+    if (sub && Array.isArray(r.props[sub.cp.id])) { // Returning row's children: exclude rows with another (living) parent
       const nv = r.props[sub.cp.id].filter((id) => {
         const c = liveRow(id)
         if (!c) return isTrashed(id)
@@ -129,10 +129,10 @@ function afterRowsRestored(pages) {
   }
   dbCacheClear()
 }
-/** 새로 들어온 행(추가·복제·CSV): ID 번호를 새로 매기고, 양방향 관계의 상대 쪽에 이 행을 적는다 */
+/** A newly arrived row (add . duplicate . CSV): assign a fresh ID number and write this row on the other side of bidirectional relations */
 function afterRowInsert(dbp, row, { fillDefaults = true } = {}) {
   if (!isObj(row.props)) row.props = {}
-  if (row.tpl) { for (const p of dbp.db.props) if (p.type === 'unique_id') delete row.props[p.id]; return } // 행 템플릿: 번호를 매기지 않고, 관계의 상대 쪽에도 적지 않는다
+  if (row.tpl) { for (const p of dbp.db.props) if (p.type === 'unique_id') delete row.props[p.id]; return } // Row template: assign no number and write nothing on the other side
   assignUniqueIds(dbp, [row])
   hierOnInsert(dbp, row)
   for (const p of dbp.db.props) {
@@ -143,16 +143,16 @@ function afterRowInsert(dbp, row, { fillDefaults = true } = {}) {
   }
   dbCacheClear()
 }
-/** 페이지 복제(duplicatePage) 뒤처리 — commit 안에서, 사본을 문서에 넣은 다음 부른다. idMap: 원본 페이지 id → 사본 id.
- *  함께 복제된 DB끼리의 관계는 사본끼리 잇고, 복제되지 않은 DB와의 양방향은 한쪽 방향으로 남긴다. 행만 복제했으면 ID를 새로 매긴다. */
+/** duplicatePage post-processing -- inside a commit, after copies are in the document. idMap: original page id -> copy id.
+ *  Relations between jointly duplicated DBs link copy to copy; bidirectional links to non-duplicated DBs stay one-directional. Rows duplicated alone get fresh IDs. */
 function dbFixCopies(idMap) {
   const copies = [...idMap.values()].map((id) => pageById(id)).filter(Boolean)
   const fresh = new Set(copies.map((c) => c.id))
   for (const c of copies) {
     if (!c.db) continue
-    for (const v of c.db.views) if (Array.isArray(v.subOpen)) v.subOpen = v.subOpen.map((id) => idMap.get(id) || id) // 하위 항목의 펼침 상태도 사본의 행으로
+    for (const v of c.db.views) if (Array.isArray(v.subOpen)) v.subOpen = v.subOpen.map((id) => idMap.get(id) || id) // Subitem expansion state carried to copy rows too
   }
-  for (const c of copies) { // 링크된 보기(블록에 든 보기)의 펼침 상태: 대상 DB도 같이 복제됐을 때만
+  for (const c of copies) { // Expansion state of linked views (views in blocks): only when the target DB was duplicated too
     if (Array.isArray(c.blocks)) for (const b of c.blocks) if (b.type === 'database' && Array.isArray(b.views)) for (const v of b.views) if (isObj(v) && fresh.has(viewSrc(b, v)) && Array.isArray(v.subOpen)) v.subOpen = v.subOpen.map((id) => idMap.get(id) || id)
   }
   for (const c of copies) {
@@ -166,14 +166,14 @@ function dbFixCopies(idMap) {
     const d = dbPageOf(c.parent)
     if (!d || !isObj(c.props)) continue
     for (const p of d.db.props) if (p.type === 'relation' && Array.isArray(c.props[p.id])) c.props[p.id] = c.props[p.id].map((id) => (fresh.has(d.id) && idMap.get(id)) || id)
-    if (!fresh.has(d.id)) afterRowInsert(d, c, { fillDefaults: false }) // 같은 DB 안에 행만 복제
+    if (!fresh.has(d.id)) afterRowInsert(d, c, { fillDefaults: false }) // Only rows duplicated inside the same DB
   }
   dbCacheClear()
 }
 
-// ---- 롤업 ----------------------------------------------------------------------------
+// ---- Rollup ----------------------------------------------------------------------------
 const rollupKind = (p) => (p.calc === 'show' || p.calc === 'show_unique' || !ROLLUP_CALCS[p.calc] ? 'text' : p.calc === 'earliest' || p.calc === 'latest' ? 'date' : 'number')
-/** 롤업이 가리키는 것: { rel: 관계형 속성, t: 대상 DB 페이지, tp: 대상 속성 }. 설정이 덜 됐으면 null. */
+/** What a rollup points to: { rel: relation property, t: target DB page, tp: target property }. null when settings are incomplete. */
 function rollupParts(dbp, p) {
   const rel = dbp && propById(dbp, p.rel)
   if (!rel || rel.type !== 'relation') return null
@@ -181,15 +181,15 @@ function rollupParts(dbp, p) {
   if (!t) return null
   return { rel, t, tp: propById(t, p.target) || propById(t, 'title') }
 }
-/** 롤업 계산 → { kind: 'list' | 'number' | 'date', value } (list는 글자 배열, 비면 null) */
+/** Rollup calculation -> { kind: 'list' | 'number' | 'date', value } (list is a text array, null when empty) */
 function rollupRaw(row, p, dbp = dbPageOf(row.parent)) {
   const c = dbCache(), key = row.id + '|' + p.id
   if (c.vals.has(key)) return c.vals.get(key)
   const kind = rollupKind(p) === 'text' ? 'list' : rollupKind(p)
   let out = { kind, value: kind === 'list' ? [] : null }
-  if (c.stack.has(key)) return out // 순환 참조
+  if (c.stack.has(key)) return out // Circular reference
   c.stack.add(key)
-  try { out = { kind, value: rollupCompute(row, p, dbp) } } catch { /* 빈 값으로 */ } finally { c.stack.delete(key) }
+  try { out = { kind, value: rollupCompute(row, p, dbp) } } catch { /* to empty value */ } finally { c.stack.delete(key) }
   c.vals.set(key, out)
   return out
 }
@@ -219,7 +219,7 @@ function rollupCompute(row, p, dbp) {
     case 'unchecked': return n - checked()
     case 'percent_checked': return pct(checked())
     case 'percent_unchecked': return pct(n - checked())
-    case 'percent_done': return pct(rows.filter((r) => valDone(r, tp)).length) // 완료 비율(상태의 완료 그룹 · 체크)
+    case 'percent_done': return pct(rows.filter((r) => valDone(r, tp)).length) // Completion rate (a status property's done group . checkbox)
     case 'earliest': { const d = dates().map((x) => x.start).sort(); return d.length ? d[0] : null }
     case 'latest': { const d = dates().map((x) => x.end || x.start).sort(); return d.length ? d[d.length - 1] : null }
     case 'date_range': { const d = dates(); if (!d.length) return null; const a = d.map((x) => x.start).sort()[0], b = d.map((x) => x.end || x.start).sort().pop(); return dayDiff(b, a) }
@@ -237,7 +237,7 @@ function rollupCompute(row, p, dbp) {
   }
   return null
 }
-/** "원본 표시"에서 대상이 선택·상태면 알약으로 */
+/** In "source display", a select/status target shows as a pill */
 function rollupPills(row, p) {
   const parts = rollupParts(dbPageOf(row.parent), p)
   if (!parts || !OPTION_TYPES.has(parts.tp.type)) return null

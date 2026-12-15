@@ -1,18 +1,18 @@
-// ---- 백링크 ----------------------------------------------------------------------
-/** 이 페이지를 가리키는 다른 페이지: 글 안의 링크·멘션, 페이지 링크 블록(부모가 가진 하위 페이지 블록은 빼고) */
+// ---- Backlinks ----------------------------------------------------------------------
+/** Other pages pointing at this page: links · mentions in text, page-link blocks (excluding sub-page blocks held by parent) */
 function backlinksOf(id) {
   const target = pageById(id)
   if (!target) return []
   const needle = `href="#p/${id}"`
-  const tplEd = tplEditIds() // 템플릿 편집용 페이지의 링크는 세지 않는다
+  const tplEd = tplEditIds() // Tpl page links skipped 
   return S.doc.pages.filter((p) => p.id !== id && !tplEd.has(p.id) && (p.blocks || []).some((b) =>
     (b.type === 'page' && b.page === id && target.parent !== p.id) ||
     blockHtmls(b).some((s) => s.includes(needle) || s.includes(`href="#p/${id}/b/`))))
 }
-// 접혀 있으면 ⋯ 메뉴에 "백링크 N개"(blToolItem) 하나뿐이고, 펼치면 그 단추는 제목 아래 목록의 머리가 된다.
-// 목록 머리 단추만 움직임 열쇠(bl-btn)를 쓴다(motion.js 자리 옮김); ⋯ 메뉴 항목은 열쇠가 없다.
+// Folded: ⋯ menu only (blToolItem); expanded: button heads title list 
+// Only head button uses motion key bl-btn(motion.js); menu none  
 const BL_OPEN = new Set()
-let blTurn = null // 막 펼치거나 접은 { id, open }: 그 그리기에서 표시(›)가 돌고 목록이 차례로 떠오른다
+let blTurn = null // Toggled {id, open} draw spins › list rises in turn    
 function blToggle(p) {
   const list = moOn() ? ui.page.querySelector('.backlinks .bl-list') : null
   const rect = list ? list.getBoundingClientRect() : null
@@ -20,7 +20,7 @@ function blToggle(p) {
   if (open) BL_OPEN.add(p.id); else BL_OPEN.delete(p.id)
   blTurn = { id: p.id, open }
   try { renderPage() } finally { blTurn = null }
-  if (!open && rect && rect.height) moGhost(list, rect) // 접으면 목록은 사본으로 흐려지며 사라진다
+  if (!open && rect && rect.height) moGhost(list, rect) // Folded: fade copy out 
 }
 function blButton(p, n, { open = false, fixed = false, cls }) {
   const tw = fixed ? null : h('span', { class: 'bl-tw' }, svgIcon(open ? 'chevron-down' : 'chevron-right'))
@@ -28,13 +28,13 @@ function blButton(p, n, { open = false, fixed = false, cls }) {
   return h('button', { class: cls, type: 'button', dataset: { mo: 'bl-btn' }, title: tt('Notes that link to this note'), onclick: fixed ? null : () => blToggle(p) },
     h('span', { class: 'bl-ic' }, svgIcon('arrow-down-left')), tt('{n} backlinks', { n }), tw)
 }
-/** ⋯ 메뉴의 "백링크 N개": 접혀 있을 때만 */
+/** ⋯ menu backlinks(folded) */
 function blToolItem(p) {
   if (p.backlinks === 'off' || p.backlinks === 'open' || BL_OPEN.has(p.id)) return null
   const n = backlinksOf(p.id).length
   return n ? { label: tt('{n} backlinks', { n }), icon: 'arrow-down-left', action: () => blToggle(p) } : null
 }
-/** 제목 아래 펼친 목록(펼쳐 두기로 정했거나 단추로 펼쳤을 때) */
+/** Open list under title              */
 function renderBacklinks(p) {
   if (p.backlinks === 'off') return null
   const fixed = p.backlinks === 'open'

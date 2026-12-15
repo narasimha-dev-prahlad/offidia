@@ -1,7 +1,7 @@
-// ---- 손잡이로 끌어 옮기기 -------------------------------------------------------
-// 고른 블록이 있으면 그 전부를, 없으면 손잡이의 블록(과 자식)을 옮긴다. 가로로 끌면 들여쓰기가 바뀌고,
-// 사이드바의 페이지 위에 놓으면 그 페이지 끝으로 옮긴다. 인라인 데이터베이스의 본문이나 사이드바의 데이터베이스에
-// 놓으면 블록마다 그 DB의 행이 된다(moveBlocksToDb). Esc로 취소. 끌지 않고 떼면 블록 메뉴.
+// ---- Dragging by the handle -------------------------------------------------------
+// If blocks are selected, move all of them; otherwise the handle's block (and its children). Dragging sideways changes indentation, and
+// dropping on a sidebar page moves to that page's end. Dropping into an inline database body or a sidebar database
+// turns each block into a row of that DB (moveBlocksToDb). Esc cancels. Releasing without dragging opens the block menu.
 let BD = null
 function onHandleDown(e) {
   if (e.button !== 0 || S.mode !== 'edit' || !gutterId) return
@@ -41,7 +41,7 @@ function beginBlockDrag(st) {
   st.ranges = selRanges()
   st.blocks = st.ranges.flatMap(([a, b]) => blocks.slice(a, b))
   st.moved = new Set(st.blocks.map((x) => x.id))
-  const inMoved = (r) => { const up = r.parentElement.closest('.blk'); return !!up && st.moved.has(up.dataset.id) } // 다단을 옮길 때 그 안의 줄은 따로 세지 않는다
+  const inMoved = (r) => { const up = r.parentElement.closest('.blk'); return !!up && st.moved.has(up.dataset.id) } // When moving a multi-column block, lines inside it are not counted separately
   const rows = blockRows(), dragRows = rows.filter((r) => st.moved.has(r.dataset.id) && !inMoved(r))
   st.rows = rows.filter((r) => !st.moved.has(r.dataset.id))
   st.hasBox = blocks.some((x) => st.moved.has(x.id) && (BLOCK_DEFS[x.type] || {}).container)
@@ -71,7 +71,7 @@ function dragUpdate(st) {
   const hit = document.elementFromPoint(st.x, st.y)
   const node = hit && hit.closest ? hit.closest('.tnode[data-id]') : null
   clearBlockDbDrop()
-  if (node && node.dataset.id !== S.pageId) { // 사이드바의 다른 페이지로
+  if (node && node.dataset.id !== S.pageId) { // To another sidebar page
     st.target = { page: node.dataset.id }
     setTreeDrop(node)
     st.line.hidden = true
@@ -80,12 +80,12 @@ function dragUpdate(st) {
   }
   setTreeDrop(null)
   if (!st.rows.length || (hit && ui.sidebar.contains(hit))) { st.target = null; st.line.hidden = true; return }
-  // 인라인 데이터베이스의 본문 위: 블록을 그 DB의 행으로. 머리·보기 막대 위는 아래처럼 DB 블록의 앞뒤 자리이고,
-  // 오른쪽 끝 40px은 다른 블록처럼 옆에 새 열을 만드는 자리로 남긴다.
+  // Over an inline database body: blocks become rows of that DB. Above the header . view bar is the DB block's before/after spot, as below, and
+  // the rightmost 40px stays a spot for a new column beside it, like other blocks.
   const dbBody = hit && hit.closest ? hit.closest('.db > .db-body') : null
   const dbBlk = dbBody && dbBody.closest('.blk')
   if (dbBody && ui.blocks.contains(dbBody) && !inMovedRow(st, dbBody) && st.x < dbBlk.getBoundingClientRect().right - 40
-    && !(dbBlk.parentElement === ui.blocks && sideLeftAt(st, dbBlk.getBoundingClientRect())) // 표의 고르기 칸(왼쪽 바깥)은 왼쪽에 새 열을 만드는 자리
+    && !(dbBlk.parentElement === ui.blocks && sideLeftAt(st, dbBlk.getBoundingClientRect())) // A table's picker column (outside the left edge) is a spot for a new column on the left
     && blocksCanEnterDb(st.blocks, dbPageOf(dbBody.parentElement.dataset.db))) {
     st.target = blockDropOnDb(dbBody, st.x, st.y, st.line)
     autoScrollAt(st.y, () => dragUpdate(st))
@@ -93,16 +93,16 @@ function dragUpdate(st) {
   }
   blockDropAt(st, hit, () => dragUpdate(st))
 }
-/** 블록의 왼쪽 바깥, 손잡이보다 더 왼쪽까지 끌어 왔는가: 그 블록 왼쪽에 새 열을 만든다. 세로로만 옮길 때 손잡이 언저리에서
- *  흔들려도 켜지지 않게, 끌기 시작한 자리보다 20px 넘게 왼쪽이어야 한다. 좁은 창에서는 본문 왼쪽 끝 가까이까지를 본다. */
+/** Dragged outside the block's left, past the handle: makes a new column left of that block. While moving only vertically, jitter near the handle
+ *  must not trigger it, so it must be over 20px left of the drag start. In narrow windows, near the body's left edge is used. */
 function sideLeftAt(st, q) {
   return st.x < Math.max(q.left - 30, ui.scroller.getBoundingClientRect().left + 10) && (st.fromSide || st.x < st.x0 - 20)
 }
-/** 본문 위 (st.x, st.y)에 놓을 자리를 찾아 st.target과 놓을 선(st.line)을 정한다. 블록 끌기와 사이드바의 페이지 끌기가 함께 쓴다.
- *  st = { x, y, x0, moved: 옮기는 블록 id의 Set, hasBox, line, fromSide?: 사이드바에서 끌어 옴 }. again = 자동 스크롤로 화면이 움직이면 다시 부를 것.
- *  st.target: { before, after, indent, tail } = 줄 사이, { side, left? } = 그 블록과 나란히 새 다단, { cols, before } = 그 다단에 새 열 */
+/** Find the drop spot above the body at (st.x, st.y) and set st.target and the drop line (st.line). Shared by block dragging and sidebar page dragging.
+ *  st = { x, y, x0, moved: Set of moved block ids, hasBox, line, fromSide?: dragged from the sidebar }. again = call again when auto-scroll moves the screen.
+ *  st.target: { before, after, indent, tail } = between lines, { side, left? } = a new multi-column beside that block, { cols, before } = a new column in that multi-column */
 function blockDropAt(st, hit, again) {
-  // 놓을 상자를 찾는다: 페이지 → (마우스가 다단 위에 있으면) 그 열. 다단을 옮기는 중에는 다른 다단 안으로 넣지 않는다.
+  // Find the drop box: page -> (when the mouse is over a multi-column) its column. Never drop into another multi-column while moving one.
   const free = (el) => Array.from(el.children).filter((r) => !st.moved.has(r.dataset.id))
   let boxEl = ui.blocks, rows = free(boxEl), base = 0, tailOf = null, side = null
   for (let guard = 0; guard < 6; guard++) {
@@ -110,14 +110,14 @@ function blockDropAt(st, hit, again) {
     if (!over) break
     const boxes = st.hasBox ? [] : rowBoxes(over), q = over.getBoundingClientRect()
     if (!boxes.length) {
-      // 맨 바깥 블록의 오른쪽 끝이나 왼쪽 바깥으로 끌면 그 옆에 새 열을 만든다(다단 만들기)
+      // Dragging to an outermost block's right end or left outside makes a new column beside it (making a multi-column)
       if (boxEl === ui.blocks && !st.hasBox && over.dataset.type !== 'columns' && !indentOf(blockById(over.dataset.id))) {
         if (st.x > q.right - 40) side = { side: over.dataset.id, rect: q, x: q.right + 2 }
         else if (sideLeftAt(st, q)) side = { side: over.dataset.id, left: true, rect: q, x: q.left - 4 }
       }
       break
     }
-    // 다단 위: 왼쪽 바깥이면 맨 앞에, 열 사이 틈이나 오른쪽 끝이면 그 자리에 새 열을 끼우고, 아니면 그 열 안으로
+    // Over a multi-column: far left -> very front; a gap between columns or the right end -> insert a new column there; else into that column
     if (boxes.length < 5 && sideLeftAt(st, q)) { side = { cols: over.dataset.id, before: boxes[0].dataset.col, rect: q, x: q.left - 4 }; break }
     const gap = hit && hit.closest ? hit.closest('.col-rz') : null
     if (boxes.length < 5 && gap && gap.closest('.blk') === over && Math.abs(st.x - st.x0) > 30) {
@@ -143,7 +143,7 @@ function blockDropAt(st, hit, again) {
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i], r = row.getBoundingClientRect(), edge = Math.min(8, r.height / 4)
     const left = r.left + (parseFloat(row.style.getPropertyValue('--indent')) || 0) * 26
-    // 블록 안쪽으로 끌면 높이의 절반보다 위에 있어도 그 블록의 자식 자리를 가리킨다.
+    // Dragging into a block targets its child spot even above half its height.
     if (dx > 30 && st.x >= left + 26 && st.x < r.right && st.y >= r.top + edge && st.y < r.bottom - edge
       && row.dataset.type !== 'database' && !(BLOCK_DEFS[row.dataset.type] || {}).container) {
       g = i + 1
@@ -153,15 +153,15 @@ function blockDropAt(st, hit, again) {
     if (st.y < r.top + r.height / 2) { g = i; break }
   }
   const A = rows[g - 1], B = rows[g], ba = A ? blockById(A.dataset.id) : null
-  // 놓을 수 있는 들여쓰기: 위 블록의 자식(+1)까지, 아래 블록이 위 블록의 자식이면 그 깊이 이상.
-  // 줄 사이에 놓을 때 기본은 위 블록과 같은 깊이. 오른쪽으로 60px 넘게 끌면 한 단계 안으로, 왼쪽으로 끌면 바깥으로
-  // (대각선으로 글자 쪽을 향해 끄는 정도로는 들여쓰기가 바뀌지 않게 여유를 둔다).
+  // Allowed indentation: up to the block above's child (+1); when the block below is that block's child, at least that depth.
+  // Between lines the default is the block above's depth. Over 60px right drags one level in, left drags out
+  // (slack so diagonally dragging toward the text does not change indentation).
   const ia = ba ? indentOf(ba) : base
   const hi = ba ? ia + ((BLOCK_DEFS[ba.type] || {}).container ? 0 : 1) : base
   const lo = B ? Math.max(base, Math.min(indentOf(blockById(B.dataset.id)), hi)) : base
   const step = dx > 60 ? 1 + Math.floor((dx - 60) / 40) : dx < -30 ? -(1 + Math.floor((-dx - 30) / 30)) : 0
   const d = Math.max(lo, Math.min(hi, 8, ia + (inside ? 1 : step)))
-  // tail: 아래 블록이 없을 때 그 뒤에 놓을 블록(상자의 마지막 줄, 빈 열이면 열 자신)
+  // tail: block to place behind when there is no block below (the box's last line; the column itself when empty)
   st.target = { before: B ? B.dataset.id : null, after: A ? A.dataset.id : null, indent: d, tail: B ? null : A ? A.dataset.id : tailOf }
   const box = boxEl.getBoundingClientRect(), dv = d - base - (A ? syncShiftAt(curPage().blocks, blockIndex(A.dataset.id), d) : 0)
   const y = B ? B.getBoundingClientRect().top - 3 : A ? A.getBoundingClientRect().bottom + 1 : box.top
@@ -169,7 +169,7 @@ function blockDropAt(st, hit, again) {
   st.line.hidden = false
   autoScrollAt(st.y, again)
 }
-/** el이 옮기는 블록(또는 그 안)에 있는지 */
+/** Is el inside a moved block (or one of them) */
 function inMovedRow(st, el) {
   for (let r = el.closest('.blk'); r; r = r.parentElement && r.parentElement.closest('.blk')) if (st.moved.has(r.dataset.id)) return true
   return false
@@ -195,30 +195,30 @@ function moveBlocksTo(ranges, t) {
   const moved = ranges.flatMap(([a, b]) => blocks.slice(a, b)), set = new Set(moved)
   const rest = blocks.filter((b) => !set.has(b))
   if (t.side || t.cols ? !rest.some((b) => b.id === (t.side || t.cols))
-    : t.indent === indentOf(moved[0]) && blockMoveOrder(rest, moved, t).every((b, i) => b === blocks[i])) { focusSink(); return } // 제자리
+    : t.indent === indentOf(moved[0]) && blockMoveOrder(rest, moved, t).every((b, i) => b === blocks[i])) { focusSink(); return } // No-op spot
   commit(() => placeBlocks(blocks, moved, rest, t))
   focusSink()
 }
-/** rest(옮기는 블록을 뺀 나머지) 사이 t의 자리에 moved를 끼운 순서 */
+/** Order with moved inserted at t's spot among rest (blocks minus the moved ones) */
 function blockMoveOrder(rest, moved, t) {
   const tailAt = !t.before && t.tail ? rest.findIndex((b) => b.id === t.tail) : -1
   let at = t.before ? rest.findIndex((b) => b.id === t.before) : tailAt >= 0 ? subtreeEnd(rest, tailAt) : rest.length
   if (at < 0) at = rest.length
   return [...rest.slice(0, at), ...moved, ...rest.slice(at)]
 }
-/** commit 안에서: moved를 t(blockDropAt의 자리)에 놓아 blocks(지금 페이지의 블록 배열)를 바꾼다. moved는 blocks에 없던 새 블록이어도 된다. */
+/** Inside a commit: place moved at t (a blockDropAt spot) to change blocks (the current page's block array). moved may be new blocks not in blocks. */
 function placeBlocks(blocks, moved, rest, t) {
   if (t.side || t.cols) return spliceNewColumn(blocks, moved, rest, t)
   const next = blockMoveOrder(rest, moved, t), delta = t.indent - indentOf(moved[0])
   const opener = t.after ? rest.find((b) => b.id === t.after) : null
   for (const m of moved) setIndent(m, indentOf(m) + delta)
   blocks.splice(0, blocks.length, ...next)
-  if (opener && isToggle(opener) && !opener.open && t.indent > indentOf(opener)) opener.open = true // 닫힌 토글 안으로 넣으면 펼친다
+  if (opener && isToggle(opener) && !opener.open && t.indent > indentOf(opener)) opener.open = true // Dropping into a closed toggle expands it
 }
 function moveBlocksToPage(ranges, pageId) {
   const target = pageById(pageId)
   if (!target) return
-  if (target.db) return moveBlocksToDb(ranges, { db: target.id }) // 데이터베이스: 블록마다 행으로(DB 잠금은 행을 막지 않는다)
+  if (target.db) return moveBlocksToDb(ranges, { db: target.id }) // Database: a row per block (a DB lock does not block rows)
   if (pageLocked() || pageLocked(target)) { toast(tt('This note is locked. Unlock it to move blocks')); return }
   const blocks = curPage().blocks
   const moved = ranges.flatMap(([a, b]) => blocks.slice(a, b)), set = new Set(moved), base = indentOf(moved[0])

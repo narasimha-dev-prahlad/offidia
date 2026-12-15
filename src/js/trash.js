@@ -1,4 +1,4 @@
-// ---- 휴지통 --------------------------------------------------------------------
+// ---- Trash --------------------------------------------------------------------
 const TRASH_DAYS_DEFAULT = 30
 let trashSweepAt = 0
 const trashDays = () => { const n = S.doc.trashDays; return Number.isFinite(n) && n >= 0 ? n : TRASH_DAYS_DEFAULT }
@@ -8,7 +8,7 @@ function setTrashDays(n) {
   quietTouch()
   return n
 }
-/** commit 안에서 부른다. 페이지와 그 아래(하위 페이지, DB, DB 행)를 통째로 휴지통에 넣고 항목을 돌려준다. */
+/** Called inside commit. Moves a page and everything under it (subpages, DBs, DB rows) wholly into the trash and returns the entry. */
 function trashPages(id) {
   const p = pageById(id)
   if (!p) return null
@@ -30,7 +30,7 @@ function trashToast(entries) {
   const what = entries.length > 1 ? tt('{n} rows', { n: entries.length }) : n ? tt('“{title}” and {n} more', { title: titleOf(first), n }) : `“${titleOf(first)}”`
   toastAction(tt('Moved {what} to trash', { what }), tt('Undo'), () => restoreTrash(entries.map((e) => e.id)))
 }
-/** 페이지 하나를 휴지통으로(묻지 않는다 — 되돌릴 수 있으므로). 보고 있던 페이지면 부모(없으면 시작 페이지)로 간다. */
+/** Move one page to the trash (no confirmation — it can be restored). If it is the open page, go to its parent (or the start page if none). */
 function trashPage(id) {
   const p = pageById(id)
   if (!p) return null
@@ -41,25 +41,25 @@ function trashPage(id) {
   trashToast([entry])
   return entry
 }
-/** DB 행 여러 개를 휴지통으로(행마다 항목 하나 — 따로 복원할 수 있게). commit은 한 번. */
+/** Move several DB rows to the trash (one entry per row — so each can be restored separately). One commit. */
 function trashRows(ids) {
   const entries = []
   dbCommit(() => { for (const id of ids) { const e = trashPages(id); if (e) entries.push(e) } })
   trashToast(entries)
   return entries
 }
-/** 원래 자리로 복원. 원래 부모가 없으면(지워졌거나 휴지통에 있으면) 최상위로. 실행 취소 한 번. */
+/** Restore to the original place. If the original parent is gone (deleted or in the trash), restore to the top level. One undo. */
 function restoreTrash(entryIds, { open = false } = {}) {
   const set = new Set(entryIds)
-  const entries = trashOf().filter((t) => set.has(t.id)) // 새것이 앞: 나중에 지운 것부터 되돌려야 형제 사이의 자리가 맞는다
+  const entries = trashOf().filter((t) => set.has(t.id)) // Newest first: restoring later-deleted entries first keeps sibling positions correct
   if (!entries.length) { toast(tt('This item was already restored or permanently deleted')); return false }
   if (!needEdit()) return false
   const viewing = entries.some((t) => t.pages.some((p) => p.id === S.pageId))
   let lost = 0
-  depHold = true // 돌아온 행은 지울 때의 날짜 그대로: 종속성 자동 이동으로 다른 행을 밀지 않는다
+  depHold = true // A restored row keeps its deletion-time date: dependency auto-move must not push other rows
   try { commit(() => {
     for (const entry of entries) {
-      const list = cloneJson(entry.pages), root = list[0] // 사본을 넣는다(휴지통 항목은 실행 취소 스냅샷이 들고 있다)
+      const list = cloneJson(entry.pages), root = list[0] // Insert a copy (the trash entry is held by the undo snapshot)
       const parent = entry.from && pageById(entry.from) ? entry.from : null
       if (entry.from && !parent) lost++
       root.parent = parent
@@ -82,25 +82,25 @@ function restoreTrash(entryIds, { open = false } = {}) {
   toast(lost ? tt('Restored {what}. Its original location no longer exists, so it was placed at the top level.', { what }) : tt('Restored {what}', { what }), 3500)
   return true
 }
-/** 휴지통 항목을 지운다(저장·실행 취소 처리는 부르는 쪽이). 딸린 댓글은 페이지와 함께, 자산과 버전 기록은 저장할 때 빠진다. */
+/** Delete a trash entry (saving/undo handling is the caller's). Attached comments go with the page; assets and version history are dropped at save time. */
 function dropTrashEntries(ids) {
   const set = new Set(ids)
   const gone = trashOf().filter((t) => set.has(t.id)), n = gone.length
   if (n) {
     setExtra('trash', trashOf().filter((t) => !set.has(t.id)))
-    purgeRelations(new Set(gone.flatMap((t) => t.pages.map((p) => p.id)))) // 이제 되살릴 수 없다: 그 행을 가리키던 관계 값을 치운다
+    purgeRelations(new Set(gone.flatMap((t) => t.pages.map((p) => p.id)))) // It can no longer be revived: clear relation values pointing at that row
     dbCacheClear()
   }
   return n
 }
-/** 영구 삭제(사용자가 고른 것). */
+/** Permanent deletion (the user's selection). */
 function purgeTrash(ids) {
   if (!needEdit()) return false
   commit(() => dropTrashEntries(ids), { render: false })
   if (!curPage()) go(S.doc.home, { replace: true }); else renderAll()
   return true
 }
-/** 기한이 지난 항목을 조용히 지운다. 지운 개수를 돌려준다(저장 예약은 부르는 쪽이). */
+/** Quietly delete expired entries. Returns the count deleted (saving is scheduled by the caller). */
 function autoPurgeTrash() {
   const days = trashDays()
   if (!days || !S.doc.trash) return 0
@@ -173,7 +173,7 @@ function openTrash() {
   paint()
   q.focus()
 }
-/** 휴지통에 있는 페이지를 주소로 열었을 때: 안내 띠 + 읽기 전용 본문 */
+/** When a trashed page is opened by URL: notice strip + read-only body */
 function renderTrashView(p) {
   const entry = trashEntryOf(p.id), edit = S.mode === 'edit'
   const root = entry.pages[0]
@@ -191,7 +191,7 @@ function renderTrashView(p) {
       h('div', { class: 'blocks' }, rows.map((r) => h('div', { class: 'blk', dataset: { type: 'page' } },
         h('div', { class: 'body' }, h('a', { class: 'plink', href: '#p/' + r.id }, h('span', null, pageIcon(r)), h('span', null, titleOf(r))))))))
   } else ui.page.append(roBlocks(p.blocks))
-  ui.blocks = h('div', { class: 'blocks', hidden: true }) // 편집 도구(손잡이·선택)가 건드릴 블록이 없게 빈 채로 둔다
+  ui.blocks = h('div', { class: 'blocks', hidden: true }) // Leave empty so editing tools (handles/selection) touch no blocks
   ui.page.append(ui.blocks)
   hideGutter()
 }

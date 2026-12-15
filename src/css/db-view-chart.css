@@ -1,5 +1,5 @@
-/* ---- 차트 · 양식 · 타임라인 보기 ---- */
-/* 차트 팔레트: 순서 고정(파랑 → 주황 → 청록 → 노랑 → 분홍 → 초록 → 보라 → 빨강). 다크는 같은 색상의 다크용 단계 */
+/* ---- Chart · form · timeline views ---- */
+/* Chart palette: fixed order (blue → orange → teal → yellow → pink → green → purple → red). Dark uses dark steps of the same hues */
 :root{--ch-1:#257de0;--ch-2:#f47230;--ch-3:#00b894;--ch-4:#f2a600;--ch-5:#ee7fac;--ch-6:#008a17;--ch-7:#6a4ce2;--ch-8:#ec4647}
 @media (prefers-color-scheme:dark){:root{--ch-1:#338ced;--ch-2:#e76624;--ch-3:#00a888;--ch-4:#d28e05;--ch-5:#e24d8b;--ch-6:#0aac23;--ch-7:#9887ef;--ch-8:#eb6263}}
 .dbpop .vpop .layouts{grid-template-columns:repeat(4,1fr)}
@@ -12,7 +12,7 @@
 .db .seg button:hover{background:var(--hover)}
 .db .seg button.on{background:var(--sel);color:var(--fg);font-weight:600}
 .db .sp{flex:1}
-/* 차트 */
+/* Chart */
 .db-chart{padding:8px 0}
 .ch-head{display:flex;align-items:center;gap:8px;padding:2px 0 8px}
 .ch-title{font-weight:600;font-size:14px;flex:1;min-width:0}

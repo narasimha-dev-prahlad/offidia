@@ -1,4 +1,4 @@
-/* 행을 옆 창·가운데 창으로 열기 */
+/* Opening a row in a side window · center window */
 .peek-split{flex:1;min-height:0;display:flex;position:relative}
 .peek-split>.peek-host{flex:1;min-width:0}
 .peek{display:flex;min-width:0;min-height:0}

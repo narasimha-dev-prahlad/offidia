@@ -1,5 +1,5 @@
-// ---- 여러 행 선택과 일괄 작업 ----------------------------------------------------------
-// 선택은 화면 상태다(문서에 넣지 않는다). 한 번에 한 DB의 행만 고른다.
+// ---- Selecting multiple rows and bulk actions ----------------------------------------------------------
+// Selection is screen state (not stored in the document). Only rows of one DB are selected at a time.
 const DBSEL = { db: '', lk: '', ids: new Set(), anchor: null }
 const ROW_EL = '.db-tr[data-row], .db-card[data-row], .db-gcard[data-row], .db-li[data-row], .ev[data-row], .tl-row[data-row]'
 let selBar = null, selBarSlot = null, selBarQueued = false
@@ -9,7 +9,7 @@ function animateRowCheck(check) {
   const animation = moPop(check)
   if (animation) animation.id = 'row-check'
 }
-/** 보기 본문을 그린 뒤: 표에는 체크박스 칸을 끼우고, 고른 행을 칠한다. */
+/** After drawing the view body: add a checkbox column to the table and paint the selected rows. */
 function decorateDbBody(body, dbp, view, edit) {
   if (edit && body.classList.contains('db-table')) {
     body.classList.add('selable')
@@ -38,7 +38,7 @@ function decorateDbBody(body, dbp, view, edit) {
       })
       tr.prepend(h('div', { class: 'db-gut db-ck' }, ck))
     }
-    for (const tr of body.querySelectorAll('.db-tr.db-calc')) tr.prepend(h('div', { class: 'db-gut db-ck' })) // 계산 줄도 같은 칸 수로
+    for (const tr of body.querySelectorAll('.db-tr.db-calc')) tr.prepend(h('div', { class: 'db-gut db-ck' })) // The totals row gets the same number of cells
   }
   paintRowSel(body, dbp.id)
   queueSelBar()
@@ -82,8 +82,8 @@ function clearRowSel() {
   paintAllRowSel()
   return true
 }
-const selRows = () => S.doc.pages.filter((p) => DBSEL.ids.has(p.id)) // 문서 순서
-/** 떠 있는 작업 막대: N개 선택됨 · 속성 편집 · 복제 · 삭제 · 선택 해제 */
+const selRows = () => S.doc.pages.filter((p) => DBSEL.ids.has(p.id)) // Document order
+/** Floating action bar: N selected . edit property . duplicate . delete . clear selection */
 function updateSelBar() {
   for (const id of [...DBSEL.ids]) if (!pageById(id)) DBSEL.ids.delete(id)
   const root = DBSEL.ids.size && S.mode === 'edit' && [...document.querySelectorAll(`.db[data-db="${CSS.escape(DBSEL.db)}"]`)]
@@ -126,7 +126,7 @@ function deleteSelRows() {
   const picked = selRows().filter((p) => p.id !== S.doc.home).map((p) => p.id)
   DBSEL.ids.clear(); DBSEL.anchor = null
   closePop()
-  trashRows(picked.reverse()) // 휴지통으로(알림의 "되돌리기"로 한꺼번에 복원). 뒤 행부터 넣어야 복원할 때 순서가 맞는다
+  trashRows(picked.reverse()) // To the trash (restored all at once by the notification's "Undo"). Insert from the last row so restore order matches.
 }
 function duplicateSelRows() {
   const srcs = selRows(), copies = []
@@ -136,7 +136,7 @@ function duplicateSelRows() {
     const picked = new Set(srcs.map((p) => p.id))
     for (const src of srcs) {
       const d = dbPageOf(src.parent)
-      if (d && subAncestors(d, src.id).some((id) => picked.has(id))) continue // 고른 상위 항목과 함께 복제된다
+      if (d && subAncestors(d, src.id).some((id) => picked.has(id))) continue // Duplicated together with the chosen parent item
       const id = dupRowTree(src.id)
       if (id) copies.push(id)
     }
@@ -144,7 +144,7 @@ function duplicateSelRows() {
   DBSEL.ids = new Set(copies); DBSEL.anchor = null
   paintAllRowSel()
 }
-/** 속성 일괄 편집: 속성을 고르고 → 값을 정하면 고른 행 전부에 적용(실행 취소 한 번) */
+/** Bulk property edit: pick a property, set a value, apply to every chosen row (one undo) */
 function openBulkEdit(anchor) {
   const dbp = dbPageOf(DBSEL.db)
   if (!dbp) return
@@ -194,7 +194,7 @@ function openBulkValue(propId, rect) {
     } else if (p.type === 'checkbox') {
       box.append(popBtn(tt('☑ Check'), () => apply((row, q) => setPropVal(row, q, true))), popBtn(tt('☐ Uncheck'), () => apply((row, q) => setPropVal(row, q, false))))
     } else if (p.type === 'date') {
-      // 시작만 넣으면 하루, 끝도 넣으면 기간('시작/끝'). 끝을 쓰려면 끝을 먼저 넣고 시작을 고른다(시작을 고르는 순간 적용된다)
+      // Start only = one day, start and end = a period ('start/end'). To write the end, enter the end first, then pick the start (applied the moment the start is picked)
       const inp = h('input', { type: 'date', class: 'dq', 'aria-label': tt('Date (start)') }), end = h('input', { type: 'date', class: 'dq dq-end', 'aria-label': tt('End date (optional)'), title: tt('End date (optional) — pick it first to set a date range') })
       const put = () => { if (inp.value) apply((row, q) => setPropVal(row, q, inp.value + (end.value && end.value > inp.value ? '/' + end.value : ''))) }
       inp.addEventListener('change', put)
@@ -206,13 +206,13 @@ function openBulkValue(propId, rect) {
     return box
   }, { focus: '.pq, .dq' })
 }
-/** 행(카드·목록 항목·일정) 클릭: 편집 모드에서 Ctrl/⌘/Shift+클릭은 선택, 아니면 열기 */
+/** Row (card, list item, event) click: Ctrl/Cmd/Shift+click selects in edit mode, else opens */
 function rowClick(e, rowId, el) {
   if (e.target.closest && e.target.closest('a,input')) return
   if (S.mode === 'edit' && (e.ctrlKey || e.metaKey || e.shiftKey)) { toggleRowSel(el, rowId, e.shiftKey); return }
   openRow(rowId, el)
 }
-/** 전역 키(다른 처리가 다 끝난 뒤): Esc — 행 선택 해제 → 열린 창 닫기, Delete — 고른 행 삭제. 처리했으면 true. */
+/** Global keys (after all other handling): Esc -- clear row selection -> close open pane, Delete -- delete chosen rows. true when handled. */
 function dbKeydown(e) {
   const t = e.target
   const typing = !!t && t !== sink && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || ''))

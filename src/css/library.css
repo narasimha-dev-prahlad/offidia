@@ -1,4 +1,4 @@
-/* ---- 라이브러리 (library.js): 사이드바 구획의 전체 목록 ---- */
+/* ---- Library (library.js): full list of sidebar sections ---- */
 .modal.xp.lib{height:min(640px,86vh)}
 .lib-tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);overflow-x:auto;flex:none}
 .lib-tabs button{flex:none;display:flex;align-items:baseline;gap:5px;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;background:none;padding:6px 10px 7px;font:inherit;font-size:13.5px;color:var(--muted);cursor:pointer;border-radius:6px 6px 0 0}

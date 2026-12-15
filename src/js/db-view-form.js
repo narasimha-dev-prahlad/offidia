@@ -1,5 +1,5 @@
-// ---- 양식 보기 ------------------------------------------------------------------------
-// 구성(편집) 모드: 질문으로 쓸 속성·순서·문구·설명·필수. 작성 모드: 값을 넣고 제출하면 행이 하나 추가된다.
+// ---- Form view ------------------------------------------------------------------------
+// Configure (edit) mode: properties, order, wording, descriptions and required flags used as questions. Fill (write) mode: entering values and submitting adds one row.
 function formCfg(dbp, view) {
   const f = isObj(view.form) ? view.form : {}
   const ok = (p) => p && editableProp(p)
@@ -16,7 +16,7 @@ function formEdit(dbId, viewId, fn, opts) {
   if (viewLocked(dbId, viewId)) return
   commit(() => { const d = dbPageOf(dbId), v = viewOf(dbId, viewId); if (!d || !v) return; const f = formCfg(d, v); fn(f, d); v.form = f }, opts)
 }
-/** 글자 입력: 바뀌면 바로 모델에 넣되 화면은 다시 그리지 않는다(다음 칸을 누르던 포커스가 사라지지 않게) */
+/** Text input: on change goes straight into the model without redrawing the screen (so focus is not lost when moving to the next cell) */
 function formText(input, dbId, viewId, cur, apply) {
   const run = () => { if (input.value !== cur()) formEdit(dbId, viewId, (f) => apply(f, input.value), { render: false }) }
   input.addEventListener('change', run)
@@ -24,7 +24,7 @@ function formText(input, dbId, viewId, cur, apply) {
   return input
 }
 const formDraftEmpty = (v) => v == null || v === false || (typeof v === 'string' && !v.trim()) || (Array.isArray(v) && !v.length)
-/** 속성 하나의 입력 위젯. vals[속성 id]에 초안 값을 둔다(옵션 id · 불 · 날짜 글자 · 그 밖은 입력한 글자). */
+/** Input widget for one property. Draft values live in vals[property id] (option id, boolean, date text, or the entered text). */
 function formWidget(p, vals, { disabled = false, onEnter = null } = {}) {
   const id = p.id
   const put = (v) => { if (formDraftEmpty(v)) delete vals[id]; else vals[id] = v }
@@ -49,7 +49,7 @@ function formWidget(p, vals, { disabled = false, onEnter = null } = {}) {
     ck.addEventListener('change', () => put(ck.checked))
     return h('label', { class: 'fm-ck' }, ck, ' ' + tt('Yes'))
   }
-  if (p.type === 'relation') { // 관계형: 대상 데이터베이스의 행을 여럿 고른다(초안 = 행 id 배열)
+  if (p.type === 'relation') { // Relation: pick several rows of the target database (draft = array of row ids)
     const t = dbPageOf(p.db), rows = t ? dbRows(t).slice(0, 300) : []
     const box = h('div', { class: 'fm-opts fm-rel', role: 'group' })
     const paintAll = () => { for (const b of box.children) { const on = (Array.isArray(vals[id]) ? vals[id] : []).includes(b.dataset.opt); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false') } }
@@ -64,7 +64,7 @@ function formWidget(p, vals, { disabled = false, onEnter = null } = {}) {
     paintAll()
     return box
   }
-  if (p.type === 'files') { // 파일: 올리거나(이 HTML 파일에 담는다) 링크로 추가(초안 = 파일 목록)
+  if (p.type === 'files') { // File: upload (embed in this HTML file) or add by link (draft = file list)
     const box = h('div', { class: 'fm-files' })
     const paint = () => {
       const cur = normFiles(vals[id])
@@ -84,7 +84,7 @@ function formWidget(p, vals, { disabled = false, onEnter = null } = {}) {
     paint()
     return box
   }
-  if (p.type === 'date') { // 날짜: 시작, 그리고 (＋ 끝 날짜를 누르면) 끝 — 끝을 넣으면 기간 '시작/끝'
+  if (p.type === 'date') { // Date: start, and end (press the end date) -- entering the end makes a period 'start/end'
     const r = dateRange(vals[id]) || { start: '', end: '' }
     const a = h('input', { class: 'fm-in', type: 'date', disabled, value: datePart(r.start), 'aria-label': tt('Date') })
     const b = h('input', { class: 'fm-in fm-end', type: 'date', disabled, value: datePart(r.end), 'aria-label': tt('End date') })
@@ -104,7 +104,7 @@ function formWidget(p, vals, { disabled = false, onEnter = null } = {}) {
   input.addEventListener('keydown', (e) => { if (e.isComposing || e.keyCode === 229) return; if (e.key === 'Enter' && onEnter) { e.preventDefault(); onEnter() } })
   return input
 }
-/** 초안 값 → 속성 값. 반환 { v } 또는 { err } */
+/** Draft value -> property value. Returns { v } or { err } */
 function formValue(p, draft) {
   if (formDraftEmpty(draft)) return { v: null }
   if (hasOptions(p) || p.type === 'checkbox') return { v: draft }
@@ -133,17 +133,17 @@ function submitForm(dbId, viewId) {
   if (Object.keys(errs).length) { refreshForm(dbId); const bad = document.querySelector('.fm-full .fm-field.err, ' + dbRootSel(dbId, viewId) + ' .fm-field.err'); if (bad) { bad.scrollIntoView({ block: 'center' }); const i = bad.querySelector('input,button'); if (i) i.focus({ preventScroll: true }) } return }
   const row = newRowPage(dbId)
   st.vals = {}; st.done = true; st.last = row.id
-  commit(() => { const d = dbPageOf(dbId); for (const [pid, v] of out) setPropVal(row, propById(d, pid), v); templateForNewRow(d, row, null); insertRowPage(dbId, row); autoOnAdd(dbId, row) }) // 기본 템플릿: 답하지 않은 속성과 본문만 채운다
+  commit(() => { const d = dbPageOf(dbId); for (const [pid, v] of out) setPropVal(row, propById(d, pid), v); templateForNewRow(d, row, null); insertRowPage(dbId, row); autoOnAdd(dbId, row) }) // Default template: fill only unanswered properties and the body
   refreshForm(dbId, true)
   toast(tt('Submitted — a row was added'))
 }
-/** 전체 화면 작성 창이 열려 있으면 그것도 다시 그린다. pageDone: 페이지 쪽은 이미 다시 그려졌다 */
+/** Redraw the full-screen fill window too when it is open. pageDone: the page side was already redrawn */
 function refreshForm(dbId, pageDone = false) {
   if (!pageDone) refreshDb(dbId, true)
   if (VX.full && VX.full.dbId === dbId) renderFormFull()
 }
 function focusForm(root) { const i = root && root.querySelector('.fm-field input:not([disabled]), .fm-field button:not([disabled])'); if (i) i.focus({ preventScroll: true }) }
-/** 작성 화면(페이지 안 · 전체 화면 공용) */
+/** Fill screen (shared by in-page and full-screen) */
 function formFill(dbp, view, { full = false } = {}) {
   const dbId = dbp.id, viewId = view.id, st = formState(dbId, viewId), f = formCfg(dbp, view), can = S.mode === 'edit'
   const card = h('div', { class: 'fm-card fill' })
@@ -246,7 +246,7 @@ function onFormGrip(e, dbId, viewId, propId, el) {
 }
 function formView(dbp, view, rows, edit) {
   const body = h('div', { class: 'db-body db-form' })
-  if (viewLocked(dbp.id, view.id)) edit = false // 잠김: 양식 구성은 막고 작성만
+  if (viewLocked(dbp.id, view.id)) edit = false // Locked: configuring the form is blocked, filling only
   const st = formState(dbp.id, view.id), mode = edit ? st.mode : 'fill'
   const setMode = (m) => { st.mode = m; st.done = false; st.errs = {}; refreshDb(dbp.id, true) }
   body.append(h('div', { class: 'fm-bar' },
@@ -264,7 +264,7 @@ function openFormFull(dbId, viewId) {
   const st = formState(dbId, viewId)
   st.done = false
   const el = h('div', { class: 'fm-full', role: 'dialog', 'aria-modal': 'true', 'aria-label': tt('Fill out form'), tabindex: '-1' })
-  // 포커스가 창 밖(본문)에 있어도 Esc로 닫히게 문서에서 먼저 받는다
+  // Routed through the document first so Esc still closes when focus is outside the pane (in the body)
   const onKey = (e) => { if (e.key === 'Escape' && !e.defaultPrevented && !pop && !menu && !$('.modal-back')) { e.preventDefault(); e.stopPropagation(); closeFormFull() } }
   document.addEventListener('keydown', onKey, true)
   VX.full = { dbId, viewId, el, onKey }

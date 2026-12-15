@@ -1,4 +1,4 @@
-/* 하위 항목 · 종속성 */
+/* Sub-items · dependencies */
 .db-sub-ind{display:inline-block;flex:none;height:1px;vertical-align:middle}
 .db-sub-tg{display:inline-block;border:0;background:none;color:var(--faint);border-radius:4px;width:20px;height:20px;padding:0;margin-right:2px;font-size:12px;line-height:20px;flex:none;vertical-align:middle;text-align:center}
 button.db-sub-tg{cursor:pointer}

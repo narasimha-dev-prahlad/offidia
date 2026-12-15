@@ -1,4 +1,4 @@
-/* 왼쪽 손잡이: 마우스가 있는 줄을 따라다니는 하나의 요소 */
+/* Left handle: a single element that follows the line the mouse is on */
 .gutter{position:absolute;z-index:6;display:flex;height:24px;user-select:none}
 .gutter .g-add,.gutter .g-handle{width:22px;height:24px;border:0;background:none;padding:0;border-radius:4px;color:var(--faint);display:grid;place-items:center;cursor:pointer;line-height:1}
 .gutter .g-add{font-size:18px;font-weight:300}

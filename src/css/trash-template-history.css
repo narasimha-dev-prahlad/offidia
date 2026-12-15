@@ -1,4 +1,4 @@
-/* ---- 휴지통 · 페이지 템플릿 · 버전 기록 ---- */
+/* ---- Trash · page templates · version history ---- */
 .toast .toast-act{margin-left:14px;border:0;background:none;color:#8ec5ff;font:inherit;font-weight:600;cursor:pointer;padding:0}
 .toast .toast-act:hover{text-decoration:underline}
 .modal.xp{width:min(720px,100%);max-width:calc(100% - 40px);max-height:86vh;display:flex;flex-direction:column;padding:18px 20px 16px}

@@ -1,22 +1,22 @@
-// ---- 블록 선택 ---------------------------------------------------------------
-// BS.ids: 고른 블록(화면 순서). 블록을 고르면 그 자식(더 깊이 들여쓴 뒤따르는 블록)도 함께 고른 것으로 친다.
-// 고르는 동안에는 보이지 않는 textarea(sink)가 포커스를 갖고, 키와 복사·잘라내기·붙여넣기를 거기서 받는다.
+// ---- Block selection ---------------------------------------------------------------
+// BS.ids: selected blocks (screen order). Selecting a block also counts its children (following blocks indented deeper) as selected.
+// While selecting, an invisible textarea (sink) holds focus and receives keys and copy·cut·paste there.
 const BS = { ids: [], anchor: null, focus: null }
 let sink = null
-/** 선택이 덮는 모델 구간 [시작, 끝) 목록. 맞닿은 구간은 합친다. */
+/** List of model ranges [start, end) covered by the selection. Adjacent ranges are merged. */
 function selRanges() {
   const p = curPage()
   if (!p || !BS.ids.length) return []
   const out = []
   for (const i of BS.ids.map((id) => blockIndex(id, p)).filter((i) => i >= 0).sort((a, b) => a - b)) {
     const last = out[out.length - 1]
-    if (last && i < last[1]) continue // 앞 블록의 자식
+    if (last && i < last[1]) continue // Child of the preceding block
     const end = subtreeEnd(p.blocks, i)
     if (last && i === last[1]) last[1] = end; else out.push([i, end])
   }
   return out
 }
-/** 고른 블록 가운데 다른 고른 블록의 자식이 아닌 것: 전환·색·들여쓰기의 대상. */
+/** Among selected blocks, those that are not a child of another selected block: targets for turn-into·color·indent. */
 function selHeads() {
   const p = curPage()
   if (!p) return []
@@ -77,7 +77,7 @@ function selectBlocks(ids, { anchor, focus, keepFocus = false, scroll = true } =
   if (!keepFocus) focusSink()
   if (scroll) { const row = rowEl(BS.focus); if (row) row.scrollIntoView({ block: 'nearest' }) }
 }
-/** 화면에 보이는 a부터 b까지를 고른다. */
+/** Select from a to b as visible on screen. */
 function selectRange(a, b, opts = {}) {
   const rows = blockRows(), i = rows.findIndex((r) => r.dataset.id === a), j = rows.findIndex((r) => r.dataset.id === b)
   if (i < 0 || j < 0) return
@@ -94,7 +94,7 @@ function clearBlockSel() {
 function blockSelKeydown(e) {
   if (!BS.ids.length || S.mode !== 'edit' || e.isComposing || e.keyCode === 229) return false
   const k = e.key, mod = (e.ctrlKey || e.metaKey) && !e.altKey, low = k.length === 1 ? k.toLowerCase() : k
-  const ro = pageLocked() // 잠긴 페이지: 고르기·복사·이동만 되고, 블록을 바꾸는 키는 삼킨다
+  const ro = pageLocked() // Locked page: only selection·copy·move work; keys that change blocks are swallowed
   if ((e.ctrlKey || e.metaKey) && e.altKey && /^Digit\d$/.test(e.code)) {
     e.preventDefault()
     const t = TURN_KEYS[e.code.slice(5)]
@@ -102,7 +102,7 @@ function blockSelKeydown(e) {
     return true
   }
   if (mod) {
-    if (low === 'c' || low === 'x' || low === 'v') return true // 기본 동작 → sink의 copy/cut/paste 이벤트
+    if (low === 'c' || low === 'x' || low === 'v') return true // Default behavior → the sink's copy/cut/paste events
     if (low === 'a') { e.preventDefault(); selectAllBlocks(); return true }
     if (low === 'd') { e.preventDefault(); if (!ro) duplicateSelection(); return true }
     if (e.shiftKey && low === 'm') { e.preventDefault(); cmOpenForBlock(selHeads()[0]); return true }
@@ -138,7 +138,7 @@ function blockSelKeydown(e) {
       return true
     }
   }
-  if (k.length === 1 && !e.altKey) { e.preventDefault(); return true } // 글자 입력은 무시
+  if (k.length === 1 && !e.altKey) { e.preventDefault(); return true } // Ignore text input
   return false
 }
 function deleteSelection() {
@@ -149,7 +149,7 @@ function deleteSelection() {
   const prev = fi > 0 ? rows[fi - 1].dataset.id : null
   const blocks = curPage().blocks
   commit(() => {
-    BS.ids = [] // 실행 취소 지점에는 고른 블록이 남아야 한다(되돌리면 다시 골라진다)
+    BS.ids = [] // Selected blocks must remain at the undo checkpoint (undoing reselects them)
     for (const [a, b] of ranges.slice().reverse()) blocks.splice(a, b - a)
     if (!blocks.length) blocks.push(newBlock('p'))
   })
@@ -178,7 +178,7 @@ function moveSelection(dir) {
   const ranges = selRanges()
   if (ranges.length === 1) moveChunk(ranges[0][0], ranges[0][1], dir)
 }
-/** 블록을 클립보드에: offidia끼리는 JSON 그대로(이미지 포함), 다른 앱에는 HTML과 Markdown. */
+/** Blocks to the clipboard: between offidia apps, JSON as-is (images included); to other apps, HTML and Markdown. */
 function writeClipboard(dt, list) {
   if (!list.length) return
   const assets = {}, pages = {}
@@ -209,18 +209,18 @@ function pasteIntoSelection(dt) {
   afterPasteImages(list)
 }
 
-// ---- 마우스로 고르기: Shift+클릭, 글자를 다른 블록까지 끌기, 빈 곳에서 끌기(사각형) ------------
+// ---- Selecting with the mouse: Shift+click, dragging text to another block, dragging from empty space (rectangle) ------------
 function onScrollerMouseDown(e) {
   if (S.mode !== 'edit' || e.button !== 0 || BD) return
   if (pageLocked()) return
   const t = e.target, sc = ui.scroller
   if (ui.gutter.contains(t)) {
-    // 노션처럼 줄 바로 왼쪽에서 끌기 시작해도 사각형 선택이 되게: ＋에서 끌면 사각형, 그냥 떼면 ＋ 클릭.
-    // (⋮⋮에서 끌면 블록 옮기기 — onHandleDown)
+    // So that starting a drag just left of a line still makes a rectangle selection, like Notion: dragging from ＋ makes a rectangle, releasing plainly is a ＋ click.
+    // (Dragging from ⋮⋮ moves the block — onHandleDown)
     if (t.closest('.g-add')) startRubber(e)
     return
   }
-  if (t === sc && e.clientX > sc.getBoundingClientRect().left + sc.clientWidth) return // 스크롤 막대
+  if (t === sc && e.clientX > sc.getBoundingClientRect().left + sc.clientWidth) return // Scroll bar
   const toggleId = blockToggleClickId(e)
   if (toggleId) {
     e.preventDefault()
@@ -243,7 +243,7 @@ function onScrollerMouseDown(e) {
   if (t.closest('.db,.db-props')) { if (BS.ids.length) clearBlockSel(); return }
   if (rubberOk(t)) startRubber(e)
 }
-/** 사각형 선택을 시작해도 되는 빈 곳: 스크롤 영역 안에서 글·버튼·링크·체크박스·이미지가 아닌 곳. */
+/** Empty space where a rectangle selection may start: inside the scroll area, somewhere that is not text·button·link·checkbox·image. */
 function blockToggleClickId(e) {
   const mac = /Mac/i.test(navigator.platform)
   const toggle = e.shiftKey && !e.ctrlKey && (mac ? e.metaKey && !e.altKey : e.altKey && !e.metaKey)
@@ -252,7 +252,7 @@ function blockToggleClickId(e) {
 }
 const NO_RUBBER = 'input,button,a,select,textarea,summary,[contenteditable],figure,img,.c-icon,.lang,.page-icon,.add-hint,.db,.db-props,.backlinks,[data-norubber]'
 function rubberOk(t) { return t.nodeType === 1 && ui.scroller.contains(t) && !t.closest(NO_RUBBER) }
-/** 블록 안에서 시작한 글자 선택이 다른 블록에 닿으면 블록 선택으로 바꾼다(편집 영역은 블록마다 따로라서). */
+/** If a text selection started inside a block touches another block, switch to block selection (each block has its own edit area). */
 function watchTextDrag(id) {
   let active = false, lastY = 0, lastX = null
   const update = () => {
@@ -285,9 +285,9 @@ function watchTextDrag(id) {
   window.addEventListener('mousemove', move)
   window.addEventListener('mouseup', stop)
 }
-/** 빈 곳에서 끌면 사각형이 닿는 줄을 고른다. 끌지 않고 떼면 선택을 푼다. */
+/** Dragging from empty space selects the lines the rectangle touches. Releasing without dragging clears the selection. */
 function startRubber(e) {
-  e.preventDefault() // 글자 선택이 시작되지 않게(편집 중인 블록의 포커스도 그대로 둔다)
+  e.preventDefault() // So text selection does not start (the editing block's focus is also kept)
   const sc = ui.scroller, x0 = e.clientX, y0 = e.clientY - sc.getBoundingClientRect().top + sc.scrollTop
   const had = BS.ids.length > 0
   let x = x0, y = e.clientY, box = null
@@ -302,7 +302,7 @@ function startRubber(e) {
         const rr = row.getBoundingClientRect()
         if (!(rr.bottom >= top && rr.top <= bottom) || (inCol && !(rr.right >= left && rr.left <= right))) continue
         const boxes = rowBoxes(row)
-        // 다단: 사각형이 통째로 덮으면 다단 자체를, 일부만 닿으면 닿은 열 안의 줄을 고른다
+        // Multi-column: if the rectangle covers it whole, select the multi-column itself; if only part touches, select the lines in the touched column
         if (boxes.length && !(top <= rr.top && bottom >= rr.bottom)) boxes.forEach((c) => scan(c, true))
         else ids.push(row.dataset.id)
       }
@@ -332,7 +332,7 @@ function startRubber(e) {
     box.remove()
     document.body.classList.remove('sel-dragging')
     if (BS.ids.length) focusSink()
-    // 끌기를 끝낸 뒤 따라오는 click이 "빈 곳 클릭 → 새 블록"으로 처리되지 않게 한 번 삼킨다
+    // Swallow the click that follows the end of a drag once, so it is not handled as "빈 곳 클릭 → 새 블록"
     const swallow = (ev) => { ev.stopPropagation(); ev.preventDefault() }
     window.addEventListener('click', swallow, true)
     setTimeout(() => window.removeEventListener('click', swallow, true), 0)
@@ -340,8 +340,8 @@ function startRubber(e) {
   window.addEventListener('mousemove', move)
   window.addEventListener('mouseup', up)
 }
-// 끄는 동안 마우스가 스크롤 영역 위·아래 끝에 가까우면 저절로 스크롤한다
-// sc: 끌기가 시작된 쪽의 스크롤 영역(옆 창이 열려 있을 때 뒤 화면에서 끌면 뒤 화면). 없으면 편집 영역.
+// While dragging, if the mouse nears the top/bottom edge of the scroll area, it auto-scrolls
+// sc: the scroll area on the side where the drag started (if a side window is open and you drag from the back screen, the back screen). If none, the edit area.
 const AS = { v: 0, raf: 0, cb: null, sc: null }
 function autoScrollAt(y, cb, sc = null) {
   AS.sc = sc && sc.isConnected ? sc : ui.scroller

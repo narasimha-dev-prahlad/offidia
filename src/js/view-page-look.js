@@ -1,9 +1,9 @@
-// ---- 페이지 모양: 커버 · 글꼴 · 작은 텍스트 · 전체 너비 · 잠금 · 단어 수 ------------------------
-// 모델(페이지 필드, 모두 선택이고 꺼져 있으면 저장하지 않는다)
-//  - cover: 'preset:이름'(기본 제공) | 'asset:키'(파일에 담긴 이미지) | 'https://…'(링크) · coverPos: 세로 위치 0~100(기본 50)
+// ---- Page look: cover · font · small text · full width · lock · word count ------------------------
+// Model (page fields, all optional; not stored when off)
+//  - cover: 'preset:name' (built-in) | 'asset:key' (image in file) | 'https://…' (link) · coverPos: vertical position 0~100 (default 50)
 //  - font: 'serif' | 'mono' · smallText · fullWidth · locked: true
-//  - 페이지 사용자 지정: backlinks: 'open'(펼쳐 두기) | 'off'(숨기기) — 없으면 접어 둔 단추, discussion: 'off' — 페이지 맨 위 댓글 칸 숨기기
-//  - icon: 이모지 또는 이미지('asset:키' | 'https://…'). 이미지 아이콘은 iconNode()가 <img>로 그린다.
+//  - Per-page customization: backlinks: 'open' (expanded) | 'off' (hidden) — absent means a collapsed button; discussion: 'off' — hide the comments area at the top of the page
+//  - icon: emoji or image ('asset:key' | 'https://…'). iconNode() draws image icons as <img>.
 const PAGE_FONTS = [['', tt('Default'), ''], ['serif', tt('Serif'), 'Georgia,"Noto Serif KR","Nanum Myeongjo",Batang,serif'], ['mono', tt('Mono'), 'var(--mono)']]
 const COVER_PRESETS = {
   red: '#e16259', orange: '#f0a35e', yellow: '#f5d76e', green: '#6fbf9a', blue: '#5b9bd5', purple: '#9a7fd1', pink: '#e58fb5', gray: '#9b9a97',
@@ -26,9 +26,9 @@ function normalizePageLook(page) {
   if (page.discussion !== 'off') delete page.discussion
 }
 const pageLocked = (p = curPage()) => !!(p && (p.locked || trashedPage(p.id) === p))
-/** 데이터베이스 잠금: 행(값)은 고칠 수 있고 보기·속성 구조만 막는다. */
+/** Database lock: rows (values) stay editable; only view/property structure is blocked. */
 const dbLocked = (dbId) => pageLocked(pageById(dbId))
-/** 보기 구조 잠금: DB가 잠겼거나, 이 보기가 잠긴 페이지에 놓인 링크된 보기일 때(그 보기 설정은 그 페이지의 블록에 저장된다) */
+/** View-structure lock: when the DB is locked, or this view is a linked view on a locked page (its settings live in that page's block) */
 function viewLocked(dbId, viewId) {
   if (dbLocked(dbId)) return true
   if (!viewId) return false
@@ -51,7 +51,7 @@ function setPageLook(id, key, val) {
   commit(() => { const q = pageById(id); if (!q) return; if (val) q[key] = val; else delete q[key] })
 }
 
-// 아이콘: 이모지는 Twemoji 그림(emojiNode — 묶음에 없으면 글자 그대로), 이미지는 <img>, 'icon:이름:색'은 Lucide 선 아이콘(page-icons.js)
+// Icons: emoji use Twemoji images (emojiNode — literal text if not in the pack), images use <img>, 'icon:name:color' is a Lucide line icon (page-icons.js)
 const isIconImg = (s) => /^(asset:|data:image\/|https?:)/i.test(str(s))
 function iconNode(icon) {
   if (isPageIcon(icon)) return pageIconNode(icon)
@@ -59,12 +59,12 @@ function iconNode(icon) {
   const src = safeSrc(resolveSrc(icon))
   return src ? h('img', { class: 'icon-img', src, alt: '', draggable: 'false', referrerpolicy: 'no-referrer' }) : '🖼'
 }
-/** 글자만 쓸 수 있는 곳(Markdown, 복사한 텍스트)용: 이미지 · 선 아이콘이면 fallback */
+/** For text-only places (Markdown, copied text): fallback for images/line icons */
 const iconText = (icon, fallback = '') => (isIconImg(icon) || isPageIcon(icon) ? fallback : icon || fallback)
 function setMentionIcon(a, p) {
-  let icon = p ? p.icon || defaultPageIcon(p) : '' // 아이콘을 고르지 않았으면 기본 선 아이콘
+  let icon = p ? p.icon || defaultPageIcon(p) : '' // Default line icon if no icon was chosen
   const img = p && isIconImg(icon) ? safeSrc(resolveSrc(icon)) : ''
-  if (p && isIconImg(icon) && !img) icon = defaultPageIcon(p) // 그릴 수 없는 이미지 주소
+  if (p && isIconImg(icon) && !img) icon = defaultPageIcon(p) // Undrawable image URL
   const line = p && isPageIcon(icon)
   a.dataset.icon = !p ? '⚠️' : img || line ? '' : icon
   a.classList.toggle('img-icon', !!img)
@@ -73,7 +73,7 @@ function setMentionIcon(a, p) {
   if (img) a.style.setProperty('--mi', `url("${img.replace(/["\\\s]/g, (c) => encodeURIComponent(c))}")`)
   else if (!mentionEmoji(a, a.dataset.icon)) a.style.removeProperty('--mi')
 }
-/** 아이콘으로 올린 이미지는 가운데를 정사각형으로 잘라 작게 줄여 담는다. */
+/** An uploaded icon image is center-cropped to a square, shrunk, and stored. */
 async function iconToAsset(file) {
   let data = await readAsDataURL(file)
   if (/^image\/(png|jpeg|webp)$/.test(file.type)) {
@@ -87,21 +87,21 @@ async function iconToAsset(file) {
       c.getContext('2d').drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, out, out)
       const small = c.toDataURL('image/webp', 0.9)
       if (small.length < data.length || side !== Math.max(img.naturalWidth, img.naturalHeight)) data = small
-    } catch { /* 읽을 수 없는 그림은 원본 그대로 */ }
+    } catch { /* unreadable image: keep the original */ }
   }
   const key = 'img-' + cyrb53(data).toString(36)
   S.doc.assets[key] = data
   return 'asset:' + key
 }
 let favBase = null
-/** 브라우저 탭 아이콘: 지금 페이지의 아이콘, 없으면 문서 아이콘, 둘 다 없으면 앱 로고. 실행 중인 화면만 바꾸며 파일에는 쓰이지 않는다. */
+/** Browser tab icon: the current page's icon, else the document icon, else the app logo. Only changes the live screen; never written to the file. */
 function updateFavicon(p) {
   const link = document.querySelector('link[rel="icon"]')
   if (!link) return
   if (favBase == null) favBase = link.getAttribute('href') || ''
   let href = favBase
   const icon = (p && p.icon) || str(S.doc.icon)
-  if (isPageIcon(icon)) href = pageIconUrl(icon, pageIconHex(icon, matchMedia('(prefers-color-scheme: dark)').matches)) || favBase // 아직 못 풀었으면 다 풀린 뒤 다시
+  if (isPageIcon(icon)) href = pageIconUrl(icon, pageIconHex(icon, matchMedia('(prefers-color-scheme: dark)').matches)) || favBase // If not yet decompressed, retry once decompression finishes
   else if (icon) {
     href = isIconImg(icon) ? safeSrc(resolveSrc(icon)) || favBase
       : emojiSrc(icon) || 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y=".9em" font-size="90">${escapeHtml(icon)}</text></svg>`)
@@ -110,11 +110,11 @@ function updateFavicon(p) {
 }
 
 let selSnap = null
-let relockId = null // 잠김 표시로 잠금을 푼 페이지: 다른 페이지로 갈 때까지 "다시 잠금"을 남긴다
+let relockId = null // Page unlocked via the lock indicator: keep "다시 잠금" until moving to another page
 function initPageLook() {
   if (ui.lockBadge) return
   ui.lockBadge = h('button', { class: 'lock-badge', hidden: true, onclick: () => {
-    const p = pageById(S.pageId) // 휴지통의 페이지는 잠그거나 풀 수 없다
+    const p = pageById(S.pageId) // A trashed page cannot be locked or unlocked
     if (!p) return
     if (S.mode !== 'edit') { toast(p.locked ? tt('You can unlock this in edit mode') : tt('You can lock it in edit mode')); return }
     if (p.locked) {
@@ -129,10 +129,10 @@ function initPageLook() {
   ui.status.before(ui.lockBadge)
   ui.cover = h('figure', { class: 'page-cover', hidden: true })
   ui.page.before(ui.cover)
-  // ⋯ 메뉴를 누르는 순간 선택이 풀리므로(블록 선택), 단어 수에 쓸 선택 영역을 미리 잡아 둔다
+  // Pressing the ⋯ menu clears the selection (block selection), so capture the selection for word count in advance
   document.addEventListener('mousedown', (e) => { if (e.target.closest && e.target.closest('.topbar')) selSnap = { at: Date.now(), sel: grabSelection() } }, true)
 }
-/** renderPage가 부른다: 글꼴·너비 클래스, 커버, 잠김 표시("커버 추가"는 ⋯ 메뉴 — view-page.js pageToolItems) */
+/** Called by renderPage: font/width classes, cover, lock indicator ("커버 추가" is in the ⋯ menu — view-page.js pageToolItems) */
 function applyPageLook(p, edit) {
   initPageLook()
   const cl = ui.page.classList
@@ -151,17 +151,17 @@ function applyPageLook(p, edit) {
   ui.lockBadge.replaceChildren(...(relock ? withIcon('lock-open', tt('Lock again')) : withIcon('lock', p.db ? tt('Database locked') : tt('Locked'))))
 }
 
-// 커버
+// Cover
 const coverCss = (cover) => (str(cover).startsWith('preset:') && COVER_PRESETS[cover.slice(7)]) || ''
 const coverPosOf = (p) => (Number.isFinite(p.coverPos) ? p.coverPos : 50)
 function randomCover() {
   const names = Object.keys(COVER_PRESETS).filter((k) => !COVER_SOLIDS.includes(k))
   return 'preset:' + names[Math.floor(Math.random() * names.length)]
 }
-// 커버 연출: 같은 페이지에서 커버가 생기면 높이 0에서 펼쳐지고(아래 글은 따라 내려간다), 지우면 접혀 올라간 뒤 숨는다.
-// 다른 커버로 바꾸면 새 커버가 번지듯 들어온다. 움직임 줄이기에서는 곧바로 바뀐다.
-const COVER_SEEN = new WeakMap() // 커버 자리 → 지난번에 그린 { doc, id, cover } (문서를 새로 불러오면 연출하지 않는다)
-const COVER_ANIM = new WeakMap() // 커버 자리 → 움직이는 중인 애니메이션
+// Cover animation: on the same page, a new cover unfolds from height 0 (text below slides down), and removing it folds up then hides.
+// Switching covers fades the new one in. With reduced motion it changes immediately.
+const COVER_SEEN = new WeakMap() // Cover slot → last drawn { doc, id, cover } (no animation after reloading the document)
+const COVER_ANIM = new WeakMap() // Cover slot → in-progress animation
 function coverStop(el) {
   const run = COVER_ANIM.get(el)
   if (!run) return
@@ -201,8 +201,8 @@ function renderCover(p, edit) {
   const was = COVER_SEEN.get(el), cover = p.cover || ''
   COVER_SEEN.set(el, { doc: S.doc, id: p.id, cover })
   const samePage = !!was && was.doc === S.doc && was.id === p.id, changed = !samePage || was.cover !== cover
-  if (!changed && !cover && COVER_ANIM.has(el)) return // 접는 중에 다시 그림: 끝까지 접게 둔다
-  if (changed) coverStop(el) // 그대로면 펼치는 중인 움직임은 이어 간다(안의 그림만 새로 그린다)
+  if (!changed && !cover && COVER_ANIM.has(el)) return // Redrawing while folding: let it fold to the end
+  if (changed) coverStop(el) // If unchanged, continue the unfolding animation (only redraw the image inside)
   const motion = samePage && changed && moOn()
   if (motion && !cover && !el.hidden) { coverFold(el); return }
   el.className = 'page-cover'
@@ -233,7 +233,7 @@ function renderCover(p, edit) {
     img && h('button', { onclick: startMove }, tt('Reposition')),
     h('button', { onclick: () => setCover(p.id, '') }, tt('Remove')),
   ].filter(Boolean))
-  // 위치 조정: 세로로 끌어 맞춘 뒤 "위치 저장"
+  // Position adjustment: drag vertically to fit, then "위치 저장"
   const startMove = () => {
     if (!img) return
     closeMenu()
@@ -245,7 +245,7 @@ function renderCover(p, edit) {
       if (e.button !== 0 || e.target.closest('.cover-tools')) return
       e.preventDefault()
       const y0 = e.clientY, p0 = cur
-      const over = el.clientWidth * img.naturalHeight / (img.naturalWidth || 1) - el.clientHeight // 가려진 세로 길이
+      const over = el.clientWidth * img.naturalHeight / (img.naturalWidth || 1) - el.clientHeight // Hidden vertical length
       const move = (ev) => {
         if (over <= 0) return
         cur = Math.max(0, Math.min(100, p0 - (ev.clientY - y0) / over * 100))
@@ -277,9 +277,9 @@ function setCover(pageId, v) {
     q.cover = v
   })
 }
-/** 탭이 있는 작은 고르기 창(아이콘·커버 공용). tabs: [{label, build() → Node, focus?: 선택자}], start: 처음 보일 탭 번호 */
+/** Small tabbed picker window (shared by icons/covers). tabs: [{label, build() → Node, focus?: selector}], start: first visible tab index */
 function openPicker(anchor, tabs, { onRemove = null, start = 0 } = {}) {
-  if (popRepress(anchor.getBoundingClientRect())) { closeMenu(); return } // 여는 단추를 다시 눌렀다: 닫기만(ui-menu.js)
+  if (popRepress(anchor.getBoundingClientRect())) { closeMenu(); return } // Pressed the opening button again: just close (ui-menu.js)
   closeMenu()
   const body = h('div', { class: 'ep-body' })
   const btns = tabs.map((t) => h('button', { class: 'ep-tab', onclick: () => show(t) }, t.label))
@@ -298,11 +298,11 @@ function openPicker(anchor, tabs, { onRemove = null, start = 0 } = {}) {
   const first = tabs[start] || tabs[0]
   show(first)
   placePopup(el, rect)
-  // 다시 배치하며 body에 옮겨 붙이면 초점이 풀리므로 첫 탭의 입력 칸에 다시 준다
+  // Repositioning moves it into body and drops focus, so refocus the first tab's input
   const f0 = first.focus && body.querySelector(first.focus)
   if (f0) f0.focus({ preventScroll: true })
 }
-/** 이미지 주소 입력 줄. http(s) 주소만 받는다. */
+/** Image URL input row. Only http(s) URLs are accepted. */
 function urlRow(placeholder, onUrl) {
   const input = h('input', { type: 'text', placeholder, spellcheck: 'false' })
   const go_ = () => {
@@ -327,7 +327,7 @@ function openCoverPicker(anchor, pageId) {
       h('small', null, tt("Linked images aren't stored in this file. They only show when you're online."))) },
   ], { onRemove: pageById(pageId) && pageById(pageId).cover ? () => setCover(pageId, '') : null })
 }
-/** 갤러리 보기 카드: 행 페이지에 커버가 있으면 미리보기로 쓴다. */
+/** Gallery view card: use the row page's cover as the preview if present. */
 function applyCoverPreview(prev, row) {
   if (!row.cover) return
   const css = coverCss(row.cover)
@@ -388,7 +388,7 @@ function viewerZoomControl() {
     svgIcon('search', 'viewer-zoom-icon'), h('label', { for: slider.id }, tt('Viewer zoom')), slider, output)
 }
 
-// ⋯ 메뉴: 뷰어 배율과 문서에 저장되는 페이지 모양
+// ⋯ menu: viewer zoom and page look stored in the document
 function pageLookItems(anchor) {
   const p = curPage()
   const zoom = { control: viewerZoomControl() }
@@ -402,7 +402,7 @@ function pageLookItems(anchor) {
     !p.db && !p.locked && { label: tt('Customize note'), icon: '⚙', hint: tt('Backlinks · Note comments'), action: () => openPageCustomize(anchor) },
   ].filter(Boolean)
 }
-/** 페이지 사용자 지정: 백링크(접어 두기·펼쳐 두기·숨기기), 페이지 맨 위 댓글(보이기·숨기기) */
+/** Per-page customization: backlinks (collapsed, expanded, hidden), comments at the top of the page (shown, hidden) */
 function openPageCustomize(anchor) {
   const p = curPage()
   if (!p) return
@@ -432,7 +432,7 @@ function decorateMoreMenu(anchor) {
   placePopup(m.el, anchor.getBoundingClientRect())
 }
 const CJK_RE = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/g
-/** 단어 수(공백으로 나눈 덩어리), 글자 수(공백 포함·제외, 줄바꿈 제외), 읽는 데 걸리는 분 */
+/** Word count (chunks split on whitespace), character count (with/without whitespace, excluding newlines), reading minutes */
 function textStats(text) {
   const t = str(text).replace(/\u200b/g, '')
   const words = (t.match(/\S+/g) || []).length
@@ -440,7 +440,7 @@ function textStats(text) {
   const noSpace = [...t.replace(/\s/g, '')].length
   const cjk = (t.match(CJK_RE) || []).length
   const latin = (t.replace(CJK_RE, ' ').match(/[^\s\W]+/g) || []).length
-  return { words, chars, noSpace, minutes: cjk / 500 + latin / 220 } // 한글 분당 500자, 영어 분당 220단어쯤
+  return { words, chars, noSpace, minutes: cjk / 500 + latin / 220 } // Korean: about 500 chars/min, English: about 220 words/min
 }
 function grabSelection() {
   if (BS.ids.length) { const list = selectedBlocks(); return { text: list.map(blockPlain).join('\n'), blocks: list.length } }
@@ -451,7 +451,7 @@ function grabSelection() {
 function pageStatsEl(p) {
   const n = (v) => v.toLocaleString(UI_LOCALE)
   const when = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString(UI_LOCALE) }
-  // 개수 문구: 글에는 자리 구분을 넣은 수를 쓰고, 복수형은 원래 수(n)로 고른다
+  // Count phrase: use a thousands-separated number in prose, pick plural form by the original number (n)
   const words = (v) => tt('{words} words', { words: n(v), n: v })
   const blocks = (v) => tt('{blocks} blocks', { blocks: n(v), n: v })
   const chars = (s) => tt('{chars} characters ({noSpace} without spaces)', { chars: n(s.chars), noSpace: n(s.noSpace), n: s.chars })
@@ -473,7 +473,7 @@ function pageStatsEl(p) {
   const up = when(p.updated || p.created), cr = when(p.created)
   if (up) line(h('span', { class: 't' }, tt('Last edited {time}', { time: up })))
   if (cr) line(h('span', { class: 't' }, tt('Created {time}', { time: cr })))
-  const by = pageCreator(p), ed = pageEditor(p) // 가져온 페이지의 작성자 · 마지막으로 고친 사람
+  const by = pageCreator(p), ed = pageEditor(p) // Creator of an imported page · last editor
   if (by) line(h('span', { class: 't' }, tt('Created by') + ' '), personChip(by, 'sm'))
   if (ed) line(h('span', { class: 't' }, tt('Last edited by') + ' '), personChip(ed, 'sm'))
   return box

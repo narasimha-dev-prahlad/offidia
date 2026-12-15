@@ -1,17 +1,17 @@
-// ---- 데이터베이스 자동화 ---------------------------------------------------------------
-// "언제 → 그러면": 행이 추가되거나 속성 값이 바뀌면, 같은 행의 속성 값을 정해 둔 대로 바꾼다.
-// 모델(DB의 db 필드, 선택): automations: [{ id, name, off?, trigger, actions }]
-//  - trigger: { type: 'add' } | { type: 'edit', prop, to? }   to: 선택·상태는 옵션 id, 체크박스는 true/false (없으면 아무 값)
+// ---- Database automations ---------------------------------------------------------------
+// "When -> then": when a row is added or a property value changes, set another property value on the same row as configured.
+// Model (db field of DB, optional): automations: [{ id, name, off?, trigger, actions }]
+//  - trigger: { type: 'add' } | { type: 'edit', prop, to? }   to: for select/status an option id, for checkbox true/false (any value if omitted)
 //  - actions: [{ prop, value } | { prop, now: true } | { prop, clear: true }]
-//      value: 선택·상태 = 옵션 id, 다중 선택 = [옵션 id…], 체크박스 = true/false, 숫자 = 수, 날짜 = 'YYYY-MM-DD', 글자류 = 문자열
-//      now: 날짜에 실행한 날(오늘) · clear: 값 비우기
-// 실행은 그 변경과 같은 commit 안에서 한다(실행 취소 한 번에 함께 되돌아간다). 자동화가 바꾼 값은 다른 자동화를 부르지 않는다.
-// "추가" 는 사람이 행을 만들 때(새로 만들기·양식 제출·버튼 블록)만: CSV·가져오기·복제처럼 값을 실어 오는 경우에는 부르지 않는다.
-/** 자동화가 값을 정할 수 있는 속성 유형 (함수 선언: 문서 정규화가 이 파일보다 먼저 돌아도 쓸 수 있게) */
+//      value: select/status = option id, multi-select = [option id...], checkbox = true/false, number = number, date = 'YYYY-MM-DD', text-like = string
+//      now: execution day (today) for dates . clear: clear the value
+// Execution happens in the same commit as the change (one undo reverts it together). Values changed by an automation do not trigger other automations.
+// "Add" fires only when a person creates a row (New, form submission, button block): not for values arriving via CSV, import, duplication, etc.
+/** Property types an automation may set (function declarations: usable even if document normalization runs before this file) */
 function autoTypeOk(t) { return ['select', 'status', 'multi_select', 'checkbox', 'date', 'text', 'number', 'url', 'email', 'phone'].includes(t) }
 const AUTO = { busy: false }
 const autoList = (dbp) => (dbp && dbp.db && Array.isArray(dbp.db.automations) ? dbp.db.automations : [])
-/** normalizeDb에서: 모르는 속성·옵션을 가리키는 조건과 동작은 버리고, 동작이 하나도 없으면 자동화를 지운다. */
+/** In normalizeDb: drop conditions and actions referring to unknown properties/options, and drop the automation if it has no actions left. */
 function normAutomations(db) {
   if (!Array.isArray(db.automations)) { delete db.automations; return db }
   const props = new Map(db.props.map((p) => [p.id, p]))
@@ -40,7 +40,7 @@ function normAutomations(db) {
   if (out.length) db.automations = out; else delete db.automations
   return db
 }
-/** 조건 값: 선택·상태는 있는 옵션 id, 체크박스는 불리언. 나머지(또는 잘못된 값)는 undefined = 아무 값 */
+/** Condition value: select/status = existing option id, checkbox = boolean. Anything else (or an invalid value) is undefined = any value */
 function autoCond(p, to) {
   if ((p.type === 'select' || p.type === 'status') && typeof to === 'string' && (p.options || []).some((o) => o.id === to)) return to
   if (p.type === 'checkbox' && typeof to === 'boolean') return to
@@ -60,9 +60,9 @@ function autoNormAction(props, x) {
   if (p.type === 'date') return /^\d{4}-\d{2}-\d{2}/.test(str(v)) ? { prop: p.id, value: str(v) } : null
   return typeof v === 'string' && v ? { prop: p.id, value: v.slice(0, 2000) } : null
 }
-/** 행이 막 추가되었다(commit 안에서 부른다) */
+/** A row was just added (called inside a commit) */
 function autoOnAdd(dbId, row) { autoRun(dbPageOf(dbId), row, (t) => t.type === 'add') }
-/** setPropVal 뒤: 값이 정말 바뀌었을 때만. 아직 문서에 들어가지 않은 행(양식이 채우는 중인 새 행)은 건너뛴다. */
+/** After setPropVal: only when the value really changed. Skip rows not yet in the document (new rows a form is filling in). */
 function autoOnEdit(row, p, before) {
   if (AUTO.busy || !row || !row.parent) return
   const dbp = dbPageOf(row.parent)
@@ -87,7 +87,7 @@ function autoRun(dbp, row, match) {
   } finally { AUTO.busy = false }
 }
 
-// ---- 화면: DB 막대의 ⚡ 단추, 목록 팝오버, 편집 팝오버 -------------------------------------------
+// ---- Screen: the ⚡ button in the DB bar, the list popover, the edit popover -------------------------------------------
 function autoBarButton(dbp, edit) {
   if (!edit || dbLocked(dbp.id)) return null
   const n = autoList(dbp).filter((a) => !a.off).length
@@ -118,7 +118,7 @@ function autoSummary(dbp, a) {
   }
   return when + ' · ' + a.actions.map((x) => `${autoPropName(dbp, x.prop)} = ${autoValueText(dbp, x)}`).join(', ')
 }
-/** 자동화 목록 */
+/** Automation list */
 function openAutomations(dbId, anchor) {
   if (dbLockGuard(dbId)) return
   openPop(anchor, () => {
@@ -154,7 +154,7 @@ function autoDefaultAction(p) {
   if (p.type === 'date') return { prop: p.id, now: true }
   return { prop: p.id, clear: true }
 }
-/** 자동화 하나 편집: 이름, 언제(추가 · 속성 변경[+값]), 그러면(속성 = 값 …) */
+/** Edit one automation: name, when (add . property change [+value]), then (property = value ...) */
 function openAutoEdit(dbId, autoId, anchor) {
   const up = (fn) => popCommit(() => { const a = autoById(dbId, autoId); if (a) fn(a, dbPageOf(dbId)) })
   openPop(anchor, () => {
@@ -200,7 +200,7 @@ function openAutoEdit(dbId, autoId, anchor) {
   }, { cls: 'wide', focus: a0Name(dbId, autoId) })
 }
 const a0Name = (dbId, autoId) => ((autoById(dbId, autoId) || {}).name ? null : '.auto-name')
-/** 동작의 값 고르기: 유형마다 다른 입력 */
+/** Pick an action value: a different input per type */
 function autoValueInput(p, x, setAct) {
   if (p.type === 'select' || p.type === 'status' || p.type === 'multi_select') {
     const cur = x.clear ? '' : p.type === 'multi_select' ? (x.value || [])[0] || '' : x.value || ''

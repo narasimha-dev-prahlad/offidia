@@ -1,9 +1,9 @@
-// ---- 가져오기: Word(.docx) · Evernote(.enex) ------------------------------------------
-// 두 형식 모두 HTML 페이지로 바꿔 가져오기 묶음에 넣는다. 그 뒤는 보통 HTML 가져오기와 같다(htmlToBlocks → 블록, data: 그림 → 자산).
-// - Word: 제목 1~3(+제목·부제목 스타일), 글머리·번호 목록(수준별 중첩), 인용, 코드(고정폭 스타일), 표(머리글 행),
-//         굵게·기울임·밑줄·취소선·형광펜·고정폭, 링크(하이퍼링크·HYPERLINK 필드), 그림(PNG·JPEG·GIF·WebP·SVG·BMP).
-// - Evernote: 노트 하나 = 페이지 하나. 노트가 여럿이면 내보내기 파일 이름의 페이지 아래에 모은다.
-//             할 일 상자(en-todo) → 할 일, 첨부 그림(en-media, 해시 = MD5) → 그림, 코드 블록 → 코드. 그림이 아닌 첨부와 암호화된 내용은 건너뛴다.
+// ---- Import: Word (.docx) · Evernote (.enex) ------------------------------------------
+// Both formats converted to HTML pages and put in import bundle. Rest same as normal HTML import (htmlToBlocks → blocks, data: images → assets).
+// - Word: headings 1~3 (+title·subtitle styles), bullet/numbered lists (nested by level), quote, code (monospace style), table (header row),
+//         bold·italic·underline·strikethrough·highlight·monospace, links (hyperlink · HYPERLINK field), images (PNG·JPEG·GIF·WebP·SVG·BMP).
+// - Evernote: one note = one page. Many notes gathered under page named by export file name.
+//             todo box (en-todo) → todo, attached image (en-media, hash = MD5) → image, code block → code. Non-image attachments and encrypted content skipped.
 async function officeEntries(name, u8, R) {
   const ext = extOf(name), stem = stemOf(str(name).split(/[\\/]/).pop()) || tt('Imported document')
   if (ext === 'docx') { const html = await docxToHtml(u8, R, name); return [{ name: stem + '.html', bytes: async () => utf8(html) }] }
@@ -57,7 +57,7 @@ async function docxToHtml(u8, R, fname) {
     imgs.set(rid, out)
     return out
   }
-  // 글 조각(run)들 → 인라인 HTML. 필드(HYPERLINK)는 문단 안에서 상태를 이어 간다.
+  // Text runs → inline HTML. Fields (HYPERLINK) carry state within paragraph.
   const inline = async (container, st, pics) => {
     let html = ''
     for (const el of OX.kids(container)) {
@@ -113,9 +113,9 @@ async function docxToHtml(u8, R, fname) {
     return t
   }
   const out = []
-  const lists = [] // 열린 목록 태그(수준마다 하나)
+  const lists = [] // Open list tags (one per level)
   const closeLists = (n = 0) => { while (lists.length > n) out.push('</li></' + lists.pop() + '>') }
-  let pre = null // 이어지는 코드 문단
+  let pre = null // Continuing code paragraph
   const flushPre = () => { if (pre) { out.push('<pre><code>' + pre.join('\n') + '</code></pre>'); pre = null } }
   const styleOf = (p) => { const pr = OX.kid(p, 'pPr'), ps = pr && OX.kid(pr, 'pStyle'); const id = ps ? OX.attr(ps, 'val') : ''; return styles.get(id) || str(id).toLowerCase() }
   const para = async (p) => {
@@ -142,7 +142,7 @@ async function docxToHtml(u8, R, fname) {
     }
     closeLists()
     const hm = /^heading ([1-9])/.exec(sname)
-    if (!inner && !pics.length) return // 빈 문단(간격)은 버린다
+    if (!inner && !pics.length) return // Empty paragraph (spacing) discarded
     if (inner) {
       if (sname === 'title') { if (!title) title = htmlToText(inner).trim(); out.push(`<h1>${inner}</h1>`) }
       else if (sname === 'subtitle') out.push(`<h2>${inner}</h2>`)
@@ -220,7 +220,7 @@ function enexEntries(stem, text, R) {
   return out
 }
 function enmlToHtml(content, res, R, title) {
-  // ENML은 XHTML이라 <en-todo/>처럼 스스로 닫는다. HTML로 읽으면 그 표기가 무시되어 뒤의 글이 안으로 들어가므로 먼저 펼친다.
+  // ENML is XHTML so self-closes like <en-todo/>. Read as HTML that notation ignored and following text goes inside, so expand first.
   const VOID = /^(br|hr|img|input|col|area|wbr|meta|link|source|embed|param|track)$/i
   const src = str(content).replace(/<\?xml[^>]*\?>/i, '').replace(/<!DOCTYPE[^>]*>/i, '')
     .replace(/<([a-z][\w-]*)((?:\s[^<>]*?)?)\s*\/>/gi, (m, tag, at) => (VOID.test(tag) ? m : `<${tag}${at}></${tag}>`))
@@ -238,7 +238,7 @@ function enmlToHtml(content, res, R, title) {
     m.replaceWith(rep)
   }
   for (const c of Array.from(root.querySelectorAll('en-crypt'))) { const s = d.createElement('em'); s.textContent = tt('🔒 Encrypted content (not imported)'); c.replaceWith(s) }
-  // 코드 블록: <div style="-en-codeblock:true"><div>줄</div>…</div>
+  // Code block: <div style="-en-codeblock:true"><div>line</div>…</div>
   for (const cb of Array.from(root.querySelectorAll('div[style*="-en-codeblock"]'))) {
     const lines = cb.querySelector('div') ? Array.from(cb.children).map((x) => x.textContent) : cb.innerText.split('\n')
     const pre = d.createElement('pre'), code = d.createElement('code')
@@ -246,7 +246,7 @@ function enmlToHtml(content, res, R, title) {
     pre.append(code)
     cb.replaceWith(pre)
   }
-  // 할 일: 블록 안의 en-todo마다 그 뒤의 글을 체크 상자 목록 항목으로
+  // Todo: for each en-todo in block, following text as checkbox list item
   for (const blk of Array.from(root.querySelectorAll('div,p,li')).filter((b) => Array.from(b.childNodes).some((c) => c.nodeName === 'EN-TODO'))) {
     const nodes = Array.from(blk.childNodes)
     const head = [], items = []
@@ -271,11 +271,11 @@ function enmlToHtml(content, res, R, title) {
       blk.replaceWith(frag)
     }
   }
-  // 다른 en-* 태그는 내용만 남긴다
+  // Other en-* tags keep content only
   for (const el of Array.from(root.querySelectorAll('*')).filter((e) => /^EN-/.test(e.tagName))) el.replaceWith(...el.childNodes)
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title></head><body>${root.innerHTML}</body></html>`
 }
-/** MD5(Evernote가 첨부를 가리키는 해시). 작은 첨부 확인용이라 속도보다 단순함을 고른다. */
+/** MD5 (hash Evernote uses for attachments). Small attachment check, so simplicity over speed. */
 let MD5_K = null
 function md5hex(u8) {
   if (!MD5_K) { MD5_K = new Uint32Array(64); for (let i = 0; i < 64; i++) MD5_K[i] = Math.floor(Math.abs(Math.sin(i + 1)) * 2 ** 32) >>> 0 }

@@ -1,4 +1,4 @@
-/* ---- 페이지 멘션 ---- */
+/* ---- Page mentions ---- */
 .txt a.mention{font-weight:500;text-decoration-color:var(--line);border-radius:3px;cursor:pointer}
 .txt a.mention::before{content:attr(data-icon);margin-right:3px;font-weight:400;text-decoration:none;display:inline-block}
 .txt a.mention:hover{background:var(--hover)}

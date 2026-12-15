@@ -1,9 +1,9 @@
-// ---- 라이브러리 ---------------------------------------------------------------------------------
-// 노션의 라이브러리처럼 사이드바 구획(즐겨찾기 · 최근 · 페이지)의 전체 목록을 한곳에서 본다. 사이드바의 "라이브러리" 단추,
-// 구획 머리의 ↗, 표시 개수를 넘은 구획의 "더 보기"로 연다. 탭마다 제목으로 찾고 정렬을 바꾸며(기본 · 최근 수정 · 이름),
-// 사이드바에서 숨긴 구획은 여기서 다시 추가한다. 편집 모드에서는 별로 즐겨찾기를 켜고 끈다.
+// ---- Library ---------------------------------------------------------------------------------
+// Like Notion's library, see the full list of sidebar sections (Favorites · Recent · Pages) in one place. Open via the sidebar "Library" button,
+// the ↗ in a section head, or "Show more" on a section exceeding the shown count. Search by title and change sort per tab (Default · Last edited · Name),
+// and sections hidden from the sidebar can be added again here. In edit mode, toggle favorites with the star.
 const LIB = { last: 'pages' }
-const LIB_MAX = 500 // 한 번에 그리는 줄 수(넘으면 검색으로 좁히게 알린다)
+const LIB_MAX = 500 // Rows drawn at once (if exceeded, notice to narrow by search)
 const libDay = (t) => {
   if (!t) return ''
   const d = new Date(t)

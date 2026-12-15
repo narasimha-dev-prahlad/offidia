@@ -1,4 +1,4 @@
-/* 캘린더 */
+/* Calendar */
 .db-cal-h{display:flex;align-items:center;gap:4px;padding:8px 0}
 .db-cal-h .ym{font-size:15px}
 .db-cal-h .sp{flex:1}

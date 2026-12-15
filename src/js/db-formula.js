@@ -1,6 +1,6 @@
-// ---- 수식: 직접 만든 파서와 평가기 --------------------------------------------------------
-// eval/Function을 쓰지 않는다. 식 → 토큰 → 구문 트리(['lit', v] · ['name', n] · ['call', n, 인자] · ['bin', 연산, a, b] · ['neg'|'not', a] · ['if', c, a, b]) → 평가.
-// 값: 숫자 · 글자 · 참/거짓 · 날짜(Date에 hasTime, end를 붙인다) · 목록(배열) · 빈 값(null).
+// ---- Formula: a hand-written parser and evaluator --------------------------------------------------------
+// No eval/Function. Expression -> tokens -> syntax tree (['lit', v] . ['name', n] . ['call', n, args] . ['bin', operator, a, b] . ['neg'|'not', a] . ['if', c, a, b]) -> evaluate.
+// Values: number . text . true/false . date (hasTime and end attached to Date) . list (array) . empty (null).
 class FxError extends Error {}
 class FxCycle extends FxError {}
 const fxFail = (msg) => { throw new FxError(msg) }
@@ -64,7 +64,7 @@ function fxParse(src) {
     k--
     fxFail(tt('Unexpected “{tok}”', { tok: t.v }) + where())
   }
-  function postfix() { // a.함수(b) = 함수(a, b)
+  function postfix() { // a.fn(b) = fn(a, b)
     let a = primary()
     while (isOp('.')) {
       k++
@@ -111,7 +111,7 @@ function fxParse(src) {
   if (k < toks.length) fxFail(tt('Unexpected “{tok}”', { tok: toks[k].v }) + where())
   return ast
 }
-/** 속성 이름이 바뀌면 그 이름을 쓰던 식도 따라 고친다: prop("옛 이름") → prop("새 이름"), 맨이름은 prop("새 이름")으로. 못 읽는 식은 그대로. */
+/** When a property name changes, fix expressions that used it too: prop("old name") -> prop("new name"), and a bare name becomes prop("new name"). Unreadable expressions stay as they are. */
 function fxRenameProp(expr, old, name) {
   let toks
   try { toks = fxTokens(str(expr)) } catch { return expr }
@@ -124,11 +124,11 @@ function fxRenameProp(expr, old, name) {
   for (const [a, b, text] of edits.reverse()) expr = expr.slice(0, a) + text + expr.slice(b)
   return expr
 }
-/** 속성 이름 바꾸기(속성 메뉴). 같은 DB의 수식과 버튼 URL의 {{이름}}이 새 이름을 따라간다. */
+/** Rename a property (property menu). Formulas in the same DB and a button URL's {{name}} follow the new name. */
 function renameProp(dbp, p, name) {
   const old = p.name
   p.name = name
-  if (old === name || dbp.db.props.some((x) => x !== p && x.name === old)) return // 같은 이름의 다른 속성이 있으면 식은 그 속성을 가리킨다
+  if (old === name || dbp.db.props.some((x) => x !== p && x.name === old)) return // With another property of the same name, the expression points at that property
   for (const x of dbp.db.props) {
     if (x.type === 'formula' && str(x.expr).includes(old)) x.expr = fxRenameProp(x.expr, old, name)
     if (x.type === 'button' && isObj(x.action) && str(x.action.url).includes('{{')) x.action.url = x.action.url.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (m, n) => (n === old ? `{{${name}}}` : m))
@@ -136,7 +136,7 @@ function renameProp(dbp, p, name) {
   dbCacheClear()
 }
 const FX_CACHE = new Map()
-/** 식 → { ast } 또는 { err: 오류 글 }. 같은 식은 한 번만 푼다. */
+/** Expression -> { ast } or { err: error text }. The same expression is parsed only once. */
 function fxCompile(expr) {
   expr = str(expr)
   let f = FX_CACHE.get(expr)
@@ -150,7 +150,7 @@ const fxDate = (d, time = false, end = null) => { d.hasTime = !!time; d.end = en
 function fxParseLocal(s) { const m = str(s).match(DATE_RE); return m ? fxDate(new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0)), !!m[4]) : null }
 function fxFromDateVal(v) { const r = dateRange(v); if (!r) return null; const d = fxParseLocal(r.start); d.end = r.end ? fxParseLocal(r.end) : null; return d }
 const fxOkDate = (d) => d instanceof Date && !Number.isNaN(+d)
-/** 수식 값 → 저장 값과 같은 모양(숫자 · 글자 · 참/거짓 · 날짜 글자 · null). 목록은 ", "로 잇는다. */
+/** Formula value -> same shape as a stored value (number . text . true/false . date text . null). Lists join with ", ". */
 function fxOut(v) {
   if (v == null) return null
   if (v instanceof Date) return fxOkDate(v) ? dateStr(v, v.hasTime) + (fxOkDate(v.end) ? '/' + dateStr(v.end, v.end.hasTime) : '') : null
@@ -195,7 +195,7 @@ function fxEq(a, b) {
 const fxEmptyish = (v) => v == null || v === '' || (Array.isArray(v) && !v.length)
 function fxCmp(a, b) {
   if (a instanceof Date || b instanceof Date) { const x = fxD(a), y = fxD(b); return (x ? x.getTime() : 0) - (y ? y.getTime() : 0) }
-  if (typeof a === 'string' && typeof b === 'string') return a.localeCompare(b, 'ko', { numeric: true }) // 수식 결과가 화면 언어에 따라 달라지지 않게 비교 규칙은 고정한다
+  if (typeof a === 'string' && typeof b === 'string') return a.localeCompare(b, 'ko', { numeric: true }) // Comparison rules are fixed so formula results do not depend on the display language
   return fxNum(a) - fxNum(b)
 }
 function fxBin(op, x, y, cx) {
@@ -218,7 +218,7 @@ function fxBin(op, x, y, cx) {
   }
   fxFail(tt('Unknown operator “{op}”', { op }))
 }
-// 단위 이름: 식에 쓰는 입력 낱말(영어 · 한국어 모두 받는다)이라 번역하지 않는다.
+// Unit names: input words used in expressions (English and Korean both accepted), so they are not translated.
 const FX_UNITS = { year: ['years', 'year', 'y', '년'], quarter: ['quarters', 'quarter', 'q', '분기'], month: ['months', 'month', '월', '개월', '달'], week: ['weeks', 'week', 'w', '주'], // i18n-ignore
   day: ['days', 'day', 'd', '일'], hour: ['hours', 'hour', 'h', '시간'], minute: ['minutes', 'minute', 'min', 'm', '분'], second: ['seconds', 'second', 'sec', 's', '초'], millisecond: ['milliseconds', 'millisecond', 'ms'] } // i18n-ignore
 function fxUnit(u, fallback) {
@@ -251,7 +251,7 @@ function fxShift(d, n, unit) {
   }
   return fxDate(r, d.hasTime || ['hour', 'minute', 'second', 'millisecond'].includes(u))
 }
-/** a − b 를 단위로(소수는 버린다). 벽시계 기준이라 서머타임에 흔들리지 않는다. */
+/** a - b as a unit (fraction dropped). Wall-clock based, so daylight saving does not shift it. */
 function fxBetween(a, b, unit) {
   if (!a || !b) return null
   const u = fxUnit(unit, 'day')
@@ -265,7 +265,7 @@ function fxBetween(a, b, unit) {
   }
   return Math.trunc(ms / { week: 6048e5, day: 864e5, hour: 36e5, minute: 6e4, second: 1000, millisecond: 1 }[u]) + 0
 }
-/** formatDate의 MMMM: 긴 달 이름(12월 · December). MMM은 fmtMonth(12월 · Dec) */
+/** formatDate's MMMM: long month name (December). MMM is fmtMonth (Dec) */
 const fxMonthLong = (m) => (UI_LANG === 'ko' ? fmtMonth(m) : uiFmt({ month: 'long' }, 2000, m))
 function fxFormatDate(d, fmt) {
   if (!d) return ''
@@ -276,12 +276,12 @@ function fxFormatDate(d, fmt) {
   return fmt.replace(/\[([^\]]*)\]|YYYY|YY|MMMM|MMM|MM|M|DD|D|dddd|ddd|dd|d|HH|H|hh|h|mm|m|ss|s|A|a/g, (t, lit) => (lit != null ? lit : String(T[t])))
 }
 function fxRe(v, flags = '') { const s = fxStr(v); try { return new RegExp(s, flags) } catch { return new RegExp(s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), flags) } }
-/** 인자들(목록은 펼쳐서)에서 숫자만 */
+/** Numbers only, from the arguments (lists flattened) */
 const fxNums = (a) => a.flat(Infinity).filter((v) => v != null && v !== '' && typeof v !== 'boolean').map(fxNum).filter((n) => !Number.isNaN(n))
 const fxList = (v) => (Array.isArray(v) ? v : v == null || v === '' ? [] : [v])
 const fxRound = (x, d = 0) => { const f = Math.pow(10, Math.max(-10, Math.min(10, Math.trunc(d)))); return Math.round((x + Number.EPSILON) * f) / f }
 const fxDatePart = (fn) => (a) => { const d = fxD(a[0]); return d ? fn(d) : null }
-// 함수 표(이름은 소문자). if · ifs · and · or 는 필요한 인자만 계산하므로 fxEval이 직접 다룬다.
+// Function table (names are lowercase). if . ifs . and . or evaluate only needed arguments, so fxEval handles them directly.
 const FX = Object.assign(Object.create(null), {
   prop: (a, cx) => { const name = fxStr(a[0]), p = cx.dbp.db.props.find((x) => x.name === name); if (!p) fxFail(tt('No property named “{name}”', { name })); return fxProp(cx, p) },
   empty: (a) => fxEmpty(a[0]),
@@ -335,7 +335,7 @@ const FX = Object.assign(Object.create(null), {
   id: (a, cx) => cx.row.id,
 })
 FX.start = FX.datestart; FX.end = FX.dateend
-// 수식 편집기에 보여 주는 도움말: [보여 줄 꼴, 설명]. 누르면 꼴의 "(" 앞(함수 이름)만 넣으므로, 번역도 함수 이름과 "("로 시작해야 한다.
+// Help shown in the formula editor: [displayed shape, description]. Clicking inserts only up to "(" (the function name), so the translation must also start with the function name and "(".
 const FX_HELP = [
   [tt('prop("Name")'), tt('Property value')], [tt('if(condition, ifTrue, ifFalse)'), tt('Choose by condition')], [tt('ifs(condition1, value1, …, otherwise)'), tt('Multiple conditions')], ['and(a, b)', tt('All true (a and b)')], ['or(a, b)', tt('Any true (a or b)')], ['not(a)', tt('Negate')], [tt('empty(value)'), tt('Is empty')],
   ['concat(a, b, …)', tt('Join text')], [tt('format(value)'), tt('Convert to text')], [tt('length(text)'), tt('Character count')], [tt('contains(text, search)'), tt('Contains')], [tt('replace(text, find, replacement)'), tt('Replace first match')], [tt('replaceAll(text, find, replacement)'), tt('Replace all matches')],
@@ -370,7 +370,7 @@ function fxEval(n, cx) {
   }
   return null
 }
-/** prop("…")가 돌려주는 값: 속성 유형 → 수식 값 */
+/** Value returned by prop("..."): property type -> formula value */
 function fxProp(cx, p) {
   const row = cx.row, raw = row.props ? row.props[p.id] : undefined
   switch (p.type) {
@@ -381,7 +381,7 @@ function fxProp(cx, p) {
     case 'multi_select': return (Array.isArray(raw) ? raw : []).map((id) => (optOf(p, id) || {}).name).filter(Boolean)
     case 'date': return fxFromDateVal(raw)
     case 'created_time': case 'last_edited_time': { const v = propVal(row, p), d = v ? new Date(v) : null; return fxOkDate(d) ? fxDate(d, true) : null }
-    case 'person': case 'created_by': case 'last_edited_by': return valItems(row, p) // 사람 이름 목록
+    case 'person': case 'created_by': case 'last_edited_by': return valItems(row, p) // List of person names
     case 'formula': return formulaRaw(row, p, cx.dbp)
     case 'rollup': { const r = rollupRaw(row, p, cx.dbp); return r.kind === 'date' ? fxFromDateVal(r.value) : r.value }
     case 'relation': return relRows(row, p).map((r) => r.title || '')
@@ -390,7 +390,7 @@ function fxProp(cx, p) {
     default: return valText(row, p)
   }
 }
-/** 수식 값(날짜는 Date, 목록은 배열 그대로). 오류·순환은 null. */
+/** Formula value (dates are Date, lists stay arrays). Errors and cycles are null. */
 function formulaRaw(row, p, dbp = dbPageOf(row.parent)) {
   const c = dbCache(), key = row.id + '|' + p.id
   if (c.vals.has(key)) return c.vals.get(key)
@@ -399,14 +399,14 @@ function formulaRaw(row, p, dbp = dbPageOf(row.parent)) {
   if (dbp && str(p.expr).trim()) {
     c.stack.add(key)
     try { const f = fxCompile(p.expr); if (f.ast) out = fxEval(f.ast, { row, dbp }) }
-    catch (e) { if (e instanceof FxCycle && c.stack.size > 1) throw e; out = null } // 순환은 고리 전체를 빈 값으로
+    catch (e) { if (e instanceof FxCycle && c.stack.size > 1) throw e; out = null } // A cycle empties the whole loop
     finally { c.stack.delete(key) }
     if (typeof out === 'number' && !Number.isFinite(out)) out = null
     c.vals.set(key, out)
   }
   return out
 }
-/** 수식의 결과 유형: 값이 처음 나오는 행으로 정한다 */
+/** Result type of a formula: fixed by the first row that yields a value */
 function formulaKind(p) {
   const c = dbCache()
   if (c.kinds.has(p)) return c.kinds.get(p)
@@ -422,7 +422,7 @@ function formulaKind(p) {
   c.kinds.set(p, kind)
   return kind
 }
-/** 편집 중인 식 검사 → { error } 또는 { sample: 첫 행의 결과 글 } */
+/** Check the expression being edited -> { error } or { sample: first row's result text } */
 function formulaCheck(dbp, expr) {
   if (!str(expr).trim()) return { sample: '' }
   const f = fxCompile(expr)

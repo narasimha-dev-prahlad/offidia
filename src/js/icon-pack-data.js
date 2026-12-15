@@ -1,10 +1,10 @@
-// ---- 페이지 아이콘 데이터 (자동 생성: node tools/icons.mjs <icons.json> <tags.json> — 손으로 고치지 않는다) ------
-// 페이지 · 콜아웃 · 문서 아이콘으로 고를 수 있는 Lucide 아이콘 전체 2181개(검색어가 있는 것 2181개). 그리는 쪽은 page-icons.js.
-//  - PAGE_ICON_NAMES    아이콘 이름(빈칸 · 줄바꿈으로 나눈다). 아래 묶음의 순서
-//  - PAGE_ICON_ALIASES  바뀌기 전 이름=지금 이름(빈칸으로 나눈다). 예전 이름으로 저장된 값도 그린다
-//  - PAGE_ICON_PACK     이름 순서대로 "24×24 <svg> 안쪽\t검색어,검색어…" 를 줄바꿈으로 이어 deflate-raw로 압축한 base64
-//                       (평문 631799바이트 → 압축 152223바이트. 줄바꿈은 atob이 무시한다)
-// 출처: Iconify @iconify-json/lucide 1.2.165 · 검색어 lucide-static 1.91.0 tags.json
+// ---- Page icon data (auto-generated: node tools/icons.mjs <icons.json> <tags.json> — do not edit by hand) ------
+// All 2181 Lucide icons selectable as page · callout · document icons (2181 with search terms). Renderer is page-icons.js.
+//  - PAGE_ICON_NAMES    Icon names (split on blank · newline). Order of bundles below
+//  - PAGE_ICON_ALIASES  Old name=new name (split on blank). Values saved under old name also drawn
+//  - PAGE_ICON_PACK     In name order, "24×24 <svg> inside	search,search…" joined by newline, deflate-raw compressed base64
+//                       (plain 631799 bytes → compressed 152223 bytes. Newlines ignored by atob)
+// Source: Iconify @iconify-json/lucide 1.2.165 · search terms lucide-static 1.91.0 tags.json
 // Lucide (https://lucide.dev) — ISC License
 // Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part of Feather (MIT).
 // All other copyright (c) for Lucide are held by Lucide Contributors 2022.

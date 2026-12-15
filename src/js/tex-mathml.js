@@ -1,7 +1,7 @@
 // ---- TeX → MathML ---------------------------------------------------------------
-// 외부 라이브러리 없이 쓰는 가벼운 변환기. 지원: 위·아래 첨자, \frac \binom \sqrt[n], 그리스 문자, 연산·관계·화살표 기호,
-// \sum \int \lim 같은 큰 연산자(블록 수식에서는 위아래 한계), \left…\right, 강세(\hat \vec \bar …), \text \mathrm \mathbf \mathbb \mathcal,
-// 행렬·경우 나누기 환경(matrix pmatrix bmatrix vmatrix cases aligned array). 모르는 명령은 빨간 글자로 그대로 보인다.
+// Lightweight converter written without external libraries. Supports: super/subscripts, \frac \binom \sqrt[n], Greek letters, operator/relation/arrow symbols,
+// \sum \int \lim and other large operators (limits above/below in block equations), \left…\right, accents (\hat \vec \bar …), \text \mathrm \mathbf \mathbb \mathcal,
+// matrix/cases environments (matrix pmatrix bmatrix vmatrix cases aligned array). Unknown commands are shown as-is in red.
 const TEX_GREEK = { alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', epsilon: 'ϵ', varepsilon: 'ε', zeta: 'ζ', eta: 'η', theta: 'θ', vartheta: 'ϑ', iota: 'ι', kappa: 'κ',
   lambda: 'λ', mu: 'μ', nu: 'ν', xi: 'ξ', pi: 'π', varpi: 'ϖ', rho: 'ρ', varrho: 'ϱ', sigma: 'σ', varsigma: 'ς', tau: 'τ', upsilon: 'υ', phi: 'ϕ', varphi: 'φ', chi: 'χ', psi: 'ψ', omega: 'ω',
   Gamma: 'Γ', Delta: 'Δ', Theta: 'Θ', Lambda: 'Λ', Xi: 'Ξ', Pi: 'Π', Sigma: 'Σ', Upsilon: 'Υ', Phi: 'Φ', Psi: 'Ψ', Omega: 'Ω' }
@@ -40,7 +40,7 @@ function texTokens(src) {
   }
   return out
 }
-/** TeX 원문 → MathML 문자열(<math>…</math>). display: 블록 수식이면 true. 원문은 <annotation>에 남긴다. */
+/** TeX source → MathML string (<math>…</math>). display: true for a block equation. The source is kept in <annotation>. */
 function texToMathML(src, display = false) {
   src = str(src)
   const toks = texTokens(src), esc = escapeHtml, EMPTY = '<mrow></mrow>'
@@ -51,7 +51,7 @@ function texToMathML(src, display = false) {
   const isCmd = (tk, c) => !!tk && tk.t === 'cmd' && tk.v === c
   const row = (list) => (list.length === 1 ? list[0] : `<mrow>${list.join('')}</mrow>`)
   const fence = (d) => (d ? `<mo fence="true" stretchy="true">${esc(d)}</mo>` : '')
-  /** stop(토큰)이 참이 되거나 끝날 때까지의 식들 */
+  /** Expressions until stop(token) is true or the end is reached */
   const seq = (stop) => {
     const out = []
     for (;;) {
@@ -62,7 +62,7 @@ function texToMathML(src, display = false) {
     }
     return out
   }
-  /** { … } 묶음 또는 토큰 하나 */
+  /** { … } group or a single token */
   const group = () => {
     skipSp()
     if (!peek()) return EMPTY
@@ -72,7 +72,7 @@ function texToMathML(src, display = false) {
     if (isCh(peek(), '}')) i++
     return row(list)
   }
-  /** { … } 안의 글자 그대로 (\text, 환경 이름) */
+  /** Literal characters inside { … } (\text, environment names) */
   const rawGroup = () => {
     skipSp()
     if (!isCh(peek(), '{')) { const tk = toks[i++]; return tk ? tk.raw : '' }
@@ -93,13 +93,13 @@ function texToMathML(src, display = false) {
     if (tk.t !== 'cmd') return tk.v === '.' ? '' : tk.raw
     return TEX_SYM[tk.v] !== undefined ? TEX_SYM[tk.v] : ''
   }
-  /** 식 하나와 그 뒤의 첨자(_ ^ ') */
+  /** One expression and its following super/subscripts (_ ^ ') */
   const scripted = () => {
     skipSp()
     const head = peek()
     const base = atom()
     const cmd = head && head.t === 'cmd' ? head.v : ''
-    const limits = display && ((TEX_BIG[cmd] && !/int$/.test(cmd)) || TEX_LIMFN.has(cmd)) // 블록 수식의 합·극한은 한계를 위아래에
+    const limits = display && ((TEX_BIG[cmd] && !/int$/.test(cmd)) || TEX_LIMFN.has(cmd)) // In block equations, sums/limits put their limits above and below
     let sub = null, sup = null, primes = ''
     for (;;) {
       skipSp()
@@ -115,7 +115,7 @@ function texToMathML(src, display = false) {
     if (sub != null && sup != null) out = limits ? `<munderover>${base}${sub}${sup}</munderover>` : `<msubsup>${base}${sub}${sup}</msubsup>`
     else if (sub != null) out = limits ? `<munder>${base}${sub}</munder>` : `<msub>${base}${sub}</msub>`
     else if (sup != null) out = limits ? `<mover>${base}${sup}</mover>` : `<msup>${base}${sup}</msup>`
-    return TEX_FN.has(cmd) || TEX_LIMFN.has(cmd) ? out + '<mspace width="0.167em"></mspace>' : out // 함수 이름 뒤의 좁은 틈
+    return TEX_FN.has(cmd) || TEX_LIMFN.has(cmd) ? out + '<mspace width="0.167em"></mspace>' : out // Narrow space after a function name
   }
   const atom = () => {
     skipSp()
@@ -125,7 +125,7 @@ function texToMathML(src, display = false) {
     if (tk.t === 'cmd') return command(tk.v)
     const c = tk.v
     if (c === '{') { i--; return group() }
-    if (c === '}' || c === '&') return '' // 짝 없는 괄호, 환경 밖의 칸 구분
+    if (c === '}' || c === '&') return '' // Unmatched brace, cell separator outside an environment
     if (/[\p{L}]/u.test(c)) return `<mi>${esc(c)}</mi>`
     if (c === '-') return '<mo>−</mo>'
     if (c === '*') return '<mo>∗</mo>'
@@ -182,12 +182,12 @@ function texToMathML(src, display = false) {
     }
     return `<mtext class="tex-err">\\${esc(n)}</mtext>`
   }
-  /** \begin{이름} … \end{이름}: 행은 \\, 칸은 & */
+  /** \begin{name} … \end{name}: rows are \\, cells are & */
   const environment = () => {
     const name = rawGroup().trim().replace(/\*$/, '')
     const [open, close] = TEX_ENV[name] || ['', '']
     skipSp()
-    if (name === 'array' && isCh(peek(), '{')) rawGroup() // 열 정렬 지정은 무시
+    if (name === 'array' && isCh(peek(), '{')) rawGroup() // Ignore the column alignment specifier
     const rows = [[]]
     let cell = []
     const endCell = () => { rows[rows.length - 1].push(cell.length ? row(cell) : EMPTY); cell = [] }
@@ -201,7 +201,7 @@ function texToMathML(src, display = false) {
       cell.push(scripted())
     }
     endCell()
-    if (rows.length > 1 && rows[rows.length - 1].every((c) => c === EMPTY)) rows.pop() // 마지막 \\ 뒤의 빈 행
+    if (rows.length > 1 && rows[rows.length - 1].every((c) => c === EMPTY)) rows.pop() // Empty row after the final \\
     const align = /^(align|aligned|split|eqnarray)$/.test(name)
     const cellAlign = (k) => (align ? ` style="text-align:${k % 2 ? 'left' : 'right'}${k % 2 ? ';padding-left:0' : ';padding-right:0'}"` : name === 'cases' ? ' style="text-align:left"' : '')
     const table = `<mtable>${rows.map((r) => `<mtr>${r.map((c, k) => `<mtd${cellAlign(k)}>${c}</mtd>`).join('')}</mtr>`).join('')}</mtable>`

@@ -1,15 +1,15 @@
-// ---- offidia 문서에서 가져오기: 다른 offidia HTML 파일(또는 문서 JSON)의 페이지 나무를 보고, 고른 페이지만 이 문서에 합친다 ----
-// 가져오기 대화상자의 "offidia에서…" · "파일 선택…" · 창에 끌어다 놓기로 들어온 offidia 문서는 모두 고르기 창을 거친다(offidiaRouteFiles).
-// 고르지 않고 통째로 합치는 것은 스크립트 API importFiles(import.js)뿐이다. 여기서는 고른 페이지와 그 하위만 넣는다.
-// 고르지 않은 페이지를 가리키던 것은 정리한다: 멘션 · 링크 → 글자, 하위 페이지 블록 → 뺀다, 링크된 보기 → 고른 원본의 탭만(없으면 뺀다),
-// 관계형(대상 데이터베이스를 고르지 않음) → 이어진 행의 제목을 적은 텍스트 속성(그 관계형에 기댄 롤업은 뺀다), 버튼의 페이지 · 데이터베이스 → 비운다.
-// 데이터베이스를 고르면 행 · 행 템플릿 · 행 안의 하위 페이지까지 함께 온다. 페이지 템플릿 · 사용자 이모지는 고르면 함께 합친다.
-// 실행은 다른 가져오기와 같은 틀(import-run.js): 진행 창 · 접기 · 미리 보기 · 넣기 전 확인 · 실행 취소 한 번(사용자 이모지는 설정이라 실행 취소와 무관).
-const OFFIDIA_IMPORT_KEY = 'offidia:import-offidia' // { templates, emojis } — 고르기 화면의 선택
+// ---- Import from offidia document: view page tree of another offidia HTML file (or document JSON), merge only chosen pages into this document ----
+// offidia documents arriving via import dialog "offidia…" · "Choose file…" · window drop all pass through picker (offidiaRouteFiles).
+// Only script API importFiles (import.js) merges whole without choosing. Here only chosen pages and descendants inserted.
+// Clean references to unchosen pages: mention · link → text, child page block → removed, linked view → only chosen original tabs (removed if none),
+// relation (target database not chosen) → text property with linked row title (rollups depending on that relation removed), button page · database → emptied.
+// Choosing database brings rows · row templates · child pages in rows too. Page templates · user emoji merge together if chosen.
+// Run uses same frame as other imports (import-run.js): progress window · collapse · preview · pre-insert check · single undo (user emoji are settings, unrelated to undo).
+const OFFIDIA_IMPORT_KEY = 'offidia:import-offidia' // { templates, emojis } — picker screen choices
 const OFFIDIA_ACCEPT = '.html,.htm,.json'
 
-/** 파일 → 문서. offidia HTML이면 그 안의 문서 블록(큰 문서는 + 자산 블록 — core-fileformat.js), .json이면 문서 JSON. 아니면 오류.
- *  src: File · Blob(큰 파일은 조각으로 읽는다 — readDocFile) 또는 글 */
+/** File → document. offidia HTML: document block inside (large document + asset blocks — core-fileformat.js), .json: document JSON. Else error.
+ *  src: File · Blob (large file read in chunks — readDocFile) or text */
 async function offidiaParse(name, src) {
   let body, assets = null
   if (extOf(name) === 'json') body = typeof src === 'string' ? src : decodeText(new Uint8Array(await src.arrayBuffer()))
@@ -23,7 +23,7 @@ async function offidiaParse(name, src) {
   if (!doc) throw new Error(tt('Can’t read the document'))
   return doc
 }
-/** 고르기 화면의 나무. 데이터베이스 안(행 · 행 템플릿 · 행의 하위 페이지)은 데이터베이스와 함께 오므로 항목으로 내지 않는다(inner에 담는다) */
+/** Picker screen tree. Inside database (rows · row templates · row child pages) comes with database, so not listed as items (held in inner) */
 function offidiaTree(doc) {
   const byId = new Map(doc.pages.map((p) => [p.id, p])), kids = new Map()
   for (const p of doc.pages) { const k = p.parent && byId.has(p.parent) ? p.parent : ''; if (!kids.has(k)) kids.set(k, []); kids.get(k).push(p) }
@@ -40,22 +40,22 @@ function offidiaTree(doc) {
   walk('', 0, null)
   return nodes
 }
-/** 고른 항목 → 가져올 페이지 id(데이터베이스는 그 안의 것까지) */
+/** Chosen item → page ids to import (including inside database) */
 function offidiaIds(nodes) {
   const ids = new Set()
   for (const n of nodes) { ids.add(n.p.id); for (const id of n.inner) ids.add(id) }
   return ids
 }
 
-/** 고른 페이지(ids)만 남긴 문서. 고르지 않은 페이지를 가리키던 것은 정리하고 R.skipped에 적는다.
- *  opt: { templates: 페이지 템플릿도, emojis: 사용자 이모지도, away(id): 고르지 않은 페이지가 있는 다른 파일의 주소('파일.html#p/id') | null }.
- *  away를 주면(문서 나누기 — doc-split.js) 그 페이지를 가리키던 링크 · 하위 페이지 줄은 글자로 남기지 않고 그 파일로 가는 링크가 된다.
- *  돌려주는 문서는 다시 정규화한 것(자산은 쓰는 것만) */
+/** Document with only chosen pages (ids) left. Cleans references to unchosen pages and records in R.skipped.
+ *  opt: { templates: page templates too, emojis: user emoji too, away(id): address of other file holding unchosen page ('file.html#p/id') | null }.
+ *  With away (document split — doc-split.js), links · child page lines pointing to that page become links to that file, not leftover text.
+ *  Returned document re-normalized (assets only used ones) */
 function offidiaSubset(doc, ids, opt, R) {
   const byId = new Map(doc.pages.map((p) => [p.id, p]))
   const name = (id) => { const p = byId.get(id); return p ? p.title || tt('Untitled') : '' }
   const tpls = opt.templates ? templatesOf(doc) : []
-  const known = new Set(ids) // 링크가 남아도 되는 페이지: 고른 것과 함께 오는 템플릿의 페이지
+  const known = new Set(ids) // Page allowed to keep links: pages of templates coming with chosen
   for (const t of tpls) for (const p of t.pages) known.add(p.id)
   const pageOf = (a) => a.getAttribute('data-page') || (str(a.getAttribute('href')).match(/^#p\/([^/]+)/) || ['', ''])[1]
   const unlink = (html) => {
@@ -72,8 +72,8 @@ function offidiaSubset(doc, ids, opt, R) {
     }
     return hit ? d.innerHTML : html
   }
-  // 관계형: 대상 데이터베이스를 고르지 않았으면 이어진 행의 제목을 적은 텍스트 속성(새 id — 보기의 필터 · 정렬 · 묶기는 정규화가 걷는다)
-  const conv = new Map() // 데이터베이스 id → Map(속성 id → 새 텍스트 속성 | null(뺀다))
+  // Relation: target database not chosen → text property with linked row title (new id — view filters · sorts · groups removed by normalization)
+  const conv = new Map() // Database id → Map(property id → new text property | null (remove))
   for (const p of doc.pages) {
     if (!ids.has(p.id) || !p.db) continue
     const m = new Map(), taken = new Set(p.db.props.map((x) => x.id))
@@ -92,13 +92,13 @@ function offidiaSubset(doc, ids, opt, R) {
     }
     if (m.size) conv.set(p.id, m)
   }
-  // 다른 파일에 있는 페이지를 가리키던 하위 페이지 줄 · 데이터베이스 블록 → 그 파일로 가는 링크 한 줄
+  // Child page lines · database blocks pointing to page in other file → one link line to that file
   const awayLine = (b, id) => {
     const to = opt.away && opt.away(id)
     return to ? normalizeBlock({ type: 'p', html: `<a href="${escapeHtml(to)}">${escapeHtml(name(id) || tt('Untitled'))} ↗</a>`, ...(b.indent ? { indent: b.indent } : {}) }, b.id) : null
   }
   const block = (b, page) => {
-    if (b.type === 'page') return known.has(b.page) ? b : awayLine(b, b.page) // 고르지 않은 하위 페이지
+    if (b.type === 'page') return known.has(b.page) ? b : awayLine(b, b.page) // Unchosen child page
     if (b.type === 'database') {
       const src = (v) => (isObj(v) && v.db ? v.db : b.db)
       const views = Array.isArray(b.views) ? b.views.filter((v) => known.has(src(v))) : null
@@ -139,7 +139,7 @@ function offidiaSubset(doc, ids, opt, R) {
   for (const k of ['trash', 'trashDays', 'history', 'templates', 'emojis']) delete raw[k]
   if (tpls.length) raw.templates = tpls.map((t) => { const own = new Set(t.pages.map((p) => p.id)); return { ...t, pages: t.pages.map((p) => prune(p, (id) => own.has(id))) } })
   if (opt.emojis && doc.emojis) raw.emojis = doc.emojis
-  if (doc.people) raw.people = peopleUsed(peopleOf(doc), [raw.pages, raw.templates || []]) // 고른 페이지 · 템플릿이 가리키는 구성원만
+  if (doc.people) raw.people = peopleUsed(peopleOf(doc), [raw.pages, raw.templates || []]) // Only members referenced by chosen pages · templates
   const sub = normalizeDoc(raw)
   const used = usedAssets({ ...sub, icon: '' })
   sub.assets = Object.fromEntries(Object.entries(sub.assets).filter(([k]) => used.has(k)))
@@ -148,12 +148,12 @@ function offidiaSubset(doc, ids, opt, R) {
   return sub
 }
 
-/** 정리한 문서를 이 문서에 넣는다 — 실행 취소 한 번. 고른 것의 맨 위 페이지는 o.parent 아래(넣을 곳이 페이지면 그 끝에 페이지 링크) */
+/** Insert cleaned document into this document — single undo. Top chosen pages under o.parent (page link at end if insert spot is a page) */
 function offidiaApply(sub, o, R) {
   endRun()
   checkpoint()
   const tpls = templatesOf(sub), tplPages = tpls.flatMap((t) => t.pages)
-  // 페이지와 템플릿의 페이지를 한 번에 옮긴다: 템플릿 안의 링크도 새 id를 따라간다
+  // Move pages and template pages together: links in templates also follow new ids
   const list = importMergeDoc({ ...sub, pages: [...sub.pages, ...tplPages] }, o.parent)
   const pages = list.slice(0, sub.pages.length)
   let at = S.doc.pages.length
@@ -169,12 +169,12 @@ function offidiaApply(sub, o, R) {
     let k = sub.pages.length
     setExtra('templates', [...templatesOf(), ...tpls.map((t) => {
       const ps = list.slice(k, (k += t.pages.length))
-      ps[0].parent = null // 템플릿의 맨 위(importMergeDoc은 맨 위를 넣을 곳 아래에 둔다)
+      ps[0].parent = null // Template top (importMergeDoc puts top under insert spot)
       return { ...t, id: uid('tpl'), root: ps[0].id, pages: ps }
     })])
     R.templates = tpls.length
   }
-  // 사용자 이모지: 이름이 겹치지 않는 것만(겹치면 이 문서의 것을 둔다). 그림은 같은 데이터면 이 문서의 자산을 함께 쓴다
+  // User emoji: only non-colliding names (this document's kept on collision). Same image data shares this document's asset
   const mine = new Set(customEmojis().map((e) => e.name)), add = []
   for (const e of sub.emojis || []) {
     if (mine.has(e.name)) { R.skipped.push(tt('Custom emoji :{name}: — kept this document’s emoji with the same name', { name: e.name })); continue }
@@ -189,13 +189,13 @@ function offidiaApply(sub, o, R) {
     add.push({ name: e.name, src })
   }
   if (add.length) { S.doc.emojis = [...customEmojis(), ...add]; R.emojis = add.length }
-  touched() // 그리기 · 첫 페이지로 가기는 importFinish가
+  touched() // Drawing · going to first page is importFinish's job
 }
 
-/** 고른 것을 가져온다. pick: { ids, parent, templates, emojis } → 요약 또는 null(취소 · 실패) */
+/** Import chosen. pick: { ids, parent, templates, emojis } → summary or null (cancel · failure) */
 async function offidiaRun(doc, pick) {
   const target = pageById(pick.parent)
-  // live · docs · extra · assetOf: 미리 보기(filesPreviewSource)가 읽는다 — 정리한 문서 하나를 offidia 문서로 보인다
+  // live · docs · extra · assetOf: read by preview (filesPreviewSource) — shows one cleaned document as offidia document
   const o = { parent: target && !target.db ? target.id : null, stop: false, live: null, docs: [], extra: {}, assetOf: new Map() }
   const R = { pages: 0, dbs: 0, rows: 0, templates: 0, emojis: 0, skipped: [], first: null }
   const run = importStart(tt('Importing from an offidia document'), { onCancel: () => { o.stop = true }, source: () => filesPreviewSource(o) })
@@ -227,14 +227,14 @@ async function offidiaRun(doc, pick) {
   return { pages: R.pages, databases: R.dbs, rows: R.rows, templates: R.templates, emojis: R.emojis, skipped: R.skipped }
 }
 
-/** 가져오기 대화상자의 "offidia 문서에서…": 파일을 고르게 한다(클릭 · 사용자 제스처 안에서 부른다). opt: { parent } */
+/** Import dialog "From offidia…": choose file (called in click · user gesture). opt: { parent } */
 function offidiaPickFile(opt = {}) {
   const input = h('input', { type: 'file', style: 'display:none', accept: OFFIDIA_ACCEPT })
   input.addEventListener('change', () => { const f = (input.files || [])[0]; input.remove(); if (f) void offidiaImportFile(f, opt) })
   document.body.append(input)
   input.click()
 }
-/** 파일 하나 → 고르기 → 가져오기 */
+/** One file → picker → import */
 async function offidiaImportFile(file, opt = {}) {
   if (importBusy()) return null
   let doc
@@ -244,16 +244,16 @@ async function offidiaImportFile(file, opt = {}) {
   }
   return offidiaPickRun(doc, file.name, opt)
 }
-/** 읽은 문서 → 고르기 → 가져오기. 취소하면 null */
+/** Read document → picker → import. Null if cancelled */
 async function offidiaPickRun(doc, fileName, opt = {}) {
   if (importBusy()) return null
   if (S.mode !== 'edit') { await enterEdit(); if (S.mode !== 'edit') { toast(tt('Switch to edit mode to import')); return null } }
   const pick = await offidiaPickDialog(doc, fileName, opt)
   return pick ? offidiaRun(doc, pick) : null
 }
-/** "파일 선택…" · 끌어다 놓기로 들어온 파일들: offidia 문서(.html · .json)는 하나씩 고르기 창으로, 나머지는 그 뒤에 importFiles로.
- *  offidia 문서인지는 열어 봐야 안다 — 아니면(보통 HTML · 노션 HTML · 다른 JSON · 블록이 빈 문서) 나머지와 함께 importFiles가 읽고 알린다.
- *  폴더에서 고른 파일(경로가 있는 것)은 폴더 나무의 페이지라 열어 보지 않는다 */
+/** Files from "Choose file…" · drop: offidia documents (.html · .json) one by one to picker, rest to importFiles after.
+ *  Whether offidia document known only by opening — else (plain HTML · Notion HTML · other JSON · empty-block document) importFiles reads with rest and notifies.
+ *  Files chosen from folder (with paths) are folder-tree pages, not opened */
 async function offidiaRouteFiles(files, opt = {}) {
   files = Array.from(files || [])
   if (!files.length || importBusy()) return
@@ -261,15 +261,15 @@ async function offidiaRouteFiles(files, opt = {}) {
   for (const f of files) {
     let doc = null
     if (/^(html?|json)$/.test(extOf(f.name)) && !(f.relPath || f.webkitRelativePath)) {
-      try { doc = await offidiaParse(f.name, f) } catch { /* offidia 문서가 아니다 */ }
+      try { doc = await offidiaParse(f.name, f) } catch { /* Not an offidia document */ }
     }
     if (doc) docs.push([f.name, doc]); else rest.push(f)
   }
-  for (const [name, doc] of docs) await offidiaPickRun(doc, name, opt) // 취소해도 다음 것은 묻는다
+  for (const [name, doc] of docs) await offidiaPickRun(doc, name, opt) // Even if cancelled, ask next
   if (rest.length) await importFiles(rest, opt)
 }
-/** 스크립트 API: offidia.importOffidia(원본, { parent?, only?, templates?, emojis? }) — 대화상자 없이(진행 창 · 요약은 띄운다).
- *  원본: File · offidia HTML 글 · 문서 JSON 글 · 문서 객체. only: 가져올 페이지 id 목록(그 하위까지 · 없으면 전부) */
+/** Script API: offidia.importOffidia(source, { parent?, only?, templates?, emojis? }) — no dialog (progress window · summary shown).
+ *  source: File · offidia HTML text · document JSON text · document object. only: page ids to import (with descendants · all if absent) */
 async function offidiaImportApi(src, opt = {}) {
   if (importBusy()) return null
   if (S.mode !== 'edit') { await enterEdit(); if (S.mode !== 'edit') { toast(tt('Switch to edit mode to import')); return null } }
@@ -287,18 +287,18 @@ async function offidiaImportApi(src, opt = {}) {
   return offidiaRun(doc, { ids: offidiaIds(picked), parent: (opt && opt.parent) || null, templates: !!(opt && opt.templates), emojis: !!(opt && opt.emojis) })
 }
 
-// ---- 고르기 화면: 페이지 나무(접고 펼친다) · 넣을 곳 · 템플릿 · 이모지 ----
+// ---- Picker screen: page tree (collapse/expand) · insert spot · templates · emoji ----
 function offidiaPickDialog(doc, fileName, opt) {
   const nodes = offidiaTree(doc)
   if (!nodes.length) return modal({ title: tt('No notes to import'), body: tt('This document has no notes.') }).then(() => null)
   const saved = lsGet(OFFIDIA_IMPORT_KEY, {}), cur = curPage()
   const on = new Set(nodes)
-  const open = new Set(nodes.length <= 40 ? nodes.filter((n) => n.kids.length) : []) // 작으면 다 펼쳐 둔다
+  const open = new Set(nodes.length <= 40 ? nodes.filter((n) => n.kids.length) : []) // Small: leave all expanded
   const below = (n) => { const out = []; const walk = (x) => { for (const c of x.kids) { out.push(c); walk(c) } }; walk(n); return out }
   const all = h('input', { type: 'checkbox', 'aria-label': tt('Select all') }), count = h('span', null)
   const list = h('div', { class: 'ni-list oi-list', role: 'tree' })
-  let goBtn = null // 가져오기 단추(고른 것이 없으면 끈다)
-  const boxes = new Map() // 항목 → 상자(다시 그린 뒤 누른 상자에 초점을 돌려준다)
+  let goBtn = null // Import button (off if nothing chosen)
+  const boxes = new Map() // Item → box (focus returns to clicked box after redraw)
   const paint = (focus) => {
     const top = list.scrollTop
     list.textContent = ''

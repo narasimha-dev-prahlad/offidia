@@ -1,4 +1,4 @@
-/* ---- 데이터베이스 ---- */
+/* ---- Database ---- */
 .page.db-page{max-width:none;padding:48px 64px 30vh}
 .blk[data-type=database] .body{flex:1;min-width:0}
 .db{font-size:14px;margin:4px 0 10px;min-width:0}
@@ -47,7 +47,7 @@
 .db-missing{color:var(--faint);background:var(--callout);border-radius:6px;padding:12px}
 .db a{color:inherit;text-decoration:underline;text-decoration-color:var(--faint);text-underline-offset:2px}
 .db .db-full{text-decoration:none}
-/* 옵션 알약: 색 이름 → --pc */
+/* Option pill: color name → --pc */
 .pill{--pc:var(--faint);display:inline-block;border-radius:3px;padding:0 6px;font-size:13px;line-height:20px;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;vertical-align:middle;color:var(--fg);background:color-mix(in srgb,var(--pc) 24%,var(--bg))}
 .pill[data-c=gray]{--pc:var(--t-gray)}.pill[data-c=brown]{--pc:var(--t-brown)}.pill[data-c=orange]{--pc:var(--t-orange)}.pill[data-c=yellow]{--pc:var(--t-yellow)}.pill[data-c=green]{--pc:var(--t-green)}.pill[data-c=blue]{--pc:var(--t-blue)}.pill[data-c=purple]{--pc:var(--t-purple)}.pill[data-c=pink]{--pc:var(--t-pink)}.pill[data-c=red]{--pc:var(--t-red)}
 .pill.st{border-radius:10px;padding:0 8px 0 7px}

@@ -1,13 +1,13 @@
 // ===================================================================
-// C. 렌더링: 앱 셸, 사이드바 트리, 경로, 페이지, 블록 / 내비게이션
+// C. Rendering: app shell, sidebar tree, paths, pages, blocks / navigation
 // ===================================================================
 const ui = {}
 const PH = { p: tt("Type '/' for commands"), h1: tt('Heading 1'), h2: tt('Heading 2'), h3: tt('Heading 3'), bullet: tt('List'), number: tt('List'),
   todo: tt('To-do'), toggle: tt('Toggle'), quote: tt('Quote'), callout: tt('Type something…') }
 const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v) } catch { return d } }
 const lsSet = (k, v) => {
-  try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)) } catch { /* 용량 초과 등 */ }
-  try { prefsEnqueue(k, v) } catch { /* prefs-sync.js 로드 전 */ }
+  try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)) } catch { /* quota exceeded, etc. */ }
+  try { prefsEnqueue(k, v) } catch { /* before prefs-sync.js loads */ }
   window.offidiaMobile?.rememberSetting(k, v)
 }
 
@@ -15,7 +15,7 @@ function buildShell() {
   ui.wsName = h('div', { class: 'ws-name', spellcheck: 'false', role: 'button', tabindex: '0', 'aria-haspopup': 'menu', 'aria-expanded': 'false' })
   ui.wsIcon = h('button', { class: 'ws-icon', type: 'button', onclick: (e) => pickDocIcon(e.currentTarget) })
   ui.tree = h('div', { class: 'tree' })
-  // 구획(즐겨찾기 · 최근 · 페이지)은 한 스크롤 안에 사용자가 정한 차례로 선다(sidebar-sections.js renderSideSecs)
+  // Sections (favorites, recents, pages) stand in user-chosen order inside one scroll (sidebar-sections.js renderSideSecs)
   ui.sideSec = { fav: sideSecBox('fav'), recent: sideSecBox('recent'), pages: sideSecBox('pages') }
   ui.sideScroll = h('div', { class: 'side-scroll' })
   ui.favBtn = h('button', { class: 'tb-btn fav-btn', onclick: () => toggleFav(S.pageId) }, svgIcon('star'))
@@ -37,7 +37,7 @@ function buildShell() {
   ui.crumbs = h('nav', { class: 'crumbs' })
   ui.status = h('div', { class: 'status edit-only', onclick: onStatusClick })
   ui.modeBtn = h('button', { class: 'mode-btn', onclick: () => (S.mode === 'edit' ? exitEdit() : enterEdit()) })
-  ui.discardBtn = h('button', { class: 'discard-btn', type: 'button', hidden: true, onclick: () => discardCarried() }, tt('Discard')) // 이어 온 문서일 때만(S.carried)
+  ui.discardBtn = h('button', { class: 'discard-btn', type: 'button', hidden: true, onclick: () => discardCarried() }, tt('Discard')) // Only for a carried-over document (S.carried)
   ui.banner = h('div', { class: 'banner', hidden: true })
   ui.page = h('article', { class: 'page' })
   ui.gutter = h('div', { class: 'gutter', hidden: true },
@@ -48,7 +48,7 @@ function buildShell() {
     h('div', { class: 'topbar' },
       h('button', { class: 'tb-btn side-toggle', title: shortcutLabel(tt('Sidebar (Ctrl+\\)')), onclick: toggleSidebar }, svgIcon('panel-left')),
       ui.crumbs,
-      (ui.updBadge = h('button', { class: 'upd-badge', type: 'button', hidden: true, onclick: () => openUpdateDialog() })), // 새 버전 알림(app-update.js)
+      (ui.updBadge = h('button', { class: 'upd-badge', type: 'button', hidden: true, onclick: () => openUpdateDialog() })), // New-version notice (app-update.js)
       ui.status,
       ui.favBtn,
       ui.remindBtn,
@@ -112,27 +112,27 @@ function endDocRename() {
   if (!name.hasAttribute('aria-expanded')) name.setAttribute('aria-expanded', 'false')
   name.textContent = S.doc.title || tt('Untitled')
 }
-/** 사이드바 단추의 아이콘: 글리프마다 너비가 달라도 글자가 한 줄로 맞게 자리를 고정한다 */
+/** Sidebar button icon: fixes the slot so glyphs of differing widths still align on one line */
 const sideIcon = (ch) => h('span', { class: 'si' }, uiIcon(ch))
-/** 좁은 창(760px 이하)에서는 사이드바가 본문을 덮는다: 처음에는 접어 두고, 본문을 누르거나 페이지를 고르면 닫는다. */
+/** On narrow windows (≤760px) the sidebar covers the body: start collapsed, and close when the body is pressed or a page is chosen. */
 const sideNarrow = () => innerWidth <= 760
 function toggleSidebar() { setSideHidden(!document.body.classList.contains('side-hidden')) }
 function setSideHidden(hidden) {
-  const docking = !hidden && sidePeeking() // 떠 있던 사이드바는 그 자리에 붙인다(다시 미끄러져 들어오지 않게)
-  sidePeekHide(hidden) // 접으면 떠 있던 것이 빠져 들어가고, 펴면 바로 걷는다
+  const docking = !hidden && sidePeeking() // Dock a floating sidebar in place (so it does not slide back in)
+  sidePeekHide(hidden) // Hiding retracts the floating sidebar; showing removes it immediately
   if (document.body.classList.contains('side-hidden') === hidden) return
   if (hidden && ui.wsName.getAttribute('aria-expanded') === 'true') closeMenu()
-  if (hidden) SP.block = true // 접은 자리(사이드바 단추 · 왼쪽 끝)에 마우스가 있어도, 한 번 벗어났다 올 때까지 엿보기를 열지 않는다
+  if (hidden) SP.block = true // Even with the mouse over the collapsed slot (sidebar button, left edge), do not open peek until the pointer leaves and returns once
   if (!hidden && sideReopenW) { setSideW(sideReopenW); sideReopenW = 0 }
   const apply = () => document.body.classList.toggle('side-hidden', hidden)
   if (docking) apply()
-  else moSide(apply) // 움직임: 사이드바가 미끄러지고 본문은 따라 넓어진다
+  else moSide(apply) // Motion: the sidebar slides and the body widens along
   if (!sideNarrow()) lsSet('offidia:side-hidden', hidden || null)
 }
-/** 접힌 사이드바 엿보기(노션처럼): 넓은 창에서 사이드바를 접어 두었을 때 화면 왼쪽 끝이나 사이드바 단추에 마우스를 올리면
- *  사이드바가 본문 위에 떠서 나온다(body.side-peek). 사이드바와 그 단추에서 벗어나면 잠시 뒤 들어가는데, 그 사이 메뉴나
- *  팝오버를 열었거나 너비를 끄는 중이면 그것이 끝날 때까지 둔다. 떠 있을 때 사이드바 단추나 Ctrl+\로 펴면 그 자리에 붙는다.
- *  블록이나 페이지를 끄는 중에도 왼쪽 끝으로 가면 열려서 사이드바의 페이지 위에 놓을 수 있다. */
+/** Collapsed-sidebar peek (like Notion): on wide windows with the sidebar collapsed, hovering the left screen edge or the sidebar button
+ *  floats the sidebar over the body (body.side-peek). Leaving the sidebar/button retracts it after a moment, but meanwhile, if a menu or
+ *  popover is open or width is being dragged, wait until that ends. Expanding while floating (sidebar button or Ctrl+\) docks it in place.
+ *  Even while dragging a block or page, moving to the left edge opens it so the item can drop onto a sidebar page. */
 const SIDE_PEEK_EDGE = 8, SIDE_PEEK_IN = 120, SIDE_PEEK_OUT = 320
 const SP = { open: 0, shut: 0, block: false }
 const sidePeeking = () => document.body.classList.contains('side-peek')
@@ -150,11 +150,11 @@ function sidePeekInit() {
     }
     clearTimeout(SP.shut); SP.shut = 0
     if (sidePeeking() || SP.block || SP.open) return
-    if (e.buttons && !document.body.classList.contains('block-dragging')) return // 글자를 고르며 끄는 중에는 열지 않는다
+    if (e.buttons && !document.body.classList.contains('block-dragging')) return // Do not open while selecting text and dragging
     if (onBtn) sidePeekShow()
-    else SP.open = setTimeout(() => { SP.open = 0; sidePeekShow() }, SIDE_PEEK_IN) // 다른 화면으로 마우스가 지나가기만 할 때는 열지 않게
+    else SP.open = setTimeout(() => { SP.open = 0; sidePeekShow() }, SIDE_PEEK_IN) // Do not open when the mouse merely crosses to another surface
   }, { passive: true })
-  document.addEventListener('mouseout', (e) => { if (!e.relatedTarget) { cancelOpen(); if (sidePeeking()) sidePeekLater() } }) // 창 밖으로
+  document.addEventListener('mouseout', (e) => { if (!e.relatedTarget) { cancelOpen(); if (sidePeeking()) sidePeekLater() } }) // Out of the window
   addEventListener('resize', () => { if (sideNarrow()) sidePeekHide(false) })
 }
 function sidePeekShow() {
@@ -168,22 +168,22 @@ function sidePeekLater() {
   const shut = () => {
     SP.shut = 0
     if (!sidePeeking()) return
-    if (menu || pop || document.body.classList.contains('side-resizing')) { SP.shut = setTimeout(shut, SIDE_PEEK_OUT); return } // 열린 메뉴가 닫힐 때까지
+    if (menu || pop || document.body.classList.contains('side-resizing')) { SP.shut = setTimeout(shut, SIDE_PEEK_OUT); return } // Until the open menu closes
     sidePeekHide(true)
   }
   SP.shut = setTimeout(shut, SIDE_PEEK_OUT)
 }
-/** 떠 있는 사이드바를 걷는다. animate면 왼쪽으로 빠져 들어가고, 아니면 (빠지는 중이던 것까지) 바로 걷는다. */
+/** Retract the floating sidebar. With animate it slides out left; otherwise it retracts immediately (including any in-progress slide-out). */
 function sidePeekHide(animate) {
   clearTimeout(SP.open); clearTimeout(SP.shut); SP.open = SP.shut = 0
   if (animate && !sidePeeking()) return
   moSidePeek(() => document.body.classList.remove('side-peek'), animate)
 }
-/** 사이드바 너비: 오른쪽 경계선의 손잡이(.side-rz)를 끌어 SIDE_MIN~sideMax() 사이로 바꾼다. 너비는 이 브라우저에 기억한다.
- *  누르기만 하면(끌지 않으면) 접는다. 끌다가 SIDE_SHUT보다 왼쪽으로 가면 접히고, 같은 끌기에서 다시 오른쪽으로 오면 펼쳐진다.
- *  접힌 채로 놓으면 너비는 끌기 전 것을 그대로 기억한다(접히기 직전 최소 너비로 바뀌지 않게). 지금 너비를 바로 되돌리면
- *  빠져나가는 움직임 중에 사이드바가 넓어지므로, 다시 열 때(setSideHidden) sideReopenW로 되돌린다.
- *  접힌 사이드바는 위 막대의 사이드바 단추나 Ctrl+\로 다시 연다. */
+/** Sidebar width: drag the right-edge handle (.side-rz) to change it between SIDE_MIN and sideMax(). The width is remembered in this browser.
+ *  A click without dragging collapses it. Dragging left of SIDE_SHUT collapses it, and coming back right in the same drag expands it again.
+ *  Releasing while collapsed keeps the pre-drag width (so it does not become the pre-collapse minimum). Restoring the width now
+ *  would widen the sidebar during the slide-out animation, so restore it from sideReopenW when reopening (setSideHidden).
+ *  Reopen a collapsed sidebar with the top-bar sidebar button or Ctrl+\. */
 const SIDE_W = 'offidia:side-w', SIDE_DEF = 250, SIDE_MIN = 200, SIDE_MAX = 480, SIDE_SHUT = 120
 let sideReopenW = 0
 const sideMax = () => Math.max(SIDE_MIN, Math.min(SIDE_MAX, innerWidth - (sideNarrow() ? 48 : 320)))
@@ -225,8 +225,8 @@ function sideNarrowInit() {
   }, true)
   ui.sidebar.addEventListener('click', (e) => { if (e.target.closest('.tnode') && !e.target.closest('.tw, .ta')) shut() })
 }
-/** 문서 아이콘(작업 공간 이름 앞). 페이지 아이콘과 같은 형식이고 같은 고르기 창을 쓴다. 기본은 📒(normalizeDoc).
- *  제거하면(""), 보기 모드에서는 자리를 비우고 편집 모드에서는 줄에 마우스를 올렸을 때 "추가" 자리표시를 보인다. */
+/** Document icon (before the workspace name). Same format and picker as page icons. Default is 📒 (normalizeDoc).
+ *  When removed (""), leave the slot empty in view mode; in edit mode show an "추가" placeholder on row hover. */
 function renderWsIcon() {
   const icon = str(S.doc.icon), edit = S.mode === 'edit', el = ui.wsIcon
   el.hidden = !icon && !edit
@@ -234,13 +234,13 @@ function renderWsIcon() {
   el.classList.toggle('empty', !icon)
   el.title = !edit ? '' : icon ? tt('Change workspace icon') : tt('Add workspace icon')
   el.setAttribute('aria-label', el.title || tt('Workspace icon'))
-  if (el.dataset.icon === icon && el.firstChild) return // 같은 아이콘이면 그림을 다시 만들지 않는다
+  if (el.dataset.icon === icon && el.firstChild) return // Same icon: do not rebuild the image
   el.dataset.icon = icon
   el.replaceChildren(icon ? iconNode(icon) : svgIcon('smile-plus'))
 }
 function pickDocIcon(anchor) {
   if (S.mode !== 'edit') return
-  openEmojiPicker(anchor, (em) => commit(() => { S.doc.icon = em }), { onRemove: S.doc.icon ? () => commit(() => { S.doc.icon = '' }) : null }) // 필드를 지우면 다시 불러올 때 기본 아이콘이 되므로 ""로 남긴다
+  openEmojiPicker(anchor, (em) => commit(() => { S.doc.icon = em }), { onRemove: S.doc.icon ? () => commit(() => { S.doc.icon = '' }) : null }) // Clearing the field would restore the default icon on reload, so leave ""
 }
 function updateDocTitle() {
   const p = curPage()
@@ -249,8 +249,8 @@ function updateDocTitle() {
 }
 
 function renderAll() {
-  moBeforeRender() // 움직임: 그리기 전 자리(사이드바 표시, 창 상태)
-  syncPeek() // 행을 옆 창·가운데 창으로 열어 둔 상태 맞추기
+  moBeforeRender() // Motion: positions before drawing (sidebar visibility, window state)
+  syncPeek() // Sync state for rows opened in side/center windows
   if (!curPage()) S.pageId = S.doc.home
   document.body.classList.toggle('editing', S.mode === 'edit')
   if (S.mode !== 'edit' || !ui.wsName.isContentEditable) endDocRename()
@@ -266,7 +266,7 @@ function renderAll() {
   renderPage()
   renderStatus()
   updateDocTitle()
-  moAfterRender() // 움직임: 페이지 들어오기, 사이드바 표시 이동, 단추 이름
-  aiChatSync() // AI 채팅: 오른쪽 아래 단추, 열린 창의 맥락 칩
+  moAfterRender() // Motion: page entry, sidebar visibility move, button name
+  aiChatSync() // AI chat: bottom-right button, context chip of the open window
 }
 

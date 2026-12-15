@@ -11,7 +11,7 @@ body.side-hidden .topbar{padding-left:46px}
 .crumbs .sep{color:var(--faint)}
 .status{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:13px;white-space:nowrap;padding:2px 8px;border-radius:5px}
 .status .dot{width:8px;height:8px;flex:none;border-radius:50%;background:var(--faint)}
-/* 좁은 창: 저장 상태 글이 먼저 줄고(…), 이동 경로와 단추는 남는다 */
+/* Narrow window: the save-status text shrinks first (…); the breadcrumb and buttons remain */
 .status{flex:0 100 auto;min-width:22px;overflow:hidden}
 .status>span:not(.dot){min-width:0;overflow:hidden;text-overflow:ellipsis}
 .topbar>.tb-btn,.topbar>.mode-btn{flex:none;white-space:nowrap}
@@ -21,7 +21,7 @@ body.side-hidden .topbar{padding-left:46px}
 .status.bad{color:var(--danger)}
 .mode-btn{border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:4px 12px;cursor:pointer;font-weight:500}
 .mode-btn:hover{background:var(--hover)}
-/* 이어 온 문서 버리기: 완료 · 편집 단추 옆, 이어 온 문서일 때만 */
+/* Discard resumed document: beside the Done · Edit buttons, only for a resumed document */
 .discard-btn{flex:none;white-space:nowrap;border:1px solid var(--line);background:var(--bg);color:var(--danger);border-radius:999px;padding:4px 12px;cursor:pointer;font-weight:500}
 .discard-btn:hover{background:var(--hover)}
 .discard-btn[hidden]{display:none}
@@ -30,9 +30,9 @@ body.side-hidden .topbar{padding-left:46px}
 .banner .grow{flex:1;min-width:200px}
 .banner button{border:1px solid var(--line);background:var(--bg);border-radius:5px;padding:3px 10px;cursor:pointer}
 .banner button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
-/* 본문 스크롤 상자는 쌓임 맥락(isolation)이다. 블록마다 isolation이라 이것이 없으면 블록들이 문서 맨 위 쌓임 맥락에 놓이고,
-   따로 합성되는 동영상 · iframe이 브라우저(특히 모바일 Safari)에 따라 서랍 · 엿보기 사이드바나 그 덮개 위로 그려질 수 있다.
-   떠 있는 창(메뉴 · 팝업 · 라이트박스 등)은 모두 body에 붙으므로 여기에 갇히지 않는다 */
+/* The body scroll box is a stacking context (isolation). Without it, because each block has isolation, blocks end up in the document topmost stacking context, and
+   separately composited video · iframes may paint above the drawer · peek sidebar or its overlay, depending on the browser (especially mobile Safari).
+   Floating windows (menus · popups · lightboxes, etc.) are all attached to body, so they are not trapped by it */
 .scroller{flex:1;overflow:auto;position:relative;isolation:isolate}
 .page{max-width:780px;margin:0 auto;padding:64px 72px 40vh}
 .page-icon{font-size:64px;line-height:1.1;width:fit-content;border-radius:6px;cursor:default;margin-bottom:6px}

@@ -1,15 +1,15 @@
-// ---- 이미지: 크기 조절 · 정렬 · 전체 화면 · 다운로드 -------------------------------------------
-// 모델: b.width(보여 줄 너비 px, 없으면 원래 크기) · b.align('center' | 'right', 없으면 왼쪽).
+// ---- Images: resize · align · fullscreen · download -------------------------------------------
+// Model: b.width (display width px, original size if absent) · b.align ('center' | 'right', left if absent).
 const IMG_ALIGN = [['left', tt('Align left'), 1], ['center', tt('Align center'), 4], ['right', tt('Align right'), 7]]
 const alignIcon = (x) => `<svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><rect x="1" y="2" width="14" height="2" rx="1"/><rect x="${x}" y="7" width="8" height="2" rx="1"/><rect x="1" y="12" width="14" height="2" rx="1"/></svg>`
-/** renderBlock이 그린 이미지에 틀(크기 손잡이 · 도구)을 씌우고 너비·정렬을 반영한다. */
+/** Frame renderBlock image (handles·tools); set w·align  */
 function imageExtras(el, fig, img, b, edit) {
   if (b.align) el.dataset.ialign = b.align
   const frame = h('div', { class: 'img-frame' + (b.width ? ' sized' : '') })
   if (b.width) frame.style.width = b.width + 'px'
   img.replaceWith(frame)
   frame.append(img)
-  // 정렬 단추는 SVG 글(alignIcon), 나머지는 기호 → 아이콘
+  // Align uses alignIcon SVG; rest symbols
   const btn = (label, title, onclick, on) => h('button', { type: 'button', tabindex: '-1', title, class: on ? 'on' : null, html: label.startsWith('<') ? label : null,
     onmousedown: (e) => e.preventDefault(), onclick }, label.startsWith('<') ? null : ico(label))
   const cur = b.align || 'left'
@@ -32,7 +32,7 @@ function setImageAlign(id, a) {
   commit(() => { if (a === 'center' || a === 'right') b.align = a; else delete b.align })
   if (BS.ids.length) focusSink()
 }
-/** 가장자리 손잡이를 끌어 너비를 바꾼다. 가운데 정렬이면 양쪽으로 함께 늘어난다. Esc는 취소. */
+/** Drag edge handle:width Centered:both-side. Esc:cancel */
 function startImageResize(e, id, frame, side) {
   const b = blockById(id)
   if (!b || e.button !== 0 || S.mode !== 'edit' || pageLocked()) return
@@ -81,7 +81,7 @@ function imageMenuItems(b) {
   ].filter(Boolean)
 }
 const IMG_DL_EXT = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/gif': '.gif', 'image/svg+xml': '.svg', 'image/avif': '.avif', 'image/bmp': '.bmp' }
-/** 이미지를 파일로 내려받는다. 다른 사이트의 이미지는 그 사이트가 허용할 때만 되고, 안 되면 새 탭에서 연다. */
+/** Download as file. Cross-site image: if allowed; else new tab  */
 async function downloadImage(id) {
   const b = blockById(id), src = b && resolveSrc(b.src)
   if (!src) return
@@ -89,7 +89,7 @@ async function downloadImage(id) {
   const save = (href, ext) => { const a = h('a', { href, download: name + ext, style: 'display:none' }); document.body.append(a); a.click(); a.remove() }
   if (/^data:/i.test(src)) { save(src, IMG_DL_EXT[(src.match(/^data:([^;,]+)/) || [])[1]] || '.png'); return }
   const urlExt = (src.split(/[?#]/)[0].match(/\.(png|jpe?g|gif|webp|svg|avif|bmp)$/i) || [''])[0].toLowerCase()
-  if (!isRemote(src)) { save(src, name === 'image' ? urlExt || '.png' : urlExt); return } // HTML 파일 옆의 이미지
+  if (!isRemote(src)) { save(src, name === 'image' ? urlExt || '.png' : urlExt); return } // Images beside HTML file
   try {
     const res = await fetch(src, { mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer' })
     if (!res.ok) throw new Error(String(res.status))
@@ -102,7 +102,7 @@ async function downloadImage(id) {
     toast(tt("The source site doesn't allow downloads, so it was opened in a new tab"), 4000)
   }
 }
-// 전체 화면 보기(라이트박스): Esc · 바깥 클릭으로 닫기, 이미지 클릭 · 휠 · ＋/－ 로 확대.
+// Fullscreen view (lightbox): Esc · outside click closes; image click · wheel · ＋/－ zooms.
 let lightbox = null
 function closeLightbox() {
   if (!lightbox) return
@@ -116,7 +116,7 @@ function openLightbox(id) {
   const b = blockById(id), src = b && resolveSrc(b.src)
   if (!src) return
   closeLightbox(); closeMenu(); closePop(); hideFmt()
-  let zoom = 1, fitW = 0 // zoom 1 = 화면에 맞춤
+  let zoom = 1, fitW = 0 // zoom 1 = fit screen
   const img = h('img', { src, alt: htmlToText(b.caption), draggable: 'false' })
   const pct = h('span', { class: 'lb-pct' }, tt('Fit'))
   const stage = h('div', { class: 'lb-stage' }, img)
@@ -124,7 +124,7 @@ function openLightbox(id) {
     z = Math.max(1, Math.min(8, Math.round(z * 100) / 100))
     if (zoom === 1) fitW = img.getBoundingClientRect().width
     if (z === zoom || !fitW) return
-    // 가리킨 점(없으면 화면 가운데)이 확대 뒤에도 같은 자리에 오게 스크롤을 맞춘다
+    // Adjust scroll so pointed spot (screen center if none) stays same after zoom
     const r0 = img.getBoundingClientRect(), box = stage.getBoundingClientRect()
     const px = at ? at.clientX : box.left + box.width / 2, py = at ? at.clientY : box.top + box.height / 2
     const fx = r0.width ? (px - r0.left) / r0.width : 0.5, fy = r0.height ? (py - r0.top) / r0.height : 0.5
@@ -153,7 +153,7 @@ function openLightbox(id) {
     else if (e.key === '+' || e.key === '=') setZoom(zoom * 1.5)
     else if (e.key === '-') setZoom(zoom / 1.5)
     else if (e.key === '0') setZoom(1)
-    else { if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) e.stopPropagation(); return } // 뒤의 편집기·단축키로 키가 새지 않게(새로 고침 같은 브라우저 동작은 그대로)
+    else { if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) e.stopPropagation(); return } // So keys do not leak to editor · shortcuts behind (browser actions like refresh stay)
     e.preventDefault()
     e.stopPropagation()
   }
@@ -163,13 +163,13 @@ function openLightbox(id) {
   el.focus({ preventScroll: true })
   lightbox = { el, key, back }
 }
-/** HTML 내보내기: 너비와 정렬을 <img>의 속성으로(다른 앱에 붙여 넣어도 남게 width 속성도 함께). */
+/** HTML export: width and align as <img> attributes (width attribute too, so they survive pasting into other apps). */
 function imageExportAttrs(b) {
   const w = b.width ? `width:${b.width}px;max-width:100%;height:auto;` : ''
   const m = b.align === 'center' ? 'margin-left:auto;margin-right:auto;' : b.align === 'right' ? 'margin-left:auto;' : ''
   return (b.width ? ` width="${b.width}"` : '') + (b.align ? ` data-align="${b.align}"` : '') + (w || m ? ` style="display:block;${w}${m}"` : '')
 }
-/** HTML 가져오기·붙여넣기: 위에서 내보낸 <img>의 너비·정렬을 되읽는다(다른 곳의 width 속성은 믿지 않는다). */
+/** Import/paste HTML: read exported <img> w·align(ignore foreign w)    */
 function imageImportProps(el) {
   const out = {}, a = el.getAttribute('data-align'), w = Math.round(Number(el.getAttribute('width')))
   if (a === 'center' || a === 'right') out.align = a

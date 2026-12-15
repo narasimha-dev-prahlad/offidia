@@ -1,4 +1,4 @@
-// ---- 표 ----------------------------------------------------------------------
+// ---- Table ----------------------------------------------------------------------
 const colW = (view, p) => view.widths[p.id] || (p.type === 'title' ? 260 : 170)
 let resizedAt = 0
 function tableView(dbp, view, rows, edit) {
@@ -17,7 +17,7 @@ function tableView(dbp, view, rows, edit) {
   if (edit) head.append(h('div', { class: 'db-th add', title: tt('Add property'), onclick: (e) => addProp(dbp.id, e.currentTarget, view.id) }, svgIcon('plus')))
   wrap.append(head)
   const mkRow = (r) => {
-    // 왼쪽 손잡이 칸은 가로로 스크롤해도 제자리에 붙어 있다(sticky)
+    // The left handle column sticks in place while scrolling sideways (sticky)
     const tr = h('div', { class: 'db-tr', dataset: { row: r.id } },
       edit ? h('div', { class: 'db-gut db-rh', title: tt('Drag to move\nClick to open menu'), onpointerdown: (e) => onRowHandle(e, dbp.id, view.id, r.id, tr) }, '⋮⋮') : h('div', { class: 'db-gut' }))
     for (const p of props) {
@@ -30,7 +30,7 @@ function tableView(dbp, view, rows, edit) {
   }
   const grouped = groupedBody(dbp, view, rows, edit, wrap, mkRow, { foot: (rs) => hasCalc(view) && calcRow(dbp, view, props, rs, edit, 'grp') })
   if (!rows.length) wrap.append(h('div', { class: 'db-empty' }, dbRows(dbp).length ? tt('No matching rows') : tt('No rows')))
-  if (edit && !groupHasAdd(wrap, grouped)) wrap.append(h('div', { class: 'db-add-row', onclick: () => addRow(dbp.id, view.id, { edit: true }) }, ico(tt('+ New')))) // 그룹화했으면 그룹마다 있다
+  if (edit && !groupHasAdd(wrap, grouped)) wrap.append(h('div', { class: 'db-add-row', onclick: () => addRow(dbp.id, view.id, { edit: true }) }, ico(tt('+ New')))) // Present per group when grouped
   wrap.append(calcRow(dbp, view, props, rows, edit))
   const lastFrozen = orderedProps(dbp, view).findIndex((p) => p.id === view.freezeCol)
   if (lastFrozen >= 0) {

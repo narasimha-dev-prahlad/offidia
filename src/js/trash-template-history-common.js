@@ -1,14 +1,14 @@
-// ---- 휴지통 · 페이지 템플릿 · 버전 기록: 공통 ---------------------------------------
-// 셋 다 문서 JSON의 별도 최상위 필드에 담는다(pages·assets 뒤에 쓴다). 비어 있으면 필드 자체를 두지 않는다(이전 문서와 같게).
-//  - doc.trash     = [{ id, at, root, from, pos, home?, pages: [루트, ...하위 페이지·DB·DB 행] }]  삭제한 페이지 묶음(새것이 앞)
-//  - doc.trashDays = 휴지통 자동 정리 기한(일). 없으면 30, 0이면 끔.
-//  - doc.templates = [{ id, name, icon, created, root, pages: [루트, ...하위] }]              내 페이지 템플릿
-//  - doc.history   = [{ id, page, at, kind: auto|manual|restore, title, icon, blocks, props? }]  페이지 스냅샷(오래된 것이 앞)
-// 휴지통과 템플릿의 페이지는 doc.pages에 없다. 그래서 트리·즐겨찾기·최근·검색·백링크·멘션 후보·옮기기 대상·DB 보기·내보내기에
-// 따로 손대지 않아도 나오지 않고, 그 페이지를 가리키는 링크·하위 페이지 블록·링크된 보기는 "삭제된 페이지"로 보인다.
-// 휴지통의 페이지는 pageById로 찾을 수 없고 curPage로만(읽기 전용) 열린다. 다른 기능이 쓸 공용 헬퍼: isTrashed(id), livePages().
-// (DB의 "새 행 템플릿"(page.tpl, db.defaultTemplate)은 별개 기능이다. 여기의 템플릿은 페이지 전체를 찍어 내는 "페이지 템플릿".)
-// 불변 규칙: trash·templates 배열과 그 항목은 고치지 않고 새로 만들어 바꿔 끼운다(실행 취소 스냅샷이 참조로 들고 있다).
+// ---- Trash · page templates · version history: common ---------------------------------------
+// All three live in separate top-level fields of the document JSON (written after pages/assets). When empty, the field itself is omitted (as in older documents).
+//  - doc.trash     = [{ id, at, root, from, pos, home?, pages: [root, ...subpages/DBs/DB rows] }]  Bundle of deleted pages (newest first)
+//  - doc.trashDays = Trash auto-cleanup deadline (days). Absent means 30; 0 disables it.
+//  - doc.templates = [{ id, name, icon, created, root, pages: [root, ...subpages] }]              My page templates
+//  - doc.history   = [{ id, page, at, kind: auto|manual|restore, title, icon, blocks, props? }]  Page snapshots (oldest first)
+// Pages in the trash and templates are not in doc.pages. So the tree, favorites, recents, search, backlinks, mention candidates, move targets, DB views, and export
+// never show them without special handling, and links, subpage blocks, and linked views pointing at such a page appear as "삭제된 페이지".
+// A trashed page cannot be found via pageById; it opens only via curPage (read-only). Shared helpers for other features: isTrashed(id), livePages().
+// (The DB "새 행 템플릿" (page.tpl, db.defaultTemplate) is a separate feature. Templates here stamp out a whole page: "페이지 템플릿".)
+// Immutability rule: never mutate the trash/templates arrays or their entries; build new ones and swap them in (undo snapshots hold references).
 const X_KEYS = ['trash', 'trashDays', 'templates', 'history']
 const trashOf = (doc = S.doc) => (doc && doc.trash) || []
 const templatesOf = (doc = S.doc) => (doc && doc.templates) || []
@@ -26,14 +26,14 @@ function trashIndex() {
 }
 const trashedPage = (id) => { const x = trashIndex().get(id); return x ? x[0] : null }
 const trashEntryOf = (id) => { const x = trashIndex().get(id); return x ? x[1] : null }
-/** 공용 헬퍼: 이 id의 페이지가 휴지통에 있는가 */
+/** Shared helper: whether the page with this id is in the trash */
 const isTrashed = (pageId) => trashIndex().has(pageId)
-/** 공용 헬퍼: 살아 있는(휴지통·템플릿이 아닌) 페이지들. 문서의 pages 그대로다. */
+/** Shared helper: live pages (not in trash/templates). Exactly the document's pages. */
 const livePages = () => S.doc.pages
 const isLivePage = (p) => !!p && pageById(p.id) === p
-/** 지금 열린 페이지가 휴지통에 있는가(읽기 전용 보기) */
+/** Whether the currently open page is in the trash (read-only view) */
 const isTrashView = () => !!S.doc && !pageById(S.pageId) && isTrashed(S.pageId)
-/** normalizeDoc에서: 휴지통에 있는 DB(링크된 보기의 원본)를 찾는다 */
+/** In normalizeDoc: find a DB that is in the trash (the source of a linked view) */
 const trashedIn = (doc, id) => { for (const e of trashOf(doc)) for (const p of e.pages) if (p.id === id) return p; return null }
 function needEdit() {
   if (S.mode === 'edit') return true
@@ -44,7 +44,7 @@ const fmtWhen = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTim
 const cloneJson = (v) => JSON.parse(JSON.stringify(v))
 const titleOf = (p) => (p && p.title) || tt('Untitled')
 
-/** 저장할 버전 기록: 살아 있거나 휴지통에 있는 페이지의 것만(영구 삭제한 페이지의 기록은 저장할 때 빠진다) */
+/** Version history to save: only for live or trashed pages (history of permanently deleted pages is dropped at save time) */
 function histForSave(doc) {
   const all = historyOf(doc)
   if (!all.length) return all
@@ -52,7 +52,7 @@ function histForSave(doc) {
   for (const e of trashOf(doc)) for (const p of e.pages) known.add(p.id)
   return all.every((s) => known.has(s.page)) ? all : all.filter((s) => known.has(s.page))
 }
-/** docText의 꼬리: pages·assets 뒤에 네 필드를 쓴다. 항목 하나가 한 줄. */
+/** Tail of docText: the four fields are written after pages/assets. One entry per line. */
 function docTextExtras(L, doc) {
   const parts = []
   if (trashOf(doc).length) parts.push(['trash', doc.trash])
@@ -68,19 +68,19 @@ function docTextExtras(L, doc) {
     L.push('  ]')
   }
 }
-/** usedAssets: 휴지통·템플릿·버전 기록이 가리키는 자산도 쓰는 것으로 센다(자산은 다시 담지 않고 doc.assets를 함께 쓴다) */
+/** usedAssets: assets referenced by trash, templates, and version history also count as used (assets are not re-embedded; doc.assets is written alongside) */
 function extraAssetText(doc) {
   return doc.trash || doc.templates || doc.history ? JSON.stringify([doc.trash, doc.templates, histForSave(doc)]) : ''
 }
-/** 실행 취소 스냅샷에 휴지통 · 템플릿 · 구성원을 함께 담는다(참조만 — 바꿀 때는 새 배열로). 버전 기록은 실행 취소와 무관하게 쌓인다. */
+/** Undo snapshots also carry trash, templates, and members (references only — replace with a new array when changing). Version history accumulates independently of undo. */
 const extraSnap = () => ({ trash: S.doc.trash, templates: S.doc.templates, people: S.doc.people })
 function extraRestore(x) {
   if (!x) return
   setExtra('trash', x.trash || [])
   setExtra('templates', x.templates || [])
-  setExtra('people', x.people || []) // 구성원: 가져오기를 되돌리면 그때 더한 사람도 빠진다
+  setExtra('people', x.people || []) // Members: undoing an import also removes people added by that import
 }
-/** 실행 취소에 남기지 않는 변경(버전 기록, 자동 정리, 설정): 저장만 예약한다. */
+/** Changes not recorded in undo (version history, auto-cleanup, settings): only schedule a save. */
 let extraBusy = false
 function quietTouch() {
   S.rev++
@@ -89,7 +89,7 @@ function quietTouch() {
   try { for (const fn of changeHooks) fn() } finally { extraBusy = false }
 }
 
-/** normalizeDoc의 일부: 신뢰하지 않는 trash · trashDays · templates · history를 정리한다. */
+/** Part of normalizeDoc: sanitize untrusted trash, trashDays, templates, and history. */
 function normalizeExtras(doc, raw, fixId) {
   const isoOf = (v) => (Number.isNaN(Date.parse(str(v))) ? nowIso() : str(v))
   const normPages = (list, tag) => (Array.isArray(list) ? list : []).filter(isObj).map((p, i) => {
@@ -129,7 +129,7 @@ function normalizeExtras(doc, raw, fixId) {
       created: isoOf(t.created), root: root.id, pages: [root, ...pages.filter((p) => p !== root)] }
   }).filter(Boolean)
   if (templates.length) doc.templates = templates; else delete doc.templates
-  // 버전 기록: 살아 있거나 휴지통에 있는 페이지의 것만. 블록 id는 원본과 같아야 하므로(차이 비교) 고치지 않는다.
+  // Version history: only for live or trashed pages. Block ids must stay equal to the originals (for diff comparison), so leave them unchanged.
   const known = new Set(doc.pages.map((p) => p.id))
   for (const t of trash) for (const p of t.pages) known.add(p.id)
   const history = (Array.isArray(raw.history) ? raw.history : []).filter((s) => isObj(s) && known.has(s.page)).map((s, i) => {
@@ -141,7 +141,7 @@ function normalizeExtras(doc, raw, fixId) {
   if (history.length) doc.history = history; else delete doc.history
 }
 
-/** 가운데 뜨는 넓은 창(휴지통·템플릿·버전 기록). Esc나 바깥 클릭으로 닫힌다. */
+/** Wide centered window (trash, templates, version history). Closes with Esc or an outside click. */
 function openPanel(title, cls = '') {
   closeMenu(); closePop(); hideFmt()
   const body = h('div', { class: 'xp-body' })
@@ -149,7 +149,7 @@ function openPanel(title, cls = '') {
   const back = h('div', { class: 'modal-back', onmousedown: (e) => { if (e.target === back) P.close() } },
     h('div', { class: 'modal xp' + (cls ? ' ' + cls : ''), role: 'dialog', 'aria-modal': 'true' },
       h('div', { class: 'xp-head' }, h('h2', null, ico(title)), h('button', { class: 'xp-x', title: tt('Close (Esc)'), onclick: () => P.close() }, svgIcon('x'))), body))
-  const onKey = (e) => { // 위에 확인 창이 떠 있으면 그쪽이 먼저
+  const onKey = (e) => { // If a confirm dialog is above, it gets the key first
     if (e.key !== 'Escape' || $$('.modal-back').pop() !== back) return
     e.preventDefault(); e.stopPropagation(); P.close()
   }
@@ -157,7 +157,7 @@ function openPanel(title, cls = '') {
   document.addEventListener('keydown', onKey, true)
   return P
 }
-/** 읽기 전용 블록 목록(휴지통 보기, 버전 미리보기). 토글은 펼치고, 데이터베이스는 자리만 표시한다. 눌러도 아무 일도 일어나지 않는다. */
+/** Read-only block list (trash view, version preview). Toggles are expanded and databases shown as placeholders. Clicking does nothing. */
 function roBlocks(blocks, mark) {
   const box = h('div', { class: 'blocks x-ro' })
   const dbRow = (b, ind) => {
@@ -166,7 +166,7 @@ function roBlocks(blocks, mark) {
       h('div', { class: 'body' }, h('div', { class: 'db-missing' }, ...withIcon('database', tt('Database') + (d ? ' — ' + titleOf(d) : '')))))
   }
   try {
-    // 편집기와 같은 방식으로 그린다(다단의 열 · 토글 제목 · 표 · 수식 …). 토글은 모두 펼치고 데이터베이스는 자리만 남긴다.
+    // Draw the same way as the editor (multi-column columns, toggle titles, tables, equations…). Expand all toggles and leave only database placeholders.
     const src = new Map(blocks.map((b) => [b.id, b]))
     if (src.size !== blocks.length) throw new Error('dup')
     const list = blocks.map((b) => (b.type === 'database' ? { id: b.id, type: 'p', html: '', ...(b.indent ? { indent: b.indent } : {}) } : isToggle(b) && !b.open ? { ...b, open: true } : b))
@@ -178,7 +178,7 @@ function roBlocks(blocks, mark) {
       if (b.type === 'database') { row = dbRow(b, el.style.getPropertyValue('--indent') || 0); el.replaceWith(row) }
       if (mark) mark(row, b)
     }
-  } catch { // 섞인 목록(차이 보기)처럼 구조가 어긋나면 한 줄씩 그린다
+  } catch { // If the structure is off (e.g. a mixed list from diff view), draw one line at a time
     box.textContent = ''
     const counters = []
     for (const b of blocks) {
@@ -195,14 +195,14 @@ function roBlocks(blocks, mark) {
   box.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation() }, true)
   return box
 }
-/** 버튼이 달린 알림 */
+/** Notification with a button */
 function toastAction(msg, label, fn, ms = 7000) {
   toast(msg, ms)
   toastEl.append(h('button', { class: 'toast-act', onclick: () => { toastEl.hidden = true; fn() } }, label))
 }
 
-// 연결 줄에서 부르는 것들 -----------------------------------------------------------
-/** ⋯ 메뉴 "페이지" 묶음 */
+// Things called from the connection points -----------------------------------------------------------
+/** ⋯ menu "페이지" group */
 function moreMenuPageX() {
   const p = curPage(), edit = S.mode === 'edit', ok = isLivePage(p)
   return [
@@ -211,7 +211,7 @@ function moreMenuPageX() {
     ok && edit && { label: tt('Save as note template'), icon: '🧩', hint: tt('Includes sub-notes'), action: () => saveAsTemplate(p.id) },
   ].filter(Boolean)
 }
-/** 사이드바 문서 메뉴 */
+/** Sidebar document menu */
 function moreMenuDocX() {
   const n = trashOf().length
   const editing = S.mode === 'edit' ? tplEditRoots().length : 0
@@ -220,11 +220,11 @@ function moreMenuDocX() {
     { label: tt('Trash…'), icon: '🗑', hint: n ? tt('{n} items', { n }) : tt('Empty'), action: openTrash },
   ].filter(Boolean)
 }
-/** 사이드바 페이지 메뉴 */
+/** Sidebar page menu */
 function pageMenuTplX(id) {
   return [{ label: tt('Save as note template'), icon: '🧩', action: () => saveAsTemplate(id) }]
 }
-/** 휴지통의 페이지를 보는 동안의 ⋯ 메뉴. 열었으면 true. */
+/** ⋯ menu while viewing a trashed page. Returns true if opened. */
 function trashMoreMenu(anchor) {
   if (!isTrashView()) return false
   const entry = trashEntryOf(S.pageId), edit = S.mode === 'edit'
@@ -238,7 +238,7 @@ function trashMoreMenu(anchor) {
   ].filter(Boolean), { keyboard: true })
   return true
 }
-/** renderPage 머리: 휴지통의 페이지면 읽기 전용으로 그리고 true. 템플릿을 고치는 중인 페이지면 안내 띠를 붙인다. */
+/** Head of renderPage: if the page is in the trash, draw it read-only and return true. If editing a template, attach a notice strip. */
 function pageHeadExtras(p) {
   histOnOpen(p)
   if (!pageById(p.id)) { renderTrashView(p); return true }
@@ -252,7 +252,7 @@ changeHooks.push(() => {
   histOnChange()
   if (tplHintEl && !(curPage() && isBlankPage(curPage()))) { tplHintEl.remove(); tplHintEl = null }
 })
-/** 스크립트 API(window.offidia)에 덧붙는 것 */
+/** Additions to the script API (window.offidia) */
 function xApi() {
   const tpl = (id) => allTemplates().find((t) => t.id === id) || null
   return {
@@ -260,7 +260,7 @@ function xApi() {
     livePages: () => livePages().map((p) => p.id),
     trash: Object.freeze({
       list: () => cloneJson(trashOf()),
-      /** 페이지(와 하위 페이지·행)를 휴지통으로. 반환: 휴지통 항목 id */
+      /** Move a page (with subpages/rows) to the trash. Returns: trash entry id */
       add: (pageId) => { const e = trashPage(pageId); return e ? e.id : null },
       restore: (entryId) => restoreTrash([entryId]),
       purge: (entryIds) => purgeTrash([].concat(entryIds)),
@@ -270,7 +270,7 @@ function xApi() {
     templates: Object.freeze({
       list: () => allTemplates().map((t) => ({ id: t.id, name: t.name, icon: t.icon || '', builtin: !!t.make, pages: t.make ? null : t.pages.length })),
       saveFrom: (pageId) => { const t = saveAsTemplate(pageId); return t ? t.id : null },
-      /** 템플릿으로 새 페이지(하위 포함)를 만든다. 반환: 새 루트 페이지 id */
+      /** Create a new page (including subpages) from a template. Returns: new root page id */
       create: (tplId, parentId = null) => { const t = tpl(tplId); return t ? newPageFromTemplate(t, parentId) : null },
       apply: (tplId, pageId, blockId = null) => { const t = tpl(tplId); return !!t && fillFromTemplate(t, pageId, blockId) },
       rename: (tplId, name) => renameTemplate(tplId, name),

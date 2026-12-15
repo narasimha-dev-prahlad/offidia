@@ -1,4 +1,4 @@
-/* 페이지·할 일 알림(todo-remind.js): 할 일 배지, 알림 팝오버 (페이지 알림은 ⋯ 메뉴 항목) */
+/* Page · to-do reminders (todo-remind.js): to-do badge, reminder popover (page reminder is a ⋯ menu item) */
 .todo-remind-badge{align-self:center;margin-left:8px;border:1px solid var(--line);background:none;color:var(--muted);border-radius:999px;padding:1px 8px;font:inherit;font-size:12px;white-space:nowrap;cursor:pointer;min-height:24px}
 .todo-remind-badge:hover{color:var(--fg);background:var(--hover)}
 .todo-remind-badge.due{color:var(--danger);border-color:var(--danger)}

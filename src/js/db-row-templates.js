@@ -1,9 +1,9 @@
-// ---- 새 행 템플릿 ---------------------------------------------------------------------
-// 템플릿 = DB 아래의 페이지에 tpl: true. 행처럼 속성 값(props)과 본문(blocks)을 가지지만 보기에는 나오지 않는다(dbRows가 뺀다).
-// 편집은 행 페이지 편집기 그대로. 기본 템플릿은 db.defaultTemplate(템플릿 페이지 id) — 새 행을 만들 때마다 적용된다.
+// ---- New-row templates ---------------------------------------------------------------------
+// Template = a page under the DB with tpl: true. Like a row it has property values (props) and a body (blocks), but is hidden from views (dbRows excludes it).
+// Edited with the ordinary row page editor. The default template is db.defaultTemplate (template page id) -- applied whenever a new row is created.
 const dbTemplates = (dbp) => S.doc.pages.filter((q) => q.parent === dbp.id && q.tpl)
 const rowBodyEmpty = (row) => !(row.blocks || []).length || (row.blocks.length === 1 && row.blocks[0].type === 'p' && !htmlToText(row.blocks[0].html))
-/** 블록 복제: 새 id (링크된 보기의 보기 id도 새로) */
+/** Clone blocks: fresh ids (including linked views' view ids) */
 function cloneRowBlocks(list) {
   return JSON.parse(JSON.stringify(list || [])).map((b) => {
     b.id = uid('b')
@@ -11,7 +11,7 @@ function cloneRowBlocks(list) {
     return b
   })
 }
-/** 템플릿의 아이콘·속성 값(행에 아직 없는 것)·본문(행 본문이 비었을 때)을 행에 복제한다. */
+/** Clone into the row the template's icon, property values (not yet on the row) and body (when the row body is empty). */
 function applyTemplate(row, tpl) {
   if (tpl.icon && !row.icon) row.icon = tpl.icon
   if (!isObj(row.props)) row.props = {}
@@ -19,20 +19,20 @@ function applyTemplate(row, tpl) {
   for (const [k, v] of Object.entries(isObj(tpl.props) ? tpl.props : {})) {
     if (row.props[k] != null) continue
     const p = dbp && propById(dbp, k)
-    if (p && !editableProp(p)) continue // ID 번호 같은 읽기 전용 값은 복제하지 않는다
-    if (p && p.type === 'relation') setRelation(row, p, v) // 양방향이면 상대 쪽에도 적는다
+    if (p && !editableProp(p)) continue // Read-only values like ID numbers are not cloned
+    if (p && p.type === 'relation') setRelation(row, p, v) // Bidirectional: also write to the other side
     else row.props[k] = JSON.parse(JSON.stringify(v))
   }
   if (!rowBodyEmpty(tpl) && rowBodyEmpty(row)) row.blocks = cloneRowBlocks(tpl.blocks)
   row.updated = nowIso()
 }
-/** addRow에서: tpl — 템플릿 id, 'none'(빈 페이지), 없으면 기본 템플릿 */
+/** In addRow: tpl -- template id, 'none' (empty page), absent = default template */
 function templateForNewRow(dbp, row, tpl) {
   if (tpl === 'none') return
   const t = pageById(tpl || dbp.db.defaultTemplate)
   if (t && t.tpl && t.parent === dbp.id) applyTemplate(row, t)
 }
-/** "새로 만들기" 옆 ▾: 템플릿 목록 · 빈 페이지 · 새 템플릿 */
+/** Next to "New": template list . empty page . new template */
 function openTemplateMenu(dbId, viewId, anchor) {
   const rect = anchor.getBoundingClientRect()
   openPop({ getBoundingClientRect: () => rect }, () => {
@@ -93,14 +93,14 @@ function newTemplate(dbId, viewId) {
   dbCommit(() => insertRowPage(dbId, t))
   openRow(t.id, { dbId, viewId, focusTitle: true })
 }
-/** 템플릿 페이지 맨 위의 안내 */
+/** Notice at the top of a template page */
 function templateBanner(p, dbp) {
-  // 데이터베이스 링크가 문장 가운데 들어간다: 번역된 글을 {db} 자리에서 나눠 그 사이에 링크를 끼운다(언어마다 자리가 다르다)
+  // The database link sits mid-sentence: split the translated text at the {db} slot and insert the link between (the slot position differs per language)
   const [pre, post] = tt("This is a template in the {db} database. Rows created from it start with a copy of these property values and content. The title is the template's name.").split('{db}')
   return h('div', { class: 'db-tpl-banner' }, svgIcon('layout-template'), ' ', pre || null, h('a', { href: '#p/' + dbp.id }, dbp.title || tt('Untitled')),
     post || null)
 }
-/** 빈 행 페이지의 본문 자리: 템플릿 고르기 */
+/** Body slot of an empty row page: pick a template */
 function appendTemplateHint(p, dbp, edit) {
   if (!edit || p.tpl || !rowBodyEmpty(p)) return
   const list = dbTemplates(dbp)

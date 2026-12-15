@@ -1,5 +1,5 @@
-// ---- 이모지 사전과 아이콘 고르기 ---------------------------------------------------
-// [이모지, '한국어 키워드 영어 키워드', 분류]. 분류: people nature food activity travel objects symbols flags
+// ---- Emoji dictionary and icon picker ---------------------------------------------------
+// [emoji, 'Korean keywords English keywords', category]. Categories: people nature food activity travel objects symbols flags
 const EMOJI_DATA = [
   ['😀', '활짝 웃음 기쁨 grin happy smile', 'people'], ['😃', '웃음 기쁨 smile happy', 'people'], ['😄', '웃음 행복 smile laugh', 'people'], ['😁', '씩 웃음 beam grin', 'people'],
   ['😆', '깔깔 웃음 laugh haha', 'people'], ['😅', '식은땀 웃음 sweat smile', 'people'], ['🤣', '빵터짐 웃겨 rofl lol', 'people'], ['😂', '웃픈 눈물 웃음 joy tears', 'people'],
@@ -276,7 +276,7 @@ const EMOJI_DATA = [
 const EMOJI_CATS = [['people', '😀', tt('Smileys & people')], ['nature', '🌿', tt('Animals & nature')], ['food', '🍔', tt('Food & drink')], ['activity', '⚽', tt('Activities')],
   ['travel', '✈️', tt('Travel & places')], ['objects', '💡', tt('Objects')], ['symbols', '🔣', tt('Symbols')], ['flags', '🏳️', tt('Flags')]]
 const RECENT_EMOJI_KEY = 'offidia:emoji-recent'
-/** 이모지 키워드 중 화면에 보일 낱말: 한국어 화면은 전부, 다른 언어는 한글이 아닌 낱말(없으면 전부). 검색은 늘 전부로 한다. */
+/** Words from an emoji's keywords shown on screen: all of them for a Korean UI, non-Hangul words for other languages (all when none). Search always uses every word. */
 function emojiWords(e) {
   const all = e[1].split(' ').filter(Boolean)
   if (UI_LANG === 'ko') return all
@@ -289,8 +289,8 @@ function searchEmoji(q) {
   return EMOJI_DATA.filter((e) => e[0] === terms[0] || terms.every((t) => e[1].includes(t)))
 }
 const ICON_TAB_KEY = 'offidia:icon-tab'
-/** 아이콘 고르기: 이모지(검색·분류·최근·무작위), 선 아이콘(Lucide — 검색·색·최근), 이미지 올리기.
- *  onPick(이모지 | 'icon:이름:색' | 'asset:키' | 'https://…'). 처음 보이는 탭은 지난번에 고른 쪽(이모지 · 아이콘) */
+/** Icon picker: emoji (search, categories, recent, random), line icons (Lucide -- search, color, recent), image upload.
+ *  onPick(emoji | 'icon:name:color' | 'asset:key' | 'https://...'). The first tab shown is the one picked last time (emoji . icons) */
 function openEmojiPicker(anchor, onPick, { onRemove = null, image = true } = {}) {
   const pick = (em) => {
     closeMenu()
@@ -308,7 +308,7 @@ function openEmojiPicker(anchor, onPick, { onRemove = null, image = true } = {})
     const input = h('input', { type: 'text', placeholder: tt('Search (e.g. book, heart, rocket)'), spellcheck: 'false', 'aria-label': tt('Search emoji') })
     const cats = h('div', { class: 'ep-cats' })
     const scroll = h('div', { class: 'ep-scroll' })
-    const cell = lazyEmoji(scroll) // 그림은 보이게 될 칸에만 넣는다
+    const cell = lazyEmoji(scroll) // Images go only into cells that will become visible
     const grid = (list) => h('div', { class: 'emoji-grid' }, list.map((e) => h('button', { title: emojiWords(e).join(' ') || null, onclick: () => pick(e[0]) }, cell(e[0]))))
     const jump = (key) => { const s = scroll.querySelector(`[data-cat="${key}"]`); if (s) scroll.scrollTop = s.offsetTop }
     const paint = () => {
@@ -325,7 +325,7 @@ function openEmojiPicker(anchor, onPick, { onRemove = null, image = true } = {})
       const known = new Map(EMOJI_DATA.map((e) => [e[0], e]))
       const recent = lsGet(RECENT_EMOJI_KEY, []).filter((x) => typeof x === 'string' && x).map((x) => known.get(x) || [x, '', ''])
       if (recent.length) scroll.append(h('div', { class: 'ep-sec', dataset: { cat: 'recent' } }, tt('Recent')), grid(recent))
-      const mine = customEmojis() // 최근 사용 다음, 분류 앞. 편집 모드에서는 비어 있어도 + 단추로 추가할 수 있게 보인다
+      const mine = customEmojis() // After recent items, before categories. In edit mode it shows even when empty, with a + button to add
       if (mine.length || S.mode === 'edit') scroll.append(h('div', { class: 'ep-sec', dataset: { cat: 'custom' } }, tt('Custom emoji')), customEmojiGrid(mine, pick, { add: true }))
       for (const [key, , label] of EMOJI_CATS) scroll.append(h('div', { class: 'ep-sec', dataset: { cat: key } }, label), grid(EMOJI_DATA.filter((e) => e[2] === key)))
       if (emojiArt.state !== 'off') scroll.append(h('div', { class: 'ep-credit' }, tt('Emoji art: Twemoji (Twitter, Inc and other contributors) · CC-BY 4.0')))
@@ -337,7 +337,7 @@ function openEmojiPicker(anchor, onPick, { onRemove = null, image = true } = {})
       if (e.key !== 'Enter' || e.isComposing) return
       e.preventDefault()
       const mine = searchCustomEmoji(input.value)[0], hit = searchEmoji(input.value)[0]
-      if (mine) pick(mine.src) // 사용자 이모지 칸이 결과 맨 위에 보이므로 Enter도 그것을 고른다
+      if (mine) pick(mine.src) // The custom emoji section sits at the very top of results, so Enter picks it too
       else if (hit) pick(hit[0])
     })
     paint()
@@ -352,7 +352,7 @@ function openEmojiPicker(anchor, onPick, { onRemove = null, image = true } = {})
     let color = lsGet(PI_COLOR_KEY, '')
     if (!COLOR_NAMES.includes(color)) color = ''
     const scroll = h('div', { class: 'ep-scroll pi-scroll' })
-    // 칸이 2천 개 넘으므로 그림은 보이게 될 칸에만 넣는다. 전체 · 검색 결과 칸(data-all)은 지금 고른 색으로 그린다
+    // Over 2000 cells, so images go only into cells that will become visible. All . search result cells (data-all) are drawn in the currently chosen color
     const valueOf = (b) => (b.dataset.all ? pageIconValue(b.dataset.n, color) : b.dataset.v)
     const io = typeof IntersectionObserver === 'function' ? new IntersectionObserver((ents) => {
       for (const en of ents) if (en.isIntersecting) { io.unobserve(en.target); en.target.replaceChildren(pageIconNode(valueOf(en.target))) }
@@ -410,7 +410,7 @@ function openEmojiPicker(anchor, onPick, { onRemove = null, image = true } = {})
     h('button', { class: 'primary', onclick: () => { closeMenu(); pickImages(async (f) => { if (f[0]) onPick(await iconToAsset(f[0])) }) } }, tt('Upload image')),
     urlRow(tt('Or paste an image URL…'), (v) => pick(v)),
     h('small', null, tt("Uploaded images are resized to a square and stored inside this HTML file (280×280 recommended). Images added by URL only appear when you're online.")))
-  loadPageIcons() // 아이콘 탭을 열기 전에 미리 풀어 둔다
+  loadPageIcons() // Resolve it in advance before opening the icon tab
   openPicker(anchor, [{ label: tt('Emoji'), build: emojiTab, focus: 'input' }, { label: tt('Icons'), build: iconTab, focus: 'input' },
     image && { label: tt('Upload image'), build: uploadTab }].filter(Boolean), { onRemove, start: lsGet(ICON_TAB_KEY, '') === 'icon' ? 1 : 0 })
 }

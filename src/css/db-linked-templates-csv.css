@@ -1,4 +1,4 @@
-/* 링크된 보기 · 템플릿 · CSV 합치기 */
+/* Linked views · templates · CSV merging */
 a.db-linked-title{display:flex;align-items:center;gap:6px;text-decoration:none!important;color:var(--fg)!important}
 a.db-linked-title .lk{color:var(--faint);font-size:15px;font-weight:400}
 a.db-linked-title:hover{text-decoration:underline!important}

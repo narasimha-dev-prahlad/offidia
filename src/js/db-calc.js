@@ -1,5 +1,5 @@
-// ---- 열 계산 --------------------------------------------------------------------
-// view.calc = { 속성 id: 계산 이름 } (표 맨 아래 줄과 그룹마다). view.colCalc = { prop, fn } (보드 열·그룹 머리글; 없으면 행 개수).
+// ---- Column calculations --------------------------------------------------------------------
+// view.calc = { property id: calculation name } (table footer line and per group). view.colCalc = { prop, fn } (board columns, group headers; row count if absent).
 const CALCS = {
   count_all: { label: tt('Count all'), short: tt('Count'), sec: tt('Count') },
   count_values: { label: tt('Count values'), short: tt('Value', null, 'calc'), sec: tt('Count') },
@@ -22,9 +22,9 @@ const CALCS = {
   percent_checked: { label: tt('Percent checked'), short: tt('Checked'), sec: tt('Checkbox'), kind: 'checkbox' },
   percent_unchecked: { label: tt('Percent unchecked'), short: tt('Unchecked'), sec: tt('Checkbox'), kind: 'checkbox' },
 }
-/** 그 속성에 쓸 수 있는 계산들. 체크박스는 "빈 값"이 곧 "체크 안 됨"이라 체크박스용만 낸다. */
+/** Calculations available for that property. Checkbox gets only its own entry because an empty value means unchecked. */
 function calcsFor(p) {
-  if (p.type === 'button') return [] // 버튼에는 값이 없다
+  if (p.type === 'button') return [] // Buttons have no value
   const kind = opKind(p)
   return Object.keys(CALCS).filter((id) => { const k = CALCS[id].kind; return k ? k === kind : kind !== 'checkbox' || id === 'count_all' })
 }
@@ -52,7 +52,7 @@ function calcValue(p, rows, fn) {
     case 'percent_checked': return pct(rows.filter((r) => !!propVal(r, p)).length)
     case 'percent_unchecked': return pct(rows.filter((r) => !propVal(r, p)).length)
     case 'earliest': case 'latest': case 'date_range': {
-      const ds = rows.map((r) => dateOf(r, p)).filter(Boolean).sort(), de = rows.map((r) => dateEndOf(r, p)).filter(Boolean).sort() // 기간은 시작 ~ 끝
+      const ds = rows.map((r) => dateOf(r, p)).filter(Boolean).sort(), de = rows.map((r) => dateEndOf(r, p)).filter(Boolean).sort() // A period is start ~ end
       if (!ds.length) return ''
       if (fn !== 'date_range') return fmtDate(fn === 'earliest' ? ds[0] : de[de.length - 1])
       const t = (d) => { const [y, m, dd] = d.split('-').map(Number); return Date.UTC(y, m - 1, dd) }
@@ -74,12 +74,12 @@ function calcValue(p, rows, fn) {
     }
   }
 }
-/** 보드 열·그룹 머리글의 숫자: 고른 계산이 없으면 행 개수 */
+/** Number for a board column or group header: row count when no calculation is chosen */
 function groupCalcText(dbp, view, rows) {
   const cc = view.colCalc, p = cc && propById(dbp, cc.prop), def = p && CALCS[cc.fn]
   return def ? `${def.short || def.label} ${calcValue(p, rows, cc.fn) || '–'}` : String(rows.length)
 }
-/** 표의 계산 줄(맨 아래 = 보이는 행 전체, 그룹 끝 = 그 그룹의 행) */
+/** The table's totals row (very bottom = all visible rows, group end = that group's rows) */
 function calcRow(dbp, view, props, rows, edit, cls = '') {
   const tr = h('div', { class: 'db-tr db-calc' + (cls ? ' ' + cls : '') }, h('div', { class: 'db-gut' }))
   for (const p of props) {
@@ -109,7 +109,7 @@ function openCalcMenu(dbId, viewId, propId, anchor) {
   }
   openMenu(anchor.getBoundingClientRect(), items, { keyboard: true })
 }
-/** 보기의 필터·그룹·계산이 가리키는 속성·옵션이 없어졌거나 유형이 바뀌었으면 정리한다(commit 안이나 정규화에서 부른다) */
+/** Clean up when the properties/options a view's filters, groups and calculations point to have vanished or changed type (called inside a commit or during normalization) */
 function dbViewFix(db, v) {
   const byId = new Map(db.props.map((p) => [p.id, p]))
   if (!byId.has(v.freezeCol)) delete v.freezeCol
@@ -117,7 +117,7 @@ function dbViewFix(db, v) {
     v.wrapCols = v.wrapCols.filter((id) => byId.has(id))
     if (!v.wrapCols.length) delete v.wrapCols
   }
-  // 수식·롤업의 결과 유형은 행의 값을 계산해 봐야 안다. 문서를 읽어 들이는 중(아직 S.doc에 없는 DB)에는 알 수 없으므로 그 속성의 조건·계산은 그대로 둔다.
+  // A formula/rollup result type is known only by computing a row's value. While the document is loading (a DB not yet in S.doc) it cannot be known, so that property's conditions and calculations are left as-is.
   const live = !!(S.doc && Array.isArray(S.doc.pages) && S.doc.pages.some((d) => d.db && d.db.props === db.props))
   const unsure = (p) => !live && (p.type === 'formula' || p.type === 'rollup')
   v.filters = filterPrune(Array.isArray(v.filters) ? v.filters : [], (f) => {
@@ -126,8 +126,8 @@ function dbViewFix(db, v) {
     if (unsure(p)) return true
     const kind = opKind(p), ops = FILTER_OPS[kind]
     if (ops && !ops.some(([k]) => k === f.op)) return false
-    if (p.type === 'status' && /^g:(todo|doing|done)$/.test(str(f.value))) return true // 상태 그룹으로 거르기
-    if (PERSON_TYPES.has(p.type)) return true // 구성원은 문서 단위다(읽어 들이는 중에는 S.doc이 다른 문서): 없는 사람이면 아무 행도 맞지 않을 뿐
+    if (p.type === 'status' && /^g:(todo|doing|done)$/.test(str(f.value))) return true // Filter by status group
+    if (PERSON_TYPES.has(p.type)) return true // Members are per document (while loading, S.doc is another document): an unknown person simply matches no row
     return !((kind === 'option' || kind === 'multi') && f.value && !optOf(p, f.value))
   })
   if (!byId.has(v.group)) delete v.group
@@ -151,7 +151,7 @@ function normGroupCfg(c) {
   for (const k of ['collapsed', 'hidden']) { const a = (Array.isArray(c[k]) ? c[k] : []).filter((x) => typeof x === 'string'); if (a.length) out[k] = a }
   return Object.keys(out).length ? out : null
 }
-/** 정규화: 그룹·하위 그룹·계산 필드(필터는 normFilterNodes) */
+/** Normalize: group, subgroup and calculation fields (filters go through normFilterNodes) */
 function normViewGroupCalc(v, props) {
   for (const k of ['groupCfg', 'subGroupCfg']) { const c = normGroupCfg(v[k]); if (c) v[k] = c; else delete v[k] }
   if (typeof v.subGroup !== 'string') delete v.subGroup

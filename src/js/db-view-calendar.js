@@ -1,4 +1,4 @@
-// ---- 캘린더 ----------------------------------------------------------------------
+// ---- Calendar ----------------------------------------------------------------------
 function calendarView(dbp, view, rows, edit) {
   const body = h('div', { class: 'db-body db-calbox' })
   const dp = propById(dbp, view.date)
@@ -20,12 +20,12 @@ function calendarView(dbp, view, rows, edit) {
     h('button', { onclick: () => go_(now.getFullYear(), now.getMonth()) }, tt('Today')),
     h('button', { title: tt('Next month'), onclick: () => go_(Y, M + 1) }, '›')))
   const byDay = new Map()
-  for (const r of rows) { // 기간(시작~끝)은 걸친 날마다 넣는다
+  for (const r of rows) { // Periods (start~end) are added on every day they span
     const v = propVal(r, dp), d0 = datePart(v), d1 = dateEndPart(v)
     if (!d0) continue
     for (let d = d0, n = 0; d <= d1 && n < 370; d = addDays(d, 1), n++) { if (!byDay.has(d)) byDay.set(d, []); byDay.get(d).push(r) }
   }
-  const spanKey = (r) => { const v = propVal(r, dp), a = datePart(v); return a === dateEndPart(v) ? '9' : '0' + a } // 기간 일정을 위에, 먼저 시작한 것부터(띠가 날마다 같은 줄에 오게)
+  const spanKey = (r) => { const v = propVal(r, dp), a = datePart(v); return a === dateEndPart(v) ? '9' : '0' + a } // Period events above, earliest start first (so a bar lands on the same line every day)
   for (const list of byDay.values()) list.sort((x, y) => spanKey(x).localeCompare(spanKey(y)))
   const first = new Date(Y, M, 1), start = new Date(Y, M, 1 - first.getDay())
   const weeks = Math.ceil((first.getDay() + new Date(Y, M + 1, 0).getDate()) / 7)
@@ -38,10 +38,10 @@ function calendarView(dbp, view, rows, edit) {
         edit && h('button', { class: 'dadd', title: tt('New on this date'), onclick: () => addRow(dbp.id, view.id, { preset: { [dp.id]: k }, edit: true }) }, svgIcon('plus'))))
     for (const r of byDay.get(k) || []) {
       const dv = propVal(r, dp), d0 = datePart(dv), d1 = dateEndPart(dv), span = d0 !== d1
-      // 기간 일정은 이어진 띠로: 첫날·주의 첫 칸에만 제목을 쓰고, 사이 칸은 좌우를 붙인다
+      // Period events as a continuous bar: title only on the first day and the week's first cell, side cells joined left/right
       const head = !span || k === d0 || i % 7 === 0
       const ev = h('div', { class: 'ev' + (span ? ' span' + (k === d0 ? ' s0' : '') + (k === d1 ? ' s1' : '') : ''), dataset: { row: r.id }, title: (r.title || tt('Untitled')) + (span ? `\n${fmtDateRange(dv)}` : '') },
-        head ? [...(r.icon ? [iconNode(r.icon), ' '] : []), r.title || h('span', { class: 'faint' }, tt('Untitled'))] : ' ') // h()는 한 단계만 펼친다
+        head ? [...(r.icon ? [iconNode(r.icon), ' '] : []), r.title || h('span', { class: 'faint' }, tt('Untitled'))] : ' ') // h() expands only one level
       if (edit) ev.addEventListener('pointerdown', (e) => onEventDown(e, dbp.id, view.id, r.id, ev))
       else ev.addEventListener('click', () => openRow(r.id, ev))
       cell.append(ev)

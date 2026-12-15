@@ -1,4 +1,4 @@
-// ---- 이미지 ------------------------------------------------------------------
+// ---- Images ------------------------------------------------------------------
 function pickImages(cb) {
   const inp = h('input', { type: 'file', accept: 'image/*', multiple: true })
   inp.addEventListener('change', () => cb(Array.from(inp.files || [])))
@@ -7,7 +7,7 @@ function pickImages(cb) {
 function readAsDataURL(file) {
   return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(file) })
 }
-/** 큰 사진은 줄여서 넣는다 — 모든 바이트가 이 HTML 파일 안에 들어가기 때문. */
+/** Large photos shrunk before inserting — every byte goes inside this HTML file. */
 async function shrink(dataUrl, type) {
   if (!/^image\/(png|jpeg|webp)$/.test(type)) return dataUrl
   const img = new Image()
@@ -26,7 +26,7 @@ async function fileToAsset(file) {
   const raw = await readAsDataURL(file)
   const data = await shrink(raw, file.type).catch(() => raw)
   const key = 'img-' + cyrb53(data).toString(36)
-  if (!S.doc.assets[key] && !docRoom(data.length)) return '' // 문서 하나에 담을 수 있는 크기를 넘는다: 넣지 않고 나누기를 묻는다(doc-split.js)
+  if (!S.doc.assets[key] && !docRoom(data.length)) return '' // Exceeds size fitting one document: do not insert, ask about splitting (doc-split.js)
   S.doc.assets[key] = data
   return 'asset:' + key
 }
@@ -51,15 +51,15 @@ async function setImage(id, file) {
   const b = blockById(id)
   if (b && src) commit(() => { b.src = src })
 }
-// 다른 사이트의 이미지(노션에서 붙여 넣은 이미지 등)를 이 파일 안으로 가져온다.
-// 브라우저 보안상 그 사이트가 다른 출처의 읽기를 허용(CORS)할 때만 된다. 안 되면 링크로 남기고 알린다.
+// Bring images from other sites (pasted from Notion etc.) into this file.
+// Browser security: only when that site allows cross-origin reads (CORS). Otherwise leave as link and notify.
 const isRemote = (src) => /^https?:/i.test(src || '')
 async function fetchAsAsset(url) {
   try {
     const res = await fetch(url, { mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer' })
     if (res.ok) { const blob = await res.blob(); if (/^image\//.test(blob.type)) return await fileToAsset(blob) }
-  } catch { /* 허용하지 않음, 네트워크 오류 */ }
-  try { // 파일 형식을 밝히지 않는 서버: 그림으로 읽어 캔버스로 옮겨 본다
+  } catch { /* Denied, network error */ }
+  try { // Server hiding file type: read as image, try canvas transfer
     const img = new Image()
     img.crossOrigin = 'anonymous'
     img.referrerPolicy = 'no-referrer'
@@ -71,18 +71,18 @@ async function fetchAsAsset(url) {
     c.getContext('2d').drawImage(img, 0, 0)
     const blob = await new Promise((res) => c.toBlob(res, 'image/png'))
     if (blob) return await fileToAsset(blob)
-  } catch { /* 교차 출처로 오염된 캔버스 */ }
+  } catch { /* Canvas tainted by cross-origin */ }
   return null
 }
-/** 노션 이미지 프록시(notion.so/image/<원본 주소>)는 원본 주소로도 한 번 더 시도한다. */
+/** Notion image proxy (notion.so/image/<original address>) also retried with original address. */
 function imageCandidates(url) {
   const out = [url]
   const m = url.match(/^https:\/\/(?:www\.)?notion\.so\/image\/([^?]+)/i)
-  if (m) { try { const inner = decodeURIComponent(m[1]); if (/^https?:/i.test(inner)) out.push(inner) } catch { /* 무시 */ } }
+  if (m) { try { const inner = decodeURIComponent(m[1]); if (/^https?:/i.test(inner)) out.push(inner) } catch { /* Ignore */ } }
   return out
 }
 const embedding = new Set()
-/** 노션 같은 곳의 비공개 파일은 서명이 붙은 임시 주소로 복사된다(보통 1시간 안에 만료). */
+/** Private files on sites like Notion copied via signed temporary addresses (usually expire within 1 hour). */
 function isSignedUrl(u) { return /[?&](X-Amz-Signature|X-Amz-Expires|Expires|Signature|se|sig)=/i.test(u || '') }
 async function embedRemoteImages(urls, missing = 0) {
   urls = [...new Set(urls.filter((u) => isRemote(u) && !embedding.has(u)))]
@@ -95,7 +95,7 @@ async function embedRemoteImages(urls, missing = 0) {
       for (const c of imageCandidates(u)) { const src = await fetchAsAsset(c); if (src) { got.set(u, src); return } }
     }))
   } finally { urls.forEach((u) => embedding.delete(u)) }
-  // 그사이 문서가 바뀌었을 수 있으니 지금 문서에서 같은 주소를 찾아 바꾼다(실행 취소 단계는 만들지 않는다)
+  // Document may have changed meanwhile, so find same address in current document and replace (no undo step created)
   const changed = []
   for (const p of S.doc.pages) for (const b of p.blocks) if (b.type === 'image' && got.has(b.src)) { b.src = got.get(b.src); if (p.id === S.pageId) changed.push(b) }
   if (got.size) { touched(); for (const b of changed) refreshRow(b) }
@@ -108,7 +108,7 @@ async function embedRemoteImages(urls, missing = 0) {
     toast(msg.join(' '), 9000)
   } else toast(tt('Embedded {n} images in this file', { n: got.size }))
 }
-/** 블록 한 줄만 다시 그린다(다른 블록의 캐럿을 건드리지 않게). */
+/** Redraw one block line only (so other block carets untouched). */
 function refreshRow(b) {
   const row = rowEl(b.id)
   if (!row) return

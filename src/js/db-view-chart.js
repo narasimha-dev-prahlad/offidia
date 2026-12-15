@@ -1,6 +1,6 @@
-// ---- 차트 보기 ------------------------------------------------------------------------
-// 외부 라이브러리 없이 SVG로 그린다. 색: 묶음/조각은 "자동"일 때 옵션 색(알약과 같은 색)을, 옵션 색이 없으면
-// 차트 팔레트(--ch-1…8, 색각 이상 구분 검증된 순서)를 순서대로 쓴다. 8개를 넘는 계열은 "기타"로 접는다(색을 돌려 쓰지 않는다).
+// ---- Chart view ------------------------------------------------------------------------
+// Drawn as SVG with no external library. Colors: groups/slices use option colors when "auto" (the same color as pills), or else
+// the chart palette (--ch-1...8, order verified for color-vision distinction) in order. Series beyond eight fold into "Other" (colors are not reused).
 const CHART_KINDS = { bar: { label: tt('Vertical bar'), icon: 'chart-column' }, hbar: { label: tt('Horizontal bar'), icon: 'chart-bar' }, line: { label: tt('Line'), icon: 'chart-line' }, donut: { label: tt('Donut'), icon: 'chart-pie' } }
 const CHART_AGGS = { sum: tt('Sum'), avg: tt('Average'), min: tt('Min'), max: tt('Max') }
 const CHART_UNITS = { day: tt('Day', null, 'unit'), week: tt('Week', null, 'unit'), month: tt('Month', null, 'unit'), year: tt('Year', null, 'unit') }
@@ -28,18 +28,18 @@ function dateBucket(d, unit) {
   if (unit === 'week') { const n = dayNum(d), s = dayStr(n - dayDate(n).getUTCDay()); return { k: s, label: tt('Week of {date}', { date: fmtYMD(+s.slice(0, 4), +s.slice(5, 7), +s.slice(8, 10)) }), ord: s } }
   return { k: d, label: fmtYMD(y, m, dd), ord: d }
 }
-/** 행이 속하는 묶음(들). 속성 유형을 가르지 않고 값 모양(옵션 · 날짜 · 숫자 · 글자)으로 읽는다. */
+/** Group(s) a row belongs to. Read by value shape (option, date, number, text), not branched on property type. */
 function chartKeys(row, p, unit, byGroup = false) {
   const v = propVal(row, p)
-  if (byGroup && p.type === 'status') { // 상태 그룹(할 일·진행 중·완료)으로 묶기
+  if (byGroup && p.type === 'status') { // Group by status group (to do, in progress, done)
     const o = optOf(p, v), g = o && statusGroup(o)
     return g ? [{ k: 'g:' + g, label: STATUS_GROUPS[g], color: { todo: 'default', doing: 'blue', done: 'green' }[g], ord: Object.keys(STATUS_GROUPS).indexOf(g) }] : []
   }
-  if (PERSON_TYPES.has(p.type)) return (Array.isArray(v) ? v : []).map((id) => ({ k: 'u:' + id, label: personName(id), color: personColor(id), ord: null })) // 사람마다
+  if (PERSON_TYPES.has(p.type)) return (Array.isArray(v) ? v : []).map((id) => ({ k: 'u:' + id, label: personName(id), color: personColor(id), ord: null })) // Per person
   if (hasOptions(p)) {
     return (Array.isArray(v) ? v : v ? [v] : []).map((id) => { const i = p.options.findIndex((o) => o.id === id), o = p.options[i]; return o ? { k: 'o:' + id, label: o.name || ' ', color: o.color, ord: i } : null }).filter(Boolean)
   }
-  if (p.type === 'relation') return relRows(row, p).map((r) => ({ k: 'r:' + r.id, label: r.title || tt('Untitled'), ord: null })) // 관계형: 이어진 행마다
+  if (p.type === 'relation') return relRows(row, p).map((r) => ({ k: 'r:' + r.id, label: r.title || tt('Untitled'), ord: null })) // Relation: per linked row
   if (p.type === 'files') return fileList(row, p).map((f) => ({ k: 'f:' + f.name, label: f.name, ord: null }))
   if (p.type === 'button') return []
   if (opKind(p) === 'date') { const d = dateOf(row, p); return d ? [dateBucket(d, unit)] : [] }
@@ -56,7 +56,7 @@ function chartAgg(vals, n, agg, count) {
   if (agg === 'max') return Math.max(...vals)
   return vals.reduce((a, b) => a + b, 0)
 }
-/** 보기의 행 → { cats: [{k,label,color,total,rows,cells: Map(계열 k → {v, rows})}], series: [{k,label,color}], … } */
+/** View rows -> { cats: [{k,label,color,total,rows,cells: Map(series k -> {v, rows})}], series: [{k,label,color}], ... } */
 function chartData(dbp, rows, c) {
   const xp = propById(dbp, c.x), yp = c.y === 'count' ? null : propById(dbp, c.y), gp = c.group && c.kind !== 'donut' ? propById(dbp, c.group) : null
   const count = !yp, additive = count || c.agg === 'sum'
@@ -86,7 +86,7 @@ function chartData(dbp, rows, c) {
   const natural = (a, b) => (a.empty ? 1 : 0) - (b.empty ? 1 : 0) || (a.ord != null && b.ord != null ? cmpKeys(a.ord, b.ord, false) : 0) || a.seq - b.seq
   let ser = Array.from(series.values()).sort(natural)
   for (const s of ser) s.total = chartAgg(s.vals, s.n, c.agg, count)
-  // 계열이 너무 많으면 값이 작은 것부터 "기타"로 접는다
+  // Too many series: fold smallest values into "Other" first
   let other = null
   if (ser.length > CHART_MAX_SERIES) {
     const keep = new Set(ser.slice().sort((a, b) => Math.abs(b.total || 0) - Math.abs(a.total || 0)).slice(0, CHART_MAX_SERIES - 1).map((s) => s.k))
@@ -103,12 +103,12 @@ function chartData(dbp, rows, c) {
   for (const cat of list) {
     for (const cell of cat.cells.values()) cell.v = chartAgg(cell.vals, cell.rows.length, c.agg, count)
     cat.rows = Array.from(new Set(cat.rows))
-    // 묶음이 있을 때 한 행이 여러 계열에 들어가면(다중 선택) 쌓은 높이는 칸들의 합이다
+    // With grouping, one row in several series (multi-select): stacked height is the sum of the cells
     cat.total = gp && additive ? Array.from(cat.cells.values()).reduce((a, x) => a + (x.v || 0), 0) : chartAgg(cat.vals, cat.rows.length, c.agg, count)
   }
   const byName = (a, b) => cmpText(a.label, b.label)
   list.sort({ value_desc: (a, b) => (b.total || 0) - (a.total || 0) || natural(a, b), value_asc: (a, b) => (a.total || 0) - (b.total || 0) || natural(a, b), name_asc: byName, name_desc: (a, b) => byName(b, a) }[c.sort] || natural)
-  // 도넛: 조각이 8개를 넘으면 작은 것부터 "기타"
+  // Donut: more than eight slices fold the smallest into "Other"
   if (c.kind === 'donut') {
     list = list.filter((x) => x.total > 0)
     if (list.length > CHART_MAX_SERIES) {
@@ -120,7 +120,7 @@ function chartData(dbp, rows, c) {
     }
   }
   const fmt = (v) => (v == null ? '' : count ? String(v) : fmtNumber(Math.round(v * 100) / 100, yp.format))
-  // 색: 계열이 하나면 묶음(X)마다 옵션 색을 쓸 수 있다
+  // Colors: with a single series, per-group (X) option colors may be used
   const mono = COLOR_NAMES.includes(c.palette) ? c.palette : ''
   const optColored = (items) => c.palette === 'auto' && items.some((x) => x.color && x.color !== 'default')
   const paint = (items) => {
@@ -142,7 +142,7 @@ function chartData(dbp, rows, c) {
   }
   return { cats: list, series: ser, multi, additive, count, yLabel, xName: xp.name, gName: gp ? gp.name : '', fmt }
 }
-// 글자 너비 어림(12px 기준): 한글·한자는 넓게
+// Text width estimate (12px basis): Hangul and Han characters are wide
 const textW = (s, fs = 12) => { let w = 0; for (const ch of String(s)) w += ch.charCodeAt(0) > 0x2e7f ? fs : fs * 0.58; return w }
 function fitText(s, maxW, fs = 12) {
   s = String(s)
@@ -160,7 +160,7 @@ function niceTicks(min, max, n = 5) {
   return out.map((v) => +v.toPrecision(12))
 }
 const tickText = (v) => (Math.abs(v) >= 10000 ? v.toLocaleString(UI_LOCALE, { notation: 'compact', maximumFractionDigits: 1 }) : v.toLocaleString(UI_LOCALE, { maximumFractionDigits: 2 }))
-/** 한쪽 끝(값 쪽)만 둥근 막대. dir: 값이 뻗는 방향 */
+/** Bar rounded at one end only (the value end). dir: direction the value extends */
 function barPath(x, y, w, hh, r, dir) {
   r = Math.max(0, Math.min(r, w / 2, hh / 2))
   if (!r) return `M${x},${y}h${w}v${hh}h${-w}z`
@@ -169,7 +169,7 @@ function barPath(x, y, w, hh, r, dir) {
   if (dir === 'right') return `M${x},${y}H${x + w - r}q${r},0 ${r},${r}V${y + hh - r}q0,${r} ${-r},${r}H${x}z`
   return `M${x + w},${y}H${x + r}q${-r},0 ${-r},${r}V${y + hh - r}q0,${r} ${r},${r}H${x + w}z`
 }
-// 툴팁(하나를 돌려 쓴다)
+// Tooltip (one, reused)
 let chTip = null
 function showChartTip(e, info) {
   if (!chTip) { chTip = h('div', { class: 'ch-tip', role: 'tooltip' }); document.body.append(chTip) }
@@ -185,7 +185,7 @@ function showChartTip(e, info) {
 function hideChartTip() { if (chTip) { chTip.remove(); chTip = null } }
 document.addEventListener('pointermove', (e) => { if (chTip && !(e.target.closest && e.target.closest('.ch-mark'))) hideChartTip() })
 document.addEventListener('pointerdown', hideChartTip, true)
-/** 막대·점·조각: 호버 툴팁, 누르면(Enter) 해당 행 목록 */
+/** Bars, dots, slices: hover tooltip; pressing (Enter) lists the rows */
 function bindMark(el, info) {
   el.classList.add('ch-mark')
   el.setAttribute('tabindex', '0')
@@ -199,7 +199,7 @@ function bindMark(el, info) {
   return el
 }
 function openRowsPop(anchor, title, rowIds) {
-  const root = anchor.closest && anchor.closest('.db'), src = root ? { dbId: root.dataset.db, viewId: root.dataset.view || '' } : null // 보기의 "열기 방식"을 따른다
+  const root = anchor.closest && anchor.closest('.db'), src = root ? { dbId: root.dataset.db, viewId: root.dataset.view || '' } : null // Follows the view's "open mode"
   openPop(anchor, () => {
     const rows = rowIds.map((id) => pageById(id)).filter(Boolean)
     const box = h('div', { class: 'rpop' }, h('div', { class: 'sec' }, tt('{title} · {n} rows', { title, n: rows.length })))
@@ -216,7 +216,7 @@ function markInfo(d, cat, onKey) {
   const cell = d.multi && onKey != null ? cat.cells.get(onKey) : null, s = cell && d.series.find((x) => x.k === onKey)
   return { title: cat.label, lines, rows: cell ? cell.rows : cat.rows, popTitle: s ? `${cat.label} · ${s.label}` : cat.label }
 }
-/** 세로 막대 · 선 */
+/** Vertical bars . lines */
 function drawCartesian(c, d, w, H) {
   const n = d.cats.length, line = c.kind === 'line', stacked = d.multi && !line
   let lo = 0, hi = 0
@@ -288,7 +288,7 @@ function drawCartesian(c, d, w, H) {
       const a = z.v > 0 ? p : q, b = a + z.v
       if (z.v > 0) p = b; else q = b
       let top = Math.min(y(a), y(b)), hh = Math.abs(y(a) - y(b))
-      // 쌓은 조각 사이 2px 틈(바탕색)
+      // 2px gap between stacked slices (background color)
       if (a !== 0 && hh > 3) { if (z.v > 0) hh -= 2; else { top += 2; hh -= 2 } }
       const end = z === lastPos || z === lastNeg
       svg.append(bindMark(sv('path', { class: 'ch-bar', d: barPath(x, top, bw, Math.max(hh, 1), end ? 4 : 0, z.v > 0 ? 'up' : 'down'), style: `fill:${z.s.fill}` }), markInfo(d, cat, z.s.k)))
@@ -297,7 +297,7 @@ function drawCartesian(c, d, w, H) {
   })
   return svg
 }
-/** 가로 막대: 높이는 묶음 수에 맞춘다 */
+/** Horizontal bars: height matches the number of groups */
 function drawHBars(c, d, w) {
   const n = d.cats.length, rowH = 30, bh = 18
   let lo = 0, hi = 0

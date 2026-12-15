@@ -1,7 +1,7 @@
-// ---- 단순 표 ---------------------------------------------------------------------
-// 모델: { type:'table', rows:[[칸 html, …], …], hrow?:true(머리글 행), hcol?:true(머리글 열), bg?:[[색 이름|'', …], …],
-//        colW?:[열 너비 px|null, …](칸 경계를 끌어 정한 너비. null은 저절로) }
-// bg는 rows와 같은 모양이고 색 이름은 블록 색과 같다('red'는 글자 색, 'red_bg'는 배경 색). 칸의 편집 키는 "블록id:c:행:열".
+// ---- Simple table ---------------------------------------------------------------------
+// Model: { type:'table', rows:[[cell html, …], …], hrow?:true (header row), hcol?:true (header column), bg?:[[color name|'', …], …],
+//        colW?:[column width px|null, …] (widths set by dragging cell boundaries; null = automatic) }
+// bg same shape as rows, color names same as block colors ('red' is text color, 'red_bg' background). Cell edit key is "blockId:c:row:col".
 const TBL_MAX_COLS = 60, TBL_MAX_ROWS = 1000, TBL_MIN_W = 60, TBL_MAX_W = 1200
 const tblKey = (id, r, c) => `${id}:c:${r}:${c}`
 function tblBg(b) { return b.bg || (b.bg = b.rows.map((r) => r.map(() => ''))) }
@@ -21,7 +21,7 @@ function tblDeleteRow(b, r) { if (b.rows.length < 2) return; b.rows.splice(r, 1)
 function tblDeleteCol(b, c) { if (b.rows[0].length < 2) return; for (const r of [...b.rows, ...(b.bg || []), ...(b.colW ? [b.colW] : [])]) r.splice(c, 1) }
 function tblMoveRow(b, from, to) { for (const a of [b.rows, ...(b.bg ? [b.bg] : [])]) a.splice(to, 0, a.splice(from, 1)[0]) }
 function tblMoveCol(b, from, to) { for (const r of [...b.rows, ...(b.bg || []), ...(b.colW ? [b.colW] : [])]) r.splice(to, 0, r.splice(from, 1)[0]) }
-/** 표를 고친다(실행 취소 한 번). focus: 고친 뒤 캐럿을 둘 [행, 열]. */
+/** Edit table (1 undo); focus=[row,col] after   */
 function tblEdit(id, fn, focus = null) {
   const b = blockById(id)
   if (!b || b.type !== 'table') return
@@ -69,13 +69,13 @@ function tblOptionItems(id) {
     { label: tt('Header column') + (b.hcol ? '  ✓' : ''), icon: '▏', hint: tt('Use the first column as a header'), action: flip('hcol') },
   ]
 }
-/** 편집 모드의 표 도구: 행·열 손잡이(누르면 메뉴, 끌면 순서 이동), 오른쪽 · 아래 · 모서리의 ＋ 막대(tblAddDown), 칸 오른쪽 클릭 메뉴. */
+/** Edit tools: row/col handles (click menu, drag move), +edge bars, cell menu             */
 let tblDragging = false
 function tblControls(b, wrap, table) {
   const id = b.id
   const rh = h('div', { class: 'tbl-h tbl-rh', title: tt('Click: row menu\nDrag: move row'), hidden: true }, svgIcon('grip-vertical'))
   const ch = h('div', { class: 'tbl-h tbl-ch', title: tt('Click: column menu\nDrag: move column'), hidden: true }, svgIcon('grip-horizontal'))
-  let cur = [0, 0] // 손잡이가 가리키는 [행, 열]
+  let cur = [0, 0] // Pointed row/col 
   const place = (td) => {
     const w = wrap.getBoundingClientRect(), q = td.getBoundingClientRect(), t = table.getBoundingClientRect()
     cur = [+td.dataset.r, +td.dataset.c]
@@ -95,7 +95,7 @@ function tblControls(b, wrap, table) {
   })
   rh.addEventListener('pointerdown', (e) => tblHandleDown(e, id, 'row', cur, table, rh))
   ch.addEventListener('pointerdown', (e) => tblHandleDown(e, id, 'col', cur, table, ch))
-  // 열 너비(노션처럼): 칸의 오른쪽 경계에 마우스를 대면 세로 선이 뜨고, 끌면 그 열의 너비가 바뀐다
+  // Col width(Notion-like): hover edge→line, drag resizes   
   const rz = h('div', { class: 'tbl-rz', hidden: true })
   let rzCol = -1
   const rzAt = (x) => {
@@ -116,7 +116,7 @@ function tblControls(b, wrap, table) {
   rz.addEventListener('pointerdown', (e) => tblResizeDown(e, id, rzCol, table, () => rzAt(rzCol)))
   wrap.append(rh, ch, rz, tblAddBar(id, table, 'col'), tblAddBar(id, table, 'row'), tblAddBar(id, table, 'both'))
 }
-/** 열 경계 끌기: 끄는 동안은 그 열의 칸들만 넓히고 좁히고, 놓으면 colW에 적는다(실행 취소 한 번). Esc는 취소. */
+/** Drag col border: resize col; release saves colW (1undo). Esc cancels */
 function tblResizeDown(e, id, x, table, follow) {
   if (e.button !== 0 || x < 0) return
   e.preventDefault()
@@ -152,9 +152,9 @@ function tblResizeDown(e, id, x, table, follow) {
   window.addEventListener('pointercancel', cancel)
   window.addEventListener('keydown', esc, true)
 }
-// ---- ＋ 막대(노션처럼): 누르면 하나 더하고, 끌면 끈 만큼 열 · 행을 더하거나 끝의 빈 열 · 행을 지운다 ------------------
-// 끄는 동안은 화면의 표만 늘리고 줄여 보여 주고(빈 칸을 붙이고, 지울 것은 숨긴다), 놓을 때 모델을 한 번에 고친다(실행 취소 한 번).
-// 지우는 것은 맨 끝에서부터 내용이 없는 열 · 행만 — 내용이 있는 곳에서 멈춘다. 첫 열 · 첫 행은 남긴다.
+// ＋ bars (Notion-like): click adds, drag adds/removes cols·rows ----                 
+// Drag previews only (add empties, hide deletes); release commits model (1 undo)
+// From end only, empty cols/rows; stop at content, keep firsts  
 const TBL_ADD = {
   col: { label: tt('Add column'), tip: tt('<b>Click</b> to add a new column<br><b>Drag</b> to add or remove columns.') },
   row: { label: tt('Add row'), tip: tt('<b>Click</b> to add a new row<br><b>Drag</b> to add or remove rows.') },
@@ -181,7 +181,7 @@ function tblAddDown(e, id, kind, table, bar) {
   const lastCell = rows()[0] && rows()[0].cells[nC - 1], stepX = Math.max(60, lastCell ? lastCell.getBoundingClientRect().width : 120)
   const x0 = e.clientX, y0 = e.clientY
   let started = false, tc = nC, tr = nR
-  // 미리 보는 칸도 진짜 칸과 같은 꼴(글 상자 · 머리글 · 열 너비)로 — 빈 td는 높이가 없어 새 행이 보이지 않는다
+  // Preview cells match real (box·header·width); empty td hides new row
   const newCell = (y, x) => {
     const w = b.colW && b.colW[x]
     return h((b.hrow && y === 0) || (b.hcol && x === 0) ? 'th' : 'td', { class: 'tbl-new', style: w ? `width:${w}px;min-width:${w}px;max-width:${w}px` : null }, h('div', { class: 'txt' }))
@@ -195,7 +195,7 @@ function tblAddDown(e, id, kind, table, bar) {
     })
     for (let y = nR; y < tr; y++) table.tBodies[0].append(h('tr', { class: 'tbl-new' }, Array.from({ length: tc }, (_, x) => newCell(y, x))))
     const sc = table.closest('.tbl-scroll')
-    if (sc && tc > nC) sc.scrollLeft = sc.scrollWidth // 늘어난 열이 보이게
+    if (sc && tc > nC) sc.scrollLeft = sc.scrollWidth // Visible   
   }
   const move = (ev) => {
     const dx = ev.clientX - x0, dy = ev.clientY - y0
@@ -214,7 +214,7 @@ function tblAddDown(e, id, kind, table, bar) {
     window.removeEventListener('pointerup', up)
     window.removeEventListener('pointercancel', cancel)
     window.removeEventListener('keydown', esc, true)
-    if (!started) { // 누르기: 하나 더한다
+    if (!started) { // Click adds 
       if (!ok) return
       if (kind === 'col') tblEdit(id, (t) => tblInsertCol(t, nC), [0, nC])
       else if (kind === 'row') tblEdit(id, (t) => tblInsertRow(t, nR), [nR, 0])
@@ -280,7 +280,7 @@ function tblHandleDown(e, id, kind, [r, c], table, handle) {
   window.addEventListener('pointerup', up)
   window.addEventListener('pointercancel', cancel)
 }
-/** 칸 안의 키: Tab/Shift+Tab과 방향키로 칸 이동, Enter는 아래 칸(마지막 행이면 새 행), Shift+Enter는 칸 안 줄바꿈. */
+/** Cell keys: Tab/arrows move; Enter down (new row at end); Shift+Enter newline      */
 function tblKeydown(e, el, b, key) {
   const parts = key.split(':'), r = +parts[2], c = +parts[3], nR = b.rows.length, nC = b.rows[0].length
   const cell = (y, x) => editableEl(tblKey(b.id, y, x))
@@ -294,7 +294,7 @@ function tblKeydown(e, el, b, key) {
     else if (k === 'd') e.preventDefault()
     return
   }
-  /** 표 바깥의 이웃 편집 영역 */
+  // Neighbor outside  
   const outside = (dir) => { const list = editables(); return dir < 0 ? list[list.indexOf(cell(0, 0)) - 1] : list[list.indexOf(cell(nR - 1, nC - 1)) + 1] }
   switch (e.key) {
     case 'Tab': {
@@ -302,13 +302,13 @@ function tblKeydown(e, el, b, key) {
       let y = r, x = c + (e.shiftKey ? -1 : 1)
       if (x >= nC) { x = 0; y++ } else if (x < 0) { x = nC - 1; y-- }
       if (y < 0) return
-      if (y >= nR) { commit(() => tblInsertRow(b, nR), { focus: [tblKey(b.id, nR, 0), 0] }); return } // 마지막 칸에서 Tab: 새 행
+      if (y >= nR) { commit(() => tblInsertRow(b, nR), { focus: [tblKey(b.id, nR, 0), 0] }); return } // Tab@end: new row
       const t = cell(y, x)
       if (t) setCaret(t, 'end')
       return
     }
     case 'Enter': {
-      if (e.shiftKey) return // 칸 안 줄바꿈
+      if (e.shiftKey) return // Break  
       e.preventDefault()
       if (r + 1 >= nR) { commit(() => tblInsertRow(b, nR), { focus: [tblKey(b.id, nR, c), 0] }); return }
       const t = cell(r + 1, c)
@@ -362,7 +362,7 @@ defineBlock('table', {
   },
   keydown: tblKeydown,
   plain: (b) => b.rows.map((r) => r.map(htmlToText).join(' ')).join(' '),
-  md(b) { // GFM 파이프 표. 머리글 행이 없으면 빈 머리글 줄을 둔다(붙여 넣을 때 다시 걷어낸다).
+  md(b) { // GFM pipes; no-header → blank header(strip on paste)
     const cell = (html) => inlineMd(html).replace(/\|/g, '\\|').replace(/\s*\n/g, '<br>')
     const line = (r) => `| ${r.map(cell).join(' | ')} |`
     const n = b.rows[0].length
@@ -372,7 +372,7 @@ defineBlock('table', {
   menu: (b) => tblOptionItems(b.id),
   slash: [{ t: 'table', label: tt('Table'), hint: tt('Simple table (free rows and columns)'), icon: '▦', kw: 'table simple grid 표 테이블 단순 행 열', make: () => newBlock('table') }],
 })
-/** Markdown 붙여넣기의 여러 줄짜리 블록: 파이프 표, $$ 블록 수식. lines[i]에서 시작하면 { block, last(마지막 줄 번호) }. */
+/** Multi-line blocks in Markdown paste: pipe tables, $$ block equations. From lines[i]: { block, last (last line no.) }. */
 function mdSpecialAt(lines, i) {
   const line = lines[i].trim()
   const ind = Math.floor(lines[i].match(/^\s*/)[0].replace(/\t/g, '  ').length / 2)

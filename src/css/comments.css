@@ -1,4 +1,4 @@
-/* ---- 블록 링크 · 댓글 ---- */
+/* ---- Block links · comments ---- */
 @keyframes blk-flash{0%,30%{background:rgba(255,212,0,.38)}100%{background:rgba(255,212,0,0)}}
 .blk-flash{animation:blk-flash 1.6s ease-out;border-radius:4px}
 .txt span[data-comment]:not([data-resolved]){background:rgba(255,212,0,.16);border-bottom:2px solid rgba(255,196,0,.85);padding-bottom:1px;cursor:pointer}
@@ -25,8 +25,8 @@
 .cm-foot{font-size:12px;color:var(--ok)}
 .cm-page{margin:-6px 0 18px;display:flex;flex-direction:column;gap:8px;font-size:14px}
 .cm-page .cm-thread{border:1px solid var(--line);border-radius:8px;padding:8px 12px 10px}
-/* 답글 칸의 보내기 줄은 초점이 있을 때만. 페이지 댓글 칸은 "댓글 추가"로 열었을 때만 있으므로 늘 보인다
-   (초점이 빠질 때 줄이 먼저 접혀 아래 글이 튀지 않게) */
+/* The reply box send row is shown only while focused. The page-comment box is shown only when opened with "Add comment", so it is always visible
+   (so the row does not collapse first on blur and make the text below jump) */
 .cm-thread .cm-compose .cm-row{display:none}
 .cm-thread .cm-compose:focus-within .cm-row{display:flex}
 .cm-tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:4px;padding-bottom:6px}
@@ -40,5 +40,5 @@
 .cm-empty{padding:14px 6px;color:var(--faint);line-height:1.5}
 @media (max-width:760px){.cm-badge{right:-22px;padding:2px 1px}.cm-badge span{display:none}.page.full-width .cm-badge{right:-11px}}
 @media print{.cm-badge,.cm-compose,.cm-acts{display:none!important}.txt span[data-comment]{background:none!important;border:0!important}}
-/* 팝오버 안에서는 .dbpop textarea(수식 편집용 고정폭·최소 높이)가 이기므로 다시 맞춘다 */
+/* Inside a popover, .dbpop textarea (fixed width · minimum height for equation editing) wins, so re-adjust it here */
 .dbpop textarea.cm-input{font-family:inherit;font-size:14px;min-height:0;resize:none;padding:5px 8px;border-radius:6px}

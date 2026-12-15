@@ -1,12 +1,12 @@
-// ---- 열 순서 (보기별) ----------------------------------------------------------------
-/** 보기의 order(속성 id 배열) 순서로 늘어놓은 속성. order에 없는 속성(나중에 추가된 것)은 DB 순서대로 뒤에 붙는다. */
+// ---- Column order (per view) ----------------------------------------------------------------
+/** Properties in the view's order (array of property ids). Properties missing from order (added later) follow in DB order. */
 function orderedProps(dbp, view) {
   const all = dbp.db.props, o = view && Array.isArray(view.order) ? view.order : null
   if (!o || !o.length) return all
   const pos = new Map(o.map((id, i) => [id, i]))
   return [...all.filter((p) => pos.has(p.id)).sort((a, b) => pos.get(a.id) - pos.get(b.id)), ...all.filter((p) => !pos.has(p.id))]
 }
-/** 이 보기에서 속성을 ref의 앞/뒤로 옮긴다(commit 안에서 부른다). */
+/** Move a property before/after ref in this view (called inside a commit). */
 function moveCol(dbId, viewId, propId, refId, after) {
   const d = dbPageOf(dbId), v = viewOf(dbId, viewId)
   if (!d || !v || propId === refId || viewLocked(dbId, viewId)) return
@@ -16,7 +16,7 @@ function moveCol(dbId, viewId, propId, refId, after) {
   ids.splice(after ? i + 1 : i, 0, propId)
   v.order = ids
 }
-/** 순서를 따로 정한 보기에 속성을 끼워 넣었을 때: 기준 속성 옆에 오게 한다. */
+/** When a property is inserted into a view with a custom order: place it next to the reference property. */
 function orderInsert(dbId, viewId, propId, refId, after) {
   const v = viewId && viewOf(dbId, viewId)
   if (v && Array.isArray(v.order) && v.order.length) moveCol(dbId, viewId, propId, refId, !!after)
@@ -28,9 +28,9 @@ function normalizeViewExtras(out, ids) {
   if (!ids.has(out.freezeCol)) delete out.freezeCol
   if (Array.isArray(out.order)) { const seen = new Set(); out.order = out.order.filter((x) => ids.has(x) && !seen.has(x) && seen.add(x)) }
   if (!Array.isArray(out.order) || !out.order.length) delete out.order
-  if (out.open !== 'center' && out.open !== 'full') delete out.open // 기본은 옆 창
+  if (out.open !== 'center' && out.open !== 'full') delete out.open // Default is the side pane
 }
-/** 표 머리글을 끌어 열 순서 바꾸기 */
+/** Drag the table header to change column order */
 function bindColDrag(th, dbId, viewId, propId) {
   th.addEventListener('pointerdown', (e) => {
     if (e.target.classList.contains('rz') || viewLocked(dbId, viewId)) return
@@ -51,7 +51,7 @@ function bindColDrag(th, dbId, viewId, propId) {
     })
   })
 }
-/** 보기 설정의 "속성 표시" 줄: ⋮⋮ 손잡이를 끌어 순서 바꾸기(팝오버는 열린 채로) */
+/** The "property display" row in view settings: drag the ⋮⋮ handle to reorder (popover stays open) */
 function propOrderRow(label, dbId, viewId, propId) {
   label.dataset.prop = propId
   const grip = h('span', { class: 'grip', title: tt('Drag to reorder') }, '⋮⋮')

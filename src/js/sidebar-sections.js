@@ -1,12 +1,12 @@
-// ---- 사이드바 구획: 즐겨찾기 · 최근 · 페이지 -------------------------------------------------
-// 노션 사이드바처럼 구획마다 머리 줄이 있다. 머리를 누르면 구획을 접고 펴고, 마우스를 올리면 오른쪽에
-// ↗(라이브러리에서 열기) · •••(구획 메뉴) · +(페이지 구획: 새 페이지)가 나온다. 구획 메뉴는 정렬(페이지 구획: 수동 · 최근 편집),
-// 표시 개수(넘치면 "더 보기" 줄이 라이브러리로 간다), 위로 · 아래로 이동, 사이드바에서 숨기기. 숨긴 구획은 라이브러리에서 다시 추가한다.
-// 구획 설정과 접힘은 문서가 아니라 이 브라우저에 기억한다(사람마다 다른 사이드바 — 파일은 바뀌지 않는다).
+// ---- Sidebar sections: Favorites · Recent · Pages -------------------------------------------------
+// Like the Notion sidebar, each section has a header row. Clicking the header folds/unfolds the section, and hovering shows on the right
+// ↗ (open in Library) · ••• (section menu) · + (pages section: new page). The section menu has sort (pages section: manual · recently edited),
+// show count (on overflow the "더 보기" row goes to Library), move up · down, hide from sidebar. Hidden sections can be added back from Library.
+// Section settings and folding are remembered in this browser, not the document (a per-person sidebar — the file does not change).
 const SIDE_SECS = ['fav', 'recent', 'pages']
 const SIDE_SEC_KEY = 'offidia:side-secs' // { order: ['pages', 'fav', 'recent'], hide: { recent: true }, show: { pages: 10 }, sort: { pages: 'edited' } }
-const SIDE_FOLD_KEY = 'offidia:side-fold' // { fav: true, recent: true, pages: true } = 접힘
-const SIDE_SHOW_DEFAULT = { fav: 0, recent: 5, pages: 0 } // 0 = 모두
+const SIDE_FOLD_KEY = 'offidia:side-fold' // { fav: true, recent: true, pages: true } = folded
+const SIDE_SHOW_DEFAULT = { fav: 0, recent: 5, pages: 0 } // 0 = all
 const SIDE_SHOW_CHOICES = [5, 10, 15, 20, 0]
 const sideSecName = (key) => (key === 'fav' ? tt('Favorites') : key === 'recent' ? tt('Recent') : tt('Note', null, 'plural'))
 const sideObj = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? o : {})
@@ -16,7 +16,7 @@ function sideSecs() {
   for (const k of SIDE_SECS) if (!order.includes(k)) order.push(k)
   return { order, hide: { ...sideObj(v.hide) }, show: { ...sideObj(v.show) }, sort: { ...sideObj(v.sort) } }
 }
-/** 구획 설정을 고친다: fn이 받은 설정을 바꾸면 기본값과 같은 것은 빼고 적는다(모두 기본이면 지운다). */
+/** Amend section settings: after fn modifies the settings it received, write them omitting anything equal to the defaults (erase if all are defaults). */
 function setSideSecs(fn) {
   const c = sideSecs()
   fn(c)
@@ -31,19 +31,19 @@ function setSideSecs(fn) {
 const sideShow = (key, c = sideSecs()) => { const n = c.show[key]; return Number.isInteger(n) && n >= 0 ? n : SIDE_SHOW_DEFAULT[key] }
 const sideSort = (c = sideSecs()) => (c.sort.pages === 'edited' ? 'edited' : 'manual')
 const sideFolds = () => sideObj(lsGet(SIDE_FOLD_KEY, {}))
-/** 최근 구획의 페이지: 지금 페이지 · 행 템플릿 · 템플릿 편집용 페이지는 빼고 최근에 본 차례로 */
+/** Pages for the Recent section: excluding the current page · row templates · template edit pages, in recently-viewed order */
 function sideRecentPages() {
   const tplEd = tplEditIds()
   return recentIds().filter((id) => id !== S.pageId && !(pageById(id) || {}).tpl && !tplEd.has(id)).map(pageById)
 }
-/** 구획이 사이드바에 보일 것이 있는가(즐겨찾기 · 최근은 비면 머리째 숨는다) */
+/** Whether a section has anything to show in the sidebar (Favorites · Recent hide entirely, header included, when empty) */
 const sideSecHasRows = (key) => (key === 'fav' ? favPages().length > 0 : key === 'recent' ? sideRecentPages().length > 0 : true)
 
-/** 구획 상자: 머리 줄과 그 아래 줄들을 담는다. 접기 움직임(moTreeFold)이 잡는 뿌리라 한 번 만들어 계속 쓴다 */
+/** Section box: holds the header row and the rows below it. Created once and reused because it is the root grabbed by the fold animation (moTreeFold) */
 function sideSecBox(key) {
   return h('div', { class: 'side-sec' + (key === 'pages' ? '' : ' side-top'), dataset: { sec: key } })
 }
-/** 구획 머리 줄: 이름(+접힘 화살표) · 마우스를 올리면 나오는 단추들 */
+/** Section header row: name (+ fold arrow) · buttons that appear on hover */
 function sideHead(key) {
   const shut = !!sideFolds()[key]
   const btn = (icon, title, fn, cls) => h('button', { type: 'button', class: cls, title, 'aria-label': title, 'aria-haspopup': cls === 'sl-menu' ? 'menu' : null,
@@ -56,7 +56,7 @@ function sideHead(key) {
       btn('ellipsis', tt('Section options'), (b) => openSideSecMenu(key, b), 'sl-menu'),
       key === 'pages' && btn('plus', tt('New note'), () => sideNewPage(), 'edit-only')))
 }
-/** 표시 개수를 넘어 감춘 줄이 있을 때 구획 끝에 서는 줄: 누르면 라이브러리에서 그 구획을 모두 본다 */
+/** Row at the end of a section when rows are hidden beyond the show count: clicking views the whole section in Library */
 function sideMore(key, n) {
   return h('div', { class: 'side-more', role: 'button', tabindex: '0', title: tt('View all in Library'),
     onclick: () => openLibrary(key), onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openLibrary(key) } } },
@@ -68,7 +68,7 @@ function toggleSideFold(key, anchor) {
   lsSet(SIDE_FOLD_KEY, Object.keys(f).length ? f : null)
   moTreeFold(anchor, renderSideSecs)
 }
-/** 페이지 구획 머리의 +: 최상위에 새 페이지(보기 모드면 편집 모드로 들어가서). 접혀 있으면 편다 */
+/** The + in the Pages section header: a new page at top level (entering edit mode first if in view mode). Unfolds if folded */
 async function sideNewPage() {
   if (S.mode !== 'edit') await enterEdit()
   if (S.mode !== 'edit') return
@@ -79,7 +79,7 @@ async function sideNewPage() {
 }
 function moveSideSec(key, d) {
   setSideSecs((c) => {
-    const shown = c.order.filter((k) => !c.hide[k] && sideSecHasRows(k)) // 보이는 구획 사이에서 한 칸
+    const shown = c.order.filter((k) => !c.hide[k] && sideSecHasRows(k)) // One step among the visible sections
     const other = shown[shown.indexOf(key) + d]
     if (!other) return
     c.order.splice(c.order.indexOf(key), 1)
@@ -96,11 +96,11 @@ function hideSideSec(key) {
   toastAction(tt('Hid the “{name}” section from the sidebar. You can add it back from Library.', { name: sideSecName(key) }), tt('Undo'), () => setSideSecHidden(key, false))
 }
 const sideShowLabel = (n) => (n ? tt('{n} items', { n }) : tt('All'))
-/** 구획 메뉴(•••). 정렬 · 표시는 같은 자리에 고르기 메뉴를 다시 연다 */
+/** Section menu (•••). Sort · Show reopen a picker menu in the same place */
 function openSideSecMenu(key, anchor) {
   const rect = anchor.getBoundingClientRect()
   const c = sideSecs(), shown = c.order.filter((k) => !c.hide[k] && sideSecHasRows(k)), i = shown.indexOf(key)
-  // 메뉴가 떠 있는 동안 머리 줄을 켜 둔다(고르기 메뉴로 바뀌어도 · 머리 줄을 다시 그렸으면 새 단추에)
+  // Keep the header row lit while the menu is open (even when it becomes a picker menu · on the new buttons if the header was redrawn)
   const btn = () => $(`.side-label[data-sec="${key}"] .sl-menu`, ui.sideScroll)
   const sub = (items) => {
     const m = openMenu(rect, items, { keyboard: true, cls: 'side-sec-menu', onClose: () => { const b = btn(); if (b) b.setAttribute('aria-expanded', 'false') } })
@@ -121,17 +121,17 @@ function openSideSecMenu(key, anchor) {
   ].filter(Boolean))
 }
 
-// ---- 그리기 ---------------------------------------------------------------------------------------
+// ---- Drawing ---------------------------------------------------------------------------------------
 const favOpenKey = () => 'offidia:fav-open:' + S.doc.docId
-let favOpen = null // 즐겨찾기 · 최근 구획 안에서 펼친 페이지
-/** 구획들을 다시 그린다: 즐겨찾기 · 최근은 줄을 새로 만들고, 페이지 구획은 머리만 바꾸고 트리(renderTree가 그린다)를 붙이거나 뗀다.
- *  renderTree 끝에서, 그리고 구획을 접고 펴거나 설정을 바꿀 때 부른다. */
+let favOpen = null // Pages expanded inside the Favorites · Recent sections
+/** Redraw the sections: Favorites · Recent rebuild their rows, the Pages section only replaces its header and attaches/detaches the tree (drawn by renderTree).
+ *  Called at the end of renderTree, and when folding/unfolding a section or changing settings. */
 function renderSideSecs() {
   if (!ui.sideScroll) return
   if (!favOpen || favOpen.doc !== S.doc.docId) { favOpen = new Set(lsGet(favOpenKey(), [])); favOpen.doc = S.doc.docId }
   const c = sideSecs(), fold = sideFolds()
   const node = (out, p, depth, top) => {
-    const views = p.db ? p.db.views : null, kids = p.db ? [] : childPages(p.id) // 데이터베이스는 행 대신 보기를 펼친다(트리와 같게)
+    const views = p.db ? p.db.views : null, kids = p.db ? [] : childPages(p.id) // A database expands views instead of rows (same as the tree)
     const has = top !== null && (views ? views.length : kids.length) > 0, open = has && favOpen.has(p.id)
     out.push(h('div', { class: 'tnode' + (p.id === S.pageId && !(views && open) ? ' on' : ''), style: `--d:${depth}`, dataset: top ? { id: p.id, fav: '1' } : { id: p.id },
       onclick: () => { if (Date.now() - treeDragEnd > 300) go(p.id) } },
@@ -156,7 +156,7 @@ function renderSideSecs() {
     if (key === 'pages') {
       const head = sideHead('pages'), old = box.firstElementChild
       if (old && old.matches('.side-label')) old.replaceWith(head); else box.prepend(head)
-      // 트리는 그 자리에 두고 붙이거나 떼기만 한다(접기 움직임 상자 안에 있으면 그대로)
+      // Leave the tree in place and only attach/detach it (unchanged if inside the fold-animation box)
       if (fold.pages) { if (ui.tree.parentNode === box) ui.tree.remove() } else if (!box.contains(ui.tree)) box.append(ui.tree)
       shown.push(box)
       continue
