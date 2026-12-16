@@ -91,7 +91,7 @@ async function startNewDocument() {
     endRun()
     clearTimeout(F.timer); clearTimeout(draftTimer)
     if (dirty() && !F.conflict) { try { await flush() } catch { /* draftPut below */ } }
-    if (dirty() || F.conflict || F.error) { draftPut(); toast(tt('Could not save, so the notebook was not switched'), 4000); return }
+    if (dirty() || F.conflict || F.error) draftPut() // Auto-save over manual save: keep unsaved edits as the current notebook's draft and start the new one anyway (the draft applies when switching back)
     try { await freshNotebook(); toast(tt('New document started. Saved to MongoDB.'), 4000) }
     catch { toast(tt('Could not create the new notebook'), 4000) }
     return

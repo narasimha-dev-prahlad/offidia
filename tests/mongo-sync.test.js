@@ -245,6 +245,15 @@ const apiStatus = async (p, opt) => { const r = await fetch(base + p, opt); retu
   await B.page.waitForSelector('.ws-name') // Shell built: status.mongo is already true at probe time, before buildShell()
   ok(await until(async () => (await B.status()).mongo && (await B.doc()).docId === nb1Id), 'auth-down: reload reconnects to last notebook')
 
+  // Auto-save switch: a failed flush must not trap the user — edits ride as the server draft, switch/new proceeds
+  const beforeId = await B.x('S.doc.docId')
+  await B.x(`S.doc.title = 'dirty title'; F.error = new Error('forced flush failure'); flush = async () => {}`)
+  await B.x('startNewDocument()')
+  const afterId = await B.x('S.doc.docId')
+  ok(afterId !== beforeId, 'autosave: new notebook starts despite failed flush', [beforeId, afterId])
+  ok(await B.x(`mongoSwitchDoc('${beforeId}')`), 'autosave: switch back to drafted notebook')
+  eq('autosave: drafted edit restored', await B.x('S.doc.title'), 'dirty title') // No reload here: the restored draft leaves the doc dirty by design (flush pending), which blocks unload
+
   // Probe retry: first health attempt fails (cold tunnel · waking radio), second succeeds — boot must not stick in down state
   await B.x(`MONGO.on = false; MONGO.down = true`)
   eq('probe: retries once after a failed health check', await B.x(`(async () => { let n = 0; const orig = window.fetch; window.fetch = (u, o) => { if (String(u).includes('/api/health') && ++n === 1) return Promise.reject(new TypeError('Failed to fetch')); return orig(u, o) }; try { const r = await mongoProbe(); return [r, n, MONGO.on] } finally { window.fetch = orig } })()`), [true, 2, true])

@@ -475,7 +475,7 @@ async function mongoSwitchDoc(targetId) {
   let flipped = false
   try {
     if (dirty() || F.conflict) await flush()
-    if (dirty() || F.conflict || F.error) { draftPut(); toast(tt('Could not save, so the notebook was not switched'), 4000); return false }
+    if (dirty() || F.conflict || F.error) draftPut() // Auto-save over manual save: unsaved edits ride along as this notebook's server draft (applied on its next load) — a failed flush must not trap the user in this notebook
     mongoFlushChats()
     MONGO.epoch++
     clearInterval(F.poll); clearTimeout(F.timer); clearTimeout(MONGO.chatsTimer); clearTimeout(draftTimer)

@@ -140,7 +140,7 @@ async function authGateIfNeeded() {
       if (AUTH.redirectError) fail(tt('Google sign-in failed') + ' · ' + AUTH.redirectError)
       const btn = h('button', { class: 'auth-google-btn', type: 'button', onclick: async () => {
         btn.disabled = true; err.style.display = 'none'
-        try { await googleSignIn() } catch (e) { btn.disabled = false; fail(tt('Google sign-in failed') + ((e && e.code) ? ' · ' + e.code : '')); return }
+        try { await googleSignIn() } catch (e) { btn.disabled = false; fail(tt('Google sign-in failed') + ((e && (e.code || e.message)) ? ' · ' + (e.code || e.message) : '')); return } // Native plugin rejections carry the actionable reason in message (no code) — surface it
         // Popup/native resolve here with a signed-in user; redirect fallback never resolves (page reloads back signed in).
         let ok = false
         try { ok = await authVerifyAllowed() } catch { btn.disabled = false; fail(tt('Google sign-in failed')); return }
