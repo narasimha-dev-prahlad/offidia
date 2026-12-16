@@ -76,20 +76,15 @@ const H = require('./lib/harness'), { ok, eq } = H
   eq('back to the default width clears the stored width', (await st()).lsW, null)
   ok(!errs.length, 'no console errors', errs.slice(0, 5))
 
-  // Narrow window: a sidebar covering the body can still be dragged, and never wider than the window
+  // Narrow window: the sidebar is a full-screen drawer, open at boot at the full window width; the toolbar button closes it
   const N = await H.open({ kind: 'empty', viewport: { width: 600, height: 800 } })
-  ok(await N.page.evaluate(() => document.body.classList.contains('side-hidden')), 'narrow: starts collapsed')
+  ok(await N.page.evaluate(() => !document.body.classList.contains('side-hidden')), 'narrow: starts open (full-screen drawer)')
   const narrowTogglePosition = await togglePosition(N.page)
-  await N.page.click('.topbar .tb-btn')
-  await N.page.waitForFunction(() => !document.querySelector('.sidebar').getAnimations().length) // with motion on: grab after it has fully arrived
-  const nx = await N.page.evaluate(() => { const r = document.querySelector('.side-rz').getBoundingClientRect(); return r.left + r.width / 2 })
-  await N.page.mouse.move(nx, 300); await N.page.mouse.down(); await N.page.mouse.move(590, 300, { steps: 6 }); await N.page.mouse.up(); await N.page.waitForTimeout(80)
   const nw = await N.page.evaluate(() => Math.round(document.querySelector('.sidebar').getBoundingClientRect().width))
-  ok(nw <= 600 - 48 && nw >= 400, 'narrow: width is capped below the window width', nw)
-  ok(await N.page.evaluate(() => !document.body.classList.contains('side-hidden')), 'narrow: dragging the handle does not close the overlay')
-  eq('sidebar toggle stays in place on narrow windows', await togglePosition(N.page), narrowTogglePosition)
+  eq('narrow: sidebar spans the full window width (no right-side gap)', nw, 600)
   await N.page.click('.side-toggle')
   ok(await N.page.evaluate(() => document.body.classList.contains('side-hidden')), 'narrow: toolbar button closes the overlay')
+  eq('sidebar toggle stays in place on narrow windows', await togglePosition(N.page), narrowTogglePosition)
   await N.page.click('.topbar button[title="More"]')
   await N.page.getByRole('menuitem', { name: 'Document settings' }).click()
   ok(await N.page.locator('.doc-menu').isVisible(), 'narrow: document settings are reachable while collapsed')

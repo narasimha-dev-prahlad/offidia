@@ -245,6 +245,11 @@ const apiStatus = async (p, opt) => { const r = await fetch(base + p, opt); retu
   await B.page.waitForSelector('.ws-name') // Shell built: status.mongo is already true at probe time, before buildShell()
   ok(await until(async () => (await B.status()).mongo && (await B.doc()).docId === nb1Id), 'auth-down: reload reconnects to last notebook')
 
+  // Probe retry: first health attempt fails (cold tunnel · waking radio), second succeeds — boot must not stick in down state
+  await B.x(`MONGO.on = false; MONGO.down = true`)
+  eq('probe: retries once after a failed health check', await B.x(`(async () => { let n = 0; const orig = window.fetch; window.fetch = (u, o) => { if (String(u).includes('/api/health') && ++n === 1) return Promise.reject(new TypeError('Failed to fetch')); return orig(u, o) }; try { const r = await mongoProbe(); return [r, n, MONGO.on] } finally { window.fetch = orig } })()`), [true, 2, true])
+  eq('probe: one retry then down', await B.x(`(async () => { let n = 0; const orig = window.fetch; window.fetch = (u, o) => { if (String(u).includes('/api/health')) { n++; return Promise.reject(new TypeError('Failed to fetch')) } return orig(u, o) }; try { return [await mongoProbe(), n, MONGO.down] } finally { window.fetch = orig } })()`), [false, 2, true])
+
   ok(!A.errs.length && !B.errs.length && !C.errs.length, 'no console errors', [...A.errs, ...B.errs, ...C.errs].slice(0, 3))
   await B.ctx.close(); await C.ctx.close(); await A.ctx.close()
 })().catch(async (e) => { H.bump('exception: ' + (e && e.stack || e)) }).finally(async () => {

@@ -63,12 +63,27 @@ function renderStatus() {
   else ui.status.removeAttribute('aria-haspopup')
   ui.status.replaceChildren(...[h('span', { class: 'dot' }), h('span', null, text),
     F.handle && h('span', { style: 'color:var(--faint)' }, '· ' + handleLabel(F.handle))].filter(Boolean))
+  ui.status.dataset.statusText = ui.status.textContent.trim() // agent-native: dot-only topbar; full line lives here + title
+  ui.status.title = ui.status.dataset.statusText
+  ui.status.setAttribute('aria-label', ui.status.dataset.statusText)
 }
 function onStatusClick() {
   if (F.handle && docTooBigErr(F.error)) { void splitFlow(); return } // Could not save because of size: split (doc-split.js)
-  if (F.handle?.mongo) { openDocumentMenu(ui.status); return }
+  if (F.handle?.mongo) {
+    openMenu(ui.status.getBoundingClientRect(), [
+      { label: ui.status.dataset.statusText || tt('MongoDB') },
+      { label: tt('Notebooks'), icon: 'library', hint: handleLabel(F.handle), action: () => openDocumentMenu(ui.status) },
+    ], { keyboard: true })
+    return
+  }
   if (F.handle) { openConnMenu(); return }
-  if (MONGO.auth && /^https?:$/.test(location.protocol)) { void mongoRetryBoot().then((ok) => { if (!ok && !dirty()) toast(mongoFailText(), 5000) }); return }
+  if (MONGO.auth && /^https?:$/.test(location.protocol)) {
+    openMenu(ui.status.getBoundingClientRect(), [
+      { label: ui.status.dataset.statusText || tt('MongoDB'), icon: 'library' },
+      { label: tt('Reconnect to MongoDB'), icon: 'refresh-cw', action: () => { void mongoRetryBoot().then((ok) => { if (!ok && !dirty()) toast(mongoFailText(), 5000) }) } },
+    ], { keyboard: true })
+    return
+  }
   if (hasFsa || davMaybe()) connectFlow()
   else cloudConnectFlow(cloudLink())
 }

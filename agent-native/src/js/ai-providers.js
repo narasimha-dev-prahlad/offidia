@@ -8,6 +8,8 @@
 const AI_KEY = 'offidia:ai-providers'
 const AI_PROVIDERS = {
   commandcode: { name: 'CommandCode', base: 'https://api.commandcode.ai/provider/v1', keyUrl: 'https://commandcode.ai', keyHint: 'user_…' },
+  ollama: { name: 'Ollama', base: 'http://localhost:11434/v1', noKey: true },
+  lmstudio: { name: 'LM Studio', base: 'http://localhost:1234/v1', noKey: true },
 }
 // Build (assemble.mjs) fills only in deployment. Placeholder unchanged = build without default key.
 const AI_BUILTIN_CC_KEY = '__OFFIDIA_CC_KEY__'
@@ -30,7 +32,7 @@ function aiSaveSettings(s) {
   const out = {}
   for (const id of AI_IDS) {
     const v = s[id] || {}, key = str(v.key).trim(), model = str(v.model).trim()
-    if (key || model) out[id] = { ...(key ? { key } : null), ...(model ? { model } : null) }
+    if (key || model || AI_PROVIDERS[id].noKey) out[id] = { ...(key ? { key } : null), ...(model ? { model } : null) }
   }
   if (AI_IDS.includes(s.active) && Object.keys(out).length) out.active = s.active
   lsSet(AI_KEY, Object.keys(out).length ? out : null)
@@ -41,7 +43,7 @@ function aiProvider(id) {
   const s = aiSettings()
   const pick = id ? [id] : [s.active, ...AI_IDS].filter(Boolean)
   for (const k of pick) {
-    if (!AI_PROVIDERS[k] || !s[k].key) continue
+    if (!AI_PROVIDERS[k] || (!AI_PROVIDERS[k].noKey && !s[k].key)) continue
     const p = AI_PROVIDERS[k]
     return { id: k, name: p.name, base: p.base, key: s[k].key, model: s[k].model }
   }
@@ -49,7 +51,7 @@ function aiProvider(id) {
 }
 /** Provider request headers */
 function aiHeaders(p, json = true) {
-  return { Authorization: 'Bearer ' + p.key, ...(json ? { 'Content-Type': 'application/json' } : null) }
+  return { ...(p.key ? { Authorization: 'Bearer ' + p.key } : null), ...(json ? { 'Content-Type': 'application/json' } : null) }
 }
 /** Show only last 4 digits of key */
 const aiMask = (key) => (key ? '…' + key.slice(-4) : '')
@@ -104,12 +106,12 @@ async function aiVerify(id, key) {
   const p = AI_PROVIDERS[id]
   key = str(key).trim()
   if (!p) return { ok: false, msg: tt('Unknown provider') }
-  if (!key) return { ok: false, msg: tt('Enter a key') }
+  if (!key && !p.noKey) return { ok: false, msg: tt('Enter a key') }
   if (navigator.onLine === false) return { ok: false, msg: tt("You're offline") }
   const tools = (list) => list.filter((m) => aiToolSupport(id, m).tools === 'yes').length
   const counts = (list) => tt('{n} models', { n: list.length }) + (list.length ? ` (${tt('{n} use tools', { n: tools(list) })})` : '')
   try {
-    if (id === 'openai' || id === 'commandcode') {
+    if (id === 'openai' || id === 'commandcode' || p.noKey) {
       const res = await aiFetchModels(id, key)
       if (!res.ok) return { ok: false, msg: aiErrorText(res) }
       return { ok: true, msg: tt('Connected') + ' · ' + counts(res.ids) }
@@ -215,7 +217,7 @@ function aiLearnTools(id, model, tools) {
 async function aiProbeTools(id, key, model) {
   const p = AI_PROVIDERS[id]
   key = str(key).trim(); model = str(model).trim()
-  if (!p || !key || !model) return { tools: '', msg: tt('Enter a key and a model') }
+  if (!p || (!key && !p.noKey) || !model) return { tools: '', msg: tt('Enter a key and a model') }
   if (navigator.onLine === false) return { tools: '', msg: tt("You're offline") }
   // Empty-schema refusals: keep optional arg  
   const fn = { name: 'ping', description: 'Checks that tool calling works.', parameters: { type: 'object', properties: { note: { type: 'string', description: 'Optional.' } } } }
@@ -269,7 +271,7 @@ function openAiSettings() {
     const next = { active: active.value }
     for (const r of rows) next[r.id] = r.value()
     // No key chosen → default other    
-    if (!next[next.active].key) { const other = AI_IDS.find((id) => next[id].key); if (other) next.active = other }
+    if (!next[next.active].key && !AI_PROVIDERS[next.active].noKey) { const other = AI_IDS.find((id) => next[id].key); if (other) next.active = other }
     aiSaveSettings(next)
     return true
   } }] })
@@ -315,7 +317,7 @@ function aiProviderRow(id, cur) {
     cap.dataset.tools = s.tools || 'unknown'
     cap.replaceChildren(...[svgIcon(u.icon), h('span', { class: 'ai-cap-t' }, u.text), s.from && h('span', { class: 'ai-cap-from' }, AI_TOOLS_FROM[s.from]), probe].filter(Boolean))
     probe.textContent = s.from === 'tried' ? tt('Check again') : tt('Check now')
-    probe.disabled = !key.value.trim() || probe.classList.contains('busy')
+    probe.disabled = (!key.value.trim() && !p.noKey) || probe.classList.contains('busy')
   }
   const state = h('span', { class: 'ai-state' })
   const msg = h('span', { class: 'ai-msg', role: 'status' })
@@ -324,9 +326,9 @@ function aiProviderRow(id, cur) {
   const say = (text, kind = '') => { msg.textContent = text; msg.className = 'ai-msg' + (kind ? ' ' + kind : '') }
   const paint = () => {
     const k = key.value.trim()
-    state.textContent = k ? (k === cur.key ? tt('Saved key {key}', { key: aiMask(k) }) : tt('New key {key}', { key: aiMask(k) })) : cur.key ? tt('Key will be removed when you save') : tt('No key')
+    state.textContent = p.noKey ? tt('Local provider — no key needed') : k ? (k === cur.key ? tt('Saved key {key}', { key: aiMask(k) }) : tt('New key {key}', { key: aiMask(k) })) : cur.key ? tt('Key will be removed when you save') : tt('No key')
     state.classList.toggle('on', !!k)
-    verify.disabled = !k
+    verify.disabled = !k && !p.noKey
     clear.hidden = !k && !model.value
   }
   key.addEventListener('input', () => { seq++; verify.classList.remove('busy'); say(aiKeyWarn(id, key.value.trim()), 'warn'); paint(); paintCap() })
@@ -352,14 +354,14 @@ function aiProviderRow(id, cur) {
   clear.addEventListener('click', () => { seq++; pseq++; probe.classList.remove('busy'); key.value = ''; model.value = ''; say(''); paint(); paintCap(); key.focus() })
   const el = h('section', { class: 'ai-prov', dataset: { provider: id } },
     h('div', { class: 'ai-head' }, h('b', null, p.name), state,
-      h('a', { href: p.keyUrl, target: '_blank', rel: 'noopener noreferrer', class: 'ai-link' }, tt('Get a key') + ' ', svgIcon('arrow-up-right'))),
-    h('label', { class: 'ai-field' }, h('span', null, tt('API key')), h('div', { class: 'ai-keybox' }, key, eye)),
+      ...(p.keyUrl ? [h('a', { href: p.keyUrl, target: '_blank', rel: 'noopener noreferrer', class: 'ai-link' }, tt('Get a key') + ' ', svgIcon('arrow-up-right'))] : [])),
+    ...(p.noKey ? [] : [h('label', { class: 'ai-field' }, h('span', null, tt('API key')), h('div', { class: 'ai-keybox' }, key, eye))]),
     h('label', { class: 'ai-field' }, h('span', null, tt('Default model')), model, models), cap,
     h('div', { class: 'ai-tools' }, verify, clear, msg))
   paint(); fillModels(); paintCap()
   // Key present, list stale/absent → silent refetch        
   const c = aiModelCache(id)
-  if (cur.key && (!c || Date.now() - c.at > AI_MODELS_TTL) && navigator.onLine !== false) {
+  if ((cur.key || p.noKey) && (!c || Date.now() - c.at > AI_MODELS_TTL) && navigator.onLine !== false) {
     const my = seq
     aiFetchModels(id, cur.key).then(() => { if (my === seq && el.isConnected) { fillModels(); paintCap() } }, () => { /* No list req*/ })
   }

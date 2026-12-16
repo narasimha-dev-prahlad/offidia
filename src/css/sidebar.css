@@ -40,7 +40,7 @@ body.side-resizing iframe{pointer-events:none}
 .side-btn:hover{background:var(--hover)}
 /* Sections (Favorites · Recent · Pages): all stand within one scroll (sidebar-sections.js). Like Notion, the header line gets a background on hover, and
    a collapse arrow beside the name, with ↗ (Library) · ••• (section menu) · + (new page) at the right end. Clicking the header collapses and expands it */
-.side-scroll{flex:1;min-height:0;overflow:auto;padding:0 6px 12px;user-select:none;overscroll-behavior:contain}
+.side-scroll{flex:1;min-height:0;overflow:auto;padding:0 6px 12px;user-select:none;overscroll-behavior:contain;touch-action:pan-y}
 .side-label{display:flex;align-items:center;gap:4px;height:30px;margin-top:10px;padding:0 4px 0 8px;border-radius:5px;font-size:12px;font-weight:600;color:var(--faint);cursor:pointer}
 .side-label:hover,.side-label:has([aria-expanded="true"].sl-menu){background:var(--hover);color:var(--muted)}
 .side-label .sl-name{display:flex;align-items:center;gap:5px;min-width:0;height:100%;padding:0;border:0;background:none;font:inherit;color:inherit;cursor:pointer;white-space:nowrap}

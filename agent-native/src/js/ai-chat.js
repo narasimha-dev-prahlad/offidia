@@ -11,7 +11,7 @@
 //         | { role: 'assistant', content, at, model?, error?, stopped?, note?, tool_calls?: [{ id, type, function: { name, arguments } }] }
 //         | { role: 'tool', tool_call_id, name, content (JSON returned to model), status, summary, detail?, page?, feedback? }
 const AI_UI_KEY = 'offidia:ai-chat-ui' // { mode: 'float'|'side', w }
-const AI_DEFAULT_MODEL = { openai: 'gpt-5-mini', openrouter: 'openrouter/auto', commandcode: 'deepseek/deepseek-v4.1-flash' } // When model left empty in settings
+const AI_DEFAULT_MODEL = { openai: 'gpt-5-mini', openrouter: 'openrouter/auto', commandcode: 'deepseek/deepseek-v4.1-flash', ollama: 'llama3.1', lmstudio: 'local-model' } // When model left empty in settings
 const AI_MAX_CHATS = 30
 const AI_PAGE_CHARS = 40000, AI_CTX_CHARS = 120000 // Char limit for one page · whole context (front part only if exceeded)
 const AI_HISTORY = 40 // Number of past messages sent together (current question steps all sent even if more)

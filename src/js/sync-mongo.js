@@ -65,16 +65,28 @@ async function mongoFetch(path, opt = {}, timeoutMs = 10000, retried = false) {
 }
 const mongoApi = (path, opt) => mongoFetch(path, opt)
 
-async function mongoProbe() {
+async function mongoProbe(attempt = 0) {
   if (!MONGO_BASE && !/^https?:$/.test(location.protocol)) return false
   try {
-    const h = await mongoFetch('/api/health', {}, MONGO_BASE ? 5000 : 1200)
-    if (!h || !h.ok) { MONGO.down = true; return false }
+    const h = await mongoFetch('/api/health', {}, MONGO_BASE ? 6000 : 1200)
+    if (!h || !h.ok) throw new Error('MongoDB server unhealthy')
     MONGO.on = true; MONGO.down = false; MONGO.failMsg = ''
     MONGO.auth = !!h.auth
     AUTH.mode = h.mode || (h.auth ? 'firebase' : 'loopback')
     return true
-  } catch { MONGO.down = true; return false }
+  } catch {
+    if (attempt < 1) { await new Promise((r) => setTimeout(r, 1000)); return mongoProbe(attempt + 1) } // Cold tunnel · waking radio can eat the first probe; one retry before giving up
+    MONGO.down = true; mongoArmRetry(); return false
+  }
+}
+let mongoRetryArmed = false
+// Server unreachable at boot must not stick forever: when the network returns (online · app foregrounded) and nothing is unsaved, re-run the boot load. Dirty docs keep the designed draft-merge on next boot instead of a surprise reload.
+function mongoArmRetry() {
+  if (mongoRetryArmed) return
+  mongoRetryArmed = true
+  const retry = () => { if (!MONGO.on && !MONGO.switching && !dirty()) void mongoRetryBoot() }
+  addEventListener('online', retry)
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) retry() })
 }
 
 const mongoPageHash = (p) => JSON.stringify(p)
@@ -418,17 +430,22 @@ async function mongoBootDoc(embedded, retried403 = false) {
     return null
   }
 }
+let mongoRetrying = false // One boot load at a time: online + foreground can fire together (mongoArmRetry), and a parallel loser would flip MONGO.on back off
 async function mongoRetryBoot() {
-  if ((!MONGO_BASE && !/^https?:$/.test(location.protocol)) || MONGO.on || MONGO.switching) return false
+  if ((!MONGO_BASE && !/^https?:$/.test(location.protocol)) || MONGO.on || MONGO.switching || mongoRetrying) return false
   if (dirty()) { toast(tt('You have unsaved changes. Press Ctrl+S to save.'), 4000); return false }
-  AUTH.notAllowed = false
-  const sd = await mongoBootDoc(S.doc)
-  if (!sd || !MONGO.on) { renderStatus(); return false }
-  S.doc = sd; S.carried = null; S.detached = false
-  if (!pageById(S.pageId)) S.pageId = S.doc.home
-  renderAll(); setHash(S.pageId, true)
-  if (MONGO.draftPending) { MONGO.draftPending = false; S.savedRev = S.rev - 1; void flush() }
-  return true
+  mongoRetrying = true
+  try {
+    AUTH.notAllowed = false
+    const sd = await mongoBootDoc(S.doc)
+    if (!sd || !MONGO.on) { renderStatus(); return false }
+    if (dirty()) { renderStatus(); return false } // Edited during the load: keep the live doc (flush + draft reconcile it), never adopt over it
+    S.doc = sd; S.carried = null; S.detached = false
+    if (!pageById(S.pageId)) S.pageId = S.doc.home
+    renderAll(); setHash(S.pageId, true)
+    if (MONGO.draftPending) { MONGO.draftPending = false; S.savedRev = S.rev - 1; void flush() }
+    return true
+  } finally { mongoRetrying = false }
 }
 
 async function mongoCreateForNewDoc(doc) {

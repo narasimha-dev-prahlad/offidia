@@ -369,6 +369,14 @@ const app = new Elysia()
     }
     Object.assign(set.headers, cors);
   })
+  // Object returns are serialized after onAfterResponse, so their CORS headers are set here instead (onAfterResponse above misses them — cross-origin health/list responses came back headerless and the browser blocked the app's boot probe)
+  .onAfterHandle(({ request, set, response }) => {
+    if (response instanceof Response) return response;
+    const cors = corsFor(request);
+    if (!Object.keys(cors).length || !new URL(request.url).pathname.startsWith('/api/')) return response;
+    Object.assign(set.headers, cors);
+    return response;
+  })
   .onError(({ error, code, request }) => {
     if (error instanceof HttpError) return new Response(JSON.stringify({ error: { code: error.code, message: error.message } }), { status: error.status, headers: { 'content-type': 'application/json', ...corsFor(request) } });
     if (code === 'VALIDATION') return new Response(JSON.stringify({ error: { code: 'VALIDATION_ERROR', message: 'Invalid request' } }), { status: 400, headers: { 'content-type': 'application/json', ...corsFor(request) } });

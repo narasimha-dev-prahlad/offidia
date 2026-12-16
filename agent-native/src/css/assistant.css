@@ -4,4 +4,4 @@
 .ai-panel{--background:var(--bg);--foreground:var(--fg);--border:var(--line);--primary:var(--accent);--card:var(--bg);--popover:var(--bg);--destructive:var(--danger);--ring:var(--accent)}
 /* Topbar crowding: update badge drops label before status text gets squeezed */
 @media (max-width:1200px){.upd-badge span{display:none}.upd-badge{padding:4px 6px}}
-.topbar .status{max-width:32vw}
+.topbar .status>span:not(.dot){display:none} /* agent-native: dot-only status; full text in title + click menu */

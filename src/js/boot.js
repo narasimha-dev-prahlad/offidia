@@ -41,6 +41,7 @@ async function boot(mobile) {
   expandAncestors(S.pageId)
   setHash(S.pageId, true)
   renderAll()
+  document.getElementById('splash')?.remove() // First paint done: drop the splash screen (src/index.html)
   flushBlockJump()
   changeHooks.push(onDocChanged)
   if (MONGO.draftPending) { MONGO.draftPending = false; S.savedRev = S.rev - 1; void flush() }

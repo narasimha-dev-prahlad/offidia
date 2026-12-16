@@ -115,7 +115,7 @@ function endDocRename() {
 }
 /** Sidebar button icon: fixes the slot so glyphs of differing widths still align on one line */
 const sideIcon = (ch) => h('span', { class: 'si' }, uiIcon(ch))
-/** On narrow windows (≤760px) the sidebar covers the body: start collapsed, and close when the body is pressed or a page is chosen. */
+/** On narrow windows (≤760px) the sidebar is a full-screen drawer (responsive-print.css), open at boot, and closes when the toggle is pressed or a page is chosen. */
 const sideNarrow = () => innerWidth <= 760
 function toggleSidebar() { setSideHidden(!document.body.classList.contains('side-hidden')) }
 function setSideHidden(hidden) {
@@ -218,7 +218,7 @@ function sideRzDown(e) {
   addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up)
 }
 function sideNarrowInit() {
-  if (sideNarrow()) document.body.classList.add('side-hidden')
+  if (sideNarrow()) document.body.classList.remove('side-hidden') // Full-screen drawer starts open (mobile app landing) — overrides any stored desktop preference
   const shut = () => { if (sideNarrow()) moSide(() => document.body.classList.add('side-hidden')) }
   ui.main.addEventListener('pointerdown', (e) => {
     if (!sideNarrow() || document.body.classList.contains('side-hidden') || e.target.closest('.side-toggle')) return
@@ -227,32 +227,49 @@ function sideNarrowInit() {
   ui.sidebar.addEventListener('click', (e) => { if (e.target.closest('.tnode') && !e.target.closest('.tw, .ta')) shut() })
   sideSwipeInit()
 }
-/** Left-edge swipe (mobile width only): swipe right from the screen edge opens the sidebar drawer, following the finger. */
+/** Drawer swipe (mobile width only): swipe right from the screen edge opens the sidebar drawer, following the finger; swipe left on the open drawer collapses it the same way. */
 const SIDE_EDGE = 28
 function sideSwipeInit() {
-  let st = null, finishing = false
+  let st = null, finishing = false, suppressClick = false
+  document.addEventListener('click', (e) => { if (!suppressClick) return; suppressClick = false; const t = e.target instanceof Element ? e.target : null; if (!t || !ui.sidebar.contains(t)) return; e.preventDefault(); e.stopPropagation() }, { capture: true }) // A finished close-swipe must not also click the row it started on (clicks elsewhere, e.g. the toggle, pass through)
   document.addEventListener('pointerdown', (e) => {
-    if (st || finishing || e.pointerType === 'mouse' || !sideNarrow() || !document.body.classList.contains('side-hidden') || e.clientX > SIDE_EDGE) return
+    if (st || finishing || e.pointerType === 'mouse' || !sideNarrow()) return
     const t = e.target instanceof Element ? e.target : null
-    if (!t || t.closest('.side-toggle,.side-rz,.g-handle,.gutter,input,textarea,select,button,a,[contenteditable]') || menu || pop || document.body.classList.contains('block-dragging')) return
-    st = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: 0, intent: false, samples: [{ t: performance.now(), x: e.clientX }] }
+    if (!t || menu || pop || document.body.classList.contains('block-dragging') || document.body.classList.contains('side-resizing')) return
+    const close = !document.body.classList.contains('side-hidden')
+    if (close) {
+      if (!ui.sidebar.contains(t) || t.closest('.side-toggle,.side-rz,input,textarea,select,[contenteditable]')) return
+    } else if (e.clientX > SIDE_EDGE || t.closest('.side-toggle,.side-rz,.g-handle,.gutter,input,textarea,select,button,a,[contenteditable]')) return
+    st = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: 0, intent: false, close, samples: [{ t: performance.now(), x: e.clientX }] }
   }, { capture: true, passive: true })
   addEventListener('pointermove', (e) => {
-    if (!st || e.pointerId !== st.id) return
+    if (!st || e.pointerId !== st.id || st.dead) return
     const dx = e.clientX - st.x0, dy = e.clientY - st.y0
     st.dx = dx
     st.samples.push({ t: performance.now(), x: e.clientX })
     if (st.samples.length > 32) st.samples.shift()
     if (!st.intent) {
-      if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy) * 1.5) return
-      st.intent = true
-      MO.sidePeek?.cancel(); MO.sidePeek = null
-      document.body.classList.add('side-peek', 'side-dragging')
+      if (st.close) {
+        if (document.body.classList.contains('block-dragging')) { st.dead = true; return } // Row drag already owns this gesture
+        if (dx > -10 || Math.abs(dx) <= Math.abs(dy) * 1.5) return
+        st.intent = true
+        document.body.classList.add('side-dragging')
+      } else {
+        if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy) * 1.5) return
+        st.intent = true
+        MO.sidePeek?.cancel(); MO.sidePeek = null
+        document.body.classList.add('side-peek', 'side-dragging')
+      }
     }
     e.preventDefault()
     const w = ui.sidebar.getBoundingClientRect().width
-    ui.sidebar.style.translate = `${Math.round(Math.min(0, dx - w))}px 0`
-    document.body.style.setProperty('--side-ov', String(Math.max(0, Math.min(1, dx / w))))
+    if (st.close) {
+      ui.sidebar.style.translate = `${Math.round(Math.min(0, Math.max(-w, dx)))}px 0`
+      document.body.style.setProperty('--side-ov', String(Math.max(0, Math.min(1, 1 + dx / w))))
+    } else {
+      ui.sidebar.style.translate = `${Math.round(Math.min(0, dx - w))}px 0`
+      document.body.style.setProperty('--side-ov', String(Math.max(0, Math.min(1, dx / w))))
+    }
   }, { passive: false })
   const end = (e) => {
     if (!st || e.pointerId !== st.id) return
@@ -260,12 +277,29 @@ function sideSwipeInit() {
     if (!s.intent) return
     const sb = ui.sidebar, w = sb.getBoundingClientRect().width
     document.body.classList.remove('side-dragging')
-    document.body.style.removeProperty('--side-ov')
+    if (!s.close) document.body.style.removeProperty('--side-ov') // Close mode keeps the faded scrim through its finish animation (below), else it flashes back to full dark
     s.samples.push({ t: performance.now(), x: e.clientX || s.samples[s.samples.length - 1].x })
     const near = s.samples.filter((p) => p.t >= performance.now() - 100)
     const last = s.samples[s.samples.length - 1], first = near[0] || last
     const vel = last.t > first.t ? (last.x - first.x) / (last.t - first.t) : 0
+    s.dx = last.x - s.x0 // Release position, not last move (throttled moves + fast flick would jump the drawer)
     const clearT = () => { sb.style.translate = '' }
+    if (s.close) {
+      if (e.type === 'pointerup') { suppressClick = true; setTimeout(() => { suppressClick = false }, 700) } // Click follows pointerup at once; timeout only guards a swallowed click sequence eating the next tap
+      const from = Math.round(Math.min(0, Math.max(-w, s.dx)))
+      if (e.type === 'pointercancel' || !(s.dx < -w * 0.4 || vel < -0.5)) { // Short swipe or cancelled touch: snap back open from finger position
+        finishing = true
+        const done = () => { finishing = false; clearT(); document.body.style.removeProperty('--side-ov') }
+        const a = moAnim(sb, [{ translate: `${from}px 0` }, { translate: '0 0' }], { duration: 180, easing: MO_EASE_OUT })
+        if (a) { a.onfinish = done; a.oncancel = done } else done()
+        return
+      }
+      finishing = true
+      const swap = () => { finishing = false; sb.style.translate = ''; document.body.style.removeProperty('--side-ov'); document.body.classList.add('side-hidden') }
+      const a = moAnim(sb, [{ translate: `${from}px 0` }, { translate: `${-w}px 0` }], { duration: 180, easing: MO_DRAWER })
+      if (a) { a.onfinish = swap; a.oncancel = () => { finishing = false; clearT() } } else swap() // Close: finish from finger position, then hide drawer in same frame
+      return
+    }
     if (e.type === 'pointercancel' || (s.dx <= w * 0.4 && vel <= 0.5)) { // Short swipe or cancelled touch: snap back from finger position
       sidePeekHide(true)
       const a2 = MO.sidePeek

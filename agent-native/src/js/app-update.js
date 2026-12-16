@@ -41,7 +41,7 @@ function verCmp(a, b) {
   return x.pre > y.pre ? 1 : -1
 }
 /** Known new version info (null if none) */
-const updAvailable = () => { const i = UPD.info; return isObj(i) && !i.none && verCmp(i.version, APP_VERSION) > 0 ? i : null }
+const updAvailable = () => null // agent-native: GitHub updater suppressed (accepting a release file would erase agent deltas)
 const updAutoOn = () => { const v = lsGet(UPDATE_AUTO_KEY, null); return v == null ? !navigator.webdriver : !!v }
 function updError(name, message) { const e = new Error(message); e.name = name; return e }
 
@@ -74,6 +74,7 @@ function updSchedule() {
 /** Ask releases/latest and save result (UPD.info). Throws on failure. manual: human-clicked check bypasses HTTP cache */
 function updCheck({ manual = false } = {}) {
   if (UPD.checking) return UPD.checking
+  return Promise.resolve({ at: Date.now(), none: true }) // agent-native: no GitHub check (any platform)
   UPD.tried = Date.now()
   UPD.checking = (async () => {
     const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 20000)
@@ -115,6 +116,7 @@ async function updManualCheck() {
 function renderUpdateBadge() {
   const el = ui.updBadge
   if (!el) return
+  el.hidden = true; if (ui.sideUpdBtn) ui.sideUpdBtn.hidden = true; return // agent-native: never show update UI (GitHub or OTA); updates only via rebuilt builds
   if (window.offidiaMobile && UPD.ota) {
     el.hidden = false
     el.title = tt('Update {version} is ready — tap to update', { version: UPD.ota.version })
@@ -148,6 +150,7 @@ async function applyMobileOta() {
 }
 /** Settings row in ⋯ menu */
 function updMenuItem() {
+  return null // agent-native: never show update entries
   if (window.offidiaMobile && UPD.ota) return { label: tt('Update now'), icon: 'arrow-up', hint: UPD.ota.version, action: () => void applyMobileOta() }
   const i = updAvailable()
   return i ? { label: tt('Update to the new version…'), icon: 'arrow-up', hint: APP_VERSION + ' → ' + i.version, action: () => openUpdateDialog() }
@@ -178,6 +181,7 @@ function updNotesEl(md) {
 const updDate = (iso) => { const d = iso ? new Date(iso) : null; return d && !isNaN(d) ? d.toLocaleDateString(UI_LOCALE) : '' }
 /** Update dialog. With new version: release notes and [Update]; without: current version and check result. err: reason just-checked failed */
 async function openUpdateDialog(err = null) {
+  return // agent-native: update dialog suppressed
   const i = updAvailable(), mode = updMode(), last = UPD.info
   const auto = h('input', { type: 'checkbox' })
   auto.checked = updAutoOn()

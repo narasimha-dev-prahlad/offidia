@@ -37,8 +37,8 @@ Anti-goal: a copy that silently diverges from `src/` (mitigated by sync rule, §
 
 ## 6. Functional requirements
 
-- FR-1 Copy: full `src/` copy to `agent-native/src/` builds via `node tools/build.mjs --src agent-native/src --out agent-native/www/index.html` with `OFFIDIA_CC_KEY=` empty and `HOME=/tmp/nohome`. Verify: build exit 0, no `__OFFIDIA_CC_KEY__` in output.
-- FR-2 Shell: topbar height tokenized 56px (agent copy only), assistant toggle button wired to `aiChatToggle()` (`ai-chat-panel.js:42`), FAB hidden, `aria-pressed` synced in `aiChatSync()`. Verify: visual QA + click test.
+- FR-1 Copy: full `src/` copy to `agent-native/src/` builds via `node tools/build.mjs --src agent-native/src --out agent-native/www/index.html` keyed build (`OFFIDIA_CC_KEY` from existing local source, never printed/committed). Verify: build exit 0, placeholder absent, builtin length > 0 (boolean probe, value never printed).
+- FR-2 Shell: topbar height 46px token, original parity (agent copy only), assistant toggle button wired to `aiChatToggle()` (`ai-chat-panel.js:42`), FAB hidden, `aria-pressed` synced in `aiChatSync()`. Verify: visual QA + click test.
 - FR-3 Tokens: alias vars (`--background:var(--bg)` etc.) in `base.css`; `.dark/.light` class toggled in `applyTheme()` beside dataset (`theme.js:26`). Dark media rewriting unchanged. Verify: light/dark screenshots.
 - FR-4 Bridge: new `assistant-bridge.js` registers `view_screen`, `ui_action`, `list_reminders` into existing tool loop. `tabId` in `sessionStorage`; snapshot = page id/title, headings, open dialog, visible controls; dispatch via native value setter + `input`/`change`; `MutationObserver` settle 110ms/700ms; destructive actions never auto-confirmed; ack returns locally (no server route). Verify: test file + manual prompt.
 - FR-5 Reminders reuse: `list_reminders` returns `collectReminders()` (`mention-date.js:168`) items. No fake cron. Closed-app alerts stay existing FCM/local notification path in `viewer.js`.
@@ -80,7 +80,7 @@ Anti-goal: a copy that silently diverges from `src/` (mitigated by sync rule, §
 |---|---|---|
 | Full frontend copy + build | Must | Core request |
 | Assistant screen bridge | Must | Agent-native conversion core |
-| Topbar assistant entry, 56px shell tokens | Must | Agent-native look |
+| Topbar assistant entry, 46px shell tokens (original parity) | Must | Agent-native look |
 | Capacitor Android build | Must | Requested last step |
 | CSV formula guard | Should | Small security fix found in research (`db-csv.js:73`) |
 | Native share bridge | Should | Export in WebView unreliable otherwise |
@@ -93,7 +93,7 @@ Anti-goal: a copy that silently diverges from `src/` (mitigated by sync rule, §
 ## 12. Risks and alternatives
 
 - Drift `src/` vs `agent-native/src/`: sync rule in `agent-native/AGENTS.md` + `diff -rq` gate.
-- Builtin AI key injection (`tools/assemble.mjs:77-82`): build with empty `OFFIDIA_CC_KEY`, `HOME=/tmp/nohome`; grep output.
+- Builtin AI key injection (`tools/assemble.mjs:77-82`): keyed build embeds deployment key (extractable from bundle/APK by design; per-user stored key wins); boolean probe verifies; never split keyed output.
 - OTA cross-update agent↔mobile: FR-10 meta URL split.
 - Release signing path: read original properties; if `storeFile` relative fails, symlink jks into agent android app dir (gitignored), never copy bytes.
 - Alternative BFF rejected (§11). Alternative edit-in-place rejected: user asked new folder only.

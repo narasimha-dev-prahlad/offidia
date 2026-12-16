@@ -1,7 +1,7 @@
 :root{
   --bg:#fff;--fg:#37352f;--muted:#787774;--faint:#a5a49f;--line:#e9e9e7;--side:#f7f7f5;
   --hover:rgba(55,53,47,.08);--press:rgba(55,53,47,.16);--accent:#2383e2;--sel:rgba(35,131,226,.16);
-  --topbar-h:56px;--background:var(--bg);--foreground:var(--fg);--border:var(--line);--primary:var(--accent);--destructive:var(--danger);--sidebar-background:var(--side);--card:var(--bg);--popover:var(--bg);--ring:var(--accent);
+  --topbar-h:46px;--background:var(--bg);--foreground:var(--fg);--border:var(--line);--primary:var(--accent);--destructive:var(--danger);--sidebar-background:var(--side);--card:var(--bg);--popover:var(--bg);--ring:var(--accent);
   --scroll-thumb:#c8c7c4;--scroll-thumb-hover:#aaa9a6;
   --code-bg:#f7f6f3;--callout:#f1f1ef;--mark:#fbecaa;--danger:#e03e3e;--ok:#448361;--warn:#cb6c1d;
   --shadow:0 0 0 1px rgba(15,15,15,.05),0 3px 6px rgba(15,15,15,.1),0 9px 24px rgba(15,15,15,.2);

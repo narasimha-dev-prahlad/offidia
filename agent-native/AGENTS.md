@@ -15,17 +15,17 @@ Isolated agent-native frontend + Capacitor Android shell. Same `appId tc.wo.limd
 
 - Sync rule: every file in `src/` is byte-identical to `../src/` EXCEPT:
   - new: `js/assistant-bridge.js`, `js/assistant-share.js`, `css/assistant.css`
-  - `css/base.css` (alias vars + `--topbar-h`), `css/main.css`, `css/sidebar.css` (56px topbar token)
-  - `js/theme.js` (`.dark/.light` class toggle), `js/view-shell.js` (assistant topbar button), `js/ai-chat-panel.js` (`aria-pressed` sync), `js/ai-agent.js` (await read-tool `run` for bridge settle)
+  - `css/base.css` (alias vars + `--topbar-h`), `css/main.css`, `css/sidebar.css` (46px topbar token, original parity)
+  - `js/theme.js` (`.dark/.light` class toggle), `js/view-shell.js` (assistant topbar button), `js/ai-chat-panel.js` (`aria-pressed` sync), `js/ai-agent.js` (await read-tool `run` for bridge settle), `js/app-update.js` (update UI suppressed), `js/ai-providers.js` + `js/ai-chat.js` (keyless Ollama/LM Studio), `js/sync-file.js` (dot-only status)
   - `js/db-csv.js` (CSV formula guard + `saveText` via `assistantSaveText`), `js/export.js` (CSV formula guard)
   - `js/order.txt` (+2 lines), `css/order.txt` (+1 line)
-  - `js/i18n-en.js` (7 new null slots from `tools/i18n.mjs --src agent-native/src --sync`)
+  - `js/i18n-en.js` (10 new null slots from `tools/i18n.mjs --src agent-native/src --sync`)
 - Check drift: `diff -rq ../src src` — output must list only files above.
-- Build: `HOME=/tmp/nohome OFFIDIA_CC_KEY= node ../tools/build.mjs --src src --out www/index.html` (web build). Mobile build: `node build.mjs` (adapted `mobile/build.mjs`, writes `www/{index,ota}.html`, `ota.json`, `desktop.html`).
+- Build (keyed): set `OFFIDIA_CC_KEY` in shell from `~/.config/opencode/opencode.json` (`providers.commandcode.settings.apiKey`), never print/commit it, then `node ../tools/build.mjs --src src --out www/index.html` (web) / `node build.mjs` (mobile, writes `www/{index,ota}.html`, `ota.json`, `desktop.html`). Never split keyed output (`tools/split.mjs` would persist the real key into src).
 - Capacitor origin `https://localhost` only for direct API (`MONGO_BASE` absolute when `window.offidiaMobile`); web preview must use `serve.mjs` proxy. No custom `server.hostname`.
 - OTA meta URL in `viewer.js` points to `/agent-native/ota.json` (not served yet): agent build must never OTA onto the `mobile/` build.
 - Signing: `android/app/build.gradle` reads `../../mobile/android/keystore.properties`; never copy `.jks`/`keystore.properties` into this folder.
-- New identifiers: `assistant_*` only. No builtin AI key in output (build with empty `OFFIDIA_CC_KEY`).
+- New identifiers: `assistant_*` only. Builtin CommandCode key embedded at build (keyed build above); stored per-user key wins at runtime. Update UI never shown in agent builds; updates only via rebuilt builds.
 
 ## Work Guidance
 
@@ -36,9 +36,8 @@ Isolated agent-native frontend + Capacitor Android shell. Same `appId tc.wo.limd
 ## Verification commands
 
 ```bash
-HOME=/tmp/nohome OFFIDIA_CC_KEY= node ../tools/build.mjs --src src --out www/index.html
-HOME=/tmp/nohome OFFIDIA_CC_KEY= node ../tools/build.mjs --src src --out www/index.html --check
-grep -c __OFFIDIA_CC_KEY__ www/index.html   # expect no match (exit 1)
+OFFIDIA_CC_KEY=<from ~/.config/opencode/opencode.json> node ../tools/build.mjs --src src --out www/index.html
+node -e "const fs=require('fs');const s=fs.readFileSync('www/index.html','utf8');const m=s.match(/AI_BUILTIN_CC_KEY='((?:\\.|[^'\\])*)'/);console.log(!s.includes('__OFFIDIA_CC_KEY__') && m && m[1].length>0 && !m[1].startsWith('__') ? 'KEYED PASS' : 'KEYED FAIL')"
 OFFIDIA_HTML=$PWD/www/index.html NODE_PATH=~/offidia-pw/node_modules node ../tools/test.mjs --no-check agent-native-bridge
 bun serve.mjs & curl -s localhost:4173/api/health
 JAVA_HOME=/home/lnp/.local/opt/jdk-21.0.13.1+2 bash android/gradlew -p android :app:assembleDebug :app:assembleRelease
