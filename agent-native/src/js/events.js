@@ -25,6 +25,16 @@ function bindEvents() {
   })
   ui.scroller.addEventListener('mousedown', onScrollerMouseDown)
   ui.scroller.addEventListener('mousemove', onScrollerMove)
+  let tapStart = null // Touch: tap in the left padding strip reveals the block gutter (mouse path above never fires on touch)
+  ui.scroller.addEventListener('pointerdown', (e) => { tapStart = e.pointerType !== 'mouse' ? { x: e.clientX, y: e.clientY, t: performance.now() } : null })
+  ui.scroller.addEventListener('pointerup', (e) => {
+    if (!tapStart || e.pointerType === 'mouse') return
+    const quick = performance.now() - tapStart.t < 300 && Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y) < 10
+    tapStart = null
+    if (!quick || e.target.closest?.('.gutter')) return
+    if (e.clientX > ui.blocks.getBoundingClientRect().left + 8) return
+    onScrollerMove(e)
+  })
   document.addEventListener('selectionchange', syncUiUpdate) // Border and bar on the synced block holding the caret
   ui.scroller.addEventListener('mouseleave', () => hideGutter())
   ui.tree.addEventListener('pointerdown', onTreePointerDown)
@@ -41,6 +51,7 @@ function bindEvents() {
   }, { passive: true })
   let fmtFrame = 0
   document.addEventListener('selectionchange', () => { cancelAnimationFrame(fmtFrame); fmtFrame = requestAnimationFrame(updateFmt) })
+  visualViewport?.addEventListener('resize', () => { cancelAnimationFrame(fmtFrame); fmtFrame = requestAnimationFrame(updateFmt) }) // Soft keyboard shrinks the visual viewport: keep the format bar on screen
   document.addEventListener('mousedown', (e) => {
     if (menu && !menu.el.contains(e.target) && e.target !== blockCmd?.input) closeMenu()
     if (fmtEl && fmtLink && !fmtEl.contains(e.target)) hideFmt()

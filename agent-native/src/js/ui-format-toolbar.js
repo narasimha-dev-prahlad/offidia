@@ -82,8 +82,9 @@ function updateFmt() {
       (btn) => openMenu(btn.getBoundingClientRect(), colorItems(applyInlineColor), { keyboard: true })),
   ].filter(Boolean))
   const w = fmtEl.offsetWidth, ht = fmtEl.offsetHeight
+  const visBottom = visualViewport ? visualViewport.offsetTop + visualViewport.height : innerHeight // Soft keyboard: flipped-below placement must stay above the keyboard, not just the layout viewport
   let y = rect.top - ht - 8
-  if (y < 8) y = rect.bottom + 8
+  if (y < 8) y = Math.min(rect.bottom + 8, visBottom - ht - 8)
   fmtEl.style.left = Math.max(8, Math.min(rect.left + rect.width / 2 - w / 2, innerWidth - w - 8)) + 'px'
   fmtEl.style.top = y + 'px'
 }

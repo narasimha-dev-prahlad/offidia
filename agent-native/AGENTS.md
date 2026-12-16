@@ -15,15 +15,19 @@ Isolated agent-native frontend + Capacitor Android shell. Same `appId tc.wo.limd
 
 - Sync rule: every file in `src/` is byte-identical to `../src/` EXCEPT:
   - new: `js/assistant-bridge.js`, `js/assistant-share.js`, `css/assistant.css`
-  - `css/base.css` (alias vars + `--topbar-h`), `css/main.css`, `css/sidebar.css` (46px topbar token, original parity)
+  - `css/base.css` (alias vars + `--topbar-h`), `css/main.css`, `css/sidebar.css` (46px topbar token on desktop; ≤760px takes the 55px bar from `../src/css/responsive-print.css`. `.side-scroll` is byte-identical incl. `touch-action:pan-y`)
+  - `css/responsive-print.css` (≤760px chrome copied from `../src` + 56px page left padding for the block gutter + coarse-pointer rules: 44px gutter/topbar/fmtbar hit areas, `.side-rz`/`.ai-rz` hidden)
   - `js/theme.js` (`.dark/.light` class toggle), `js/view-shell.js` (assistant topbar button), `js/ai-chat-panel.js` (`aria-pressed` sync), `js/ai-agent.js` (await read-tool `run` for bridge settle), `js/app-update.js` (update UI suppressed), `js/ai-providers.js` + `js/ai-chat.js` (keyless Ollama/LM Studio), `js/sync-file.js` (dot-only status)
   - `js/db-csv.js` (CSV formula guard + `saveText` via `assistantSaveText`), `js/export.js` (CSV formula guard)
+  - pre-existing agent-only deltas (unchanged by the mobile pass): `js/app-mode-save.js`, `js/auth-google.js`, `js/sync-mongo.js`
   - `js/order.txt` (+2 lines), `css/order.txt` (+1 line)
+  - `js/events.js` (tap-strip gutter reveal on touch, `visualViewport` resize refreshes the format bar), `js/ui-gutter.js` (clamp instead of hide at mobile padding), `js/ui-format-toolbar.js` (placement clamped to the visual viewport), `js/core-caret.js` (`visibleBox()` = scroller ∩ visual viewport), `js/shortcuts.js` (no shortcut labels on touch/`hover: none`)
+  - `js/view-shell.js` delta also carries `appBack()`/`appExitFlush()` (Android Back layer stack + pre-exit flush, wired via `build.mjs` bridge to `viewer.js`)
   - `js/i18n-en.js` (10 new null slots from `tools/i18n.mjs --src agent-native/src --sync`)
 - Check drift: `diff -rq ../src src` — output must list only files above.
 - Build (keyed): set `OFFIDIA_CC_KEY` in shell from `~/.config/opencode/opencode.json` (`providers.commandcode.settings.apiKey`), never print/commit it, then `node ../tools/build.mjs --src src --out www/index.html` (web) / `node build.mjs` (mobile, writes `www/{index,ota}.html`, `ota.json`, `desktop.html`). Never split keyed output (`tools/split.mjs` would persist the real key into src).
 - Capacitor origin `https://localhost` only for direct API (`MONGO_BASE` absolute when `window.offidiaMobile`); web preview must use `serve.mjs` proxy. No custom `server.hostname`.
-- OTA meta URL in `viewer.js` points to `/agent-native/ota.json` (not served yet): agent build must never OTA onto the `mobile/` build.
+- OTA is disabled in agent `viewer.js` (`prepare`/`checkBackground` early-return; keys/paths namespaced `agent-native-ota-*`): no `/agent-native/` server route exists and update UI stays suppressed, so updates ship as rebuilt APKs. Re-enabling OTA needs the server route + badge/flush-first UI as one package. Agent build must never OTA onto the `mobile/` build.
 - Signing: `android/app/build.gradle` reads `../../mobile/android/keystore.properties`; never copy `.jks`/`keystore.properties` into this folder.
 - New identifiers: `assistant_*` only. Builtin CommandCode key embedded at build (keyed build above); stored per-user key wins at runtime. Update UI never shown in agent builds; updates only via rebuilt builds.
 

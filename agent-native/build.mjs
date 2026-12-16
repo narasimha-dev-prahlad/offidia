@@ -20,6 +20,8 @@ const viewer = html
   .replace(entry, `
 void window.offidiaMobile.start({
   boot,
+  onBack: () => appBack(),
+  exitFlush: () => appExitFlush(),
   reminders: () => collectReminders().map((r) => ({ ...r, pageTitle: (typeof pageById === 'function' && pageById(r.pageId)?.title) || tt('Untitled') })),
 })
 `)

@@ -59,8 +59,7 @@ function showGutter(row, at = null) {
     gutterId = b.id
     ui.gutter.dataset.at = b.id
     ui.gutter.style.top = Math.round(at.clientY - 12 - sc.top + ui.scroller.scrollTop) + 'px'
-    const want = row.getBoundingClientRect().left - 48
-    if (want < sc.left + 2) return hideGutter()
+    const want = Math.max(sc.left + 2, row.getBoundingClientRect().left - 48) // Clamp, don't hide: mobile padding (22-56px) is narrower than the 48px desktop offset
     ui.gutter.style.left = Math.round(want - sc.left + ui.scroller.scrollLeft) + 'px'
     ui.gutter.hidden = false
     return
@@ -73,8 +72,7 @@ function showGutter(row, at = null) {
   const t = b.type !== 'code' && b.type !== 'image' && row.querySelector(':scope > .txt, :scope > .body > .txt')
   if (b.type === 'synced') mid = row.getBoundingClientRect().top + row.getBoundingClientRect().height / 2 // handle for the whole synced block: at the top border edge
   else if (t) { const cs = getComputedStyle(t); mid = t.getBoundingClientRect().top + (parseFloat(cs.paddingTop) + (parseFloat(cs.lineHeight) || 24) / 2) * scale }
-  const left = row.getBoundingClientRect().left + (parseFloat(row.style.getPropertyValue('--indent')) || 0) * 26 * scale - 48
-  if (left < sc.left + 2) return hideGutter()
+  const left = Math.max(sc.left + 2, row.getBoundingClientRect().left + (parseFloat(row.style.getPropertyValue('--indent')) || 0) * 26 * scale - 48)
   ui.gutter.style.top = Math.round(mid - 12 - sc.top + ui.scroller.scrollTop) + 'px'
   ui.gutter.style.left = Math.round(left - sc.left + ui.scroller.scrollLeft) + 'px'
   ui.gutter.hidden = false
