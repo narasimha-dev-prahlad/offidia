@@ -40,7 +40,7 @@
 .nb-cbtn.danger:hover{color:var(--danger)}
 /* Settings panel (settings-panel.js): grouped cards, full-width segment, switch toggle */
 .modal.set-modal{width:min(460px,calc(100% - 48px));max-height:calc(100dvh - 40px);overflow-y:auto;overscroll-behavior:contain}
-@media (max-width:900px){.modal.set-modal{max-height:92dvh}}
+@media (max-width:900px){.modal.set-modal{width:100%;max-width:none;border-radius:16px 16px 0 0;max-height:92dvh;padding-bottom:calc(16px + var(--sab))}}
 .set-form{gap:14px}
 .set-card{border:1px solid var(--line);border-radius:12px;padding:14px 16px 16px;background:var(--side)}
 .set-sec{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin-bottom:12px}

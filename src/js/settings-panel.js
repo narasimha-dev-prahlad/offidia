@@ -35,20 +35,38 @@ function openSettingsPop(anchor) {
   const nativePlug = (() => { try { return window.Capacitor?.Plugins?.OffidiaNative || null } catch { return null } })()
   const nativeStatus = h('span', { class: 'x-note' })
   const sec = (icon, label, ...kids) => h('section', { class: 'set-card' }, h('div', { class: 'set-sec' }, svgIcon(icon), label), ...kids)
+  const nativeOpen = (name, fail) => {
+    const fn = nativePlug && nativePlug[name]
+    if (typeof fn !== 'function') { toast(fail); return }
+    Promise.resolve().then(() => fn.call(nativePlug)).catch(() => toast(fail))
+  }
+  const testBtn = h('button', { class: 'set-chip', type: 'button', onclick: async () => {
+    if (testBtn.disabled) return
+    if (typeof mongoFetch !== 'function' && typeof mongoApi !== 'function') { toast(tt('Send test notification unavailable')); return }
+    testBtn.disabled = true
+    try {
+      const r = typeof mongoFetch === 'function' ? await mongoFetch('/api/push/test', { method: 'POST', json: {} }, 30000) : await mongoApi('/api/push/test', { method: 'POST', json: {} })
+      const okRes = r && r.enabled !== false && Array.isArray(r.results) && r.results.length > 0 && r.results.every((x) => x.ok)
+      toast(okRes ? tt('Test notification sent') : tt('Test notification failed'))
+    } catch (e) { toast(e && e.name === 'AbortError' ? tt('Test notification timed out. Check connection and try again.') : (e && e.message) || tt('Test notification failed')) }
+    finally { testBtn.disabled = false }
+  } }, tt('Send test notification'))
   const nativeRows = nativePlug ? [sec('zap', tt('Background monitoring'),
     h('div', { class: 'set-status' }, nativeStatus),
     h('div', { class: 'set-chips' },
-      h('button', { class: 'set-chip', type: 'button', onclick: () => { nativePlug.openUsageAccessSettings?.().catch?.(() => {}) } }, tt('Usage access')),
-      h('button', { class: 'set-chip', type: 'button', onclick: () => { nativePlug.openBatterySettings?.().catch?.(() => {}) } }, tt('Battery')),
-      h('button', { class: 'set-chip', type: 'button', onclick: () => { try { window.Capacitor?.Plugins?.LocalNotifications?.changeExactNotificationSetting?.()?.catch?.(() => {}) } catch {} } }, tt('Exact alarms')),
-      h('button', { class: 'set-chip', type: 'button', onclick: async () => {
-        if (typeof mongoApi !== 'function') { toast(tt('Send test notification unavailable')); return }
-        try { const r = await mongoApi('/api/push/test', { method: 'POST', json: {} }); const okRes = r && r.enabled !== false && Array.isArray(r.results) && r.results.length > 0 && r.results.every((x) => x.ok); toast(okRes ? tt('Test notification sent') : tt('Test notification failed')) }
-        catch (e) { toast((e && e.message) || tt('Test notification failed')) }
-      } }, tt('Send test notification'))))] : []
-  if (nativePlug && typeof nativePlug.status === 'function') nativePlug.status().then((s) => {
-    nativeStatus.textContent = [tt('Usage access') + ': ' + (s.usageAccess ? '✓' : '—'), tt('Exact alarms') + ': ' + (s.exactAlarm ? '✓' : '—'), tt('Battery') + ': ' + (s.batteryIgnored ? '✓' : '—'), tt('Monitor') + ': ' + (s.serviceRunning ? '✓' : '—')].join(' · ')
-  }).catch(() => {})
+      h('button', { class: 'set-chip', type: 'button', onclick: () => nativeOpen('openUsageAccessSettings', tt('Could not open usage access settings')) }, tt('Usage access')),
+      h('button', { class: 'set-chip', type: 'button', onclick: () => nativeOpen('openBatterySettings', tt('Could not open battery settings')) }, tt('Battery')),
+      h('button', { class: 'set-chip', type: 'button', onclick: () => { const ln = window.Capacitor?.Plugins?.LocalNotifications; if (!ln || typeof ln.changeExactNotificationSetting !== 'function') { toast(tt('Could not open exact alarm settings')); return } Promise.resolve().then(() => ln.changeExactNotificationSetting()).catch(() => toast(tt('Could not open exact alarm settings'))) } }, tt('Exact alarms')),
+      testBtn))] : []
+  function refreshNativeStatus() {
+    if (!nativePlug || typeof nativePlug.status !== 'function') return
+    nativePlug.status().then((s) => {
+      nativeStatus.textContent = [tt('Usage access') + ': ' + (s.usageAccess ? '✓' : '—'), tt('Exact alarms') + ': ' + (s.exactAlarm ? '✓' : '—'), tt('Battery') + ': ' + (s.batteryIgnored ? '✓' : '—'), tt('Monitor') + ': ' + (s.serviceRunning ? '✓' : '—')].join(' · ')
+    }).catch(() => { nativeStatus.textContent = tt('Status unavailable') })
+  }
+  refreshNativeStatus()
+  const refreshOnShow = () => { if (!document.hidden) refreshNativeStatus() }
+  if (nativePlug) { document.addEventListener('visibilitychange', refreshOnShow); window.addEventListener('focus', refreshOnShow) }
   if (matchMedia('(display-mode: standalone)').matches) { installBtn.disabled = true; installState.textContent = tt('Installed') }
   else if (window.__pwaInstallEvent) installBtn.disabled = false
   else { installBtn.disabled = true; installState.textContent = tt('Install not available in this browser') }
@@ -74,5 +92,5 @@ function openSettingsPop(anchor) {
     storageSec,
     ...nativeRows)
   setTimeout(() => { if (window.__pwaInstallEvent && !matchMedia('(display-mode: standalone)').matches) { installBtn.disabled = false; installState.textContent = '' } }, 800) // prompt may arrive while panel open
-  modal({ title: tt('Settings'), body, actions: [{ label: tt('Close'), value: true, primary: true }], onOpen: ({ el }) => el.querySelector('.modal')?.classList.add('set-modal') })
+  modal({ title: tt('Settings'), body, actions: [{ label: tt('Close'), value: true, primary: true }], onOpen: ({ el }) => el.querySelector('.modal')?.classList.add('set-modal') }).then(() => { document.removeEventListener('visibilitychange', refreshOnShow); window.removeEventListener('focus', refreshOnShow) })
 }

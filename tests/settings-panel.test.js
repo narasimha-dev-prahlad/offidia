@@ -52,6 +52,39 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-settings', title
     await page.keyboard.press('Escape'); await w(200)
     await page.dblclick('.blk[data-id="b1"]'); await w(600)
     ok(await modeNow() === 'edit', 'dblclick with toggle on enters edit', await modeNow())
+    // Mobile: settings is a full-width bottom sheet (<=900px), desktop popup unchanged
+    await ev(() => window.offidia.setMode('view')); await w(200)
+    await page.setViewportSize({ width: 375, height: 700 }); await w(300)
+    await page.click('.ws-actions button[aria-label="Settings"]')
+    await page.waitForSelector('.modal.set-modal')
+    const sheet = await ev(() => { const m = document.querySelector('.modal.set-modal').getBoundingClientRect(); return { w: m.width, bottom: m.bottom, radius: getComputedStyle(document.querySelector('.modal.set-modal')).borderTopLeftRadius } })
+    ok(sheet.w >= 373, 'mobile settings sheet is full width', sheet)
+    ok(sheet.radius === '16px', 'mobile settings sheet has rounded top corners', sheet)
+    await page.keyboard.press('Escape'); await w(200)
+    // Native rows: status from bridge, chip calls bridge, failures toast (never silent), status refreshes on focus
+    await ev(() => {
+      window.__nativeStatus = { usageAccess: true, exactAlarm: false, batteryIgnored: true, serviceRunning: false }
+      window.__nativeCalls = []
+      window.Capacitor = { Plugins: { OffidiaNative: {
+        status: async () => window.__nativeStatus,
+        openUsageAccessSettings: async () => { window.__nativeCalls.push('usage') },
+        openBatterySettings: async () => { window.__nativeCalls.push('battery'); throw new Error('denied') },
+      } } }
+    })
+    await page.click('.ws-actions button[aria-label="Settings"]')
+    await page.waitForSelector('.set-chip'); await w(300)
+    const st1 = await ev(() => document.querySelector('.set-status').textContent)
+    ok(st1.includes('✓') && st1.includes('—'), 'native status line renders bridge values', st1)
+    await page.click('.set-chip:has-text("Usage access")'); await w(200)
+    ok(await ev(() => window.__nativeCalls.includes('usage')), 'Usage access chip calls native bridge')
+    await page.click('.set-chip:has-text("Battery")'); await w(400)
+    const toastTxt = await ev(() => document.querySelector('.toast')?.textContent || document.body.innerText)
+    ok(toastTxt.includes('Could not open battery settings'), 'battery failure toasts instead of silent no-op', toastTxt.slice(0, 120))
+    await ev(() => { window.__nativeStatus = { usageAccess: false, exactAlarm: true, batteryIgnored: false, serviceRunning: true }; window.dispatchEvent(new Event('focus')) }); await w(300)
+    const st2 = await ev(() => document.querySelector('.set-status').textContent)
+    ok(st2.includes('Usage access: —') && st2.includes('Monitor: ✓'), 'native status refreshes on focus after returning from system settings', st2)
+    await page.keyboard.press('Escape'); await w(200)
+    ok(!(await page.$('.set-form')), 'native settings modal closes')
   } finally {
     await browser.close()
   }
