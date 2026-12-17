@@ -602,9 +602,9 @@ function aiPickPage(anchor, atPos = -1) {
   }
   const paint = () => Array.from(listEl.children).forEach((el, i) => el.classList.toggle('active', i === active))
   const fill = () => {
-    const q = input.value.trim().toLowerCase(), cur = curPage()
+    const q = input.value.trim().toLowerCase(), cur = curPage(), arch = archivedIds()
     const inCtx = new Set(aiContextPages().map((p) => p.id))
-    found = S.doc.pages.filter((p) => !p.tpl && !inCtx.has(p.id) && (!q || (p.title || tt('Untitled')).toLowerCase().includes(q)))
+    found = S.doc.pages.filter((p) => !p.tpl && !arch.has(p.id) && !inCtx.has(p.id) && (!q || (p.title || tt('Untitled')).toLowerCase().includes(q)))
       .sort((a, b) => (cur && a.id === cur.id ? -1 : cur && b.id === cur.id ? 1 : str(b.updated || b.created).localeCompare(str(a.updated || a.created)))).slice(0, 30)
     active = 0
     listEl.replaceChildren(...found.map((p, i) => h('div', { class: 'oi', onmousedown: (e) => e.preventDefault(), onclick: () => pick(p), onmousemove: () => { if (active !== i) { active = i; paint() } } },

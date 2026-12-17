@@ -11,7 +11,8 @@ const libDay = (t) => {
 }
 function libPages(sec) {
   if (sec === 'fav') return favPages()
-  if (sec === 'recent') { const tplEd = tplEditIds(); return recentIds().filter((id) => !(pageById(id) || {}).tpl && !tplEd.has(id)).map(pageById) }
+  if (sec === 'archived') return archivedPages()
+  if (sec === 'recent') { const tplEd = tplEditIds(), arch = archivedIds(); return recentIds().filter((id) => !(pageById(id) || {}).tpl && !tplEd.has(id) && !arch.has(id)).map(pageById) }
   return treePages()
 }
 function openLibrary(sec) {
@@ -58,7 +59,7 @@ function openLibrary(sec) {
         onclick: (e) => { e.stopPropagation(); toggleFav(p.id); paint() } }, svgIcon('star')))
     })
     list.replaceChildren(...(rows.length ? rows : [h('div', { class: 'xp-empty' }, terms.length ? tt('No results')
-      : st.sec === 'fav' ? tt('No favorites yet') : st.sec === 'recent' ? tt('No recently viewed notes') : tt('No notes'))]))
+      : st.sec === 'fav' ? tt('No favorites yet') : st.sec === 'recent' ? tt('No recently viewed notes') : st.sec === 'archived' ? tt('No archived notes') : tt('No notes'))]))
     mark()
   }
   input.addEventListener('input', () => { st.active = 0; paint() })

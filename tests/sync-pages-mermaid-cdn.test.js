@@ -1,4 +1,4 @@
-// Synced blocks × pages: starter document rendering · round-trip, cut/paste (moving the original), page duplication, deleting the original page (trash without confirmation) → copy promotion, Mermaid CDN option
+// Synced blocks × pages: starter document rendering · round-trip, cut/paste (moving the original), page duplication, deleting the original page (Move to trash, confirmed) → copy promotion, Mermaid CDN option
 const H = require('./lib/harness'), { chromium, ok } = H
 H.prep({'work.html':'full'})
 const path = require('path')
@@ -60,7 +60,9 @@ const work = H.tmp('work.html')
   // Delete a page with an original → promotion
   await O(() => { location.hash = '#p/p-b' }); await page.waitForTimeout(100)
   await O(() => { document.querySelector('.tnode[data-id=p-a] .ta button:last-child').click() })
-  await page.locator('.menu .item', { hasText: 'Delete' }).click()
+  await page.locator('.menu .item', { hasText: 'Move to trash' }).click()
+  await page.waitForTimeout(200)
+  await page.locator('.modal .acts button.danger').click()
   await page.waitForTimeout(300)
   d = await O(() => window.offidia.doc())
   const rest = d.pages.flatMap((p) => p.blocks).filter((b) => b.type === 'synced')

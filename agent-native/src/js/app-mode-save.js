@@ -15,7 +15,7 @@ async function enterEdit() {
   if (F.handle) { setMode('edit'); return }
   if (MONGO.on) { setMode('edit'); return }
   if (window.offidiaMobile) { if (await mongoRetryBoot()) setMode('edit'); else { setMode('edit'); toast(mongoFailText(), 5000) } return } // App is Mongo-only: never fall through to file/WebDAV connect
-  if (MONGO.auth && /^https?:$/.test(location.protocol)) { if (await mongoRetryBoot()) setMode('edit'); else { setMode('edit'); toast(mongoFailText(), 5000) } return } // Agent build: signed-out editing stays local in this browser (server sync resumes after sign-in) instead of refusing to edit
+  if (MONGO.auth && /^https?:$/.test(location.protocol)) { if (await mongoRetryBoot()) setMode('edit'); else if (!dirty()) toast(mongoFailText(), 5000); return }
   if (cloudLink()) { // File connected to cloud
     if (cloudDraftPending()) { toast(tt('Restore or discard the draft above to reconnect to the cloud'), 5000); setMode('edit'); return }
     if (cloudResuming) { // Already connecting (pressed [Connect] in banner or auto-connect): wait for it. Even if connect fails, continue editing with autosave copy
@@ -91,7 +91,7 @@ async function startNewDocument() {
     endRun()
     clearTimeout(F.timer); clearTimeout(draftTimer)
     if (dirty() && !F.conflict) { try { await flush() } catch { /* draftPut below */ } }
-    if (dirty() || F.conflict || F.error) { draftPut(); toast(tt('Could not save, so the notebook was not switched'), 4000); return }
+    if (dirty() || F.conflict || F.error) draftPut() // Auto-save over manual save: keep unsaved edits as the current notebook's draft and start the new one anyway (the draft applies when switching back)
     try { await freshNotebook(); toast(tt('New document started. Saved to MongoDB.'), 4000) }
     catch { toast(tt('Could not create the new notebook'), 4000) }
     return

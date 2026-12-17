@@ -122,6 +122,7 @@ function offidiaSubset(doc, ids, opt, R) {
   const prune = (p, keepParent) => {
     const q = cloneJson(p)
     if (!keepParent(q.parent)) q.parent = null
+    delete q.archived // Imported notes start live, never hidden on arrival
     const rel = conv.get(p.parent)
     if (rel && isObj(q.props)) for (const [pid, to] of rel) {
       const v = q.props[pid]

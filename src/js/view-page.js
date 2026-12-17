@@ -71,8 +71,8 @@ function renderPageBody() {
   if (!p.db) { const sub = subNotesSection(p); if (sub) ui.page.append(sub) }
   renderTplHint(p, edit)
 }
-const folderKids = (p) => S.doc.pages.filter((q) => q.parent === p.id && !dbPageOf(q.parent) && !(q.tplEdit && tplById(q.tplEdit))) // Tree children (no DB rows · template-editing pages)
-const childCounts = () => { const m = new Map(); for (const q of S.doc.pages) if (q.parent && !dbPageOf(q.parent) && !(q.tplEdit && tplById(q.tplEdit))) m.set(q.parent, (m.get(q.parent) || 0) + 1); return m } // Tree-filtered direct-child counts in one pass
+const folderKids = (p) => S.doc.pages.filter((q) => q.parent === p.id && !dbPageOf(q.parent) && !q.archived && !(q.tplEdit && tplById(q.tplEdit))) // Tree children (no DB rows · archived · template-editing pages)
+const childCounts = () => { const m = new Map(); for (const q of S.doc.pages) if (q.parent && !dbPageOf(q.parent) && !q.archived && !(q.tplEdit && tplById(q.tplEdit))) m.set(q.parent, (m.get(q.parent) || 0) + 1); return m } // Tree-filtered direct-child counts in one pass
 function childRow(c, counts) {
   const n = counts.get(c.id) || 0
   return h('div', { class: 'tnode', dataset: { id: c.id }, onclick: () => go(c.id) },

@@ -64,21 +64,19 @@ function renderStatus() {
   ui.status.replaceChildren(...[h('span', { class: 'dot' }), h('span', null, text),
     F.handle && h('span', { style: 'color:var(--faint)' }, '· ' + handleLabel(F.handle))].filter(Boolean))
 }
-function onStatusClick(anchorEl) {
-  const anchor = anchorEl instanceof Element ? anchorEl : ui.status // Mobile ⋯ menu passes its button (status hidden ≤760px, rect would be 0×0)
+function onStatusClick() {
   if (F.handle && docTooBigErr(F.error)) { void splitFlow(); return } // Could not save because of size: split (doc-split.js)
-  if (F.handle?.mongo) { openDocumentMenu(anchor); return }
-  if (F.handle) { openConnMenu(anchor); return }
+  if (F.handle?.mongo) { openDocumentMenu(ui.status); return }
+  if (F.handle) { openConnMenu(); return }
   if (MONGO.auth && /^https?:$/.test(location.protocol)) { void mongoRetryBoot().then((ok) => { if (!ok && !dirty()) toast(mongoFailText(), 5000) }); return }
   if (hasFsa || davMaybe()) connectFlow()
   else cloudConnectFlow(cloudLink())
 }
 /** Clicking the status indicator while connected: the connect menu (disconnect; for cloud, connect immediately on open) */
-function openConnMenu(anchorEl) {
+function openConnMenu() {
   const hd = F.handle
-  const anchor = anchorEl || ui.status
-  openMenu(anchor.getBoundingClientRect(), [
-    hd.mongo ? { label: tt('Notebooks'), icon: 'library', hint: handleLabel(hd), action: () => openDocumentMenu(anchor) }
+  openMenu(ui.status.getBoundingClientRect(), [
+    hd.mongo ? { label: tt('Notebooks'), icon: 'library', hint: handleLabel(hd), action: () => openDocumentMenu(ui.status) }
       : hd.cloud ? cloudMenuItem()
       : hd.dav ? { label: tt('Disconnect from server'), icon: '⛓', hint: handleLabel(hd), action: () => {
         disconnect(true)

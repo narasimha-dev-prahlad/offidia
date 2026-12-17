@@ -108,7 +108,6 @@ function blocksToHtml(list) {
 function openMoreMenu(anchor) {
   if (trashMoreMenu(anchor)) return
   openMenu(anchor.getBoundingClientRect(), [
-    statusMenuItem(anchor),
     ...pageToolItems(curPage(), S.mode === 'edit' && !pageLocked(curPage()), anchor),
     ...pageLookItems(anchor),
     { section: tt('Note', null, 'menu') },
@@ -122,12 +121,6 @@ function openMoreMenu(anchor) {
   decorateMoreMenu(anchor)
 }
 
-/** Mobile (≤760px): save status lives in ⋯ menu instead of topbar (responsive-print.css hides .topbar .status); label and action mirror the status indicator. */
-function statusMenuItem(anchor) {
-  if (!sideNarrow() || S.mode !== 'edit' || !ui.status) return
-  const st = ui.status
-  return { label: st.textContent.trim() || tt('Saved'), icon: 'save', danger: st.classList.contains('bad'), action: () => onStatusClick(anchor) }
-}
 function hiddenDocumentMenuItem(anchor) {
   if (document.body.classList.contains('side-hidden')) {
     return { label: tt('Document settings'), icon: 'settings', action: () => openDocumentMenu(anchor) }

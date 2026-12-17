@@ -21,12 +21,21 @@ function normalizePageLook(page) {
   const pos = Number(page.coverPos)
   if (cover && Number.isFinite(pos) && Math.round(pos) !== 50) page.coverPos = Math.max(0, Math.min(100, Math.round(pos))); else delete page.coverPos
   if (page.font !== 'serif' && page.font !== 'mono') delete page.font
-  for (const k of ['smallText', 'fullWidth', 'locked']) { if (page[k]) page[k] = true; else delete page[k] }
+  for (const k of ['smallText', 'fullWidth', 'locked', 'archived']) { if (page[k]) page[k] = true; else delete page[k] }
   if (page.folder && !page.db) page.folder = true; else delete page.folder // Pure container page (opens as child list, no blocks)
   if (page.backlinks !== 'open' && page.backlinks !== 'off') delete page.backlinks
   if (page.discussion !== 'off') delete page.discussion
 }
 const pageLocked = (p = curPage()) => !!(p && (p.locked || trashedPage(p.id) === p))
+/** Ids of archived pages plus everything under them: hidden from tree·search·favorites·recent·reminders, listed in the Archived section instead. The flag itself sits only on the archived root. */
+function archivedIds() {
+  if (!S.doc.pages.some((p) => p.archived)) return NO_IDS
+  const ids = new Set()
+  for (const p of S.doc.pages) if (p.archived) { ids.add(p.id); for (const d of pageDescendants(p.id)) ids.add(d.id) }
+  return ids
+}
+/** Archived roots: pages carrying the flag whose parent is not itself effectively archived. */
+const archivedPages = () => { const ids = archivedIds(); return S.doc.pages.filter((p) => p.archived && !ids.has(p.parent)) }
 /** Database lock: rows (values) stay editable; only view/property structure is blocked. */
 const dbLocked = (dbId) => pageLocked(pageById(dbId))
 /** View-structure lock: when the DB is locked, or this view is a linked view on a locked page (its settings live in that page's block) */

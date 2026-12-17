@@ -11,6 +11,11 @@ function openLangMenu(id, anchor) {
 }
 function openPageMenu(id, anchor) {
   if (!pageById(id)) return
+  const cur = pageById(id)
+  const act = async (fn) => { if (S.mode !== 'edit') await enterEdit(); if (S.mode !== 'edit') return; fn() }
+  const archItem = (action) => (cur.archived || (S.doc.home !== id && !dbPageOf(id) && !isRowPage(cur))) && { label: tt(cur.archived ? 'Unarchive' : 'Archive'), icon: cur.archived ? '📤' : '📦', action }
+  const doArchive = () => setArchived(id, !cur.archived)
+  const trashItem = (action) => ({ label: tt('Move to trash'), icon: '🗑', danger: true, action })
   if (S.mode !== 'edit') {
     const createSub = async (isFolder) => {
       if (S.mode !== 'edit') await enterEdit()
@@ -22,6 +27,8 @@ function openPageMenu(id, anchor) {
       { label: tt('Add sub-note'), icon: '＋', action: () => createSub(false) },
       !dbPageOf(id) && !isRowPage(par) && { label: tt('Add folder'), icon: 'folder', action: () => createSub(true) },
       ...pageMenuExtra(id, anchor),
+      archItem(() => act(doArchive)),
+      trashItem(() => act(() => deletePage(id))),
     ].filter(Boolean), { keyboard: true })
     return
   }
@@ -34,7 +41,8 @@ function openPageMenu(id, anchor) {
     ...pageMenuExtra(id, anchor),
     ...pageMenuTplX(id),
     S.doc.home !== id && { label: tt('Set as start note'), icon: '🏠', action: () => commit(() => { S.doc.home = id }) },
-    { label: tt('Delete'), icon: '🗑', danger: true, action: () => deletePage(id) },
+    archItem(doArchive),
+    trashItem(() => deletePage(id)),
   ].filter(Boolean), { keyboard: true })
 }
 /** Sidebar row + button: choose what to add under this note (no direct add). */
@@ -116,6 +124,7 @@ function openMovePop(id, anchor) {
     const p = pageById(id)
     if (!p) return null
     const banned = new Set([id, ...pageDescendants(id).map((d) => d.id)])
+    const arch = archivedIds() // Archived destinations are hidden from the tree, so they cannot be chosen
     const input = h('input', { type: 'text', class: 'pq', placeholder: tt('Search for a destination…'), spellcheck: 'false', 'aria-label': tt('Destination note') })
     const box = h('div', { class: 'mv-list' })
     const paint = () => [...box.children].forEach((el, i) => el.classList.toggle('active', i === active))
@@ -132,7 +141,7 @@ function openMovePop(id, anchor) {
       if (p.parent && (!q || topWords.includes(q))) list.push({ id: null, icon: '⤒', title: tt('Move to top level'), path: '' })
       // Databases and their rows are not in the sidebar tree, so exclude them as destinations
       for (const t of S.doc.pages) {
-        if (banned.has(t.id) || t.id === p.parent || t.db || isRowPage(t)) continue
+        if (banned.has(t.id) || arch.has(t.id) || t.id === p.parent || t.db || isRowPage(t)) continue
         const title = t.title || tt('Untitled')
         if (q && !title.toLowerCase().includes(q)) continue
         list.push({ id: t.id, icon: pageIcon(t), title, path: ancestors(t).map((a) => a.title || tt('Untitled')).join(' / ') })

@@ -130,7 +130,6 @@ I18N.en = {
   'This document was carried over from {from}. Discard it and go back to this HTML file’s document': 'This document was carried over from {from}. Discard it and go back to this HTML file’s document',
 
   // view-sidebar.js
-  'Add sub-note': 'Add sub-note',
   'Add sub-note or folder': 'Add sub-note or folder',
   'Note menu': 'Note menu',
 
@@ -228,6 +227,7 @@ I18N.en = {
   // sidebar-sections.js
   'Favorites': 'Favorites',
   'Recent': 'Recent',
+  'Archived': null,
   'plural::Note': 'Note',
   'Expand': 'Expand',
   'Collapse': 'Collapse',
@@ -316,6 +316,11 @@ I18N.en = {
   '“{name}” is a locked database. Move it to the trash? If you restore it from the trash, it will still be locked.': '“{name}” is a locked database. Move it to the trash? If you restore it from the trash, it will still be locked.',
   '“{name}” is a locked note. Move it to the trash? If you restore it from the trash, it will still be locked.': '“{name}” is a locked note. Move it to the trash? If you restore it from the trash, it will still be locked.',
   'Move to trash': 'Move to trash',
+  'Move “{name}” to trash?': null,
+  '“{name}” and {n} sub-notes will move to the trash. You can restore them from the trash.': null,
+  '“{name}” will move to the trash. You can restore it from the trash.': null,
+  'Archived “{title}”': null,
+  'Unarchived “{title}”': null,
   '{name} (copy)': '{name} (copy)',
 
   // trash-template-history-common.js
@@ -1112,6 +1117,7 @@ I18N.en = {
   'Deleted :{name}:': 'Deleted :{name}:',
 
   // ui-page-menu.js
+  'Add sub-note': 'Add sub-note',
   'Add folder': 'Add folder',
   'Set as start note': 'Set as start note',
   'Under another note': 'Under another note',
@@ -2322,6 +2328,7 @@ I18N.en = {
   'Showing {shown} of {n}. Search to narrow it down.': 'Showing {shown} of {n}. Search to narrow it down.',
   'No favorites yet': 'No favorites yet',
   'No recently viewed notes': 'No recently viewed notes',
+  'No archived notes': null,
   'No notes': 'No notes',
 
   // ui-more-menu.js

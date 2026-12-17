@@ -3,12 +3,12 @@
 // ↗ (open in Library) · ••• (section menu) · + (pages section: new page). The section menu has sort (pages section: manual · recently edited),
 // show count (on overflow the "See more" row goes to Library), move up · down, hide from sidebar. Hidden sections can be added back from Library.
 // Section settings and folding are remembered in this browser, not the document (a per-person sidebar — the file does not change).
-const SIDE_SECS = ['fav', 'recent', 'pages']
+const SIDE_SECS = ['fav', 'recent', 'pages', 'archived']
 const SIDE_SEC_KEY = 'offidia:side-secs' // { order: ['pages', 'fav', 'recent'], hide: { recent: true }, show: { pages: 10 }, sort: { pages: 'edited' } }
 const SIDE_FOLD_KEY = 'offidia:side-fold' // { fav: true, recent: true, pages: true } = folded
-const SIDE_SHOW_DEFAULT = { fav: 0, recent: 5, pages: 0 } // 0 = all
+const SIDE_SHOW_DEFAULT = { fav: 0, recent: 5, pages: 0, archived: 0 } // 0 = all
 const SIDE_SHOW_CHOICES = [5, 10, 15, 20, 0]
-const sideSecName = (key) => (key === 'fav' ? tt('Favorites') : key === 'recent' ? tt('Recent') : tt('Note', null, 'plural'))
+const sideSecName = (key) => (key === 'fav' ? tt('Favorites') : key === 'recent' ? tt('Recent') : key === 'archived' ? tt('Archived') : tt('Note', null, 'plural'))
 const sideObj = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? o : {})
 function sideSecs() {
   const v = sideObj(lsGet(SIDE_SEC_KEY, null))
@@ -33,11 +33,11 @@ const sideSort = (c = sideSecs()) => (c.sort.pages === 'edited' ? 'edited' : 'ma
 const sideFolds = () => sideObj(lsGet(SIDE_FOLD_KEY, {}))
 /** Pages for the Recent section: excluding the current page · row templates · template edit pages, in recently-viewed order */
 function sideRecentPages() {
-  const tplEd = tplEditIds()
-  return recentIds().filter((id) => id !== S.pageId && !(pageById(id) || {}).tpl && !tplEd.has(id)).map(pageById)
+  const tplEd = tplEditIds(), arch = archivedIds()
+  return recentIds().filter((id) => id !== S.pageId && !(pageById(id) || {}).tpl && !tplEd.has(id) && !arch.has(id)).map(pageById)
 }
 /** Whether a section has anything to show in the sidebar (Favorites · Recent hide entirely, header included, when empty) */
-const sideSecHasRows = (key) => (key === 'fav' ? favPages().length > 0 : key === 'recent' ? sideRecentPages().length > 0 : true)
+const sideSecHasRows = (key) => (key === 'fav' ? favPages().length > 0 : key === 'recent' ? sideRecentPages().length > 0 : key === 'archived' ? archivedPages().length > 0 : true)
 
 /** Section box: holds the header row and the rows below it. Created once and reused because it is the root grabbed by the fold animation (moTreeFold) */
 function sideSecBox(key) {
@@ -162,7 +162,7 @@ function renderSideSecs() {
       shown.push(box)
       continue
     }
-    const all = key === 'fav' ? favPages() : sideRecentPages()
+    const all = key === 'fav' ? favPages() : key === 'archived' ? archivedPages() : sideRecentPages()
     if (!all.length) continue
     const n = sideShow(key, c), list = n ? all.slice(0, n) : all, out = [sideHead(key)]
     if (!fold[key]) {

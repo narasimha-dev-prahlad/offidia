@@ -1,0 +1,73 @@
+// Sidebar row menu: Archive + Move to trash (confirm first, lands in Trash, never permanent delete here).
+const H = require('./lib/harness'), { ok } = H
+;(async () => {
+  const { page, errs } = await H.open({ kind: 'empty' }) // view mode by default
+  const doc = () => page.evaluate(() => window.offidia.doc())
+  const menuTexts = () => page.evaluate(() => [...document.querySelectorAll('.menu .item')].map((e) => e.textContent.trim()))
+  const rowBtn = (id, secSel = '.tree') => page.evaluate(([pid, sel]) => { const b = document.querySelector(`${sel} .tnode[data-id="${pid}"] .ta button[title="Note menu"]`); if (b) b.click(); return !!b }, [id, secSel])
+  const openMenu = async (id, secSel) => { ok(await rowBtn(id, secSel), 'row menu opens ' + id); await page.waitForTimeout(120) }
+  const expand = async (childId) => { if (!(await page.$(`.tree .tnode[data-id="${childId}"]`))) { await page.click('.tree .tnode[data-id="p1"] .tw'); await page.waitForTimeout(150) } } // Open parent p1's twisty only when the child row is still hidden
+  const P = (id, title, parent) => ({ id, title, icon: '', parent, blocks: [{ id: id + '-b1', type: 'p', html: title + ' body' }] })
+
+  await page.evaluate((pages) => window.offidia.loadDoc({ format: 'offidia/notes', version: 1, title: 'T', home: 'p1', pages }),
+    [P('p1', 'Parent', null), P('v1', 'ViewTarget', 'p1'), P('t1', 'CancelTarget', 'p1'), P('t2', 'TrashTarget', 'p1'), P('a1', 'ArchiveTarget', 'p1'), P('ac', 'ArchiveChild', 'a1')])
+  await expand('v1')
+  await page.evaluate(() => window.offidia.setMode('view')); await page.waitForTimeout(120)
+
+  // 1. View-mode row menu: Archive + Move to trash, no bare Delete. Archiving from view enters edit first.
+  await openMenu('v1')
+  const vt = await menuTexts()
+  ok(vt.some((t) => t.includes('Archive')) && vt.some((t) => t.includes('Move to trash')) && !vt.some((t) => t === 'Delete' || t.endsWith('Delete')), 'view menu: Archive + Move to trash, no Delete', vt)
+  await page.screenshot({ path: H.tmp('archive-menu.png') })
+  await page.locator('.menu .item', { hasText: 'Archive' }).click(); await page.waitForTimeout(300)
+  let d = await doc()
+  ok(d.pages.find((p) => p.id === 'v1')?.archived === true && !(await page.$('.tree .tnode[data-id="v1"]')), 'view Archive: flag set, row hidden from tree')
+
+  // 2. Home page (view mode again): no Archive item, Move to trash still present.
+  await page.evaluate(() => window.offidia.setMode('view')); await page.waitForTimeout(120)
+  await openMenu('p1')
+  const ht = await menuTexts()
+  ok(!ht.some((t) => t.includes('Archive')) && ht.some((t) => t.includes('Move to trash')), 'home menu: Archive hidden, Move to trash present', ht)
+  await page.keyboard.press('Escape'); await page.waitForTimeout(100)
+
+  // 3. Cancel keeps the note (view-mode Move to trash: enters edit, then confirms).
+  await openMenu('t1')
+  await page.locator('.menu .item', { hasText: 'Move to trash' }).click(); await page.waitForTimeout(200)
+  ok(await page.$('.modal-back'), 'trash confirm modal shown')
+  await page.locator('.modal .acts button', { hasText: 'Cancel' }).click(); await page.waitForTimeout(150)
+  d = await doc()
+  ok(d.pages.some((p) => p.id === 't1') && !(d.trash || []).some((t) => t.root === 't1') && (await page.$('.tree .tnode[data-id="t1"]')), 'cancel: note still live in tree')
+
+  // 4. Confirm moves to Trash (restorable), row gone.
+  await openMenu('t2')
+  await page.locator('.menu .item', { hasText: 'Move to trash' }).click(); await page.waitForTimeout(200)
+  await page.locator('.modal .acts button.danger').click(); await page.waitForTimeout(300)
+  d = await doc()
+  ok(!d.pages.some((p) => p.id === 't2') && d.trash?.some((t) => t.root === 't2') && (await page.evaluate(() => window.offidia.isTrashed('t2'))) && !(await page.$('.tree .tnode[data-id="t2"]')), 'confirm: in trash, hidden from tree')
+
+  // 5. Archive a page with a child: subtree hidden, root listed once under Archived.
+  await page.evaluate(() => window.offidia.setMode('edit')); await expand('a1')
+  await openMenu('a1')
+  await page.locator('.menu .item', { hasText: 'Archive' }).click(); await page.waitForTimeout(300)
+  d = await doc()
+  ok(d.pages.find((p) => p.id === 'a1')?.archived === true && !d.pages.find((p) => p.id === 'ac')?.archived, 'archived: flag on root only')
+  ok(!(await page.$('.tree .tnode[data-id="a1"]')) && !(await page.$('.tree .tnode[data-id="ac"]')), 'archived: page+child hidden from tree')
+  ok(await page.$('.side-sec[data-sec="archived"] .tnode[data-id="a1"]') && !(await page.$('.side-sec[data-sec="archived"] .tnode[data-id="ac"]')), 'archived: root listed in Archived section only')
+
+  // 6. Search excludes archived subtree (positive control first: a live term does find its note).
+  await page.keyboard.press('Control+p'); await page.keyboard.type('CancelTarget'); await page.waitForTimeout(300)
+  ok(await page.evaluate(() => [...document.querySelectorAll('.res')].some((e) => e.textContent.includes('CancelTarget'))), 'search finds live note (control)')
+  await page.keyboard.press('Control+a'); await page.keyboard.type('ArchiveChild'); await page.waitForTimeout(300)
+  ok(await page.evaluate(() => [...document.querySelectorAll('.res')].every((e) => !e.textContent.includes('ArchiveChild'))), 'search excludes archived child')
+  await page.keyboard.press('Escape'); await page.waitForTimeout(100)
+
+  // 7. Unarchive from the Archived section row menu restores the tree row.
+  await openMenu('a1', '.side-sec[data-sec="archived"]')
+  await page.locator('.menu .item', { hasText: 'Unarchive' }).click(); await page.waitForTimeout(300)
+  d = await doc()
+  ok(!d.pages.find((p) => p.id === 'a1')?.archived && (await page.$('.tree .tnode[data-id="a1"]')), 'unarchive: flag cleared, back in tree')
+
+  ok(!errs.length, 'no page errors', errs)
+  await H.closeAll()
+  process.exit(H.fails() ? 1 : 0)
+})().catch((e) => { console.error(e); process.exit(1) })

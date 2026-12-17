@@ -12,7 +12,28 @@
           "package_name": "tc.wo.limdh.offidia"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "630476566040-59j0prtvouseat5d148bd4fr7tmilo34.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "tc.wo.limdh.offidia",
+            "certificate_hash": "d3124ac6cf0a4fa987eacf2421e4e8670be75df1"
+          }
+        },
+        {
+          "client_id": "630476566040-lvtassetap9p5m0ruhaovv3vv8p0dau0.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "tc.wo.limdh.offidia",
+            "certificate_hash": "1fc524c05597832d6cd541aafdd24e58906ed1e5"
+          }
+        },
+        {
+          "client_id": "630476566040-nhcnv65kmpjg4g9p6cdddk5gm5cs6ebb.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyCMXauXW2HRsqHrC2dqO4cAlNs1QZG4zrg"
@@ -20,7 +41,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "630476566040-nhcnv65kmpjg4g9p6cdddk5gm5cs6ebb.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }

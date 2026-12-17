@@ -167,8 +167,8 @@ const remindSeenKey = () => 'offidia:remind-seen:' + S.doc.docId
 /** [{ key, pageId, blockId, iso, rm, at, text }] — chronological */
 function collectReminders() {
   const out = [], dup = new Set() // Same text·date counted once, like copies in synced blocks
-  const tplEd = tplEditIds()
-  for (const p of S.doc.pages) if (!p.tpl && !tplEd.has(p.id)) {
+  const tplEd = tplEditIds(), arch = archivedIds()
+  for (const p of S.doc.pages) if (!p.tpl && !tplEd.has(p.id) && !arch.has(p.id)) { // Archived pages stay quiet until unarchived
     const pr = typeof cleanRemind === 'function' ? cleanRemind(p.remind) : null // Page reminder: whole note·todo page
     if (pr) out.push({ key: `page:${p.id}|${pr.date}|${pr.rm}`, pageId: p.id, blockId: null, iso: pr.date, rm: pr.rm, at: remindAt(pr.date, pr.rm).getTime(), text: '' })
     for (const b of p.blocks || []) {

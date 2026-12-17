@@ -244,36 +244,6 @@ const swipe = (page, pts) => page.evaluate((points) => {
     await T.browser.close()
   }
 
-  // ---- Mobile: save status hidden from topbar, lives in ⋯ menu; desktop unchanged ----
-  {
-    const T = await setup(async (ctx) => { await ctx.addInitScript(H.noPicker) })
-    const { page } = T
-    await page.evaluate(() => window.offidia.setMode('edit'))
-    await page.waitForFunction(() => document.body.classList.contains('editing'), null, { timeout: 4000 })
-    if (await page.evaluate(() => !document.body.classList.contains('side-hidden'))) await page.click('.side-toggle')
-    await page.waitForFunction(() => document.body.classList.contains('side-hidden'))
-    const st = () => page.evaluate(() => ({
-      disp: getComputedStyle(document.querySelector('.topbar .status')).display,
-      text: document.querySelector('.topbar .status').textContent.trim(),
-    }))
-    const s0 = await st()
-    ok(s0.disp === 'none' && s0.text, 'mobile: save status hidden from topbar', s0)
-    await page.evaluate(() => document.querySelector('.topbar .tb-btn[title="More"]')?.click())
-    await page.waitForSelector('.menu .item', { timeout: 4000 })
-    const label = await page.evaluate(() => document.querySelector('.menu .item .lb')?.textContent.trim())
-    eq('mobile: save status is first ⋯ menu item', label, s0.text)
-    await page.keyboard.press('Escape')
-    await page.setViewportSize({ width: 1280, height: 800 })
-    await page.waitForTimeout(400)
-    const s1 = await st()
-    ok(s1.disp !== 'none', 'desktop: save status back in topbar', s1)
-    await page.evaluate(() => document.querySelector('.topbar .tb-btn[title="More"]')?.click())
-    await page.waitForSelector('.menu .item', { timeout: 4000 })
-    const labels = await page.evaluate(() => [...document.querySelectorAll('.menu .item .lb')].map((e) => e.textContent.trim()))
-    ok(!labels.includes(s1.text), 'desktop: no duplicate save-status menu item', labels)
-    await T.browser.close()
-  }
-
   // ---- OTA: pending update shows top badge + sidebar button, tap applies (no dialog) ----
   {
     const T = await setup(async (ctx) => {
