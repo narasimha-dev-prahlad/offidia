@@ -1,4 +1,13 @@
 .git
+.env
+**/.env
+.env.*
+**/.env.*
+!server/.env.example
+*.key
+**/*.key
+*.pem
+**/*.pem
 node_modules
 server/node_modules
 android

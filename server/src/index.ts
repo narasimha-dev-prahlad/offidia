@@ -577,6 +577,7 @@ async function importDocument(docId: string, raw: unknown) {
 const APP_ORIGIN = 'https://localhost'; // Capacitor Android app origin: the only cross-origin caller of /api (Bearer auth, no cookies)
 const corsFor = (request: Request): Record<string, string> =>
   request.headers.get('origin') === APP_ORIGIN ? { 'access-control-allow-origin': APP_ORIGIN, vary: 'Origin' } : {};
+const COOP = { 'cross-origin-opener-policy': 'same-origin-allow-popups' }; // error/early returns bypass mapResponse, so they spread COOP explicitly
 
 const app = new Elysia()
   // COOP allow-popups on every response: Firebase sign-in popup polls window.closed; default COOP severs opener (same fix as serve.mjs proxy).
@@ -609,24 +610,24 @@ const app = new Elysia()
     return response;
   })
   .onError(({ error, code, request }) => {
-    if (error instanceof HttpError) return new Response(JSON.stringify({ error: { code: error.code, message: error.message } }), { status: error.status, headers: { 'content-type': 'application/json', ...corsFor(request) } });
-    if (code === 'VALIDATION') return new Response(JSON.stringify({ error: { code: 'VALIDATION_ERROR', message: 'Invalid request' } }), { status: 400, headers: { 'content-type': 'application/json', ...corsFor(request) } });
-    if (code === 'NOT_FOUND') return new Response(JSON.stringify({ error: { code: 'NOT_FOUND', message: 'Not found' } }), { status: 404, headers: { 'content-type': 'application/json', ...corsFor(request) } });
+    if (error instanceof HttpError) return new Response(JSON.stringify({ error: { code: error.code, message: error.message } }), { status: error.status, headers: { 'content-type': 'application/json', ...corsFor(request), ...COOP } });
+    if (code === 'VALIDATION') return new Response(JSON.stringify({ error: { code: 'VALIDATION_ERROR', message: 'Invalid request' } }), { status: 400, headers: { 'content-type': 'application/json', ...corsFor(request), ...COOP } });
+    if (code === 'NOT_FOUND') return new Response(JSON.stringify({ error: { code: 'NOT_FOUND', message: 'Not found' } }), { status: 404, headers: { 'content-type': 'application/json', ...corsFor(request), ...COOP } });
     console.error('offidia server error', error);
-    return new Response(JSON.stringify({ error: { code: 'INTERNAL', message: 'Internal error' } }), { status: 500, headers: { 'content-type': 'application/json', ...corsFor(request) } });
+    return new Response(JSON.stringify({ error: { code: 'INTERNAL', message: 'Internal error' } }), { status: 500, headers: { 'content-type': 'application/json', ...corsFor(request), ...COOP } });
   })
   .onRequest(async ({ request, set }) => {
     const url = new URL(request.url);
     if (!url.pathname.startsWith('/api/')) return;
     if (url.pathname === '/api/health') return;
     if (request.method === 'OPTIONS' && request.headers.get('origin') === APP_ORIGIN) {
-      return new Response(null, { status: 204, headers: { ...corsFor(request), 'access-control-allow-methods': 'GET,PUT,POST,DELETE,OPTIONS', 'access-control-allow-headers': 'Authorization, Content-Type', 'access-control-max-age': '86400' } });
+      return new Response(null, { status: 204, headers: { ...corsFor(request), ...COOP, 'access-control-allow-methods': 'GET,PUT,POST,DELETE,OPTIONS', 'access-control-allow-headers': 'Authorization, Content-Type', 'access-control-max-age': '86400' } });
     }
     if (request.method === 'PUT' && /^\/api\/docs\/[^/]+\/pages\/[^/]+$/.test(url.pathname)) {
       const len = Number(request.headers.get('content-length') || 0);
       if (len > PAGE_MAX_BYTES + 1024 * 1024) {
         set.status = 413;
-        return new Response(JSON.stringify({ error: { code: 'TOO_LARGE', message: 'Page too large' } }), { status: 413, headers: { 'content-type': 'application/json', ...corsFor(request) } });
+        return new Response(JSON.stringify({ error: { code: 'TOO_LARGE', message: 'Page too large' } }), { status: 413, headers: { 'content-type': 'application/json', ...corsFor(request), ...COOP } });
       }
     }
     if (AUTH_MODE === 'firebase') {
@@ -634,11 +635,11 @@ const app = new Elysia()
       const verified = given ? await verifyIdToken(given) : null;
       if (!verified || !verified.verified) {
         set.status = 401;
-        return new Response(JSON.stringify({ error: { code: 'UNAUTHORIZED', message: 'Unauthorized' } }), { status: 401, headers: { 'content-type': 'application/json', ...corsFor(request) } });
+        return new Response(JSON.stringify({ error: { code: 'UNAUTHORIZED', message: 'Unauthorized' } }), { status: 401, headers: { 'content-type': 'application/json', ...corsFor(request), ...COOP } });
       }
       if (!ALLOWED_EMAILS.has(verified.email)) {
         set.status = 403;
-        return new Response(JSON.stringify({ error: { code: 'EMAIL_NOT_ALLOWED', message: 'This Google account is not allowed' } }), { status: 403, headers: { 'content-type': 'application/json', ...corsFor(request) } });
+        return new Response(JSON.stringify({ error: { code: 'EMAIL_NOT_ALLOWED', message: 'This Google account is not allowed' } }), { status: 403, headers: { 'content-type': 'application/json', ...corsFor(request), ...COOP } });
       }
       ownerByRequest.set(request, verified.email);
     }
@@ -648,7 +649,7 @@ const app = new Elysia()
         try {
           if (origin !== APP_ORIGIN && new URL(origin).host !== url.host) {
             set.status = 403;
-            return new Response(JSON.stringify({ error: { code: 'FORBIDDEN', message: 'Forbidden origin' } }), { status: 403, headers: { 'content-type': 'application/json', ...corsFor(request) } });
+            return new Response(JSON.stringify({ error: { code: 'FORBIDDEN', message: 'Forbidden origin' } }), { status: 403, headers: { 'content-type': 'application/json', ...corsFor(request), ...COOP } });
           }
         } catch { /* malformed origin: ignore */ }
       }
