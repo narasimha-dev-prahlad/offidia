@@ -28,7 +28,7 @@ bun run cap:debug    # build:web + cap sync android + gradlew assembleDebug
 bun run cap:release  # assembleRelease — signed when signing/signing.properties exists
 ```
 
-- `appId`: `tc.wo.limdh.offidia` (same identity as `../mobile/`)
+- `appId`: `tc.wo.limdh.offidia` (same identity as the root `android/` app)
 - `webDir`: `dist/` (Expo web export)
 - JDK 21 required for Gradle: `JAVA_HOME=${OFFIDIA_JDK_HOME:-/home/lnp/.local/opt/jdk-21.0.13.1+2}` (script default; override with `OFFIDIA_JDK_HOME`)
 - First-time native project: `bunx cap add android`

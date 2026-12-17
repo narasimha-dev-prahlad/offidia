@@ -23,7 +23,7 @@ const UPDATE_RETRY = 30 * 60e3 // Delay before retry after network check failure
 const UPDATE_API = 'https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest'
 const UPDATE_PAGE = 'https://github.com/' + UPDATE_REPO + '/releases'
 const updateRawUrl = (tag) => 'https://raw.githubusercontent.com/' + UPDATE_REPO + '/' + encodeURIComponent(tag) + '/offidia.html'
-const UPD = { info: null, checking: null, timer: 0, tried: 0, busy: false, ota: null } // ota: mobile OTA update ready {version, build} (mobile/viewer.js)
+const UPD = { info: null, checking: null, timer: 0, tried: 0, busy: false, ota: null } // ota: mobile OTA update ready {version, build} (viewer.js)
 
 // ---- Version ----
 /** '1.2.3' · 'v1.2.3-beta.1' → { n: [1, 2, 3], pre: 'beta.1' }. null for unknown shapes */

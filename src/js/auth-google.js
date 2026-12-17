@@ -1,6 +1,6 @@
 // ---- Server login: Google in production, demo admin/admin on debug servers -----------------
 // AUTH.mode comes from /api/health: firebase (Google allowlist) | demo | loopback (sync-mongo.js probe).
-// Browsers use Firebase Auth popup (redirect fallback when popup is blocked); Android uses the OffidiaAuth native plugin (mobile/).
+// Browsers use Firebase Auth popup (redirect fallback when popup is blocked); Android uses the OffidiaAuth native plugin (android/).
 try { localStorage.removeItem('offidia:server-token') } catch { /* Ignore */ }
 const AUTH = { mode: null, email: '', user: null, mods: null, ready: null, redirect: null, redirectError: '', signInPromise: null, notAllowed: false, notAllowedEmail: '' }
 const BLOCKED_KEY = 'offidia:blocked-email' // sessionStorage: last Google account the server rejected (403)
