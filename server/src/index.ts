@@ -201,7 +201,7 @@ async function getFcmAccessToken(): Promise<string> {
     const jwt = signingInput + '.' + b64url(signer.sign(fcmSA.private_key));
     const form = new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: jwt });
     const res = await fetch(tokenUri, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: form.toString(), signal: AbortSignal.timeout(10000) });
-    if (!res.ok) throw new Error('FCM token exchange failed: ' + res.status);
+    if (!res.ok) { let detail = ''; try { const j: any = await res.json(); detail = j.error_description || j.error || ''; } catch {} throw new Error('FCM token exchange failed: ' + res.status + (detail ? ' ' + detail : '')); } // invalid_grant here means the service-account key itself is wrong/incomplete
     const j: any = await res.json();
     if (typeof j.access_token !== 'string' || !j.access_token) throw new Error('FCM token exchange failed: no access_token');
     const expiresIn = Number(j.expires_in || 3600);

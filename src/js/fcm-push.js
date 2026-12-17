@@ -26,12 +26,15 @@ async function fcmInit() {
         import(FCM_SDK + '/firebase-messaging.js'),
       ])
       const messaging = getMessaging(await fbApp(getApp))
-      const registration = await navigator.serviceWorker.register('/sw.js')
+      let registration = await navigator.serviceWorker.register('/sw.js')
+      if (!registration.active) registration = await navigator.serviceWorker.ready // getToken reads registration.pushManager: a not-yet-active registration can be undefined there (token-manager TypeError)
       if (!fcmWired) { fcmWired = true; onMessage(messaging, (payload) => { // Push received while app is open
         const n = payload.notification || {}
         registration.showNotification(n.title || 'Offidia', { body: n.body || '', icon: logoFaviconUrl(), data: payload.data || {} }).catch(() => {})
       }) }
-      const token = await getToken(messaging, { vapidKey: FCM_CONFIG.vapidKey, serviceWorkerRegistration: registration })
+      let token = null
+      try { token = await getToken(messaging, { vapidKey: FCM_CONFIG.vapidKey, serviceWorkerRegistration: registration }) }
+      catch (e) { if (!/pushManager/.test(String(e && e.message))) throw e; registration = await navigator.serviceWorker.ready; token = await getToken(messaging, { vapidKey: FCM_CONFIG.vapidKey, serviceWorkerRegistration: registration }) }
       if (token) {
         lsSet('offidia:fcm-token', token)
         if (typeof mongoApi === 'function') { try { await mongoApi('/api/push/register', { method: 'PUT', json: { token, platform: 'web', utcOffsetMin: -new Date().getTimezoneOffset() } }) } catch {} }
