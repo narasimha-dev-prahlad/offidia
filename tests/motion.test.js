@@ -168,11 +168,6 @@ const DOC = {
   }, rootToggle)
   ok(reversal.inert && Math.abs(reversal.height - reversal.reversed) < 1, 'Sidebar: closing mid-transition continues from the current height', reversal)
   await page.waitForSelector('.tree .mo-tree-branch', { state: 'detached' })
-  const favToggle = '.side-top [data-id="a"][data-fav] .tw'
-  await treeFold('.side-top', favToggle)
-  await treeFold('.side-top', favToggle, { closing: true })
-  await treeFold('.side-top', '.side-top .side-label:first-child', { closing: true })
-  await treeFold('.side-top', '.side-top .side-label:first-child')
   const recentToggle = '.side-top .side-label:has-text("Recent")'
   await treeFold('.side-top', recentToggle, { closing: true })
   await treeFold('.side-top', recentToggle)

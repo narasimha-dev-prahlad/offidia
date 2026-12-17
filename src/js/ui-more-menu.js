@@ -194,32 +194,60 @@ function docStrip(anchor) {
 async function openNotebookModal() {
   const list = h('div', { class: 'nb-list' }, h('div', { class: 'nb-loading' }, tt('Loading notebooks…')))
   let closeModal = () => {}
-  modal({ title: tt('Notebooks'), body: list, actions: [{ label: tt('Close') }],
-    onOpen: ({ el, close }) => { closeModal = close; el.querySelector('.modal')?.classList.add('nb-modal') } })
+  let busy = false
+  let modalEl = null
+  modal({ title: tt('Notebooks'), body: list, actions: [{ label: tt('Close') }], canDismiss: () => !busy,
+    onOpen: ({ el, close }) => { closeModal = close; modalEl = el; el.querySelector('.modal')?.classList.add('nb-modal') } })
+  function setBusy(card, on, nb) {
+    busy = on
+    card.classList.toggle('busy', on)
+    if (on) card.setAttribute('aria-busy', 'true'); else card.removeAttribute('aria-busy')
+    const wrap = card.querySelector('.nb-opening')
+    if (on && !wrap) card.querySelector('.nb-card-mid').append(h('span', { class: 'nb-opening' }, h('span', { class: 'ai-spin' }), h('span', null, tt('Opening {name}…', { name: nb.title || tt('Untitled') }))))
+    if (!on && wrap) wrap.remove()
+    list.querySelectorAll('button').forEach((b) => { b.disabled = on })
+    modalEl?.querySelectorAll('.acts button').forEach((b) => { b.disabled = on })
+  }
   let docs = []
   try { docs = (await mongoApi('/api/docs')).docs || [] } catch { closeModal(); toast(tt('Could not load the notebook list'), 4000); return }
   if (!list.isConnected) return
-  list.textContent = ''
-  for (const nb of docs) list.append(notebookCard(nb, closeModal))
-  list.append(h('button', { class: 'nb-new', type: 'button', onclick: () => { closeModal(); void startNewDocument() } },
-    svgIcon('plus'), h('span', null, tt('New notebook…'))))
+  const paint = () => {
+    list.textContent = ''
+    for (const nb of docs) list.append(notebookCard(nb, { close: closeModal, paint, setBusy, isBusy: () => busy }))
+    list.append(h('button', { class: 'nb-new', type: 'button', onclick: () => { if (busy) return; closeModal(); void startNewDocument() } },
+      svgIcon('plus'), h('span', null, tt('New notebook…'))))
+  }
+  paint()
 }
-function notebookCard(nb, close) {
+function notebookCard(nb, ctl) {
   const cur = nb.docId === S.doc.docId
+  const def = nb.docId === lsGet(DEFAULT_DOC_KEY, '')
   const rawIcon = cur ? str(S.doc.icon) : str(nb.icon)
   const iconEl = !cur && rawIcon.startsWith('asset:') ? docIconNode(DOC_ICON_DEFAULT) : docIconNode(rawIcon || DOC_ICON_DEFAULT)
   const meta = [tt('{n} pages', { n: nb.pageCount || 0 }), nb.modified ? new Date(nb.modified).toLocaleDateString(UI_LOCALE) : ''].filter(Boolean).join(' · ')
-  const switchTo = () => { close(); if (!cur) void mongoSwitchDoc(nb.docId) }
+  const switchTo = async () => {
+    if (ctl.isBusy()) return
+    if (cur) { ctl.close(); return }
+    ctl.setBusy(card, true, nb)
+    let okSwitch = false
+    try { okSwitch = await mongoSwitchDoc(nb.docId) } catch { okSwitch = false }
+    if (okSwitch) ctl.close()
+    else ctl.setBusy(card, false, nb)
+  }
   const card = h('div', { class: 'nb-card' + (cur ? ' sel' : ''), dataset: { docId: nb.docId }, tabindex: '0', role: 'button',
-    'aria-label': nb.title || tt('Untitled'), onclick: switchTo,
-    onkeydown: (e) => { if (e.target === card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); switchTo() } } },
+    'aria-label': nb.title || tt('Untitled'), onclick: () => void switchTo(),
+    onkeydown: (e) => { if (e.target === card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); void switchTo() } } },
     h('span', { class: 'nb-card-icon' }, iconEl),
     h('span', { class: 'nb-card-mid' }, h('div', { class: 'nb-card-title' }, nb.title || tt('Untitled')), h('div', { class: 'nb-card-meta' }, meta)),
-    cur ? h('span', { class: 'nb-badge' }, tt('Current')) : null,
+    (cur || def) ? h('span', { class: 'nb-badges' },
+      cur ? h('span', { class: 'nb-badge' }, tt('Current')) : null,
+      def ? h('span', { class: 'nb-badge def' }, tt('Default')) : null) : null,
+    h('button', { class: 'nb-cbtn nb-defbtn' + (def ? ' on' : ''), type: 'button', title: tt('Set as default'), 'aria-label': tt('Set as default'), 'aria-pressed': def ? 'true' : 'false',
+      onclick: (e) => { e.stopPropagation(); if (ctl.isBusy()) return; lsSet(DEFAULT_DOC_KEY, nb.docId); ctl.paint() } }, svgIcon('star')),
     h('button', { class: 'nb-cbtn', type: 'button', title: tt('Rename'), 'aria-label': tt('Rename'),
-      onclick: (e) => { e.stopPropagation(); close(); void renameNotebook(nb) } }, svgIcon('pencil')),
+      onclick: (e) => { e.stopPropagation(); if (ctl.isBusy()) return; ctl.close(); void renameNotebook(nb) } }, svgIcon('pencil')),
     h('button', { class: 'nb-cbtn danger', type: 'button', title: tt('Delete…'), 'aria-label': tt('Delete…'),
-      onclick: (e) => { e.stopPropagation(); close(); void deleteNotebookFlow(nb) } }, svgIcon('trash-2')))
+      onclick: (e) => { e.stopPropagation(); if (ctl.isBusy()) return; ctl.close(); void deleteNotebookFlow(nb) } }, svgIcon('trash-2')))
   return card
 }
 async function renameNotebook(nb) {
@@ -271,6 +299,7 @@ async function deleteNotebookFlow(nb) {
       try {
         await mongoApi(`/api/docs/${encodeURIComponent(nb.docId)}`, { method: 'DELETE' })
         lsSet('offidia:draft:' + nb.docId, null)
+        if (lsGet(DEFAULT_DOC_KEY, '') === nb.docId) lsSet(DEFAULT_DOC_KEY, null)
         rest = ((await mongoApi('/api/docs')).docs || []).filter((d) => d.docId !== nb.docId)
       } catch { rest = null }
       MONGO.switching = false
@@ -279,6 +308,7 @@ async function deleteNotebookFlow(nb) {
     } else {
       await mongoApi(`/api/docs/${encodeURIComponent(nb.docId)}`, { method: 'DELETE' })
       lsSet('offidia:draft:' + nb.docId, null)
+      if (lsGet(DEFAULT_DOC_KEY, '') === nb.docId) lsSet(DEFAULT_DOC_KEY, null)
       if (lsGet(LAST_DOC_KEY, '') === nb.docId) lsSet(LAST_DOC_KEY, S.doc.docId)
       void openNotebookModal()
     }

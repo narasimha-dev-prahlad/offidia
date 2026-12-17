@@ -30,6 +30,7 @@ const MONGO = {
   chatsPending: null, chatsDocId: null,
 }
 const LAST_DOC_KEY = 'offidia:last-doc' // The notebook last opened in this browser (excluded from prefs-sync)
+const DEFAULT_DOC_KEY = 'offidia:default-doc' // The notebook that opens on a normal start (synced in global prefs, set from the Notebooks popup star)
 const MONGO_BASE = window.offidiaMobile ? 'https://offidia.advancequiz.cloud' : '' // App origin is not the server origin; desktop stays same-origin
 
 function mongoFailText() { return MONGO.failMsg || tt('Mongo server unreachable · temporary browser storage only') }
@@ -393,8 +394,13 @@ async function mongoBootDoc(embedded, retried403 = false) {
     if (AUTH.mode === 'firebase' && !(await authReadyUser())) { /* Agent preview hosts may not be Firebase-authorized yet: never hard-block boot/edit on the gate — the API 403s unauthenticated calls anyway, and the embedded document stays usable locally. Signed-in users still go through the gate below. */ }
     else if (!(await authGateIfNeeded())) return null
     const list = await mongoApi('/api/docs')
+    const docs = list.docs || []
+    let defDoc = '' // Server global prefs are authoritative when reachable; the local key is only the fallback when the peek fails
+    try { const g = await mongoApi('/api/prefs/global'); const v = g && g.data && g.data[DEFAULT_DOC_KEY]; if (typeof v === 'string' && v) defDoc = v } catch { defDoc = lsGet(DEFAULT_DOC_KEY, '') }
     const lastDoc = lsGet(LAST_DOC_KEY, '')
-    MONGO.docId = lastDoc && (list.docs || []).some((d) => d.docId === lastDoc) ? lastDoc : embedded.docId
+    MONGO.docId = defDoc && docs.some((d) => d.docId === defDoc) ? defDoc
+      : lastDoc && docs.some((d) => d.docId === lastDoc) ? lastDoc
+      : docs[0] ? docs[0].docId : embedded.docId
     await prefsSeed(MONGO.docId)
     let assembled = (list.docs || []).some((d) => d.docId === MONGO.docId)
       ? await mongoApi(`/api/docs/${encodeURIComponent(MONGO.docId)}`)
@@ -472,7 +478,8 @@ async function mongoSwitchDoc(targetId) {
   if (!MONGO.on || !targetId || targetId === MONGO.docId || MONGO.switching) return false
   MONGO.switching = true
   const prevId = MONGO.docId
-  const snap = { docRev: MONGO.docRev, pageRev: MONGO.pageRev, manifest: MONGO.manifest, pageHash: MONGO.pageHash, metaHash: MONGO.metaHash, assetKnown: MONGO.assetKnown, assetUrls: MONGO.assetUrls }
+  const snap = { docRev: MONGO.docRev, pageRev: MONGO.pageRev, manifest: MONGO.manifest, pageHash: MONGO.pageHash, metaHash: MONGO.metaHash, assetKnown: MONGO.assetKnown, assetUrls: MONGO.assetUrls, draftPending: MONGO.draftPending, chatsPending: MONGO.chatsPending, chatsDocId: MONGO.chatsDocId }
+  const prevDoc = S.doc, prevPageId = S.pageId, prevExpanded = S.expanded, prevRev = S.rev, prevSavedRev = S.savedRev, prevUndo = S.undo, prevRedo = S.redo, prevCarried = S.carried, prevDetached = S.detached
   let flipped = false
   try {
     if (dirty() || F.conflict) await flush()
@@ -515,7 +522,7 @@ async function mongoSwitchDoc(targetId) {
     return true
   } catch (err) {
     MONGO.epoch++
-    if (flipped) { MONGO.docId = prevId; Object.assign(MONGO, snap) }
+    if (flipped) { MONGO.docId = prevId; Object.assign(MONGO, snap); S.doc = prevDoc; S.pageId = prevPageId; S.expanded = prevExpanded; S.rev = prevRev; S.savedRev = prevSavedRev; S.undo = prevUndo; S.redo = prevRedo; S.carried = prevCarried; S.detached = prevDetached; lsSet(LAST_DOC_KEY, prevId); MONGO.assetUrls = {}; try { await mongoPreloadAssets() } catch { /* Keep the restored notebook */ } if (snap.chatsPending) MONGO.chatsTimer = setTimeout(() => mongoFlushChats(), 1200) }
     mongoAdoptHandle(); renderAll(); renderStatus()
     toast(tt('Could not open the notebook'), 4000)
     return false

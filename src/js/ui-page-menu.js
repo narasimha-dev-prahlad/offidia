@@ -12,6 +12,7 @@ function openLangMenu(id, anchor) {
 function openPageMenu(id, anchor) {
   if (!pageById(id)) return
   const cur = pageById(id)
+  const nKids = (treeKids().get(id) || []).length // Direct-child count shown here: the sidebar badge is hover-only (desktop) / hidden (mobile)
   const act = async (fn) => { if (S.mode !== 'edit') await enterEdit(); if (S.mode !== 'edit') return; fn() }
   const archItem = (action) => (cur.archived || (S.doc.home !== id && !dbPageOf(id) && !isRowPage(cur))) && { label: cur.archived ? tt('Unarchive') : tt('Archive'), icon: cur.archived ? '📤' : '📦', action }
   const doArchive = () => setArchived(id, !cur.archived)
@@ -24,6 +25,7 @@ function openPageMenu(id, anchor) {
     }
     const par = pageById(id)
     openMenu(anchor.getBoundingClientRect(), [
+      nKids && { section: tt('{n} sub-notes', { n: nKids }) },
       { label: tt('Add sub-note'), icon: '＋', action: () => createSub(false) },
       !dbPageOf(id) && !isRowPage(par) && { label: tt('Add folder'), icon: 'folder', action: () => createSub(true) },
       ...pageMenuExtra(id, anchor),
@@ -33,6 +35,7 @@ function openPageMenu(id, anchor) {
     return
   }
   openMenu(anchor.getBoundingClientRect(), [
+    nKids && { section: tt('{n} sub-notes', { n: nKids }) },
     { label: tt('Add sub-note'), icon: '＋', action: () => addPage(id) },
     !dbPageOf(id) && !isRowPage(pageById(id)) && { label: tt('Add folder'), icon: 'folder', action: () => addPage(id, { folder: true }) },
     { label: tt('Duplicate'), icon: '⧉', action: () => duplicatePage(id) },

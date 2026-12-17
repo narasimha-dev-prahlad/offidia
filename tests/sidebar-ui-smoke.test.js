@@ -9,10 +9,12 @@ const H = require('./lib/harness'), { ok } = H
   // Favorites
   await page.click('.fav-btn')
   await page.click('.tree .tnode[data-id="p-demo"]'); await page.click('.fav-btn')
-  ok((await n('.side-top .tnode[data-fav]')) === 2, 'favorites: two pages listed', await n('.side-top .tnode[data-fav]'))
-  await page.click('.side-top .tnode[data-fav][data-id="p-start"] .tw')
-  ok(await page.evaluate(() => { const l = [...document.querySelectorAll('.side-top .tnode')].map((e) => e.dataset.id + (e.dataset.fav !== undefined ? '*' : '')); return l.indexOf('p-demo') === l.indexOf('p-start*') + 1 }), 'favorites: twisty expands the child under the favorite')
+  await page.click('.side-header .side-fav')
+  await page.waitForSelector('.modal.lib')
+  ok((await n('.modal.lib .lib-row')) === 2, 'favorites: two pages listed in Library', await n('.modal.lib .lib-row'))
+  ok((await page.evaluate(() => [...document.querySelectorAll('.modal.lib .lib-row')].map((r) => r.dataset.id).join())) === 'p-start,p-demo', 'favorites: Library order')
   await page.screenshot({ path: H.tmp('shot-fav.png') })
+  await page.keyboard.press('Escape'); await page.waitForTimeout(100)
   // Ctrl+/ block commands
   await page.click('.blk[data-type="quote"] .txt').catch(async () => { await page.click('.tree .tnode[data-id="p-demo"]'); await page.click('.blk[data-type="quote"] .txt') })
   await page.keyboard.press('Control+Slash'); await page.waitForTimeout(150)

@@ -24,7 +24,7 @@ function prefsStrip(key, v) {
 function prefsEnqueue(key, value) {
   if (!MONGO.on || !MONGO.docId || PREFS.seeding) return
   if (!prefsSyncable(key)) return
-  const scope = key.includes(':' + MONGO.docId) ? MONGO.docId : 'global'
+  const scope = key === DEFAULT_DOC_KEY ? 'global' : key.includes(':' + MONGO.docId) ? MONGO.docId : 'global'
   ;(PREFS.pending[scope] = PREFS.pending[scope] || {})[key] = value == null ? null : prefsStrip(key, value)
   clearTimeout(PREFS.timer)
   PREFS.timer = setTimeout(() => {

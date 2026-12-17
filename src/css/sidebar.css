@@ -83,7 +83,10 @@ body.side-resizing iframe{pointer-events:none}
 @media (hover:none){.tnode .ta{opacity:1;pointer-events:auto}}
 .tnode .ta button{border:0;background:none;width:22px;height:22px;border-radius:4px;cursor:pointer;color:var(--muted);padding:0}
 .tnode .ta button:hover{background:var(--press)}
-.tnode .tn-count{flex:none;min-width:18px;height:16px;padding:0 4px;border-radius:8px;background:var(--press);color:var(--muted);font-size:10px;line-height:16px;text-align:center}
+/* Child-count badge: hover-only on desktop, never on touch/narrow — the count is in the row … menu (ui-page-menu.js) */
+.tnode .tn-count{flex:none;min-width:18px;height:16px;padding:0 4px;border-radius:8px;background:var(--press);color:var(--muted);font-size:10px;line-height:16px;text-align:center;opacity:0;pointer-events:none}
+.tnode:hover .tn-count,.tnode:focus-within .tn-count{opacity:1}
+@media (hover:none),(max-width:900px){.tnode .tn-count{display:none}}
 .folder-kids .tnode,.sub-notes .tnode{height:34px}
 .folder-empty{color:var(--faint);padding:8px 4px}
 .folder-new{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}

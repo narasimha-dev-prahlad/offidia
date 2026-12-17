@@ -79,7 +79,7 @@ async function sideNewPage() {
 }
 function moveSideSec(key, d) {
   setSideSecs((c) => {
-    const shown = c.order.filter((k) => !c.hide[k] && sideSecHasRows(k)) // One step among the visible sections
+    const shown = c.order.filter((k) => k !== 'fav' && !c.hide[k] && sideSecHasRows(k)) // One step among the visible sections (Favorites has no sidebar section)
     const other = shown[shown.indexOf(key) + d]
     if (!other) return
     c.order.splice(c.order.indexOf(key), 1)
@@ -99,7 +99,7 @@ const sideShowLabel = (n) => (n ? tt('{n} items', { n }) : tt('All'))
 /** Section menu (•••). Sort · Show reopen a picker menu in the same place */
 function openSideSecMenu(key, anchor) {
   const rect = anchor.getBoundingClientRect()
-  const c = sideSecs(), shown = c.order.filter((k) => !c.hide[k] && sideSecHasRows(k)), i = shown.indexOf(key)
+  const c = sideSecs(), shown = c.order.filter((k) => k !== 'fav' && !c.hide[k] && sideSecHasRows(k)), i = shown.indexOf(key)
   // Keep the header row lit while the menu is open (even when it becomes a picker menu · on the new buttons if the header was redrawn)
   const btn = () => $(`.side-label[data-sec="${key}"] .sl-menu`, ui.sideScroll)
   const sub = (items) => {
@@ -152,7 +152,7 @@ function renderSideSecs() {
   }
   const shown = []
   for (const key of c.order) {
-    if (c.hide[key]) continue
+    if (c.hide[key] || key === 'fav') continue // Favorites lives in Library (sidebar header star), no sidebar row
     const box = ui.sideSec[key]
     if (key === 'pages') {
       const head = sideHead('pages'), old = box.firstElementChild

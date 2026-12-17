@@ -1,15 +1,16 @@
 // ---- Dialogs and toasts -----------------------------------------------------------
 /** actions: [{label, value, primary, danger, run}] — run executes immediately inside the click (user gesture).
- *  onOpen({ el, close }): called once after showing. close(v) closes without a button (e.g. when pending work finishes). */
-function modal({ title, body, actions = [{ label: tt('OK'), value: true, primary: true }], onOpen }) {
+ *  onOpen({ el, close }): called once after showing. close(v) closes without a button (e.g. when pending work finishes).
+ *  canDismiss(): optional guard — while it returns false, Escape/backdrop do not dismiss (programmatic close still works). */
+function modal({ title, body, actions = [{ label: tt('OK'), value: true, primary: true }], onOpen, canDismiss }) {
   closeMenu(); hideFmt()
   return new Promise((resolve) => {
     let done = false
     const finish = (v) => { if (done) return; done = true; back.remove(); document.removeEventListener('keydown', onKey, true); resolve(v) }
-    const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(null) } }
+    const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (canDismiss && !canDismiss()) return; finish(null) } }
     const btns = actions.map((a) => h('button', { class: a.primary ? 'primary' : a.danger ? 'danger' : null,
       onclick: () => finish(a.run ? a.run() : a.value === undefined ? null : a.value) }, ico(a.label)))
-    const back = h('div', { class: 'modal-back', onmousedown: (e) => { if (e.target === back) finish(null) } },
+    const back = h('div', { class: 'modal-back', onmousedown: (e) => { if (e.target === back && !(canDismiss && !canDismiss())) finish(null) } },
       h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true' }, h('h2', null, title),
         typeof body === 'string' ? h('p', null, body) : body, h('div', { class: 'acts' }, btns)))
     document.body.append(back)

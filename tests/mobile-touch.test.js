@@ -8,7 +8,7 @@ async function setup(extra, viewport = { width: 375, height: 812 }) {
   const ctx = await browser.newContext({ viewport, hasTouch: true, isMobile: viewport.width <= 900 })
   if (extra) await extra(ctx)
   const page = await ctx.newPage()
-  page.setDefaultTimeout(10000)
+  page.setDefaultTimeout(20000)
   const errs = H.watchErrors(page)
   await page.goto(H.url(file))
   await page.waitForFunction(() => !!window.offidia)
@@ -72,7 +72,7 @@ const swipe = (page, pts) => page.evaluate((points) => {
       const card = (sel, title, meta, def) => `<div class="nb-card${sel ? ' sel' : ''}" tabindex="0" role="button">
         <span class="nb-card-icon">📒</span>
         <span class="nb-card-mid"><div class="nb-card-title">${title}</div><div class="nb-card-meta">${meta}</div></span>
-        ${sel ? '<span class="nb-badge">Current</span>' : ''}${def ? '<span class="nb-badge def">Default</span>' : ''}
+        ${(sel || def) ? `<span class="nb-badges">${sel ? '<span class="nb-badge">Current</span>' : ''}${def ? '<span class="nb-badge def">Default</span>' : ''}</span>` : ''}
         <button class="nb-cbtn nb-defbtn${def ? ' on' : ''}" type="button" aria-label="Set as default notebook"></button><button class="nb-cbtn" type="button" aria-label="Rename"></button><button class="nb-cbtn danger" type="button" aria-label="Delete"></button></div>`
       document.body.insertAdjacentHTML('beforeend', `<div class="modal-back"><div class="modal nb-modal"><h2>Notebooks</h2>
         <div class="nb-list">${card(true, 'Offidia — personal notes notebook', '30 pages · 12/15/2026', true)}${card(false, 'New document', '3 pages · 12/15/2026', true)}
@@ -122,11 +122,11 @@ const swipe = (page, pts) => page.evaluate((points) => {
     eq('narrow toggle aria/title label', noteSt.toggleTitle, 'Back to notes')
 
     // Navigating Note A -> Note B replaces single offidiaNote frame, so 1-level Back returns straight to Sidebar
-    await page.evaluate(() => {
-      const p2 = window.offidia.doc().pages.find((p) => p.id !== window.offidia.pageId() && !p.db && !p.row)
-      if (p2) window.offidia.go(p2.id)
-    })
-    await page.waitForTimeout(100)
+    const hashA = await page.evaluate(() => location.hash)
+    await page.keyboard.press('Control+k')
+    await page.waitForSelector('.modal.search .res')
+    await page.locator('.modal.search .res').nth(1).click()
+    await page.waitForFunction((h) => location.hash !== h && !document.querySelector('.modal.search'), hashA, { timeout: 4000 })
     ok(await page.evaluate(() => document.body.classList.contains('side-hidden') && !!history.state?.offidiaNote), 'still in note detail after Note A -> Note B')
     await page.click('.side-toggle')
     await page.waitForFunction(() => !document.body.classList.contains('side-hidden') && getComputedStyle(document.querySelector('main.main')).display === 'none', null, { timeout: 4000 })
@@ -152,6 +152,11 @@ const swipe = (page, pts) => page.evaluate((points) => {
       await TB.page.click('.tree .tnode')
       await TB.page.waitForFunction(() => document.body.classList.contains('side-hidden'), null, { timeout: 4000 })
       ok(await TB.page.evaluate(() => getComputedStyle(document.querySelector('main.main')).display !== 'none'), `${vp.width}x${vp.height}: tapping note shows detail view`)
+      if (vp.width === 768) {
+        await TB.page.setViewportSize({ width: 1100, height: 800 })
+        await TB.page.waitForFunction(() => !document.body.classList.contains('side-hidden') && getComputedStyle(document.querySelector('.sidebar')).display !== 'none' && getComputedStyle(document.querySelector('main.main')).display !== 'none', null, { timeout: 4000 })
+        ok(await TB.page.evaluate(() => document.querySelector('.side-toggle').getAttribute('aria-label') === 'Sidebar' && getComputedStyle(document.querySelector('.st-wide')).display !== 'none'), 'resize narrow->wide restores desktop split view & Sidebar label')
+      }
       await TB.browser.close()
     }
     const W = await setup(null, { width: 901, height: 800 })

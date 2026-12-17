@@ -28,6 +28,20 @@ const H = require('./lib/harness'), { ok, eq } = H
   eq('badge: f2 direct count (grandchild not counted on f1)', await badge('f2'), '1')
   ok(await badge('n1') === null, 'badge: leaf note has no badge')
 
+  // Badge visibility: hidden at rest, shown on row hover (desktop); the count is also in the row … menu.
+  const badgeCss = (prop) => page.evaluate((pr) => { const e = document.querySelector('.tree .tnode[data-id="p1"] .tn-count'); return e && getComputedStyle(e)[pr] }, prop)
+  await page.mouse.move(5, 5); await page.waitForTimeout(60)
+  eq('badge: hidden at rest on desktop', await badgeCss('opacity'), '0')
+  await page.hover('.tree .tnode[data-id="p1"]'); await page.waitForTimeout(60)
+  eq('badge: shown on row hover', await badgeCss('opacity'), '1')
+  ok(await rowBtn('p1'), 'badge: Note menu button clickable')
+  await page.waitForTimeout(80)
+  eq('badge: count in … menu', await page.evaluate(() => (document.querySelector('.menu .sec') || {}).textContent || ''), '2 sub-notes')
+  await esc()
+  await page.setViewportSize({ width: 390, height: 700 }); await page.waitForTimeout(80)
+  eq('badge: never shown on mobile width', await badgeCss('display'), 'none')
+  await page.setViewportSize({ width: 1300, height: 900 }); await page.waitForTimeout(80)
+
   // Open folder f1: contents list, blocks hidden.
   await page.click('.tree .tnode[data-id="f1"]'); await page.waitForTimeout(120)
   const kids = await page.evaluate(() => [...document.querySelectorAll('.folder-kids .tnode')].map((e) => e.querySelector('.tt').textContent))

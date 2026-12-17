@@ -50,6 +50,7 @@ import { i18nReport } from './i18n.mjs'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const args = process.argv.slice(2)
 const opt = { src: path.join(root, 'src'), out: path.join(root, 'offidia.html'), check: false, keepDoc: false, resetDoc: false }
+const FAST = !!process.env.OFFIDIA_FAST // Skip check-only scans (decl/icons/emoji/i18n); output identical, default build still verifies
 for (let i = 0; i < args.length; i++) {
   const a = args[i]
   if (a === '--check') opt.check = true
@@ -90,6 +91,7 @@ for (const p of built.js) if (/<\/script/i.test(p.text)) errors.push(`js/${p.nam
 
 // Top-level declaration overlap: pieces share one scope, so with two same-name functions the later silently wins.
 const decl = new Map()
+if (!FAST) {
 for (const p of built.js) {
   p.text.split('\n').forEach((line, i) => {
     const m = /^(?:async\s+)?function\*?\s+([\w$]+)|^(?:const|let|var|class)\s+([\w$]+)/.exec(line)
@@ -100,18 +102,19 @@ for (const p of built.js) {
   })
 }
 for (const [name, where] of decl) if (where.length > 1) errors.push(`Duplicate top-level declaration: ${name} (${where.join(', ')})`)
+}
 
 // Icons: every name source calls for must be in icons-data.js (else blank icon). Add with node tools/icons.mjs <icons.json>
-for (const [name, where] of missingIcons(path.join(opt.src, 'js'))) errors.push(`icons-data.js Icon missing from: ${name} (${where.join(', ')}) — node tools/icons.mjs Recreate with`)
+if (!FAST) for (const [name, where] of missingIcons(path.join(opt.src, 'js'))) errors.push(`icons-data.js Icon missing from: ${name} (${where.join(', ')}) — node tools/icons.mjs Recreate with`)
 // Emoji images: emoji in source missing from twemoji-data.js are drawn with font (build does not stop). Add with node tools/twemoji.mjs <svg folder>
-{
+if (!FAST) {
   const miss = missingEmoji(opt.src)
   if (miss.length) console.warn(`Note: ${miss.length} emoji missing from twemoji-data.js (drawn with font): ${miss.slice(0, 12).map(([em, w]) => `${em} ${w[0]}`).join(', ')}${miss.length > 12 ? ' …' : ''} — rebuild with node tools/twemoji.mjs`)
 }
 
 // i18n: tt() first arg must be string literal, local name tt must not shadow, translation placeholders must match source (errors).
 // Missing translations and Korean strings not wrapped in tt() only warn. Details: node tools/i18n.mjs
-{
+if (!FAST) {
   let r = null
   try { r = i18nReport(opt.src) } catch (e) { errors.push('Multilingual check: ' + e.message) }
   if (r) {

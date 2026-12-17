@@ -30,7 +30,11 @@ function buildShell() {
       h('button', { class: 'tb-btn side-lib', type: 'button', title: tt('Library'), 'aria-label': tt('Library'),
         onclick: () => openLibrary() }, svgIcon('library')),
       h('button', { class: 'tb-btn side-recent', type: 'button', title: tt('Recent'), 'aria-label': tt('Recent'),
-        onclick: () => openLibrary('recent') }, svgIcon('history'))),
+        onclick: () => openLibrary('recent') }, svgIcon('history')),
+      h('button', { class: 'tb-btn side-fav', type: 'button', title: tt('Favorites'), 'aria-label': tt('Favorites'),
+        onclick: () => openLibrary('fav') }, svgIcon('star')),
+      h('button', { class: 'tb-btn side-hmore', type: 'button', title: tt('Options'), 'aria-label': tt('Options'), 'aria-haspopup': 'menu', hidden: true,
+        onclick: (e) => openSideHeadMore(e.currentTarget) }, svgIcon('ellipsis'))),
     ui.sideScroll,
     (ui.sideUpdBtn = h('button', { class: 'side-btn side-upd', type: 'button', hidden: true, onclick: () => void applyMobileOta() },
       h('span', { class: 'si' }, svgIcon('arrow-up')), tt('Update available'), h('span', { class: 'side-upd-ver' }))), // Mobile OTA update (app-update.js)
@@ -70,6 +74,7 @@ function buildShell() {
   sideNarrowInit()
   sideRzInit()
   sidePeekInit()
+  sideHeadFitInit()
 
   ui.wsName.addEventListener('input', () => { beginRun('ws'); S.doc.title = ui.wsName.textContent.replace(/\n/g, ' '); noteInput('ws'); updateDocTitle() })
   ui.wsName.addEventListener('keydown', (e) => {
@@ -124,9 +129,9 @@ function endDocRename() {
 const sideNarrow = () => innerWidth <= 900
 function syncSideToggleLabel() {
   if (!ui.sideToggle) return
-  const label = sideNarrow() ? tt('Back to notes') : shortcutLabel(tt('Sidebar (Ctrl+\\)'))
-  ui.sideToggle.title = label
-  ui.sideToggle.setAttribute('aria-label', label)
+  const narrow = sideNarrow()
+  ui.sideToggle.title = narrow ? tt('Back to notes') : shortcutLabel(tt('Sidebar (Ctrl+\\)'))
+  ui.sideToggle.setAttribute('aria-label', narrow ? tt('Back to notes') : tt('Sidebar'))
 }
 function popNoteHistory() {
   NAV.poppingToSide = true
@@ -215,6 +220,29 @@ function sideRzInit() {
   if (w) setSideW(Math.round(Math.max(SIDE_MIN, Math.min(SIDE_MAX, w))))
   ui.sidebar.append(h('div', { class: 'side-rz', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': tt('Sidebar width'),
     title: tt('Drag to resize\nClick to collapse'), onpointerdown: sideRzDown }))
+}
+/** Header fit: when the sidebar is too narrow for all icon buttons, Library/Recent/Favorites collapse into the ⋯ menu; Search always stays visible. */
+function sideHeadFit() {
+  const head = ui.sidebar.querySelector('.side-header')
+  if (!head || !ui.sidebar.clientWidth) return
+  const cs = getComputedStyle(head)
+  const btnW = head.querySelector('.side-hsearch').offsetWidth || 30
+  const gap = parseFloat(cs.columnGap) || 4
+  const need = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + 5 * btnW + 4 * gap
+  const fits = head.clientWidth >= need
+  for (const s of ['.side-lib', '.side-recent', '.side-fav']) head.querySelector(s).hidden = !fits
+  head.querySelector('.side-hmore').hidden = fits
+}
+function sideHeadFitInit() {
+  sideHeadFit()
+  if (typeof ResizeObserver === 'function') new ResizeObserver(sideHeadFit).observe(ui.sidebar)
+}
+function openSideHeadMore(btn) {
+  openMenu(btn.getBoundingClientRect(), [
+    { label: tt('Library'), icon: 'library', action: () => openLibrary() },
+    { label: tt('Recent'), icon: 'history', action: () => openLibrary('recent') },
+    { label: tt('Favorites'), icon: 'star', action: () => openLibrary('fav') },
+  ], { keyboard: true })
 }
 function sideRzDown(e) {
   if (e.button !== 0) return

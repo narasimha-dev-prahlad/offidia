@@ -101,22 +101,13 @@ const errs = []
   t = await tree()
   ok(!t.some((n) => n.view) && t.find((n) => n.id === 'p-books').on, 'fold hides views and marks the database row again')
 
-  // Favorites are the same: expanding a database shows views
+  // Favorites live in Library now (flat list, no view rows there)
   await page.click('.fav-btn')
-  await page.click('.side-top .tnode[data-fav][data-id="p-books"] .tw')
-  const fv = await ev(() => [...document.querySelectorAll('.side-top .tview')].map((n) => [n.dataset.view, n.classList.contains('on')]))
-  ok(fv.map((x) => x[0]).join() === 'v-table,v-board,v-cal' && fv.filter((x) => x[1]).length === 1, 'favorites expand a database into its views', JSON.stringify(fv))
-  ok(await ev(() => !document.querySelector('.side-top .tnode[data-fav][data-id="p-books"]').classList.contains('on')), 'favorite database row not marked while its views show')
-  await page.click('.side-top .tview[data-view="v-table"]')
-  ok(await onTab() === 'v-table', 'favorite view row switches the tab')
-  ok(await ev(() => [...document.querySelectorAll('.tview.on')].every((n) => n.dataset.view === 'v-table')), 'every marked view row is the current view')
-
-  // In view mode too, a view row can switch tabs
-  await ev(() => offidia.setMode('view'))
-  await page.waitForFunction(() => offidia.status().mode === 'view')
-  await page.click('.side-top .tview[data-view="v-board"]')
-  ok(await onTab() === 'v-board', 'view mode: view row switches the tab')
-  await ev(() => offidia.setMode('edit'))
+  await page.click('.side-header .side-fav')
+  await page.waitForSelector('.modal.lib')
+  ok(await ev(() => document.querySelector('.lib-tabs [aria-selected="true"]').dataset.sec === 'fav' && !!document.querySelector('.lib-row[data-id="p-books"]')), 'favorite database listed in Library Favorites')
+  await page.keyboard.press('Escape')
+  await page.waitForSelector('.modal.lib', { state: 'detached' })
 
   ok(errs.length === 0, 'no page errors', errs.join(' | '))
   console.log(H.fails() ? `FAILS ${H.fails()}` : 'ALL OK')

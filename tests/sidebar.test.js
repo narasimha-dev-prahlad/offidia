@@ -74,23 +74,10 @@ const errs = []
   await page.click('.menu .item:has-text("Add to favorites")')
   await ev(() => location.hash = '#p/p-books'); await page.waitForTimeout(100)
   await page.click('.fav-btn')
-  let favs = await ev(() => [...document.querySelectorAll('.side-top .tnode[data-fav]')].map((n) => n.dataset.id).join())
-  ok(favs === 'p-start,p-demo,p-books', 'fav section order', favs)
-  // expand child in favorites
-  await page.click('.side-top .tnode[data-fav][data-id="p-start"] .tw')
-  ok(await ev(() => !!document.querySelector('.side-top .tnode:not([data-fav])[data-id="p-demo"]')), 'fav child expanded')
-  await page.click('.side-top .tnode[data-fav][data-id="p-start"] .tw')
-  // drag reorder: books to top
-  const b1 = await page.locator('.side-top .tnode[data-fav][data-id="p-books"]').boundingBox()
-  const b0 = await page.locator('.side-top .tnode[data-fav][data-id="p-start"]').boundingBox()
-  await page.mouse.move(b1.x + 60, b1.y + 15); await page.mouse.down()
-  await page.mouse.move(b1.x + 60, b1.y + 5, { steps: 3 }); await page.mouse.move(b0.x + 60, b0.y + 4, { steps: 5 }); await page.mouse.up()
-  favs = await ev(() => [...document.querySelectorAll('.side-top .tnode[data-fav]')].map((n) => n.dataset.id).join())
-  ok(favs === 'p-books,p-start,p-demo', 'fav drag reorder', favs)
-  ok(await cur() === 'p-books', 'drag did not navigate')
-  await page.keyboard.press('Control+z')
-  favs = await ev(() => [...document.querySelectorAll('.side-top .tnode[data-fav]')].map((n) => n.dataset.id).join())
-  ok(favs === 'p-start,p-demo,p-books', 'undo reorder', favs)
+  const favOrder = async () => (await doc()).pages.filter((p) => p.fav).sort((a, b) => a.fav - b.fav).map((p) => p.id).join()
+  let favs = await favOrder()
+  ok(favs === 'p-start,p-demo,p-books', 'fav order', favs)
+  ok(!(await ev(() => document.querySelector('.side-sec[data-sec="fav"]'))), 'no Favorites sidebar section')
   // serialize roundtrip keeps fav
   const html = await ev(() => offidia.serialize())
   ok(/"fav":\s*1/.test(html), 'fav serialized')
@@ -150,7 +137,7 @@ const errs = []
   await page.click('.tree .tnode[data-id="p-demo"]', { button: 'right' })
   ok(await ev(() => [...document.querySelectorAll('.menu .item')].map((e) => e.textContent.trim()).filter((t) => /Add sub-note|Add folder|Copy link|Open in new tab/.test(t)).length === 4), 'view-mode context menu has sub-note · folder · copy link · open in new tab')
   await page.keyboard.press('Escape')
-  for (const selector of ['.tree .tnode[data-id="p-demo"]', '.side-top .tnode[data-fav]', '.side-top .tnode:not([data-fav])']) {
+  for (const selector of ['.tree .tnode[data-id="p-demo"]', '.side-top .tnode:not([data-fav])']) {
     const row = page.locator(selector).first()
     const currentPage = await cur()
     await row.hover()
