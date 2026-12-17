@@ -4,8 +4,8 @@ function backlinksOf(id) {
   const target = pageById(id)
   if (!target) return []
   const needle = `href="#p/${id}"`
-  const tplEd = tplEditIds() // Tpl page links skipped 
-  return S.doc.pages.filter((p) => p.id !== id && !tplEd.has(p.id) && (p.blocks || []).some((b) =>
+  const tplEd = tplEditIds(), arch = archivedIds() // Tpl page·archived source pages skipped
+  return S.doc.pages.filter((p) => p.id !== id && !tplEd.has(p.id) && !arch.has(p.id) && (p.blocks || []).some((b) =>
     (b.type === 'page' && b.page === id && target.parent !== p.id) ||
     blockHtmls(b).some((s) => s.includes(needle) || s.includes(`href="#p/${id}/b/`))))
 }

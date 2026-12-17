@@ -204,7 +204,7 @@ async function openNotebookModal() {
 function notebookCard(nb, close) {
   const cur = nb.docId === S.doc.docId
   const rawIcon = cur ? str(S.doc.icon) : str(nb.icon)
-  const iconEl = !cur && rawIcon.startsWith('asset:') ? emojiNode(DOC_ICON_DEFAULT) : iconNode(rawIcon || DOC_ICON_DEFAULT)
+  const iconEl = !cur && rawIcon.startsWith('asset:') ? iconNode(DOC_ICON_DEFAULT) : iconNode(rawIcon || DOC_ICON_DEFAULT)
   const meta = [tt('{n} pages', { n: nb.pageCount || 0 }), nb.modified ? new Date(nb.modified).toLocaleDateString(UI_LOCALE) : ''].filter(Boolean).join(' · ')
   const switchTo = () => { close(); if (!cur) void mongoSwitchDoc(nb.docId) }
   const card = h('div', { class: 'nb-card' + (cur ? ' sel' : ''), dataset: { docId: nb.docId }, tabindex: '0', role: 'button',

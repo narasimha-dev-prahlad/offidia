@@ -113,7 +113,7 @@ function aiDuplicate(src, subpages) {
     const c = { ...cloneJson(p), id: uid('p'), parent, created: nowIso(), ...extra }
     c.blocks = (c.blocks || []).map((b) => ({ ...b, id: uid('b') }))
     cmStripPage(c)
-    delete c.fav; delete c.updated
+    delete c.fav; delete c.updated; delete c.archived
     idMap.set(p.id, c.id)
     return c
   }

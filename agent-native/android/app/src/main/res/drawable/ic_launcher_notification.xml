@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- App icon silhouette (alpha only): spiral-notebook cover with label/strip knocked out, rings as strokes. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportHeight="24"
+    android:viewportWidth="24">
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M4.8,2.4 L17.2,2.4 a1.6,1.6 0 0 1 1.6,1.6 L18.8,20 a1.6,1.6 0 0 1 -1.6,1.6 L4.8,21.6 a1.6,1.6 0 0 1 -1.6,-1.6 L3.2,4 a1.6,1.6 0 0 1 1.6,-1.6 Z M6.6,5.2 L15,5.2 L15,7.8 L6.6,7.8 Z M4.4,19 L17.6,19 L17.6,20.1 L4.4,20.1 Z" />
+    <path
+        android:strokeWidth="1.5"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M4.2,4.9 a1.5,1.5 0 1 0 0,2.2 M4.2,8.9 a1.5,1.5 0 1 0 0,2.2 M4.2,12.9 a1.5,1.5 0 1 0 0,2.2 M4.2,16.9 a1.5,1.5 0 1 0 0,2.2" />
+</vector>

@@ -46,7 +46,7 @@ function clonePageTree(pages, rootId, rootAs = null) {
     c.id = pmap.get(p.id)
     c.parent = pmap.get(p.parent) || null
     c.created = now
-    for (const k of ['updated', 'fav', 'tplEdit', 'locked']) delete c[k] // Lock state is not carried over: so pages created from a template·edit pages are not created locked
+    for (const k of ['updated', 'fav', 'tplEdit', 'locked', 'archived']) delete c[k] // Lock·archive state is not carried over: so pages created from a template·edit pages are not created locked·archived
     if (isObj(c.db) && pmap.has(c.db.defaultTemplate)) c.db.defaultTemplate = pmap.get(c.db.defaultTemplate)
     if (isObj(c.db) && Array.isArray(c.db.views)) for (const v of c.db.views) if (isObj(v) && Array.isArray(v.subOpen)) v.subOpen = v.subOpen.map(ref) // Subitem expanded state also maps to the copy's rows (subitems·deps settings still match as-is, being property ids)
     // Relations: DBs cloned together link copy-to-copy; to a DB outside the bundle the link stays one-way (the outside pair property does not know the copy)

@@ -16,15 +16,31 @@ function addPage(parentId, { link = false, afterBlock = null, folder = false } =
 async function deletePage(id) {
   const p = pageById(id)
   if (!p) return
+  const name = p.title || tt('Untitled')
   if (pageLocked(p)) { // Ask once for a locked page
-    const name = p.title || tt('Untitled')
     const ok = await modal({ title: tt('Delete locked note'),
       body: p.db ? tt('“{name}” is a locked database. Move it to the trash? If you restore it from the trash, it will still be locked.', { name })
         : tt('“{name}” is a locked note. Move it to the trash? If you restore it from the trash, it will still be locked.', { name }),
       actions: [{ label: tt('Cancel') }, { label: tt('Move to trash'), value: true, danger: true }] })
     if (!ok) return
+  } else { // Every other note asks too: this menu action is Move to trash, never a permanent delete
+    const n = pageDescendants(id).length
+    const ok = await modal({ title: tt('Move “{name}” to trash?', { name }),
+      body: n ? tt('“{name}” and {n} more will move to the trash. You can restore them from the trash.', { name, n })
+        : tt('“{name}” will move to the trash. You can restore it from the trash.', { name }),
+      actions: [{ label: tt('Cancel') }, { label: tt('Move to trash'), value: true, danger: true }] })
+    if (!ok) return
   }
-  trashPage(id) // To the trash. No prompt (restore via the notification's "Undo" or the trash)
+  trashPage(id) // To the trash (restore via the notification's "Undo" or the trash)
+}
+/** Archive or unarchive one page. Archiving hides the page and its subtree from tree·search·favorites·recent·reminders; the note stays in the document, listed under Archived. */
+function setArchived(id, on) {
+  const p = pageById(id)
+  if (!p) return
+  commit(() => { if (on) p.archived = true; else delete p.archived; p.updated = nowIso() })
+  if (on && (S.pageId === id || pageDescendants(id).some((d) => d.id === S.pageId))) { const arch = archivedIds(); go(p.parent && pageById(p.parent) && !arch.has(p.parent) ? p.parent : (S.doc.pages.find((q) => !arch.has(q.id)) || {}).id || S.doc.home, { replace: true }) }
+  if (on) toastAction(tt('Archived “{title}”', { title: p.title || tt('Untitled') }), tt('Undo'), () => setArchived(id, false))
+  else toast(tt('Unarchived “{title}”', { title: p.title || tt('Untitled') }))
 }
 function movePage(id, dir) {
   const pages = S.doc.pages, p = pageById(id)
@@ -40,6 +56,7 @@ function duplicatePage(id) {
     c.blocks = (c.blocks || []).map((b) => ({ ...b, id: uid('b') }))
     cmStripPage(c)
     delete c.fav // A copy is not a favorite
+    delete c.archived // A copy starts live, never archived away
     idMap.set(p.id, c.id)
     return c
   }

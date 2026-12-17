@@ -1,7 +1,7 @@
 // ---- Favorites ------------------------------------------------------------------
 // Stored in document by page "fav" field (positive = order within favorites). Absent means not a favorite.
 const isFav = (p) => !!p && Number(p.fav) > 0
-const favPages = () => { const tplEd = tplEditIds(); return S.doc.pages.filter((p) => isFav(p) && !tplEd.has(p.id)).sort((a, b) => a.fav - b.fav) }
+const favPages = () => { const tplEd = tplEditIds(), arch = archivedIds(); return S.doc.pages.filter((p) => isFav(p) && !tplEd.has(p.id) && !arch.has(p.id)).sort((a, b) => a.fav - b.fav) }
 function toggleFav(id) {
   const p = pageById(id)
   if (!p) return

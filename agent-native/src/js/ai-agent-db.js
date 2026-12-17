@@ -1020,7 +1020,7 @@ aiAddTools([
         apply() {
           let nid = null
           aiCommit(() => {
-            if (act === 'duplicate') { const c = { ...cloneJson(t), id: uid('p'), title: tt('{name} (copy)', { name: t.title || tt('Untitled template') }), created: nowIso(), updated: nowIso() }; c.blocks = cloneRowBlocks(c.blocks); insertRowPage(dbp.id, c, t.id); nid = c.id }
+            if (act === 'duplicate') { const c = { ...cloneJson(t), id: uid('p'), title: tt('{name} (copy)', { name: t.title || tt('Untitled template') }), created: nowIso(), updated: nowIso() }; c.blocks = cloneRowBlocks(c.blocks); delete c.archived; insertRowPage(dbp.id, c, t.id); nid = c.id }
             else if (act === 'delete') { const doomed = new Set([t.id, ...pageDescendants(t.id).map((q) => q.id)]); purgeRelations(doomed); S.doc.pages = S.doc.pages.filter((q) => !doomed.has(q.id)); if (dbp.db.defaultTemplate === t.id) delete dbp.db.defaultTemplate }
             else if (act === 'set_default') dbp.db.defaultTemplate = t.id
             else delete dbp.db.defaultTemplate

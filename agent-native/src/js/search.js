@@ -19,8 +19,8 @@ function openSearch() {
   const input = h('input', { spellcheck: 'false' })
   const results = h('div', { class: 'results' })
   const bar = h('div', { class: 'sf' })
-  const tplEd = tplEditIds()
-  const index = S.doc.pages.filter((p) => !p.tpl && !tplEd.has(p.id)).map((p) => ({ p, title: (p.title || '').toLowerCase(), blocks: null })) // Row templates are not searched
+  const tplEd = tplEditIds(), arch = archivedIds()
+  const index = S.doc.pages.filter((p) => !p.tpl && !tplEd.has(p.id) && !arch.has(p.id)).map((p) => ({ p, title: (p.title || '').toLowerCase(), blocks: null })) // Row templates·archived pages are not searched
   // Comments are searched too: a block comment goes to that block, a page discussion to the page
   const commentsOf = (p) => (Array.isArray(p.comments) ? p.comments.map((t) => ({ id: t.block && blockById(t.block, p) ? t.block : null, text: cmSearchText({ comments: [t] }).trim() })).map((c) => ({ id: c.id, text: c.text && '💬 ' + c.text })) : [])
   const propsOf = (p) => (isRowPage(p) ? [{ id: null, text: rowSearchText(p).trim() }] : []) // A row's property values (including relation, file, and formula results)

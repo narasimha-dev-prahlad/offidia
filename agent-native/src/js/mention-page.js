@@ -45,8 +45,8 @@ function updateLinkMenu(composingNow = false) {
 function linkItems(q, ctx) {
   const ql = q.trim().toLowerCase()
   const score = (p) => { const t = (p.title || tt('Untitled')).toLowerCase(); return !ql ? 0 : t === ql ? 3 : t.startsWith(ql) ? 2 : t.includes(ql) ? 1 : -1 }
-  const tplEd = tplEditIds()
-  const found = S.doc.pages.filter((p) => !p.tpl && !tplEd.has(p.id)).map((p) => [p, score(p)]).filter(([, s]) => s >= 0)
+  const tplEd = tplEditIds(), arch = archivedIds()
+  const found = S.doc.pages.filter((p) => !p.tpl && !tplEd.has(p.id) && !arch.has(p.id)).map((p) => [p, score(p)]).filter(([, s]) => s >= 0)
     .sort((a, b) => b[1] - a[1] || str(b[0].updated || b[0].created).localeCompare(str(a[0].updated || a[0].created)))
     .slice(0, 8)
   const out = [{ section: ctx.block ? tt('Link to note block') : tt('Link to note') },

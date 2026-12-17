@@ -230,6 +230,7 @@ I18N.en = {
   // sidebar-sections.js
   'Favorites': 'Favorites',
   'Recent': 'Recent',
+  'Archived': 'Archived',
   'plural::Note': 'Note',
   'Expand': 'Expand',
   'Collapse': 'Collapse',
@@ -318,6 +319,11 @@ I18N.en = {
   '“{name}” is a locked database. Move it to the trash? If you restore it from the trash, it will still be locked.': '“{name}” is a locked database. Move it to the trash? If you restore it from the trash, it will still be locked.',
   '“{name}” is a locked note. Move it to the trash? If you restore it from the trash, it will still be locked.': '“{name}” is a locked note. Move it to the trash? If you restore it from the trash, it will still be locked.',
   'Move to trash': 'Move to trash',
+  'Move “{name}” to trash?': 'Move “{name}” to trash?',
+  '“{name}” and {n} more will move to the trash. You can restore them from the trash.': '“{name}” and {n} more will move to the trash. You can restore them from the trash.',
+  '“{name}” will move to the trash. You can restore it from the trash.': '“{name}” will move to the trash. You can restore it from the trash.',
+  'Archived “{title}”': 'Archived “{title}”',
+  'Unarchived “{title}”': 'Unarchived “{title}”',
   '{name} (copy)': '{name} (copy)',
 
   // trash-template-history-common.js
@@ -1116,6 +1122,8 @@ I18N.en = {
   'Deleted :{name}:': 'Deleted :{name}:',
 
   // ui-page-menu.js
+  'Archive': 'Archive',
+  'Unarchive': 'Unarchive',
   'Set as start note': 'Set as start note',
   'Under another note': 'Under another note',
   'Copy link': 'Copy link',
@@ -2336,6 +2344,7 @@ I18N.en = {
   'Showing {shown} of {n}. Search to narrow it down.': 'Showing {shown} of {n}. Search to narrow it down.',
   'No favorites yet': 'No favorites yet',
   'No recently viewed notes': 'No recently viewed notes',
+  'No archived notes': 'No archived notes',
   'No notes': 'No notes',
 
   // ui-more-menu.js

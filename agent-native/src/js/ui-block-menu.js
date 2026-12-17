@@ -151,8 +151,8 @@ function openMoveTo(rect) {
   }
   const paint = () => Array.from(listEl.children).forEach((el, i) => el.classList.toggle('active', i === active))
   const fill = () => {
-    const q = input.value.trim().toLowerCase()
-    found = S.doc.pages.filter((p) => p.id !== S.pageId && !p.db && !p.tpl && !pageLocked(p) && (!q || (p.title || tt('Untitled')).toLowerCase().includes(q)))
+    const q = input.value.trim().toLowerCase(), arch = archivedIds()
+    found = S.doc.pages.filter((p) => p.id !== S.pageId && !p.db && !p.tpl && !arch.has(p.id) && !pageLocked(p) && (!q || (p.title || tt('Untitled')).toLowerCase().includes(q)))
       .sort((a, b) => str(b.updated || b.created).localeCompare(str(a.updated || a.created))).slice(0, 30)
     active = 0
     listEl.replaceChildren(...found.map((p, i) => h('div', { class: 'oi', onmousedown: (e) => e.preventDefault(), onclick: () => pick(p), onmousemove: () => { if (active !== i) { active = i; paint() } } },

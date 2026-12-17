@@ -32,7 +32,8 @@ function exportSet(scope) {
   const cur = curPage()
   const noTpl = (list) => list.filter((p) => !p.tpl || p === cur) // Row templates are not exported (only when the current page is a template)
   const tplEd = tplEditIds() // Template-editing pages are excluded from a full export (only when that page is open for export)
-  return scope === 'all' ? noTpl(S.doc.pages).filter((p) => !tplEd.has(p.id) || tplEd.has(cur.id)) : scope === 'subtree' ? noTpl([cur, ...pageDescendants(cur.id)]) : [cur]
+  const arch = archivedIds() // Archived pages are out of a full export (the open page itself still exports: page·subtree scopes below)
+  return scope === 'all' ? noTpl(S.doc.pages).filter((p) => (!tplEd.has(p.id) || tplEd.has(cur.id)) && (!arch.has(p.id) || p === cur)) : scope === 'subtree' ? noTpl([cur, ...pageDescendants(cur.id).filter((q) => !arch.has(q.id))]) : [cur]
 }
 /** Mentions in text -> exportable links: a normal link when link(id) gives a URL, else title text only */
 function exportRelink(html, link) {

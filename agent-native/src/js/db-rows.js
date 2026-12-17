@@ -68,6 +68,7 @@ function dupRowTree(rowId) {
     const c = { ...JSON.parse(JSON.stringify(p)), id: idMap.get(p.id), created: now, updated: now }
     c.blocks = cloneRowBlocks(c.blocks)
     cmStripPage(c)
+    delete c.archived // A copy starts live, never archived away
     if (srcs.length > 1 && isObj(c.props)) for (const q of self) if (Array.isArray(c.props[q.id])) c.props[q.id] = c.props[q.id].map((id) => idMap.get(id) || id)
     return c
   })

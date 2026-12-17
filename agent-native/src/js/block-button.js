@@ -212,8 +212,9 @@ function openButtonConfig(id) {
   if (b0.editing != null) commit(() => tplFinish(curPage(), b0))
   const draft = { label: b0.label || '', icon: b0.icon || '', actions: JSON.parse(JSON.stringify(b0.actions || [])) }
   const pathName = (p) => [...ancestors(p), p].map((q) => q.title || tt('Untitled')).join(' / ')
-  const pages = S.doc.pages.filter((p) => !isRowPage(p)).map((p) => [p.id, pathName(p)])
-  const dbs = S.doc.pages.filter((p) => p.db).map((p) => [p.id, pathName(p)])
+  const arch = archivedIds()
+  const pages = S.doc.pages.filter((p) => !isRowPage(p) && !arch.has(p.id)).map((p) => [p.id, pathName(p)])
+  const dbs = S.doc.pages.filter((p) => p.db && !arch.has(p.id)).map((p) => [p.id, pathName(p)])
   const types = Object.entries(BTN_ACTIONS).filter(([t]) => t !== 'addrow' || dbs.length || draft.actions.some((a) => a.type === 'addrow')).map(([t, d]) => [t, d.label])
   const sel = (value, opts, on) => {
     const s = h('select', { onchange: () => on(s.value) }, opts.map(([v, t]) => h('option', { value: v }, t)))

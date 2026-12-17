@@ -129,7 +129,7 @@ const H = require('./lib/harness'), { ok, eq } = H
   eq('Pages section can also be hidden', await secs(), ['recent', 'fav'])
   await page.click('.side-btn.side-lib')
   await page.waitForSelector('.modal.lib')
-  eq('Library tabs in section order', await ev(() => [...document.querySelectorAll('.lib-tabs button')].map((b) => b.dataset.sec)), ['recent', 'pages', 'fav'])
+  eq('Library tabs in section order', await ev(() => [...document.querySelectorAll('.lib-tabs button')].map((b) => b.dataset.sec)), ['recent', 'pages', 'fav', 'archived'])
   await page.click('.lib-tabs [data-sec="pages"]')
   ok(await ev(() => document.querySelector('.lib-pin').textContent) === 'Add to sidebar', 'Hidden section tab: Add to sidebar button')
   await page.click('.lib-pin')
