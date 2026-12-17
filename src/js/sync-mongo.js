@@ -36,8 +36,9 @@ const MONGO_BASE = window.offidiaMobile ? 'https://offidia.advancequiz.cloud' : 
 function mongoFailText() { return MONGO.failMsg || tt('Mongo server unreachable · temporary browser storage only') }
 /** Server-down at boot must say so plainly (banner + status), never fall back to file/WebDAV connect prompts on a Mongo origin. */
 function mongoDownBanner() {
-  if (!ui.banner || !MONGO.down || MONGO.failMsg || ui.banner.dataset.kind === 'mongo-down') return
-  showBanner('mongo-down', [h('span', null, svgIcon('triangle-alert')), h('span', { class: 'grow' }, tt('Not connected to MongoDB — you are offline. Showing the local copy; notebooks on the server are unavailable until the connection returns.'))])
+  if (!ui.banner || ui.banner.dataset.kind === 'mongo-down') return
+  if (!MONGO.down && !MONGO.failMsg) return // failMsg alone (401 sign-in needed) still shows, with its own text
+  showBanner('mongo-down', [h('span', null, svgIcon('triangle-alert')), h('span', { class: 'grow' }, MONGO.failMsg || tt('Not connected to MongoDB — you are offline. Showing the local copy; notebooks on the server are unavailable until the connection returns.'))])
 }
 function mongoUpBannerClear() { if (ui.banner && ui.banner.dataset.kind === 'mongo-down') hideBanner() }
 function mongoErr(status, message) {
@@ -75,7 +76,7 @@ const mongoApi = (path, opt) => mongoFetch(path, opt)
 async function mongoProbe(attempt = 0) {
   if (!MONGO_BASE && !/^https?:$/.test(location.protocol)) return false
   try {
-    const h = await mongoFetch('/api/health', {}, MONGO_BASE ? 6000 : 1200)
+    const h = await mongoFetch('/api/health', {}, 8000) // Render free tier cold start can take 30s+; boot paint is render-first so a long probe only delays the banner, not first paint
     if (!h || !h.ok) throw new Error('MongoDB server unhealthy')
     MONGO.on = true; MONGO.down = false; MONGO.failMsg = ''
     mongoUpBannerClear()
@@ -83,7 +84,7 @@ async function mongoProbe(attempt = 0) {
     AUTH.mode = h.mode || (h.auth ? 'firebase' : 'loopback')
     return true
   } catch {
-    if (attempt < 1) { await new Promise((r) => setTimeout(r, 1000)); return mongoProbe(attempt + 1) } // Cold tunnel · waking radio can eat the first probe; one retry before giving up
+    if (attempt < 2) { await new Promise((r) => setTimeout(r, 1500 * (attempt + 1))); return mongoProbe(attempt + 1) } // Cold tunnel / waking radio / Render spin-down can eat early probes; retry before giving up
     MONGO.down = true; MONGO.auth = true; mongoArmRetry(); mongoDownBanner(); return false
   }
 }
@@ -95,6 +96,7 @@ function mongoArmRetry() {
   const retry = () => { if (!MONGO.on && !MONGO.switching && !dirty()) void mongoRetryBoot() }
   addEventListener('online', retry)
   document.addEventListener('visibilitychange', () => { if (!document.hidden) retry() })
+  setInterval(retry, 20000) // Render free spin-up outlasts a single boot probe; keep retrying while down until the instance wakes
 }
 
 const mongoPageHash = (p) => JSON.stringify(p)
@@ -440,6 +442,9 @@ async function mongoBootDoc(embedded, retried403 = false) {
     if (AUTH.mode === 'firebase' && err && err.status === 403 && !retried403) {
       await authGateIfNeeded() // Blocked-account gate; web redirect reloads the page, native resolves after an allowed sign-in
       return mongoBootDoc(embedded, true)
+    }
+    if (err && err.status === 401) { // Server reachable, signed out (soft gate): not "offline" — prompt sign-in instead of the mongo-down text
+      MONGO.failMsg = tt('Sign in with Google to continue'); MONGO.down = false; MONGO.auth = true; mongoDownBanner(); return null
     }
     MONGO.failMsg = err && err.status === 403 ? tt('This Google account is not allowed') : ''
     MONGO.down = true; MONGO.on = false; MONGO.auth = true; mongoDownBanner()
