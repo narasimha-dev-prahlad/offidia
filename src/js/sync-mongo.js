@@ -31,7 +31,7 @@ const MONGO = {
 }
 const LAST_DOC_KEY = 'offidia:last-doc' // The notebook last opened in this browser (excluded from prefs-sync)
 const DEFAULT_DOC_KEY = 'offidia:default-doc' // The notebook that opens on a normal start (synced in global prefs, set from the Notebooks popup star)
-const MONGO_BASE = window.offidiaMobile ? 'https://offidia.advancequiz.cloud' : '' // App origin is not the server origin; desktop stays same-origin
+const MONGO_BASE = window.offidiaMobile ? 'https://offidia.onrender.com' : '' // App origin is not the server origin; desktop stays same-origin. Render is the app's server now (was advancequiz tunnel to local server).
 
 function mongoFailText() { return MONGO.failMsg || tt('Mongo server unreachable · temporary browser storage only') }
 /** Server-down at boot must say so plainly (banner + status), never fall back to file/WebDAV connect prompts on a Mongo origin. */
