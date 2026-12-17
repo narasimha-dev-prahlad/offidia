@@ -10,7 +10,7 @@ const H = require('./lib/harness'), { ok } = H
   const P = (id, title, parent) => ({ id, title, icon: '', parent, blocks: [{ id: id + '-b1', type: 'p', html: title + ' body' }] })
 
   await page.evaluate((pages) => window.offidia.loadDoc({ format: 'offidia/notes', version: 1, title: 'T', home: 'p1', pages }),
-    [P('p1', 'Parent', null), P('v1', 'ViewTarget', 'p1'), P('t1', 'CancelTarget', 'p1'), P('t2', 'TrashTarget', 'p1'), P('a1', 'ArchiveTarget', 'p1'), P('ac', 'ArchiveChild', 'a1')])
+    [P('p1', 'Parent', null), P('v1', 'ViewTarget', 'p1'), P('t1', 'CancelTarget', 'p1'), P('t2', 'TrashTarget', 'p1'), P('a1', 'ArchiveTarget', 'p1'), P('ac', 'ArchiveChild', 'a1'), { id: 'td1', title: 'TodoTarget', icon: '', parent: 'p1', blocks: [{ id: 'td1-b1', type: 'todo', html: 'Buy milk' }] }])
   await expand('v1')
   await page.evaluate(() => window.offidia.setMode('view')); await page.waitForTimeout(120)
 
@@ -66,6 +66,39 @@ const H = require('./lib/harness'), { ok } = H
   await page.locator('.menu .item', { hasText: 'Unarchive' }).click(); await page.waitForTimeout(300)
   d = await doc()
   ok(!d.pages.find((p) => p.id === 'a1')?.archived && (await page.$('.tree .tnode[data-id="a1"]')), 'unarchive: flag cleared, back in tree')
+
+  // 8. Topbar ⋯ menu (openMoreMenu) on the open page: Archive + Move to trash, view and edit mode, note and to-do page.
+  const topMenu = async (id) => { await page.evaluate((pid) => { location.hash = '#p/' + pid }, id); await page.waitForTimeout(300); await page.locator('.topbar button[title="More"]').click(); await page.waitForTimeout(200) }
+  await page.evaluate(() => window.offidia.setMode('view')); await page.waitForTimeout(120)
+  await topMenu('td1') // to-do page, view mode
+  let tm = await menuTexts()
+  ok(tm.some((t) => t.includes('Archive')) && tm.some((t) => t.includes('Move to trash')) && !tm.some((t) => t === 'Delete' || t.endsWith('Delete')), 'topbar view menu (to-do page): Archive + Move to trash, no Delete', tm)
+  await page.locator('.menu .item', { hasText: 'Archive' }).click(); await page.waitForTimeout(300)
+  d = await doc()
+  ok(d.pages.find((p) => p.id === 'td1')?.archived === true && (await page.evaluate(() => location.hash)) !== '#p/td1' && (await page.evaluate(() => window.offidia.status().mode)) === 'edit', 'topbar view Archive: enters edit, flag set, navigates away')
+
+  await topMenu('t1') // edit mode now
+  await page.locator('.menu .item', { hasText: 'Move to trash' }).click(); await page.waitForTimeout(250)
+  ok(await page.$('.modal-back'), 'topbar trash: confirm modal shown')
+  await page.locator('.modal .acts button', { hasText: 'Cancel' }).click(); await page.waitForTimeout(150)
+  d = await doc()
+  ok(d.pages.some((p) => p.id === 't1') && !(d.trash || []).some((t) => t.root === 't1'), 'topbar trash cancel: note still live')
+
+  await topMenu('p1') // home page: Archive hidden, trash present
+  tm = await menuTexts()
+  ok(!tm.some((t) => t.includes('Archive')) && tm.some((t) => t.includes('Move to trash')), 'topbar home menu: Archive hidden, Move to trash present', tm)
+  await page.keyboard.press('Escape'); await page.waitForTimeout(100)
+
+  await openMenu('a1'); await page.locator('.menu .item', { hasText: 'Archive' }).click(); await page.waitForTimeout(300) // re-archive a1 subtree via row menu (edit mode)
+  await topMenu('ac') // descendant opened by link: effectively archived, not flagged
+  tm = await menuTexts()
+  ok(!tm.some((t) => t.includes('Archive')) && tm.some((t) => t.includes('Move to trash')), 'topbar archived-descendant menu: Archive hidden, Move to trash present', tm)
+  await page.keyboard.press('Escape'); await page.waitForTimeout(100)
+
+  await topMenu('t2') // trashed-page view: own menu, no Archive/Move to trash
+  tm = await menuTexts()
+  ok(tm.some((t) => t.includes('Restore')) && !tm.some((t) => t.includes('Archive')) && !tm.some((t) => t.includes('Move to trash')), 'topbar trash-view menu: Restore only, no Archive/trash item', tm)
+  await page.keyboard.press('Escape'); await page.waitForTimeout(100)
 
   ok(!errs.length, 'no page errors', errs)
   await H.closeAll()

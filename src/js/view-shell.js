@@ -27,10 +27,10 @@ function buildShell() {
         onclick: (e) => openSideNewMenu(e.currentTarget) }, svgIcon('square-pen')),
       h('button', { class: 'tb-btn side-hsearch', type: 'button', title: shortcutLabel(tt('Search (Ctrl+P)')), 'aria-label': tt('Search'),
         onclick: openSearch }, svgIcon('search')),
+      (ui.sideAiBtn = h('button', { class: 'tb-btn side-ai', type: 'button', title: tt('Assistant'), 'aria-label': tt('Assistant'), 'aria-pressed': 'false',
+        onclick: () => { aiChatToggle(); aiChatSync() } }, svgIcon('sparkles'))),
       h('button', { class: 'tb-btn side-lib', type: 'button', title: tt('Library'), 'aria-label': tt('Library'),
         onclick: () => openLibrary() }, svgIcon('library')),
-      h('button', { class: 'tb-btn side-recent', type: 'button', title: tt('Recent'), 'aria-label': tt('Recent'),
-        onclick: () => openLibrary('recent') }, svgIcon('history')),
       h('button', { class: 'tb-btn side-fav', type: 'button', title: tt('Favorites'), 'aria-label': tt('Favorites'),
         onclick: () => openLibrary('fav') }, svgIcon('star')),
       h('button', { class: 'tb-btn side-hmore', type: 'button', title: tt('Options'), 'aria-label': tt('Options'), 'aria-haspopup': 'menu', hidden: true,
@@ -39,7 +39,7 @@ function buildShell() {
     (ui.sideUpdBtn = h('button', { class: 'side-btn side-upd', type: 'button', hidden: true, onclick: () => void applyMobileOta() },
       h('span', { class: 'si' }, svgIcon('arrow-up')), tt('Update available'), h('span', { class: 'side-upd-ver' }))), // Mobile OTA update (app-update.js)
     h('div', { class: 'ws' }, ui.wsIcon,
-      h('div', { class: 'ws-title', onclick: () => { if (!ui.wsName.isContentEditable) openDocumentMenu(ui.wsName) } }, ui.wsName, svgIcon('chevron-down', 'ws-caret')),
+      h('div', { class: 'ws-title', onclick: () => openDocumentMenu(ui.wsName) }, ui.wsName, svgIcon('chevron-down', 'ws-caret')),
       h('div', { class: 'ws-actions' },
         h('button', { class: 'tb-btn', type: 'button', title: tt('Trash'), onclick: openTrash }, svgIcon('trash-2')),
         h('button', { class: 'tb-btn', type: 'button', title: tt('Import'), onclick: openImportDialog }, svgIcon('download')))))
@@ -62,7 +62,7 @@ function buildShell() {
       ui.status,
       ui.favBtn,
       ui.remindBtn,
-      (ui.aiBtn = h('button', { class: 'tb-btn ai-top-btn', type: 'button', title: tt('Assistant'), 'aria-label': tt('Assistant'), 'aria-pressed': 'false', onclick: () => { aiChatToggle(); ui.aiBtn.setAttribute('aria-pressed', String(!!AC.open)) } }, svgIcon('sparkles'))),
+      (ui.aiBtn = h('button', { class: 'tb-btn ai-top-btn', type: 'button', title: tt('Assistant'), 'aria-label': tt('Assistant'), 'aria-pressed': 'false', onclick: () => { aiChatToggle(); aiChatSync() } }, svgIcon('sparkles'))),
       h('button', { class: 'tb-btn', title: tt('More'), onclick: (e) => openMoreMenu(e.currentTarget) }, svgIcon('ellipsis')),
       ui.discardBtn,
       ui.modeBtn),
@@ -76,16 +76,12 @@ function buildShell() {
   sidePeekInit()
   sideHeadFitInit()
 
-  ui.wsName.addEventListener('input', () => { beginRun('ws'); S.doc.title = ui.wsName.textContent.replace(/\n/g, ' '); noteInput('ws'); updateDocTitle() })
   ui.wsName.addEventListener('keydown', (e) => {
     if (e.isComposing || e.defaultPrevented) return
-    if (ui.wsName.isContentEditable) {
-      if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); ui.wsName.blur() }
-    } else if ((e.key === 'Enter' || e.key === ' ') && ui.wsName.getAttribute('aria-expanded') !== 'true') {
+    if ((e.key === 'Enter' || e.key === ' ') && ui.wsName.getAttribute('aria-expanded') !== 'true') {
       e.preventDefault(); openDocumentMenu(ui.wsName)
     }
   })
-  ui.wsName.addEventListener('blur', () => { if (ui.wsName.isContentEditable) endDocRename() })
 }
 function openSideNewMenu(anchor) {
   const create = async (action) => {
@@ -105,25 +101,18 @@ function openSideNewMenu(anchor) {
 async function beginDocRename() {
   if (S.mode !== 'edit') await enterEdit()
   if (S.mode !== 'edit') return
-  setSideHidden(false)
-  const name = ui.wsName
-  name.textContent = S.doc.title
-  name.contentEditable = 'plaintext-only'
-  name.removeAttribute('role')
-  name.removeAttribute('aria-haspopup')
-  name.removeAttribute('aria-expanded')
-  name.focus()
-  const selection = getSelection()
-  selection.selectAllChildren(name)
-}
-function endDocRename() {
-  const name = ui.wsName
-  if (name.isContentEditable) endRun()
-  name.contentEditable = 'false'
-  name.setAttribute('role', 'button')
-  name.setAttribute('aria-haspopup', 'menu')
-  if (!name.hasAttribute('aria-expanded')) name.setAttribute('aria-expanded', 'false')
-  name.textContent = S.doc.title || tt('Untitled')
+  const input = h('input', { type: 'text', value: S.doc.title, spellcheck: 'false', 'aria-label': tt('New name') })
+  let modalEl = null
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); modalEl?.querySelector('.acts .primary')?.click() } })
+  const ok = await modal({ title: tt('Rename'), body: h('div', { class: 'x-form' }, input),
+    actions: [{ label: tt('Cancel') }, { label: tt('Save'), value: true, primary: true }],
+    onOpen: ({ el }) => { modalEl = el; input.focus(); input.select() } })
+  if (!ok) return
+  const title = input.value.trim()
+  if (!title || title === S.doc.title) return
+  commit(() => { S.doc.title = title })
+  await flush()
+  if (!dirty()) toast(tt('Saved'), 3000)
 }
 /** On narrow windows (≤900px) master-detail runs: the sidebar is the main root page and the note slides over it as a secondary page. */
 const sideNarrow = () => innerWidth <= 900
@@ -221,16 +210,17 @@ function sideRzInit() {
   ui.sidebar.append(h('div', { class: 'side-rz', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': tt('Sidebar width'),
     title: tt('Drag to resize\nClick to collapse'), onpointerdown: sideRzDown }))
 }
-/** Header fit: when the sidebar is too narrow for all icon buttons, Library/Recent/Favorites collapse into the ⋯ menu; Search always stays visible. */
+/** Header fit: when the sidebar is too narrow for the visible icon buttons, Library/Favorites collapse into the ⋯ menu; Search (and Assistant on narrow) always stay visible. */
 function sideHeadFit() {
   const head = ui.sidebar.querySelector('.side-header')
   if (!head || !ui.sidebar.clientWidth) return
   const cs = getComputedStyle(head)
   const btnW = head.querySelector('.side-hsearch').offsetWidth || 30
   const gap = parseFloat(cs.columnGap) || 4
-  const need = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + 5 * btnW + 4 * gap
+  const n = [...head.querySelectorAll('.tb-btn')].filter((b) => !b.classList.contains('side-hmore') && (getComputedStyle(b).display !== 'none' || b.hidden)).length
+  const need = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + n * btnW + Math.max(0, n - 1) * gap
   const fits = head.clientWidth >= need
-  for (const s of ['.side-lib', '.side-recent', '.side-fav']) head.querySelector(s).hidden = !fits
+  for (const s of ['.side-lib', '.side-fav']) head.querySelector(s).hidden = !fits
   head.querySelector('.side-hmore').hidden = fits
 }
 function sideHeadFitInit() {
@@ -240,7 +230,6 @@ function sideHeadFitInit() {
 function openSideHeadMore(btn) {
   openMenu(btn.getBoundingClientRect(), [
     { label: tt('Library'), icon: 'library', action: () => openLibrary() },
-    { label: tt('Recent'), icon: 'history', action: () => openLibrary('recent') },
     { label: tt('Favorites'), icon: 'star', action: () => openLibrary('fav') },
   ], { keyboard: true })
 }
@@ -423,8 +412,7 @@ function renderAll() {
   syncPeek() // Sync state for rows opened in side/center windows
   if (!curPage()) S.pageId = S.doc.home
   document.body.classList.toggle('editing', S.mode === 'edit')
-  if (S.mode !== 'edit' || !ui.wsName.isContentEditable) endDocRename()
-  else ui.wsName.textContent = S.doc.title
+  ui.wsName.textContent = S.doc.title || tt('Untitled')
   renderWsIcon()
   ui.modeBtn.textContent = S.mode === 'edit' ? tt('Done') : tt('✏️ Edit')
   ui.modeBtn.title = S.mode === 'edit' ? tt('Switch to view mode (edits are already being saved)') : tt('Edit mode — saves to this file in real time')

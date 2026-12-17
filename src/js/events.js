@@ -33,6 +33,10 @@ function bindEvents() {
     const quick = performance.now() - tapStart.t < 300 && Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y) < 10
     tapStart = null
     if (!quick || e.target.closest?.('.gutter')) return
+    if (sideNarrow() && matchMedia('(hover: none)').matches) { // Right gutter: a tap anywhere on the block text reveals it (gutter sits in freed right padding)
+      if (e.target.closest?.('.blk') && !e.target.closest('button,a,input,select,textarea,.marker,.gutter')) onScrollerMove(e)
+      return
+    }
     if (e.clientX > ui.blocks.getBoundingClientRect().left - 4) return // Padding strip only: a tap on the text itself places the caret, never reveals the gutter over it
     onScrollerMove(e)
   })

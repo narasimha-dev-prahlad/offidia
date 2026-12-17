@@ -28,11 +28,8 @@ body.side-resizing iframe{pointer-events:none}
 .ws:hover .ws-icon.empty,.ws .ws-icon.empty:focus-visible{opacity:1}
 .ws-title{display:flex;align-items:center;gap:3px;min-width:0;padding:0 5px;border-radius:5px;cursor:pointer}
 .ws-title:hover,.ws-title:has([aria-expanded="true"]){background:var(--hover)}
-.ws-title:has([contenteditable="plaintext-only"]){flex:1;padding:0}
 .ws .ws-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-radius:5px;padding:6px 2px}
-.ws .ws-name[contenteditable="plaintext-only"]{flex:1;cursor:text;padding-inline:6px;background:var(--bg);box-shadow:inset 0 0 0 1px var(--accent);outline:none}
 .ws .ws-caret{width:14px;height:14px;flex:none;pointer-events:none;color:var(--muted)}
-.ws .ws-name[contenteditable="plaintext-only"] + .ws-caret{display:none}
 .ws-actions{display:flex;flex:none;gap:2px;margin-left:auto}
 .ws-actions>.tb-btn{display:grid;place-items:center;width:26px;height:28px;padding:0;color:var(--muted)}
 .ws-actions>.tb-btn .icn{width:16px;height:16px}

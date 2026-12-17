@@ -121,7 +121,7 @@ function pageToolItems(p, edit, anchor) {
     blToolItem(p),
     sideNarrow() && { label: isFav(p) ? tt('Remove from favorites') : tt('Add to favorites'), icon: isFav(p) ? '★' : '☆', action: () => toggleFav(p.id) }, // Narrow: topbar icon buttons live in the ⋯ menu instead (responsive-print.css hides them)
     sideNarrow() && { label: tt('Inbox'), icon: 'bell', hint: ui.remindBadge && !ui.remindBadge.hidden ? ui.remindBadge.textContent : '', action: () => openReminderList(anchor) },
-    sideNarrow() && { label: tt('Assistant'), icon: 'sparkles', action: () => { aiChatToggle(); ui.aiBtn?.setAttribute('aria-pressed', String(!!AC.open)) } },
+    sideNarrow() && { label: tt('Assistant'), icon: 'sparkles', action: () => { aiChatToggle(); aiChatSync() } },
   ].filter(Boolean)
 }
 

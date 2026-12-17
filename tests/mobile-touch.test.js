@@ -73,7 +73,7 @@ const swipe = (page, pts) => page.evaluate((points) => {
         <span class="nb-card-icon">📒</span>
         <span class="nb-card-mid"><div class="nb-card-title">${title}</div><div class="nb-card-meta">${meta}</div></span>
         ${(sel || def) ? `<span class="nb-badges">${sel ? '<span class="nb-badge">Current</span>' : ''}${def ? '<span class="nb-badge def">Default</span>' : ''}</span>` : ''}
-        <button class="nb-cbtn nb-defbtn${def ? ' on' : ''}" type="button" aria-label="Set as default notebook"></button><button class="nb-cbtn" type="button" aria-label="Rename"></button><button class="nb-cbtn danger" type="button" aria-label="Delete"></button></div>`
+        <button class="nb-cbtn nb-defbtn${def ? ' on' : ''}" type="button" aria-label="Set as default notebook"></button><button class="nb-cbtn" type="button" aria-label="Rename"></button><button class="nb-cbtn nb-more" type="button" aria-label="More"></button></div>`
       document.body.insertAdjacentHTML('beforeend', `<div class="modal-back"><div class="modal nb-modal"><h2>Notebooks</h2>
         <div class="nb-list">${card(true, 'Offidia — personal notes notebook', '30 pages · 12/15/2026', true)}${card(false, 'New document', '3 pages · 12/15/2026', true)}
         <button class="nb-new" type="button">+ New notebook…</button></div>
@@ -97,7 +97,7 @@ const swipe = (page, pts) => page.evaluate((points) => {
     ok(r.titleW >= 140, 'notebooks card: title gets the row (not starved by badge+buttons)', r.titleW)
     ok(r.metaH <= 20, 'notebooks card: meta on one line (no per-word wrap)', r.metaH)
     ok(r.badgeBelowTitle && r.badgesBelowTitle, 'notebooks card: badges move to second row')
-    ok(r.btnMinH >= 40, 'notebooks card: star/rename/delete targets >=40px', r.btnMinH)
+    ok(r.btnMinH >= 40, 'notebooks card: star/rename/more targets >=40px', r.btnMinH)
     ok(!r.overflow && r.newH >= 44, 'notebooks modal: no horizontal overflow, New notebook row >=44px', r)
     await T.browser.close()
   }
@@ -227,6 +227,43 @@ const swipe = (page, pts) => page.evaluate((points) => {
     await swipe(page, [[5, 400], [8, 600]])
     await page.waitForTimeout(300)
     ok(await page.evaluate(() => document.body.classList.contains('side-hidden') && !document.body.classList.contains('side-dragging')), 'vertical swipe from edge: scroll wins, stays on Note')
+    await T.browser.close()
+  }
+
+  // ---- Touch: tap on block text reveals the right-side gutter (narrow + hover:none), row shifts via padding-right ----
+  {
+    const T = await setup(async (ctx) => {
+      await ctx.addInitScript(() => { try { Object.defineProperty(window, 'showOpenFilePicker', { value: undefined, configurable: true }) } catch {} })
+    })
+    const { page } = T
+    await page.click('.tree .tnode')
+    await page.waitForFunction(() => document.body.classList.contains('side-hidden'), null, { timeout: 4000 })
+    await page.evaluate(() => offidia.setMode('edit'))
+    await page.waitForFunction(() => offidia.status().mode === 'edit')
+    const blk = await page.locator('.blk[data-id]').first().boundingBox()
+    await page.touchscreen.tap(blk.x + Math.min(120, blk.width / 2), blk.y + blk.height / 2)
+    await page.waitForTimeout(400)
+    const r = await page.evaluate(() => {
+      const g = document.querySelector('.gutter'), row = document.querySelector('.blk.gutter-on')
+      if (!g || !row) return { vis: false, on: !!row, side: g?.dataset.side || '' }
+      const gr = g.getBoundingClientRect(), rr = row.getBoundingClientRect()
+      return { vis: !g.hidden && getComputedStyle(g).display !== 'none', on: true, side: g.dataset.side || '', right: gr.right, rowRight: rr.right }
+    })
+    ok(r.vis && r.on && r.side === 'right', 'touch tap on block text: right gutter shown on the tapped row', r)
+    ok(r.right <= r.rowRight + 8 && r.right >= r.rowRight - 60, 'touch gutter: right edge sits at the row right edge', r)
+    // Drag the handle: must not crash (block moves or drops back; no page errors)
+    const hb = await page.locator('.g-handle').boundingBox()
+    ok(!!hb, 'touch gutter: drag handle present')
+    if (hb) await page.evaluate(({ x, y }) => {
+      const pe = (type, cx, cy, b) => new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 9, pointerType: 'touch', isPrimary: true, clientX: cx, clientY: cy, button: 0, buttons: b })
+      const h = document.querySelector('.g-handle')
+      h.dispatchEvent(pe('pointerdown', x, y, 1))
+      window.dispatchEvent(pe('pointermove', x, y + 50, 1))
+      window.dispatchEvent(pe('pointerup', x, y + 50, 0))
+    }, { x: hb.x + hb.width / 2, y: hb.y + hb.height / 2 })
+    await page.waitForTimeout(300)
+    const errs = T.errs.filter((e) => !/net::ERR_FAILED|Failed to load resource/.test(e))
+    ok(!errs.length, 'touch gutter drag: no page errors', errs)
     await T.browser.close()
   }
 

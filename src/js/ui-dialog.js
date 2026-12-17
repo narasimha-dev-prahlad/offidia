@@ -6,7 +6,7 @@ function modal({ title, body, actions = [{ label: tt('OK'), value: true, primary
   closeMenu(); hideFmt()
   return new Promise((resolve) => {
     let done = false
-    const finish = (v) => { if (done) return; done = true; back.remove(); document.removeEventListener('keydown', onKey, true); resolve(v) }
+    const finish = (v) => { if (done) return; done = true; closeMenu(); back.remove(); document.removeEventListener('keydown', onKey, true); resolve(v) }
     const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (canDismiss && !canDismiss()) return; finish(null) } }
     const btns = actions.map((a) => h('button', { class: a.primary ? 'primary' : a.danger ? 'danger' : null,
       onclick: () => finish(a.run ? a.run() : a.value === undefined ? null : a.value) }, ico(a.label)))

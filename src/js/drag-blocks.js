@@ -6,7 +6,7 @@ let BD = null
 function onHandleDown(e) {
   if (e.button !== 0 || S.mode !== 'edit' || !gutterId) return
   e.preventDefault()
-  const st = { id: gutterId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, started: false, target: null }
+  const st = { id: gutterId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, started: false, target: null, fromRight: ui.gutter.dataset.side === 'right' }
   const move = (ev) => {
     st.x = ev.clientX
     st.y = ev.clientY
@@ -112,7 +112,7 @@ function blockDropAt(st, hit, again) {
     if (!boxes.length) {
       // Dragging to an outermost block's right end or left outside makes a new column beside it (making a multi-column)
       if (boxEl === ui.blocks && !st.hasBox && over.dataset.type !== 'columns' && !indentOf(blockById(over.dataset.id))) {
-        if (st.x > q.right - 40) side = { side: over.dataset.id, rect: q, x: q.right + 2 }
+        if (!st.fromRight && st.x > q.right - 40) side = { side: over.dataset.id, rect: q, x: q.right + 2 }
         else if (sideLeftAt(st, q)) side = { side: over.dataset.id, left: true, rect: q, x: q.left - 4 }
       }
       break
@@ -125,8 +125,8 @@ function blockDropAt(st, hit, again) {
       side = { cols: over.dataset.id, before: gap.nextElementSibling.dataset.col, rect: q, x: gr.left + gr.width / 2 }
       break
     }
-    if (boxes.length < 5 && st.x > q.right - 12) { side = { cols: over.dataset.id, before: null, rect: q, x: q.right + 2 }; break }
-    boxEl = boxAtX(boxes, st.x)
+    if (boxes.length < 5 && !st.fromRight && st.x > q.right - 12) { side = { cols: over.dataset.id, before: null, rect: q, x: q.right + 2 }; break }
+    boxEl = boxAtX(boxes, st.x, st.y)
     const colBlock = blockById(boxEl.dataset.col)
     if (!colBlock) break
     rows = free(boxEl); base = indentOf(colBlock) + 1; tailOf = colBlock.id

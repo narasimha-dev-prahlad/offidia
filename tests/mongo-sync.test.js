@@ -184,7 +184,7 @@ const apiStatus = async (p, opt) => { const r = await fetch(base + p, opt); retu
   ok(await until(async () => clickCard('offidia demo')), 'switch: embedded notebook card listed')
   ok(await until(async () => (await B.doc()).docId === docId), 'switch: card click loads embedded notebook')
   eq('switch: last-doc updated after switch', await B.x(`lsGet('offidia:last-doc', '')`), docId)
-  ok(await B.x(`mongoSwitchDoc('${doc3Id}')`), 'switch: mongoSwitchDoc back to second notebook')
+  ok(await until(async () => B.x(`mongoSwitchDoc('${doc3Id}')`)), 'switch: mongoSwitchDoc back to second notebook')
   await B.page.evaluate(() => document.querySelector('.ws-title').click())
   ok(await until(async () => B.page.evaluate(() => { const el = document.querySelector('.nb-strip-main'); if (el) { el.click(); return true } return false })), 'rename: strip reopens notebook modal')
   ok(await until(async () => B.page.evaluate(() => { const card = [...document.querySelectorAll('.nb-card')].find((e) => e.textContent.includes('Second Notebook')); const b = card && card.querySelector('.nb-cbtn[aria-label="Rename"]'); if (b) { b.click(); return true } return false })), 'rename: card pencil opens rename')
@@ -253,7 +253,19 @@ const apiStatus = async (p, opt) => { const r = await fetch(base + p, opt); retu
   ok(await until(async () => B.page.evaluate(() => !document.querySelector('.modal-back'))), 'switch-fail: modal closes after retry')
   ok(await B.x(`mongoSwitchDoc('${docId}')`), 'default-cleanup: back to embedded notebook')
   await openNbModal('default-cleanup')
-  ok(await until(async () => B.page.evaluate(() => { const card = [...document.querySelectorAll('.nb-card')].find((e) => e.textContent.includes('Second Notebook')); const b = card && card.querySelector('.nb-cbtn.danger'); if (b) { b.click(); return true } return false })), 'default-cleanup: delete clicked on default notebook')
+  // Non-current notebook download: standalone HTML with that notebook's content (not the open one)
+  const [dl] = await Promise.all([
+    B.page.waitForEvent('download', { timeout: 15000 }),
+    (async () => {
+      ok(await until(async () => B.page.evaluate(() => { const card = [...document.querySelectorAll('.nb-card')].find((e) => e.textContent.includes('Second Notebook')); const b = card && card.querySelector('.nb-cbtn.nb-more'); if (b) { b.click(); return true } return false })), 'download: more clicked on second notebook')
+      ok(await until(async () => B.page.evaluate(() => { const it = [...document.querySelectorAll('.menu .item')].find((e) => /Download/.test(e.textContent)); if (it) { it.click(); return true } return false })), 'download: download clicked in menu')
+    })(),
+  ])
+  eq('download: non-current notebook file name', dl.suggestedFilename(), 'Second Notebook.html')
+  const dlText = fs.readFileSync(await dl.path(), 'utf8')
+  ok(dlText.includes('SECOND-MARK'), 'download: file holds the second notebook content')
+  ok(await until(async () => B.page.evaluate(() => { const card = [...document.querySelectorAll('.nb-card')].find((e) => e.textContent.includes('Second Notebook')); const b = card && card.querySelector('.nb-cbtn.nb-more'); if (b) { b.click(); return true } return false })), 'default-cleanup: more clicked on default notebook')
+  ok(await until(async () => B.page.evaluate(() => { const it = [...document.querySelectorAll('.menu .item')].find((e) => e.textContent.includes('Delete')); if (it) { it.click(); return true } return false })), 'default-cleanup: delete clicked in menu')
   ok(await until(async () => B.page.evaluate(() => { const b = document.querySelector('.modal .acts button.danger'); if (b) { b.click(); return true } return false })), 'default-cleanup: delete confirmed')
   ok(await until(async () => !(((await api('/api/prefs/global')).data || {})['offidia:default-doc'])), 'default-cleanup: synced default cleared on delete')
   ok(await until(async () => !((await api('/api/docs')).docs || []).some((d) => d.docId === doc3Id)), 'default-cleanup: default notebook deleted')

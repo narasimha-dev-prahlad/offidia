@@ -130,20 +130,22 @@ async function mongoPreloadAssets() {
     } catch { /* The image stays as a broken picture */ }
   }))
 }
-async function mongoMaterializeAssets() {
-  for (const [key, hash] of Object.entries(MONGO.manifest)) {
-    if (S.doc.assets[key]) continue
+async function mongoMaterializeAssets(manifest = MONGO.manifest, into = S.doc.assets) {
+  let fails = 0
+  for (const [key, hash] of Object.entries(manifest)) {
+    if (into[key]) continue
     try {
       const res = await mongoFetch('/api/assets/' + hash, { raw: true }, 30000, true)
       const blob = await res.blob()
-      S.doc.assets[key] = await new Promise((resolve, reject) => {
+      into[key] = await new Promise((resolve, reject) => {
         const r = new FileReader()
         r.onload = () => resolve(r.result)
         r.onerror = reject
         r.readAsDataURL(blob)
       })
-    } catch { /* Omitted from export */ }
+    } catch { fails++; /* Omitted from export */ }
   }
+  return fails
 }
 async function mongoSha256Hex(buf) {
   const digest = await crypto.subtle.digest('SHA-256', buf)

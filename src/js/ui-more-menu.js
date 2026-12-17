@@ -110,6 +110,9 @@ function blocksToHtml(list) {
 }
 function openMoreMenu(anchor) {
   if (trashMoreMenu(anchor)) return
+  const cur = curPage()
+  const act = async (fn) => { if (S.mode !== 'edit') await enterEdit(); if (S.mode !== 'edit') return; fn() } // View mode: enter edit first, like the sidebar row menu (ui-page-menu.js)
+  const live = cur && !tplEditIds().has(cur.id) // Template-edit working copies: no archive/trash here (sidebar never reaches them)
   openMenu(anchor.getBoundingClientRect(), [
     statusMenuItem(anchor),
     ...pageToolItems(curPage(), S.mode === 'edit' && !pageLocked(curPage()), anchor),
@@ -120,6 +123,8 @@ function openMoreMenu(anchor) {
     { label: tt('View comments'), icon: '💬', hint: cmCountHint(), action: () => cmOpenPanel(anchor) },
     { label: tt('Copy note as Markdown'), icon: 'M', action: () => copyText(pageToMarkdown(curPage()), tt('Copied Markdown.')) },
     ...moreMenuPageX(),
+    live && (cur.archived || (!archivedIds().has(cur.id) && S.doc.home !== cur.id && !dbPageOf(cur.id) && !isRowPage(cur))) && { label: cur.archived ? tt('Unarchive') : tt('Archive'), icon: cur.archived ? '📤' : '📦', action: () => act(() => setArchived(cur.id, !cur.archived)) },
+    live && { label: tt('Move to trash'), icon: '🗑', danger: true, action: () => act(() => deletePage(cur.id)) },
     hiddenDocumentMenuItem(anchor),
   ].filter(Boolean), { keyboard: true })
   decorateMoreMenu(anchor)
@@ -246,8 +251,11 @@ function notebookCard(nb, ctl) {
       onclick: (e) => { e.stopPropagation(); if (ctl.isBusy()) return; lsSet(DEFAULT_DOC_KEY, nb.docId); ctl.paint() } }, svgIcon('star')),
     h('button', { class: 'nb-cbtn', type: 'button', title: tt('Rename'), 'aria-label': tt('Rename'),
       onclick: (e) => { e.stopPropagation(); if (ctl.isBusy()) return; ctl.close(); void renameNotebook(nb) } }, svgIcon('pencil')),
-    h('button', { class: 'nb-cbtn danger', type: 'button', title: tt('Delete…'), 'aria-label': tt('Delete…'),
-      onclick: (e) => { e.stopPropagation(); if (ctl.isBusy()) return; ctl.close(); void deleteNotebookFlow(nb) } }, svgIcon('trash-2')))
+    h('button', { class: 'nb-cbtn nb-more', type: 'button', title: tt('More'), 'aria-label': tt('More'),
+      onclick: (e) => { e.stopPropagation(); if (ctl.isBusy()) return; openMenu(e.currentTarget.getBoundingClientRect(), [
+        { label: tt('Download'), icon: 'download', action: () => void downloadNotebook(nb) },
+        { label: tt('Delete…'), icon: 'trash-2', danger: true, action: () => { ctl.close(); void deleteNotebookFlow(nb) } },
+      ], { cls: 'menu-sel' }) } }, svgIcon('ellipsis')))
   return card
 }
 async function renameNotebook(nb) {
@@ -267,6 +275,21 @@ async function renameNotebook(nb) {
   } catch { toast(tt('Could not rename the notebook'), 4000); void openNotebookModal(); return }
   toast(tt('Saved'), 3000)
   void openNotebookModal()
+}
+const nbDownloading = new Set()
+async function downloadNotebook(nb) {
+  if (nbDownloading.has(nb.docId)) return
+  nbDownloading.add(nb.docId)
+  try {
+    if (nb.docId === S.doc.docId) { await downloadCopy(); return }
+    const assembled = await mongoApi(`/api/docs/${encodeURIComponent(nb.docId)}`)
+    mongoStripDocMeta(assembled.doc)
+    const doc = normalizeDoc(assembled.doc)
+    if (!doc) throw new Error('bad notebook doc')
+    const fails = await mongoMaterializeAssets(assembled.assetsManifest || {}, doc.assets)
+    saveText(fileSafe(doc.title || nb.title) + '.html', await docOutData(docOut(pristineShell(), doc)), 'text/html')
+    if (fails) toast(tt('Downloaded, but {n} files could not be included', { n: fails }), 4000)
+  } catch { toast(tt('Could not download the notebook'), 4000) } finally { nbDownloading.delete(nb.docId) }
 }
 async function freshNotebook() {
   const home = newPage('')

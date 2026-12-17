@@ -8,8 +8,13 @@ const rowEl = (id) => blockRows().find((r) => r.dataset.id === id) || null
 /** Column boxes inside a row (multi-column block). Empty array for normal blocks. A box's children are all block rows. */
 const rowBoxes = (row) => (row.dataset.type === 'columns' ? $$(':scope > .cols > .col', row) : [])
 const COL_GAP = 46 // gap between columns: where the right column's handle (＋ ⋮⋮) sits
-/** Column at x. The gap left of a column belongs to that column. */
-function boxAtX(boxes, x) {
+/** Column at x (and y when columns stack vertically). The gap left of a column belongs to that column. */
+function boxAtX(boxes, x, y) {
+  if (boxes.length > 1 && y != null && boxes[1].getBoundingClientRect().top > boxes[0].getBoundingClientRect().top + 4) {
+    let above = boxes[0]
+    for (const c of boxes) { const r = c.getBoundingClientRect(); if (y >= r.top && y < r.bottom) return c; if (y >= r.top) above = c }
+    return above
+  }
   let hit = boxes[0]
   for (const c of boxes) if (x >= c.getBoundingClientRect().left - COL_GAP) hit = c
   return hit
@@ -22,7 +27,7 @@ function rowAt(x, y, box = ui.blocks) {
     const mid = (lo + hi) >> 1, r = rows[mid].getBoundingClientRect()
     if (y < r.top - 2) hi = mid - 1
     else if (y >= r.bottom + 2) lo = mid + 1
-    else { const boxes = rowBoxes(rows[mid]); return (boxes.length && rowAt(x, y, boxAtX(boxes, x))) || rows[mid] }
+    else { const boxes = rowBoxes(rows[mid]); return (boxes.length && rowAt(x, y, boxAtX(boxes, x, y))) || rows[mid] }
   }
   return null
 }
@@ -32,7 +37,7 @@ function rowNear(y, x = null, box = ui.blocks) {
   let best = rows[0] || null
   for (const r of rows) { if (r.getBoundingClientRect().top - 2 <= y) best = r; else break }
   const boxes = best && x != null ? rowBoxes(best) : []
-  return (boxes.length && rowNear(y, x, boxAtX(boxes, x))) || best
+  return (boxes.length && rowNear(y, x, boxAtX(boxes, x, y))) || best
 }
 function onScrollerMove(e) {
   if (S.mode !== 'edit' || e.buttons || BD || !ui.blocks) return
@@ -49,18 +54,26 @@ function showGutter(row, at = null) {
   const b = blockById(row.dataset.id)
   if (!b) return hideGutter()
   syncHover(row)
-  if (matchMedia('(hover: none)').matches) { ui.blocks.querySelectorAll('.blk.gutter-on').forEach((e) => e.classList.remove('gutter-on')); row.classList.add('gutter-on') } // Touch: shift this row right so the gutter sits in space the row itself frees, never over its text (full-width pages have only 11px padding)
+  const right = sideNarrow() && matchMedia('(hover: none)').matches // Touch on narrow: gutter at the row's right edge, in padding the row itself frees (padding-right), never over its text
+  if (right) {
+    ui.gutter.dataset.side = 'right'
+    ui.blocks.querySelectorAll('.blk.gutter-on').forEach((e) => { if (e !== row) e.classList.remove('gutter-on') })
+    row.classList.add('gutter-on')
+  } else {
+    delete ui.gutter.dataset.side
+    ui.blocks.querySelectorAll('.blk.gutter-on').forEach((e) => e.classList.remove('gutter-on'))
+  }
   const boxes = rowBoxes(row), sc = ui.scroller.getBoundingClientRect()
   if (boxes.length && at) {
     // Multi-column block's own handle: when the mouse is in empty space below the first column's blocks, place it left of the columns at mouse height.
     // (It must not overlap a block handle inside a column, so moving the mouse to the handle still points at the columns.
     //  Hide it in another column's empty space — the gap left of it is the column-width resize zone.)
-    if (boxAtX(boxes, at.clientX) !== boxes[0]) return hideGutter()
+    if (boxAtX(boxes, at.clientX, at.clientY) !== boxes[0]) return hideGutter()
     if (gutterId === b.id && !ui.gutter.hidden && ui.gutter.dataset.at === b.id) return
     gutterId = b.id
     ui.gutter.dataset.at = b.id
     ui.gutter.style.top = Math.round(at.clientY - 12 - sc.top + ui.scroller.scrollTop) + 'px'
-    const want = Math.max(sc.left + 2, row.getBoundingClientRect().left - 48) // Clamp, don't hide: mobile padding (22-56px) is narrower than the 48px desktop offset
+    const want = right ? Math.max(sc.left + 2, Math.min(sc.right - 44, row.getBoundingClientRect().right - 44)) : Math.max(sc.left + 2, row.getBoundingClientRect().left - 48) // Clamp, don't hide: mobile padding (22-56px) is narrower than the 48px desktop offset
     ui.gutter.style.left = Math.round(want - sc.left + ui.scroller.scrollLeft) + 'px'
     ui.gutter.hidden = false
     return
@@ -73,7 +86,7 @@ function showGutter(row, at = null) {
   const t = b.type !== 'code' && b.type !== 'image' && row.querySelector(':scope > .txt, :scope > .body > .txt')
   if (b.type === 'synced') mid = row.getBoundingClientRect().top + row.getBoundingClientRect().height / 2 // handle for the whole synced block: at the top border edge
   else if (t) { const cs = getComputedStyle(t); mid = t.getBoundingClientRect().top + (parseFloat(cs.paddingTop) + (parseFloat(cs.lineHeight) || 24) / 2) * scale }
-  const left = Math.max(sc.left + 2, row.getBoundingClientRect().left + (parseFloat(row.style.getPropertyValue('--indent')) || 0) * 26 * scale - 48)
+  const left = right ? Math.max(sc.left + 2, Math.min(sc.right - 44, row.getBoundingClientRect().right - 44)) : Math.max(sc.left + 2, row.getBoundingClientRect().left + (parseFloat(row.style.getPropertyValue('--indent')) || 0) * 26 * scale - 48)
   ui.gutter.style.top = Math.round(mid - 12 - sc.top + ui.scroller.scrollTop) + 'px'
   ui.gutter.style.left = Math.round(left - sc.left + ui.scroller.scrollLeft) + 'px'
   ui.gutter.hidden = false
