@@ -6,8 +6,8 @@ body.side-hidden .sidebar{display:none}
 body.side-hidden.side-peek .sidebar,body.side-hidden .sidebar.mo-peek-leaving{display:flex;position:fixed;top:0;left:0;bottom:0;z-index:40;box-shadow:var(--shadow);max-width:calc(100vw - 48px)}
 .sidebar.mo-peek-leaving{pointer-events:none}
 body.side-dragging .sidebar{pointer-events:none}
-body.side-dragging .main::after{content:'';position:absolute;inset:0;z-index:39;background:rgba(15,15,15,.35);opacity:var(--side-ov,1)}
-.side-header{height:calc(46px + var(--sat));flex:none;display:flex;align-items:center;gap:4px;padding:var(--sat) 8px 0 calc(46px + var(--sal))}
+body.side-dragging main.main::after{content:'';position:absolute;inset:0;z-index:39;background:rgba(15,15,15,.35);opacity:var(--side-ov,1)}
+.side-header{height:calc(var(--topbar-h) + var(--sat));flex:none;display:flex;align-items:center;gap:4px;padding:var(--sat) 8px 0 calc(var(--topbar-h) + var(--sal))}
 .side-header>.tb-btn{position:relative;display:grid;place-items:center;width:30px;height:28px;padding:0;color:var(--muted)}
 .side-header>.tb-btn:hover{color:var(--fg)}
 .menu.side-new-menu{min-width:180px}

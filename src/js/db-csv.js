@@ -70,7 +70,7 @@ function importCsv(dbId, text, { fresh = false } = {}) {
 function csvOf(dbId, viewId) {
   const dbp = dbPageOf(dbId), view = viewOf(dbId, viewId) || dbp.db.views[0]
   const props = dbp.db.props.filter((p) => p.type !== 'button')
-  const cell = (s) => (/[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s)
+  const cell = (s) => { s = String(s); if (/^\s*[=+\-@]/.test(s) && !/^\s*-?\d+(\.\d+)?%?\s*$/.test(s)) s = "'" + s; return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s }
   const text = (r, p) => {
     const v = propVal(r, p), t = effType(p)
     if (t === 'checkbox') return v ? 'Yes' : 'No'
@@ -87,11 +87,7 @@ function exportCsv(dbId, viewId) {
   saveText(base + '.csv', '\uFEFF' + csvOf(dbId, viewId), 'text/csv;charset=utf-8')
 }
 function saveText(name, text, type) {
-  const a = h('a', { href: URL.createObjectURL(new Blob([text], { type })), download: name })
-  document.body.append(a)
-  a.click()
-  a.remove()
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+  void assistantSaveText(name, text, type) // Native save in Capacitor, download fallback (assistant-share.js)
 }
 function pickFile(accept, cb) {
   const input = h('input', { type: 'file', accept, style: 'display:none' })

@@ -244,7 +244,7 @@ const swipe = (page, pts) => page.evaluate((points) => {
     await T.browser.close()
   }
 
-  // ---- OTA: pending update shows top badge + sidebar button, tap applies (no dialog) ----
+  // ---- OTA/update UI suppressed in this build: callback registers, badge/button never show ----
   {
     const T = await setup(async (ctx) => {
       await ctx.route('https://offidia.advancequiz.cloud/**', (r) => r.abort())
@@ -257,23 +257,17 @@ const swipe = (page, pts) => page.evaluate((points) => {
       })
     })
     const { page } = T
-    await page.waitForTimeout(3000)
-    const dbg = await page.evaluate(() => ({ cb: typeof window.__otaCb, mob: typeof window.offidiaMobile, keys: window.offidiaMobile ? Object.keys(window.offidiaMobile) : null, upd: !!document.querySelector('.upd-badge') }))
-    ok(dbg.cb === 'function', 'OTA callback registered by updInit', dbg)
-    await page.waitForFunction(() => !!window.__otaCb, null, { timeout: 5000 })
+    await page.waitForTimeout(1500)
+    ok(await page.evaluate(() => typeof window.__otaCb === 'function'), 'OTA callback registered by updInit')
     await page.evaluate(() => window.__otaCb({ version: '9.9.9', build: 'abc1234' }))
+    await page.waitForTimeout(300)
     const b = await page.evaluate(() => {
       const badge = document.querySelector('.topbar .upd-badge')
       const btn = document.querySelector('.side-upd')
-      return { badgeHidden: badge.hidden, badgeText: badge.textContent, btnHidden: btn.hidden, btnText: btn.textContent }
+      return { badgeHidden: !badge || badge.hidden, btnHidden: !btn || btn.hidden, applied: window.__otaApplied }
     })
-    ok(!b.badgeHidden && b.badgeText.includes('9.9.9'), 'OTA pending: top badge shows version', b)
-    ok(!b.btnHidden && /Update/.test(b.btnText) && b.btnText.includes('9.9.9'), 'OTA pending: sidebar button shows version', b)
-    if (await page.evaluate(() => document.body.classList.contains('side-hidden'))) await page.click('.side-toggle') // Button lives in the sidebar: open it first (open at boot on narrow, so usually already open)
-    await page.waitForFunction(() => !document.body.classList.contains('side-hidden'))
-    await page.click('.side-upd')
-    await page.waitForFunction(() => window.__otaApplied === true)
-    ok(true, 'sidebar button tap applies the OTA update')
+    ok(b.badgeHidden && b.btnHidden, 'update UI suppressed: no badge, no sidebar button', b)
+    eq('no OTA apply triggered', b.applied, false)
     const errs = T.errs.filter((e) => !/net::ERR_FAILED|Failed to load resource/.test(e))
     ok(!errs.length, 'no console errors (except the aborted Mongo probe)', errs)
     await T.browser.close()

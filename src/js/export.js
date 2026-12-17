@@ -55,7 +55,7 @@ function exportRelink(html, link) {
 /** Every row and property (regardless of the view's filter and hidden settings). Values in a shape that can be re-imported. */
 function exportCsvAll(dbp) {
   const props = dbp.db.props.filter((p) => p.type !== 'button') // Buttons have no value
-  const cell = (s) => (/[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s)
+  const cell = (s) => { s = String(s); if (/^\s*[=+\-@]/.test(s) && !/^\s*-?\d+(\.\d+)?%?\s*$/.test(s)) s = "'" + s; return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s }
   const text = (r, p) => {
     const v = propVal(r, p), t = effType(p) // Same rules as csvOf (formulas and rollups use their result type)
     if (t === 'checkbox') return v ? 'Yes' : 'No'

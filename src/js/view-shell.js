@@ -53,6 +53,7 @@ function buildShell() {
       ui.status,
       ui.favBtn,
       ui.remindBtn,
+      (ui.aiBtn = h('button', { class: 'tb-btn ai-top-btn', type: 'button', title: tt('Assistant'), 'aria-label': tt('Assistant'), 'aria-pressed': 'false', onclick: () => { aiChatToggle(); ui.aiBtn.setAttribute('aria-pressed', String(!!AC.open)) } }, svgIcon('sparkles'))),
       h('button', { class: 'tb-btn', title: tt('More'), onclick: (e) => openMoreMenu(e.currentTarget) }, svgIcon('ellipsis')),
       ui.discardBtn,
       ui.modeBtn),
@@ -116,7 +117,7 @@ function endDocRename() {
 }
 /** Sidebar button icon: fixes the slot so glyphs of differing widths still align on one line */
 const sideIcon = (ch) => h('span', { class: 'si' }, uiIcon(ch))
-/** On narrow windows (≤760px) the sidebar is a full-screen drawer (responsive-print.css), open at boot, and closes when the toggle is pressed or a page is chosen. */
+/** On narrow windows (≤760px) the sidebar covers the body: start collapsed, and close when the body is pressed or a page is chosen. */
 const sideNarrow = () => innerWidth <= 760
 function toggleSidebar() { setSideHidden(!document.body.classList.contains('side-hidden')) }
 function setSideHidden(hidden) {
@@ -314,6 +315,40 @@ function sideSwipeInit() {
   }
   addEventListener('pointerup', end); addEventListener('pointercancel', end)
 }
+/** Android Back (viewer.js backButton, via the build.mjs bridge): close the topmost layer, true = consumed. Order mirrors the Escape precedences in events.js. Modal closers are closures, so a synthetic Escape reaches their capture handlers; the auth gate registers none, so Back there is a consumed no-op. */
+function appBack() {
+  if (composing) return true // IME owns Back while composing text
+  if (typeof lightbox !== 'undefined' && lightbox) { closeLightbox(); return true }
+  const dbLb = $('.db-lightbox')
+  if (dbLb) { dbLb.remove(); return true }
+  const back = $$('.modal-back').pop()
+  if (back) { back.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); return true } // One Escape: the dialog's capture handler closes it (auth gate has none, so Back is consumed and stays)
+  if (typeof texPop !== 'undefined' && texPop) { closeTexPop(false, true); return true } // Cancel semantics, never apply on Back
+  if (pop) { closePop(); return true }
+  if (menu) { closeMenu(); return true } // Slash and block-command close through the menu onClose
+  if (typeof AC !== 'undefined' && AC.open && AC.busy?.wait) { aiAnswer({ kind: 'deny' }); return true }
+  if (typeof AC !== 'undefined' && AC.open) { aiChatClose(); return true }
+  if (typeof VX !== 'undefined' && VX.full) { closeFormFull(); return true }
+  if (typeof PEEK !== 'undefined' && PEEK) { closePeek(); return true }
+  if (fmtLink) { const inp = fmtEl?.querySelector('input'); if (inp) inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); else hideFmt(); return true }
+  if (fmtEl) { hideFmt(); return true }
+  if (BS.ids.length) { clearBlockSel(); return true }
+  const ae = document.activeElement // Blur ends the typing run (never undo on Back); the next press hits the next layer
+  if (ae && (ae.isContentEditable || ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA')) { ae.blur(); endRun(); return true }
+  if (sideNarrow() && !document.body.classList.contains('side-hidden')) { setSideHidden(true); return true }
+  return false
+}
+/** Flush before Back-at-root exits the app: debounce timers cannot fire once the activity finishes, so await the flush, then the Mongo draft chain. false = stay (draft put failed). */
+async function appExitFlush() {
+  endRun()
+  if (!dirty()) return true
+  const race = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(r, ms))])
+  try { await race(flush(), 3000) } catch { /* fall through to the draft */ }
+  if (dirty()) {
+    try { await race(mongoDraftPut(), 3000) } catch { toast(tt('Could not save, so the notebook was not switched'), 4000); return false }
+  }
+  return true
+}
 /** Document icon (before the workspace name). Same format and picker as page icons. Default is 📒 (normalizeDoc).
  *  When removed (""), leave the slot empty in view mode; in edit mode show an "Add" placeholder on row hover. */
 function renderWsIcon() {
@@ -325,7 +360,7 @@ function renderWsIcon() {
   el.setAttribute('aria-label', el.title || tt('Workspace icon'))
   if (el.dataset.icon === icon && el.firstChild) return // Same icon: do not rebuild the image
   el.dataset.icon = icon
-  el.replaceChildren(icon ? iconNode(icon) : svgIcon('smile-plus'))
+  el.replaceChildren(icon ? docIconNode(icon) : svgIcon('smile-plus'))
 }
 function pickDocIcon(anchor) {
   if (S.mode !== 'edit') return

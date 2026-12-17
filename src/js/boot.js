@@ -27,7 +27,13 @@ async function boot(mobile) {
   const broken = !mobile?.doc && !!BOOT_BLOCK && !(doc = bootDoc())
   const embedded = mobile?.doc || doc || starterDoc(broken ? uuid() : 'new-' + cyrb53(location.origin + location.pathname).toString(36))
   S.doc = embedded
-  if (!broken) { const sd = await mongoBootDoc(embedded); if (sd) S.doc = sd }
+  let lateBoot = null // The server load can wait on the sign-in gate: render the embedded document at once instead of freezing on the splash, then adopt the server document if nothing was touched meanwhile
+  if (!broken) {
+    const bootLoad = mongoBootDoc(embedded).catch(() => null)
+    const early = await Promise.race([bootLoad, new Promise((r) => setTimeout(() => r(undefined), 1200))])
+    if (early) S.doc = early
+    else lateBoot = bootLoad
+  }
   cloudHome = S.doc.docId // Key by which this HTML file finds cloud file to connect to
   S.expanded = new Set(lsGet(expandKey(), [S.doc.home]))
   applyTheme()
@@ -42,6 +48,14 @@ async function boot(mobile) {
   setHash(S.pageId, true)
   renderAll()
   document.getElementById('splash')?.remove() // First paint done: drop the splash screen (src/index.html)
+  if (lateBoot) void lateBoot.then((sd) => {
+    if (!sd || S.doc !== embedded || S.rev !== 0) return // Sign-in landed late and the page was already edited: never swap the document under the user
+    S.doc = sd
+    S.pageId = pageById(S.pageId)?.id || sd.home
+    S.expanded = new Set(lsGet(expandKey(), [sd.home]))
+    setHash(S.pageId, true)
+    renderAll()
+  })
   flushBlockJump()
   changeHooks.push(onDocChanged)
   if (MONGO.draftPending) { MONGO.draftPending = false; S.savedRev = S.rev - 1; void flush() }

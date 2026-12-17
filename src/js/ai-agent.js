@@ -756,7 +756,7 @@ async function aiExecTool(call, { chat, perm, ask, signal = null }) {
   const ctx = { chat }
   try {
     if (!def.write) {
-      const r = def.run(args, ctx)
+      const r = await def.run(args, ctx) // await: bridge tools settle async before snapshotting (assistant-bridge.js)
       return { status: 'done', result: r, summary: def.done ? def.done(r, args) : name, page: def.page ? def.page(r) : undefined }
     }
     if (perm === 'read') return fail('This chat is read-only. The user can allow edits from the permission button under the message box.')

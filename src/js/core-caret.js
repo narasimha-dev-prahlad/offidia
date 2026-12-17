@@ -34,6 +34,12 @@ function rangeOf(el, a, b) {
   r.setEnd(n2, o2)
   return r
 }
+/** Visible box: scroller intersected with the visual viewport (a soft keyboard shrinks the latter, not the scroller). */
+function visibleBox() {
+  const box = ui.scroller.getBoundingClientRect(), vv = visualViewport
+  if (!vv) return box
+  return { top: Math.max(box.top, vv.offsetTop), bottom: Math.min(box.bottom, vv.offsetTop + vv.height), left: box.left, right: box.right }
+}
 function setCaret(el, offset) {
   el.focus({ preventScroll: true })
   const sel = getSelection()
@@ -43,7 +49,7 @@ function setCaret(el, offset) {
   r.collapse(true)
   sel.removeAllRanges()
   sel.addRange(r)
-  const rect = el.getBoundingClientRect(), box = ui.scroller.getBoundingClientRect()
+  const rect = el.getBoundingClientRect(), box = visibleBox()
   if (rect.top < box.top + 40 || rect.bottom > box.bottom - 40) el.scrollIntoView({ block: 'nearest' })
 }
 function captureCaret() {

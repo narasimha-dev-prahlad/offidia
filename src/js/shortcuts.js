@@ -2,7 +2,7 @@
 // Distinguish by physical key (e.code): numbers/symbols pressed with Shift, and the same key is caught even in Korean input state.
 const TURN_KEYS_SHIFT = { ...TURN_KEYS, 9: 'page' } // Ctrl+Shift+digit (Notion on Windows)
 function shortcutLabel(text) {
-  if (window.Capacitor?.getPlatform?.() === 'android' || /Android/i.test(navigator.userAgent)) return text
+  if (window.Capacitor?.getPlatform?.() === 'android' || /Android|iPhone|iPad/i.test(navigator.userAgent) || matchMedia('(hover: none)').matches) return '' // Touch has no keyboard shortcuts to hint at
   const platform = navigator.userAgentData?.platform || navigator.platform || ''
   return typeof text === 'string' && /Mac|iPhone|iPad/i.test(platform)
     ? text.replace(/Ctrl\+/g, '⌘').replace(/Alt\+/g, '⌥').replace(/Shift\+/g, '⇧')

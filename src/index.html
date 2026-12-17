@@ -41,7 +41,7 @@
     "templates" (my page templates [{id, name, icon, created, root, pages}]), "history" (page versions [{id, page, at, kind, title, icon, blocks, props?}]).
     Trash and template pages are not in "pages". While editing a template, an editing page ("tplEdit": templateId) temporarily appears in "pages".
     "icon" (document icon): same format as page icons. Shown before the workspace name in the sidebar; becomes the tab icon when a page has none.
-    Absent = default 📒, "" = no icon.
+    Absent = default 📒 (drawn as the app logo, src/js/logo.js), "" = no icon.
   Emoji icons are drawn with Twemoji artwork (Copyright 2019 Twitter, Inc and other contributors, CC-BY 4.0 — see the "emoji artwork data" part of the scripts).
   In edit mode, the File System Access API rewrites only this file's own #offidia-doc block.
   If an external program (text editor, AI agent) changes this block, the open editor detects it and reloads.
@@ -62,7 +62,8 @@ html{background:#fff}
 @media (prefers-color-scheme:dark){html{background:#191919}}
 #splash{position:fixed;inset:0;z-index:79;display:flex; /* below .modal-back (80) so the boot auth gate stays visible + clickable under it */flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#fff;color:#37352f;font-family:ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 @media (prefers-color-scheme:dark){#splash{background:#191919;color:#e3e2e0}}
-#splash .sp-logo{font-size:56px;line-height:1}
+#splash .sp-logo{width:76px;height:76px;line-height:1}
+#splash .sp-logo svg{display:block;width:100%;height:100%}
 #splash .sp-name{font-size:22px;font-weight:600;letter-spacing:.02em}
 #splash .sp-dot{display:flex;gap:6px}
 #splash .sp-dot i{width:8px;height:8px;border-radius:50%;background:#a5a49f;animation:sp-blink 1.2s infinite}
@@ -73,7 +74,7 @@ html{background:#fff}
 </head>
 <body>
 <div id="splash" role="status" aria-label="Offidia">
-  <div class="sp-logo">📒</div>
+  <div class="sp-logo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="84 66 354 384" aria-hidden="true"><defs><linearGradient id="sp-g" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#FFEA4D"/><stop offset="1" stop-color="#FFC400"/></linearGradient></defs><rect x="132" y="88" width="284" height="340" rx="24" fill="url(#sp-g)"/><rect x="196" y="134" width="168" height="50" rx="14" fill="#FFBE3C"/><rect x="162" y="380" width="224" height="20" rx="10" fill="#F7DEEF"/><g fill="none" stroke="#C9C9D4" stroke-width="17" stroke-linecap="round"><path d="M140 124 A26 26 0 1 0 140 176"/><path d="M140 192 A26 26 0 1 0 140 244"/><path d="M140 260 A26 26 0 1 0 140 312"/><path d="M140 328 A26 26 0 1 0 140 380"/></g></svg></div>
   <div class="sp-name">Offidia</div>
   <div class="sp-dot"><i></i><i></i><i></i></div>
 </div>

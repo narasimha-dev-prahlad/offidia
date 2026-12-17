@@ -13,7 +13,7 @@ function openPageMenu(id, anchor) {
   if (!pageById(id)) return
   const cur = pageById(id)
   const act = async (fn) => { if (S.mode !== 'edit') await enterEdit(); if (S.mode !== 'edit') return; fn() }
-  const archItem = (action) => (cur.archived || (S.doc.home !== id && !dbPageOf(id) && !isRowPage(cur))) && { label: tt(cur.archived ? 'Unarchive' : 'Archive'), icon: cur.archived ? '📤' : '📦', action }
+  const archItem = (action) => (cur.archived || (S.doc.home !== id && !dbPageOf(id) && !isRowPage(cur))) && { label: cur.archived ? tt('Unarchive') : tt('Archive'), icon: cur.archived ? '📤' : '📦', action }
   const doArchive = () => setArchived(id, !cur.archived)
   const trashItem = (action) => ({ label: tt('Move to trash'), icon: '🗑', danger: true, action })
   if (S.mode !== 'edit') {

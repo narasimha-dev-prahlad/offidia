@@ -24,6 +24,7 @@ const AI_PLACEHOLDER = tt('Ask AI or hand it a task. Type @ to add a note')
 /** Called at end of renderAll: first time create button; if open, sync context chips and Add-to-page state */
 function aiChatSync() {
   if (!AC.fab) aiChatInit()
+  if (ui.aiBtn) ui.aiBtn.setAttribute('aria-pressed', String(!!AC.open))
   if (!AC.el || !AC.open) return
   if (!AC.chat || !AC.chat.messages.length) aiRender() // Suggestions for empty chat follow current page
   else { aiPaintChips(); aiPaintInsert() }

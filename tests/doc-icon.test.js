@@ -1,4 +1,4 @@
-// Document icon (doc.icon): before the workspace name in the sidebar. Default 📒, the same picker as page icons (emoji · image), remove (""), undo, tab icon, save
+// Document icon (doc.icon): before the workspace name in the sidebar. Stored default 📒 renders as the app logo (img.icon-img); the same picker as page icons (emoji · image), remove (""), undo, tab icon, save
 const H = require('./lib/harness'), { ok } = H
 const path = require('path'), fs = require('fs')
 
@@ -7,15 +7,15 @@ const path = require('path'), fs = require('fs')
   const ev = (fn, arg) => page.evaluate(fn, arg)
   const doc = () => ev(() => window.offidia.doc())
   const fav = () => ev(() => document.querySelector('link[rel=icon]').getAttribute('href'))
-  const isLogo = (v) => decodeURIComponent(v).includes('viewBox="263.5 168 716 716"')
+  const isLogo = (v) => { const d = decodeURIComponent(v); return d.includes('84 66 354 384') && d.includes('#FFC400') }
   const wsIcon = () => ev(() => { const b = document.querySelector('.ws .ws-icon'); return b && { hidden: b.hidden, disabled: b.disabled, empty: b.classList.contains('empty'), img: (b.querySelector('img') || {}).className || '', src: (b.querySelector('img') || {}).src || '', alt: (b.querySelector('img') || {}).alt || '', opacity: getComputedStyle(b).opacity } })
   const newPage = async () => { await page.click('.side-new'); await page.click('.side-new-menu .item:has-text("New note")'); await page.waitForFunction(() => !document.querySelector('.page-icon')) }
 
-  // ---- First: default 📒, no app logo in the sidebar ----
+  // ---- First: stored default 📒 renders as the app logo ----
   ok((await doc()).icon === '📒', 'the start document workspace icon is the default 📒', (await doc()).icon)
-  ok(await ev(() => !document.querySelector('.ws svg.logo, .ws .ws-logo')), 'no app logo in the sidebar')
+  ok(await ev(() => { const i = document.querySelector('.ws .ws-icon img.icon-img'); return !!i && i.alt === '' && decodeURIComponent(i.src).includes('#FFC400') }), 'default doc icon renders as the app logo image')
   let w = await wsIcon()
-  ok(!w.hidden && w.disabled && !w.empty && w.alt === '📒', 'view mode: 📒 shows and is not pressable', w)
+  ok(!w.hidden && w.disabled && !w.empty && w.alt === '' && /\bicon-img\b/.test(w.img), 'view mode: app logo shows and is not pressable', w)
   await page.click('.ws .ws-icon', { force: true })
   ok(await page.locator('.menu.epick').count() === 0, 'view mode does not open the picker')
   // No field or a non-string → default; "" stays no-icon
@@ -25,21 +25,21 @@ const path = require('path'), fs = require('fs')
   // ---- Edit mode: remove → "" ----
   await ev(() => window.offidia.setMode('edit')); await page.waitForSelector('body.editing')
   await newPage()
-  ok(await fav() === (await wsIcon()).src, 'page without an icon → workspace icon (📒) as the tab icon')
+  ok(await fav() === (await wsIcon()).src, 'page without an icon → workspace icon (app logo) as the tab icon')
   const picker = page.locator('.menu.epick')
   const pickerPosition = () => picker.evaluate((el) => [el.style.left, el.style.top].join(','))
   await page.click('.ws .ws-icon')
   const directPosition = await pickerPosition()
   await page.keyboard.press('Escape')
   await page.click('.ws-name')
-  await page.getByRole('menuitem', { name: 'Change icon' }).click()
+  await page.locator('.nb-strip-btn[aria-label="Change icon"], .menu [role="menuitem"]:has-text("Change icon")').click()
   ok(await pickerPosition() === directPosition, 'document menu also opens the picker at the icon button')
   await page.click('.menu.epick .ep-x')
   let d = await doc()
   ok(d.icon === '', 'remove → doc.icon is ""', d.icon)
   ok(isLogo(await fav()), 'no page icon and no workspace icon → tab icon is the app logo')
   ok((await ev(() => window.offidia.docText())).includes('"icon": ""'), 'removed state is saved too')
-  ok(await ev(() => { window.offidia.loadDoc(window.offidia.doc()); return window.offidia.doc().icon === '' }), 'does not return to 📒 after reload')
+  ok(await ev(() => { window.offidia.loadDoc(window.offidia.doc()); return window.offidia.doc().icon === '' }), 'does not return to the default icon after reload')
   await page.mouse.move(900, 600)
   await page.waitForFunction(() => getComputedStyle(document.querySelector('.ws .ws-icon')).opacity === '0') // the Turn into (.15s) while the visible icon disappears
   w = await wsIcon()
@@ -71,7 +71,7 @@ const path = require('path'), fs = require('fs')
   await page.keyboard.press('Control+z') // OK Undo for reload (loadDoc)
   await page.keyboard.press('Control+z')
   d = await doc(); w = await wsIcon()
-  ok(d.icon === '📒' && w.alt === '📒', 'undo more → before remove (📒)', { icon: d.icon, w })
+  ok(d.icon === '📒' && w.alt === '' && /\bicon-img\b/.test(w.img), 'undo more → before remove (app logo)', { icon: d.icon, w })
   for (let i = 0; i < 3; i++) await page.keyboard.press('Control+Shift+z')
   d = await doc()
   ok(d.icon === '🚀', 'redo → 🚀', d.icon)

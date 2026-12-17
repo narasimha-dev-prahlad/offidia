@@ -108,6 +108,7 @@ function blocksToHtml(list) {
 function openMoreMenu(anchor) {
   if (trashMoreMenu(anchor)) return
   openMenu(anchor.getBoundingClientRect(), [
+    statusMenuItem(anchor),
     ...pageToolItems(curPage(), S.mode === 'edit' && !pageLocked(curPage()), anchor),
     ...pageLookItems(anchor),
     { section: tt('Note', null, 'menu') },
@@ -121,6 +122,12 @@ function openMoreMenu(anchor) {
   decorateMoreMenu(anchor)
 }
 
+/** Mobile (≤760px): save status lives in ⋯ menu instead of topbar (responsive-print.css hides .topbar .status); label and action mirror the status indicator. */
+function statusMenuItem(anchor) {
+  if (!sideNarrow() || S.mode !== 'edit' || !ui.status) return
+  const st = ui.status
+  return { label: st.textContent.trim() || tt('Saved'), icon: 'save', danger: st.classList.contains('bad'), action: () => onStatusClick(anchor) }
+}
 function hiddenDocumentMenuItem(anchor) {
   if (document.body.classList.contains('side-hidden')) {
     return { label: tt('Document settings'), icon: 'settings', action: () => openDocumentMenu(anchor) }
@@ -172,7 +179,7 @@ function docStrip(anchor) {
   const kids = [
     h('button', { class: 'nb-strip-main', type: 'button', title: MONGO.on ? tt('Notebook list…') : null, 'aria-label': S.doc.title || tt('Untitled'),
       onclick: () => { if (MONGO.on) void openNotebookModal() } },
-      h('span', { class: 'nb-strip-icon' }, iconNode(str(S.doc.icon) || DOC_ICON_DEFAULT)),
+      h('span', { class: 'nb-strip-icon' }, docIconNode(str(S.doc.icon) || DOC_ICON_DEFAULT)),
       h('span', { class: 'nb-strip-text' }, h('span', { class: 'nb-strip-name' }, S.doc.title || tt('Untitled')),
         h('small', null, MONGO.on ? tt('Current notebook') : tt('Document')))),
     sbtn('pencil', tt('Rename'), () => void beginDocRename()),
@@ -197,7 +204,7 @@ async function openNotebookModal() {
 function notebookCard(nb, close) {
   const cur = nb.docId === S.doc.docId
   const rawIcon = cur ? str(S.doc.icon) : str(nb.icon)
-  const iconEl = !cur && rawIcon.startsWith('asset:') ? emojiNode(DOC_ICON_DEFAULT) : iconNode(rawIcon || DOC_ICON_DEFAULT)
+  const iconEl = !cur && rawIcon.startsWith('asset:') ? docIconNode(DOC_ICON_DEFAULT) : docIconNode(rawIcon || DOC_ICON_DEFAULT)
   const meta = [tt('{n} pages', { n: nb.pageCount || 0 }), nb.modified ? new Date(nb.modified).toLocaleDateString(UI_LOCALE) : ''].filter(Boolean).join(' · ')
   const switchTo = () => { close(); if (!cur) void mongoSwitchDoc(nb.docId) }
   const card = h('div', { class: 'nb-card' + (cur ? ' sel' : ''), dataset: { docId: nb.docId }, tabindex: '0', role: 'button',

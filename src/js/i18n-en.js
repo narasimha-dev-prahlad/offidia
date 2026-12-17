@@ -112,8 +112,8 @@ I18N.en = {
   'Click: add a block below\nAlt+click: add above': 'Click: add a block below\nAlt+click: add above',
   'Drag to move\nClick to open menu': 'Drag to move\nClick to open menu',
   'Sidebar (Ctrl+\\)': 'Sidebar (Ctrl+\\)',
+  'Assistant': null,
   'More': 'More',
-  'New folder': 'New folder',
   'New to-do': 'New to-do',
   'New chat': 'New chat',
   'New database': 'New database',
@@ -130,14 +130,17 @@ I18N.en = {
   'This document was carried over from {from}. Discard it and go back to this HTML file’s document': 'This document was carried over from {from}. Discard it and go back to this HTML file’s document',
 
   // view-sidebar.js
+  'Add sub-note': 'Add sub-note',
   'Add sub-note or folder': 'Add sub-note or folder',
+  'Add folder': 'Add folder',
+  'New folder': 'New folder',
+  'No notes yet': 'No notes yet',
+  '{n} sub-notes': { one: '{n} sub-note', other: '{n} sub-notes' },
   'Note menu': 'Note menu',
 
   // view-page.js
   'Change icon': 'Change icon',
   'Last edited {time}': 'Last edited {time}',
-  'No notes yet': 'No notes yet',
-  '{n} sub-notes': { one: '{n} sub-note', other: '{n} sub-notes' },
   'Add icon': 'Add icon',
   'Add cover': 'Add cover',
   'Add comment': 'Add comment',
@@ -227,7 +230,7 @@ I18N.en = {
   // sidebar-sections.js
   'Favorites': 'Favorites',
   'Recent': 'Recent',
-  'Archived': null,
+  'Archived': 'Archived',
   'plural::Note': 'Note',
   'Expand': 'Expand',
   'Collapse': 'Collapse',
@@ -316,11 +319,11 @@ I18N.en = {
   '“{name}” is a locked database. Move it to the trash? If you restore it from the trash, it will still be locked.': '“{name}” is a locked database. Move it to the trash? If you restore it from the trash, it will still be locked.',
   '“{name}” is a locked note. Move it to the trash? If you restore it from the trash, it will still be locked.': '“{name}” is a locked note. Move it to the trash? If you restore it from the trash, it will still be locked.',
   'Move to trash': 'Move to trash',
-  'Move “{name}” to trash?': null,
-  '“{name}” and {n} sub-notes will move to the trash. You can restore them from the trash.': null,
-  '“{name}” will move to the trash. You can restore it from the trash.': null,
-  'Archived “{title}”': null,
-  'Unarchived “{title}”': null,
+  'Move “{name}” to trash?': 'Move “{name}” to trash?',
+  '“{name}” and {n} more will move to the trash. You can restore them from the trash.': '“{name}” and {n} more will move to the trash. You can restore them from the trash.',
+  '“{name}” will move to the trash. You can restore it from the trash.': '“{name}” will move to the trash. You can restore it from the trash.',
+  'Archived “{title}”': 'Archived “{title}”',
+  'Unarchived “{title}”': 'Unarchived “{title}”',
   '{name} (copy)': '{name} (copy)',
 
   // trash-template-history-common.js
@@ -366,6 +369,7 @@ I18N.en = {
   'Trash is empty': 'Trash is empty',
   'Row': 'Row',
   'Open (read-only)': 'Open (read-only)',
+  '{n} sub-notes': { one: '{n} sub-note', other: '{n} sub-notes' },
   'Originally in: {from} · Deleted: {when}': 'Originally in: {from} · Deleted: {when}',
   'Auto-deletes in {n} days': { one: 'Auto-deletes in {n} day', other: 'Auto-deletes in {n} days' },
   'Auto-deletes soon': 'Auto-deletes soon',
@@ -793,6 +797,7 @@ I18N.en = {
   'Check now': 'Check now',
   'Check again': 'Check again',
   'Test connection': 'Test connection',
+  'Local provider — no key needed': null,
   'Saved key {key}': 'Saved key {key}',
   'New key {key}': 'New key {key}',
   'Key will be removed when you save': 'Key will be removed when you save',
@@ -1117,8 +1122,8 @@ I18N.en = {
   'Deleted :{name}:': 'Deleted :{name}:',
 
   // ui-page-menu.js
-  'Add sub-note': 'Add sub-note',
-  'Add folder': 'Add folder',
+  'Archive': 'Archive',
+  'Unarchive': 'Unarchive',
   'Set as start note': 'Set as start note',
   'Under another note': 'Under another note',
   'Copy link': 'Copy link',
@@ -1926,6 +1931,14 @@ I18N.en = {
   'all {n}': 'all {n}',
   'all {n} places': { one: 'all {n} place', other: 'all {n} places' },
 
+  // assistant-bridge.js
+  'View screen': null,
+  'Viewed screen': null,
+  'Screen action': null,
+  'Screen action · {action}': null,
+  'List reminders': null,
+  'Listed reminders · {n}': null,
+
   // block-code.js
   'Copy code': 'Copy code',
   'Add caption': 'Add caption',
@@ -2080,6 +2093,8 @@ I18N.en = {
   'Click to connect to the server this note came from, or the cloud': 'Click to connect to the server this note came from, or the cloud',
   'Click to connect to this HTML file or the cloud': 'Click to connect to this HTML file or the cloud',
   'Connect to server': 'Connect to server',
+  'MongoDB': null,
+  'Reconnect to MongoDB': null,
   'Notebooks': 'Notebooks',
   'Disconnect from server': 'Disconnect from server',
   "Disconnected from the server. From now on, edits are kept temporarily in this browser, and the note won't reconnect to the server automatically next time.": "Disconnected from the server. From now on, edits are kept temporarily in this browser, and the note won't reconnect to the server automatically next time.",
@@ -2209,6 +2224,7 @@ I18N.en = {
   'Mongo server unreachable · temporary browser storage only': 'Mongo server unreachable · temporary browser storage only',
   'This Google account is not allowed': 'This Google account is not allowed',
   'You have unsaved changes. Press Ctrl+S to save.': 'You have unsaved changes. Press Ctrl+S to save.',
+  'Could not save, so the notebook was not switched': 'Could not save, so the notebook was not switched',
   'The draft is kept on the server': 'The draft is kept on the server',
   'Could not open the notebook': 'Could not open the notebook',
 
@@ -2328,7 +2344,7 @@ I18N.en = {
   'Showing {shown} of {n}. Search to narrow it down.': 'Showing {shown} of {n}. Search to narrow it down.',
   'No favorites yet': 'No favorites yet',
   'No recently viewed notes': 'No recently viewed notes',
-  'No archived notes': null,
+  'No archived notes': 'No archived notes',
   'No notes': 'No notes',
 
   // ui-more-menu.js

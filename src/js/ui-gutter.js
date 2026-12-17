@@ -49,6 +49,7 @@ function showGutter(row, at = null) {
   const b = blockById(row.dataset.id)
   if (!b) return hideGutter()
   syncHover(row)
+  if (matchMedia('(hover: none)').matches) { ui.blocks.querySelectorAll('.blk.gutter-on').forEach((e) => e.classList.remove('gutter-on')); row.classList.add('gutter-on') } // Touch: shift this row right so the gutter sits in space the row itself frees, never over its text (full-width pages have only 11px padding)
   const boxes = rowBoxes(row), sc = ui.scroller.getBoundingClientRect()
   if (boxes.length && at) {
     // Multi-column block's own handle: when the mouse is in empty space below the first column's blocks, place it left of the columns at mouse height.
@@ -59,8 +60,7 @@ function showGutter(row, at = null) {
     gutterId = b.id
     ui.gutter.dataset.at = b.id
     ui.gutter.style.top = Math.round(at.clientY - 12 - sc.top + ui.scroller.scrollTop) + 'px'
-    const want = row.getBoundingClientRect().left - 48
-    if (want < sc.left + 2) return hideGutter()
+    const want = Math.max(sc.left + 2, row.getBoundingClientRect().left - 48) // Clamp, don't hide: mobile padding (22-56px) is narrower than the 48px desktop offset
     ui.gutter.style.left = Math.round(want - sc.left + ui.scroller.scrollLeft) + 'px'
     ui.gutter.hidden = false
     return
@@ -73,8 +73,7 @@ function showGutter(row, at = null) {
   const t = b.type !== 'code' && b.type !== 'image' && row.querySelector(':scope > .txt, :scope > .body > .txt')
   if (b.type === 'synced') mid = row.getBoundingClientRect().top + row.getBoundingClientRect().height / 2 // handle for the whole synced block: at the top border edge
   else if (t) { const cs = getComputedStyle(t); mid = t.getBoundingClientRect().top + (parseFloat(cs.paddingTop) + (parseFloat(cs.lineHeight) || 24) / 2) * scale }
-  const left = row.getBoundingClientRect().left + (parseFloat(row.style.getPropertyValue('--indent')) || 0) * 26 * scale - 48
-  if (left < sc.left + 2) return hideGutter()
+  const left = Math.max(sc.left + 2, row.getBoundingClientRect().left + (parseFloat(row.style.getPropertyValue('--indent')) || 0) * 26 * scale - 48)
   ui.gutter.style.top = Math.round(mid - 12 - sc.top + ui.scroller.scrollTop) + 'px'
   ui.gutter.style.left = Math.round(left - sc.left + ui.scroller.scrollLeft) + 'px'
   ui.gutter.hidden = false
@@ -82,6 +81,7 @@ function showGutter(row, at = null) {
 function hideGutter() {
   if (!ui.gutter || BD) return
   syncHover(null)
+  ui.blocks?.querySelectorAll('.blk.gutter-on').forEach((e) => e.classList.remove('gutter-on'))
   ui.gutter.hidden = true
   gutterId = null
 }

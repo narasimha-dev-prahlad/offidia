@@ -8,8 +8,8 @@ const H = require('./lib/harness'), { ok } = H
   const val = async () => (await ev(() => window.offidia.doc())).pages.find((p) => p.id === 'p-help-r1').props['c-help-date']
   const open = (sel) => ev((s) => !!document.querySelector(s), sel)
 
-  // ---- Sidebar: the document icon instead of the app logo (doc-icon.test.js) ----
-  ok(await ev(() => !document.querySelector('.ws .ws-logo, .ws svg.logo')), 'no app logo in the sidebar')
+  // ---- Sidebar: document icon; stored default renders as the app logo (doc-icon.test.js) ----
+  ok(await ev(() => { const i = document.querySelector('.ws .ws-icon img.icon-img'); return !!i && i.alt === '' }), 'sidebar shows the app logo image')
 
   // ---- DB date field: calendar ----
   await page.click('.db-tr[data-row="p-help-r1"] .db-td[data-prop="c-help-date"]')

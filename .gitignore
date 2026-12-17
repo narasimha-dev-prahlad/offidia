@@ -1,8 +1,16 @@
-/.hecaton/.data/*
-palette_usage.json
 .hecaton/
-# Build output (node tools/build.mjs). Not version-controlled because the app writes edited content to this file. Edit src/.
-/offidia.html
-/mobile/android/app/*.jks
-/mobile/android/keystore.properties
+palette_usage.json
 /.vite/
+# Build outputs (node tools/build.mjs / node build.mjs). Not version-controlled because the app writes edited content to this file. Edit src/ only.
+/offidia.html
+/www/
+/node_modules/
+*.apk
+/android/.gradle/
+/android/app/build/
+/android/build/
+/android/capacitor-cordova-android-plugins/build/
+/android/app/src/main/assets/public/
+/android/local.properties
+/android/keystore.properties
+*.jks

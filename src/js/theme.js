@@ -25,6 +25,8 @@ function applyTheme() {
   for (const [r, orig] of themeRules) { try { r.media.mediaText = themedQuery(orig, theme) } catch { /* leave as-is */ } }
   document.documentElement.dataset.theme = theme === 'system' ? (isDark() ? 'dark' : 'light') : theme
   document.documentElement.dataset.themeMode = theme
+  document.documentElement.classList.toggle('dark', document.documentElement.dataset.theme === 'dark')
+  document.documentElement.classList.toggle('light', document.documentElement.dataset.theme === 'light')
 }
 function setTheme(t) {
   lsSet(THEME_KEY, t === 'system' || !THEME_LABEL[t] ? null : t)

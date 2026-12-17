@@ -95,6 +95,8 @@ db-csv-merge.js
 db-create.js
 ai-agent-db.js
 ai-agent-more.js
+assistant-bridge.js
+assistant-share.js
 code-highlight.js
 block-code.js
 block-mermaid.js

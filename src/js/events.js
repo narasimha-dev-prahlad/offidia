@@ -19,12 +19,23 @@ function bindEvents() {
   ui.page.addEventListener('dragstart', (e) => { if (S.mode === 'edit' && e.target.nodeType === 1 && e.target.closest('img')) e.preventDefault() }) // Blocks move by their handle
   ui.page.addEventListener('beforeinput', (e) => {
     if (e.target.tagName === 'INPUT') return
+    hideGutter() // Typing: the gutter must never sit next to the caret while text is being entered
     if (e.inputType === 'historyUndo') { e.preventDefault(); undo() }
     else if (e.inputType === 'historyRedo') { e.preventDefault(); redo() }
     else preInput = captureCaret()
   })
   ui.scroller.addEventListener('mousedown', onScrollerMouseDown)
   ui.scroller.addEventListener('mousemove', onScrollerMove)
+  let tapStart = null // Touch: tap in the left padding strip reveals the block gutter (mouse path above never fires on touch)
+  ui.scroller.addEventListener('pointerdown', (e) => { tapStart = e.pointerType !== 'mouse' ? { x: e.clientX, y: e.clientY, t: performance.now() } : null })
+  ui.scroller.addEventListener('pointerup', (e) => {
+    if (!tapStart || e.pointerType === 'mouse') return
+    const quick = performance.now() - tapStart.t < 300 && Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y) < 10
+    tapStart = null
+    if (!quick || e.target.closest?.('.gutter')) return
+    if (e.clientX > ui.blocks.getBoundingClientRect().left - 4) return // Padding strip only: a tap on the text itself places the caret, never reveals the gutter over it
+    onScrollerMove(e)
+  })
   document.addEventListener('selectionchange', syncUiUpdate) // Border and bar on the synced block holding the caret
   ui.scroller.addEventListener('mouseleave', () => hideGutter())
   ui.tree.addEventListener('pointerdown', onTreePointerDown)
@@ -41,6 +52,7 @@ function bindEvents() {
   }, { passive: true })
   let fmtFrame = 0
   document.addEventListener('selectionchange', () => { cancelAnimationFrame(fmtFrame); fmtFrame = requestAnimationFrame(updateFmt) })
+  visualViewport?.addEventListener('resize', () => { hideGutter(); cancelAnimationFrame(fmtFrame); fmtFrame = requestAnimationFrame(updateFmt) }) // Soft keyboard shrinks the visual viewport: keep the format bar on screen, drop the gutter
   document.addEventListener('mousedown', (e) => {
     if (menu && !menu.el.contains(e.target) && e.target !== blockCmd?.input) closeMenu()
     if (fmtEl && fmtLink && !fmtEl.contains(e.target)) hideFmt()

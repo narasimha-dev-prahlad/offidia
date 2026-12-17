@@ -171,7 +171,7 @@ const ok = H.check
   p = await cur(); ok('Remove icon', p.icon === '')
   ok('Favicon back to default (workspace icon)', await page.evaluate(() => { const img = document.querySelector('.ws .ws-icon img'); return !!img && document.querySelector('link[rel=icon]').getAttribute('href') === img.getAttribute('src') }))
   await page.evaluate(() => { const d = window.offidia.doc(); d.icon = ''; window.offidia.loadDoc(d) })
-  ok('No workspace icon → logo', await page.evaluate(() => { const v = decodeURIComponent(document.querySelector('link[rel=icon]').getAttribute('href')); return v.startsWith('data:image/svg+xml,') && v.includes('viewBox="263.5 168 716 716"') && v.includes('prefers-color-scheme:dark') }))
+  ok('No workspace icon → logo', await page.evaluate(() => { const v = decodeURIComponent(document.querySelector('link[rel=icon]').getAttribute('href')); return v.startsWith('data:image/svg+xml,') && v.includes('viewBox="84 66 354 384"') && v.includes('#FFC400') }))
   await page.keyboard.press('Control+z') // undo removing the workspace icon (loadDoc)
   await page.keyboard.press('Control+z') // Page Remove icon Undo
   // Callout icon
@@ -199,7 +199,7 @@ const ok = H.check
   await page.click('.menu .item:has-text("Full width")')
   p = await cur(); const w1 = await page.evaluate(() => document.querySelector('.page').offsetWidth)
   ok('Full width', p.fullWidth === true && w1 > w0, w0 + '→' + w1)
-  // ---- Mobile full width: half side padding (22px → 11px) ----
+  // ---- Mobile full width: side padding 64px gutter strip → 11px ----
   await slider.fill('100'); await slider.dispatchEvent('change')
   await page.setViewportSize({ width: 375, height: 812 }); await page.waitForTimeout(150)
   const padL = () => page.evaluate(() => getComputedStyle(document.querySelector('.page')).paddingLeft)
@@ -208,7 +208,7 @@ const ok = H.check
   await page.waitForTimeout(200)
   if (!await page.locator('.menu.more-menu').count()) await page.click(more)
   await page.click('.menu .item:has-text("Full width")'); await page.waitForTimeout(100)
-  ok('Mobile normal width: side padding 22px', (await padL()) === '22px', await padL())
+  ok('Mobile normal width: side padding 64px (gutter strip)', (await padL()) === '64px', await padL())
   await page.click('.menu .item:has-text("Full width")'); await page.waitForTimeout(100)
   p = await cur(); ok('Mobile full width toggle restored', p.fullWidth === true && (await padL()) === '11px')
   await page.keyboard.press('Escape')

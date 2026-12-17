@@ -2,7 +2,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/logo-dark.svg">
-  <img src="docs/media/logo.svg" alt="offidia logo: a book with a serif A on its cover" width="260">
+  <img src="docs/media/logo.svg" alt="offidia logo: a yellow spiral notebook" width="260">
 </picture>
 
 **A complete note-taking app in a single HTML file.**<br>
@@ -201,23 +201,12 @@ To keep separate notebooks, copy the file. Each copy carries its own document.
 
 ## Updating
 
-When a newer release is out, a **New version 1.5.0** badge appears in the top bar.
-Click it to read the release notes, then press **Update**:
-
-- If the page is connected to its file (Chrome or Edge), offidia downloads the new app, puts your current
-  document into it, writes the result back into the same file and reopens it. Only the app part changes;
-  your notes come along as they are, including edits that were not saved yet.
-- If the page is not connected yet, the browser first asks for write access to the file, the same way
-  **✏️ Edit** does.
-- If the page was opened from a WebDAV server and is connected to it, the new version is written back to the same
-  address on the server and the page reloads.
-- In Firefox and Safari, or when the page was opened from a web address, you get a new `offidia.html`
-  with your document inside. Replace your old file with it.
-
-offidia asks GitHub for the latest release a few seconds after it opens, at most once every 12 hours,
-and remembers the answer, so the badge also shows offline. You can turn this off in the update dialog
-(document menu › **Check for updates**). If the download fails, get `offidia.html` from the releases
-page and choose it with **From a downloaded file…**.
+This build does not update itself: the in-app updater (badge, release dialog, file replacement) is
+disabled, so a downloaded copy can never silently replace the app you are running. To update,
+download a new `offidia.html` from the releases page — or rebuild (`node tools/build.mjs`) — and
+replace your old file with it. Your document is separate from the app file: keep a copy of your
+notebook file, then swap in the new build; opening the new app with your document restores your notes.
+(The Android app likewise updates only as a rebuilt APK.)
 
 ## Keyboard shortcuts
 
@@ -295,6 +284,11 @@ src/
 tools/
   build.mjs     src/ → offidia.html
   split.mjs     offidia.html → src/ (for changes that arrive as a single file)
+  build.mjs     src/ → www/ (Capacitor web build: index/ota/desktop.html; overwrites the keyed web build — rebuild that last)
+  serve.mjs     preview server for www/ (loopback only, proxies /api to the Offidia server)
+  viewer.js     Capacitor shell glue (Android Back, push/local notifications; OTA disabled)
+  android/      Capacitor Android app (signing secrets in android/keystore.properties, gitignored)
+  server/       MongoDB backend (documents + assets API; serves offidia.html and www/)
   test.mjs      runs tests/*.test.js in headless Chromium
   icons.mjs     regenerates the bundled Lucide icons (the UI subset, and with tags.json the full page-icon set)
   twemoji.mjs   regenerates the bundled Twemoji images for the emoji the app uses
