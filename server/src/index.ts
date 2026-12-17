@@ -10,8 +10,9 @@ import { homedir } from 'node:os';
 const PORT = Number(process.env.PORT || 8787);
 const HOST = process.env.HOST || '127.0.0.1';
 const LOOPBACK = HOST === '127.0.0.1' || HOST === 'localhost' || HOST === '::1';
-const FIREBASE_PROJECT_ID = process.env.FIREBASE_PROJECT_ID || '';
-const ALLOWED_EMAILS = new Set((process.env.ALLOWED_EMAILS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean));
+// Defaults apply only when the var is ABSENT (Render manual Web Service without blueprint env). Explicit '' (tests) stays loopback.
+const FIREBASE_PROJECT_ID = process.env.FIREBASE_PROJECT_ID ?? 'offidia-notes';
+const ALLOWED_EMAILS = new Set((process.env.ALLOWED_EMAILS ?? 'narasimha.dev.prahlad@gmail.com,admin@gmail.com,rupamsrija@gmail.com,narsingh.dev.pralad@gmail.com').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean));
 const DEMO_MODE = process.env.OFFIDIA_DEMO_MODE === '1' || process.env.OFFIDIA_DEMO_MODE === 'true';
 const AUTH_MODE = ALLOWED_EMAILS.size && FIREBASE_PROJECT_ID ? 'firebase' : (ALLOWED_EMAILS.size || FIREBASE_PROJECT_ID) ? 'partial' : DEMO_MODE ? 'demo' : 'loopback';
 const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/offidia';
