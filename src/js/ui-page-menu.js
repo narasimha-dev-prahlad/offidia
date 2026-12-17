@@ -13,15 +13,14 @@ function openPageMenu(id, anchor) {
   if (!pageById(id)) return
   const cur = pageById(id)
   const nKids = (treeKids().get(id) || []).length // Direct-child count shown here: the sidebar badge is hover-only (desktop) / hidden (mobile)
-  const act = async (fn) => { if (S.mode !== 'edit') await enterEdit(); if (S.mode !== 'edit') return; fn() }
+  const act = async (fn) => { if (S.mode !== 'edit') await enterEdit(); fn() } // Cancelled save-target guide: still do the action in view mode (commit works there, draft keeps it) — never drop it silently
   const archItem = (action) => (cur.archived || (S.doc.home !== id && !dbPageOf(id) && !isRowPage(cur))) && { label: cur.archived ? tt('Unarchive') : tt('Archive'), icon: cur.archived ? '📤' : '📦', action }
   const doArchive = () => setArchived(id, !cur.archived)
   const trashItem = (action) => ({ label: tt('Move to trash'), icon: '🗑', danger: true, action })
   if (S.mode !== 'edit') {
     const createSub = async (isFolder) => {
       if (S.mode !== 'edit') await enterEdit()
-      if (S.mode !== 'edit') return
-      addPage(id, { folder: isFolder })
+      addPage(id, { folder: isFolder }) // Same as act: a cancelled guide must not silently drop the add
     }
     const par = pageById(id)
     openMenu(anchor.getBoundingClientRect(), [

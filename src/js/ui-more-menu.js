@@ -111,7 +111,7 @@ function blocksToHtml(list) {
 function openMoreMenu(anchor) {
   if (trashMoreMenu(anchor)) return
   const cur = curPage()
-  const act = async (fn) => { if (S.mode !== 'edit') await enterEdit(); if (S.mode !== 'edit') return; fn() } // View mode: enter edit first, like the sidebar row menu (ui-page-menu.js)
+  const act = async (fn) => { if (S.mode !== 'edit') await enterEdit(); fn() } // View mode: enter edit first, like the sidebar row menu; cancelled guide still runs the action in view mode
   const live = cur && !tplEditIds().has(cur.id) // Template-edit working copies: no archive/trash here (sidebar never reaches them)
   openMenu(anchor.getBoundingClientRect(), [
     statusMenuItem(anchor),

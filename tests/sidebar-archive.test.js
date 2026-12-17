@@ -100,6 +100,26 @@ const H = require('./lib/harness'), { ok } = H
   ok(tm.some((t) => t.includes('Restore')) && !tm.some((t) => t.includes('Archive')) && !tm.some((t) => t.includes('Move to trash')), 'topbar trash-view menu: Restore only, no Archive/trash item', tm)
   await page.keyboard.press('Escape'); await page.waitForTimeout(100)
 
+  // 9. Regression: with a file picker (hasFsa), view-mode Move to trash first opens the save-target
+  // guide (enterEdit). Cancelling that guide must not silently drop the action — the trash confirm
+  // still appears and confirming trashes the note (in view mode, kept by the draft autosave).
+  const T2 = await H.open({ kind: 'empty', init: () => { window.showOpenFilePicker = async () => { throw new Error('AbortError') } } })
+  const page2 = T2.page
+  await page2.evaluate((pages) => window.offidia.loadDoc({ format: 'offidia/notes', version: 1, title: 'T', home: 'p1', pages }),
+    [P('p1', 'Parent', null), P('x1', 'CancelGuideTarget', 'p1')])
+  await page2.evaluate(() => window.offidia.setMode('view')); await page2.waitForTimeout(150)
+  await page2.click('.tree .tnode[data-id="p1"] .tw'); await page2.waitForTimeout(200)
+  await page2.evaluate(() => document.querySelector('.tree .tnode[data-id="x1"] .ta button[title="Note menu"]').click()); await page2.waitForTimeout(200)
+  await page2.locator('.menu .item', { hasText: 'Move to trash' }).click(); await page2.waitForTimeout(400)
+  ok(await page2.locator('.modal h2:text-is("Save to this file in real time")').count(), 'view trash with picker: save-target guide first')
+  await page2.locator('.modal .acts button', { hasText: 'Cancel' }).click(); await page2.waitForTimeout(400)
+  ok(await page2.locator('.modal h2', { hasText: 'to trash' }).count(), 'guide cancelled: trash confirm still shown')
+  await page2.locator('.modal .acts button.danger').click(); await page2.waitForTimeout(400)
+  const d2 = await page2.evaluate(() => window.offidia.doc())
+  ok(!d2.pages.some((p) => p.id === 'x1') && d2.trash?.some((t) => t.root === 'x1'), 'guide cancelled + confirm: note in trash')
+  ok((await page2.evaluate(() => window.offidia.status().mode)) === 'view', 'guide cancelled: mode stayed view')
+  ok(!T2.errs.length, 'no page errors (picker page)', T2.errs)
+
   ok(!errs.length, 'no page errors', errs)
   await H.closeAll()
   process.exit(H.fails() ? 1 : 0)
