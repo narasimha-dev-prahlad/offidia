@@ -7,17 +7,29 @@ function pageFromHash() {
 }
 function setHash(id, replace) {
   const hash = '#p/' + id
+  if (sideNarrow()) {
+    const onNote = document.body.classList.contains('side-hidden')
+    const st = onNote ? { offidiaNote: 1 } : { offidiaRoot: 1 }
+    try {
+      if (!onNote) history.replaceState(st, '', hash)
+      else if (replace || history.state?.offidiaNote) history.replaceState(st, '', hash)
+      else history.pushState(st, '', hash)
+    } catch { location.hash = hash }
+    return
+  }
   if (location.hash === hash) return
   try { if (replace) history.replaceState(null, '', hash); else history.pushState(null, '', hash) } catch { location.hash = hash }
 }
 function go(id, { replace = false, focusTitle = false } = {}) {
   if (!pageById(id) && !isTrashed(id)) id = S.doc.home
+  NAV.poppingToSide = false
   endRun()
   closeMenu()
   closePop()
   BS.ids = []
   S.pageId = id
   expandAncestors(id)
+  if (!replace && sideNarrow() && !document.body.classList.contains('side-hidden')) setSideHidden(true)
   setHash(id, replace)
   renderAll()
   ui.scroller.scrollTop = 0
@@ -28,15 +40,21 @@ function go(id, { replace = false, focusTitle = false } = {}) {
   }
 }
 function onHashChange() {
+  if (NAV.poppingToSide && history.state?.offidiaRoot) return
+  if (sideNarrow() && document.body.classList.contains('side-hidden') && history.state?.offidiaRoot) {
+    setSideHidden(false, { popHistory: false })
+    return
+  }
   const id = pageFromHash()
   // While a row is open as a window, the address is the page behind it: do not close the window on a notification arriving at that address (popstate and hashchange arrive in succession for a single navigation)
   if (PEEK && id === PEEK.hostId && !pendingJump) return
   if (id && id !== S.pageId) { endRun(); BS.ids = []; S.pageId = id; expandAncestors(id); renderAll(); ui.scroller.scrollTop = 0 }
+  if (sideNarrow() && !document.body.classList.contains('side-hidden') && id) setSideHidden(true)
   flushBlockJump(id)
 }
 // ---- Visit history (Ctrl+[ · Ctrl+]) · Recent pages ------------------------------------
 // Visit history is remembered only within this tab; recent pages are remembered per document (docId) in this browser (the file does not change).
-const NAV = { stack: [], idx: -1, last: null, moving: false }
+const NAV = { stack: [], idx: -1, last: null, moving: false, poppingToSide: false }
 const recentKey = () => 'offidia:recent:' + S.doc.docId
 function recentIds() {
   const v = lsGet(recentKey(), [])

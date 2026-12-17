@@ -296,6 +296,7 @@ function renderBlock(b, num, edit, vis) {
       el.append(text(b.html, b.id, PH[b.type] || ''))
     }
   }
+  if (b.type !== 'todo') { const badge = todoRemindBadge(b, edit); if (badge) el.append(badge) } // Any-block reminder badge (todo appends its own above)
   cmDecorateRow(el, b)
   return el
 }

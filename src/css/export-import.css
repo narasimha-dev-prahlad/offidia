@@ -57,4 +57,4 @@
 .ipv-row:hover,.ipv-view .ipv-link:hover{background:var(--hover)}
 .ipv-view .ipv-link{cursor:pointer;border-radius:4px}
 .ipv-view .ipv-link .txt{text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
-@media (max-width:760px){.ipv-split{flex-direction:column}.ipv-tree{width:auto;max-height:32%;border-right:0;border-bottom:1px solid var(--line);padding:0 0 8px}.ipv-view{padding:10px 12px 20px 16px}}
+@media (max-width:900px){.ipv-split{flex-direction:column}.ipv-tree{width:auto;max-height:32%;border-right:0;border-bottom:1px solid var(--line);padding:0 0 8px}.ipv-view{padding:10px 12px 20px 16px}}

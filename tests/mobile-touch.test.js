@@ -1,11 +1,11 @@
-// Mobile width: left-edge swipe opens the sidebar drawer (src/js/view-shell.js sideSwipeInit),
-// safe-area/scroll CSS contract, and OTA badge + sidebar button wiring (app-update.js).
+// Mobile & small tablet (<=900px) Master-Detail navigation: Sidebar as root page, Note as detail page,
+// 1-level Back, left-edge swipe back, safe-area/scroll CSS contract, and OTA badge suppression (app-update.js).
 const H = require('./lib/harness'), { ok, eq } = H
 
-async function setup(extra) {
+async function setup(extra, viewport = { width: 375, height: 812 }) {
   const file = H.copy('offidia.html', 'full')
   const browser = await H.chromium.launch()
-  const ctx = await browser.newContext({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true })
+  const ctx = await browser.newContext({ viewport, hasTouch: true, isMobile: viewport.width <= 900 })
   if (extra) await extra(ctx)
   const page = await ctx.newPage()
   page.setDefaultTimeout(10000)
@@ -26,25 +26,35 @@ const swipe = (page, pts) => page.evaluate((points) => {
 }, pts)
 
 ;(async () => {
-  // ---- Safe-area + scroll CSS contract (shared CSS, same in browser and app) ----
+  // ---- Safe-area + scroll CSS contract + Master-Detail root on phone (375x812) ----
   {
     const T = await setup()
     await T.page.waitForFunction(() => !document.querySelector('#splash'))
     const r = await T.page.evaluate(() => ({
       splash: !!document.querySelector('#splash'),
-      topbarH: getComputedStyle(document.querySelector('.topbar')).height,
       sideW: document.querySelector('.sidebar').offsetWidth,
       sideOpen: !document.body.classList.contains('side-hidden'),
+      mainDisp: getComputedStyle(document.querySelector('main.main')).display,
+      sideHeaderPadL: parseFloat(getComputedStyle(document.querySelector('.side-header')).paddingLeft),
+      fabDisp: getComputedStyle(document.querySelector('.ai-fab')).display,
       meta: document.querySelector('meta[name=viewport]').content,
       sat: getComputedStyle(document.documentElement).getPropertyValue('--sat'),
       sab: getComputedStyle(document.documentElement).getPropertyValue('--sab'),
       touch: getComputedStyle(document.querySelector('.scroller')).touchAction,
       over: getComputedStyle(document.querySelector('.scroller')).overscrollBehavior,
       bodyOver: getComputedStyle(document.body).overscrollBehavior,
+      rootState: !!history.state?.offidiaRoot,
     }))
     ok(!r.splash, 'splash screen removed after first render (no black flash)', r.splash)
     ok(r.sideOpen && r.sideW === 375, 'narrow width: full-screen sidebar open at boot', r)
-    ok(parseFloat(r.topbarH) >= 54, 'narrow width: app bar 55px (+20% solid bar)', r.topbarH)
+    eq('narrow root: main.main is hidden while sidebar is active', r.mainDisp, 'none')
+    ok(r.sideHeaderPadL < 30, 'narrow root: side-header has no fixed-toggle cutout hole', r.sideHeaderPadL)
+    eq('narrow root: AI FAB hidden on sidebar', r.fabDisp, 'none')
+    ok(r.rootState, 'narrow root: initial history state marked offidiaRoot', r.rootState)
+    await T.page.click('.tree .tnode')
+    await T.page.waitForFunction(() => document.body.classList.contains('side-hidden'))
+    const topbarH = await T.page.evaluate(() => getComputedStyle(document.querySelector('.topbar')).height)
+    ok(parseFloat(topbarH) >= 54, 'narrow note: app bar 55px (+20% solid bar)', topbarH)
     ok(r.meta.includes('viewport-fit=cover'), 'viewport has viewport-fit=cover', r.meta)
     const rules = await T.page.evaluate(() => { let css = ''; for (const s of document.styleSheets) try { for (const r of s.cssRules) css += r.cssText } catch {} window.__css = css; return css })
     ok(rules.includes('env(safe-area-inset-top'), '--sat from env(safe-area-inset-top)', rules.slice(0, 0))
@@ -59,13 +69,13 @@ const swipe = (page, pts) => page.evaluate((points) => {
   {
     const T = await setup()
     const r = await T.page.evaluate(() => {
-      const card = (sel, title, meta) => `<div class="nb-card${sel ? ' sel' : ''}" tabindex="0" role="button">
+      const card = (sel, title, meta, def) => `<div class="nb-card${sel ? ' sel' : ''}" tabindex="0" role="button">
         <span class="nb-card-icon">📒</span>
         <span class="nb-card-mid"><div class="nb-card-title">${title}</div><div class="nb-card-meta">${meta}</div></span>
-        ${sel ? '<span class="nb-badge">Current</span>' : ''}
-        <button class="nb-cbtn" type="button" aria-label="Rename"></button><button class="nb-cbtn danger" type="button" aria-label="Delete"></button></div>`
+        ${sel ? '<span class="nb-badge">Current</span>' : ''}${def ? '<span class="nb-badge def">Default</span>' : ''}
+        <button class="nb-cbtn nb-defbtn${def ? ' on' : ''}" type="button" aria-label="Set as default notebook"></button><button class="nb-cbtn" type="button" aria-label="Rename"></button><button class="nb-cbtn danger" type="button" aria-label="Delete"></button></div>`
       document.body.insertAdjacentHTML('beforeend', `<div class="modal-back"><div class="modal nb-modal"><h2>Notebooks</h2>
-        <div class="nb-list">${card(true, 'Offidia — personal notes notebook', '30 pages · 12/15/2026')}${card(false, 'New document', '3 pages · 12/15/2026')}
+        <div class="nb-list">${card(true, 'Offidia — personal notes notebook', '30 pages · 12/15/2026', true)}${card(false, 'New document', '3 pages · 12/15/2026', true)}
         <button class="nb-new" type="button">+ New notebook…</button></div>
         <div class="acts"><button type="button">Close</button></div></div></div>`)
       const q = (s) => document.querySelector(s)
@@ -76,6 +86,8 @@ const swipe = (page, pts) => page.evaluate((points) => {
         titleW: a.querySelector('.nb-card-title').clientWidth,
         metaH: a.querySelector('.nb-card-meta').clientHeight,
         badgeBelowTitle: q('.nb-badge').offsetTop > a.querySelector('.nb-card-mid').offsetTop,
+        badgesBelowTitle: [...document.querySelectorAll('.nb-badge')].every((b) => b.offsetTop > b.closest('.nb-card').querySelector('.nb-card-mid').offsetTop),
+        btnMinH: Math.min(...[...document.querySelectorAll('.nb-cbtn')].map((b) => b.clientHeight)),
         btnH: a.querySelector('.nb-cbtn').clientHeight,
         overflow: cards.some((c) => c.scrollWidth > c.clientWidth + 1),
         newH: q('.nb-new').clientHeight,
@@ -84,163 +96,132 @@ const swipe = (page, pts) => page.evaluate((points) => {
     ok(r.modalW === r.vw, 'notebooks modal: full-width bottom sheet on mobile', r)
     ok(r.titleW >= 140, 'notebooks card: title gets the row (not starved by badge+buttons)', r.titleW)
     ok(r.metaH <= 20, 'notebooks card: meta on one line (no per-word wrap)', r.metaH)
-    ok(r.badgeBelowTitle, 'notebooks card: Current badge moves to second row')
-    ok(r.btnH >= 40, 'notebooks card: rename/delete targets >=40px', r.btnH)
+    ok(r.badgeBelowTitle && r.badgesBelowTitle, 'notebooks card: badges move to second row')
+    ok(r.btnMinH >= 40, 'notebooks card: star/rename/delete targets >=40px', r.btnMinH)
     ok(!r.overflow && r.newH >= 44, 'notebooks modal: no horizontal overflow, New notebook row >=44px', r)
     await T.browser.close()
   }
 
-  // ---- Left-edge swipe opens the drawer, following the finger ----
+  // ---- Master-Detail 1-level navigation, Topbar Back, Browser Back, tablet (768x1024), 900/901 boundary ----
   {
     const T = await setup()
     const { page } = T
-    ok(await page.evaluate(() => !document.body.classList.contains('side-hidden')), 'narrow width: sidebar open at boot')
-    await page.click('.side-toggle') // Close the boot-open drawer first; the swipe must reopen it
-    await page.waitForFunction(() => document.body.classList.contains('side-hidden'))
-    await page.evaluate(() => {
-      const pe = (type, x, y) => new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, button: 0, buttons: 1 })
-      document.body.dispatchEvent(pe('pointerdown', 5, 400))
-      window.dispatchEvent(pe('pointermove', 120, 404))
-    })
-    const mid = await page.evaluate(() => ({
-      peek: document.body.classList.contains('side-peek'),
-      dragging: document.body.classList.contains('side-dragging'),
-      translate: document.querySelector('.sidebar').style.translate,
-      ov: document.body.style.getPropertyValue('--side-ov'),
+    ok(await page.evaluate(() => !document.body.classList.contains('side-hidden')), 'starts on sidebar')
+    // Tapping a tree row enters Note detail view with arrow-left Back button
+    await page.click('.tree .tnode')
+    await page.waitForFunction(() => document.body.classList.contains('side-hidden'), null, { timeout: 4000 })
+    const noteSt = await page.evaluate(() => ({
+      mainDisp: getComputedStyle(document.querySelector('main.main')).display,
+      arrowDisp: getComputedStyle(document.querySelector('.side-toggle .st-narrow')).display,
+      wideDisp: getComputedStyle(document.querySelector('.side-toggle .st-wide')).display,
+      toggleTitle: document.querySelector('.side-toggle').title,
+      noteState: !!history.state?.offidiaNote,
     }))
-    ok(mid.peek && mid.dragging, 'mid-swipe: drawer peeks and follows', mid)
-    ok(/px/.test(mid.translate), 'mid-swipe: sidebar translate follows finger', mid.translate)
-    ok(Number(mid.ov) > 0 && Number(mid.ov) < 1, 'mid-swipe: overlay opacity follows', mid.ov)
-    await page.evaluate(() => window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: 160, clientY: 405, button: 0, buttons: 0 })))
-    await page.waitForFunction(() => !document.body.classList.contains('side-hidden') && !document.body.classList.contains('side-peek'), null, { timeout: 4000 })
-    ok(true, 'long swipe release: sidebar docked open, peek converted')
-    const vis = await page.evaluate(() => getComputedStyle(document.querySelector('.sidebar')).display)
-    eq('sidebar visible after swipe', vis, 'flex')
+    ok(noteSt.mainDisp !== 'none' && noteSt.noteState, 'note view shown and tagged offidiaNote', noteSt)
+    ok(noteSt.arrowDisp !== 'none' && noteSt.wideDisp === 'none', 'narrow toggle displays arrow-left only', noteSt)
+    eq('narrow toggle aria/title label', noteSt.toggleTitle, 'Back to notes')
+
+    // Navigating Note A -> Note B replaces single offidiaNote frame, so 1-level Back returns straight to Sidebar
+    await page.evaluate(() => {
+      const p2 = window.offidia.doc().pages.find((p) => p.id !== window.offidia.pageId() && !p.db && !p.row)
+      if (p2) window.offidia.go(p2.id)
+    })
+    await page.waitForTimeout(100)
+    ok(await page.evaluate(() => document.body.classList.contains('side-hidden') && !!history.state?.offidiaNote), 'still in note detail after Note A -> Note B')
+    await page.click('.side-toggle')
+    await page.waitForFunction(() => !document.body.classList.contains('side-hidden') && getComputedStyle(document.querySelector('main.main')).display === 'none', null, { timeout: 4000 })
+    ok(await page.evaluate(() => !!history.state?.offidiaRoot), 'topbar Back from Note B returns 1-level to Sidebar root')
+
+    // Browser Back (history.back()) returns cleanly from Note to Sidebar
+    await page.click('.tree .tnode')
+    await page.waitForFunction(() => document.body.classList.contains('side-hidden'), null, { timeout: 4000 })
+    await page.evaluate(() => history.back())
+    await page.waitForFunction(() => !document.body.classList.contains('side-hidden') && getComputedStyle(document.querySelector('main.main')).display === 'none', null, { timeout: 4000 })
+    ok(await page.evaluate(() => !!history.state?.offidiaRoot), 'browser Back pops Note back to Sidebar root')
     await T.browser.close()
+
+    // Small tablet (768x1024) + 900x1200 boundary open Sidebar as main page; 901x800 uses split view
+    for (const vp of [{ width: 768, height: 1024 }, { width: 900, height: 1200 }]) {
+      const TB = await setup(null, vp)
+      const st = await TB.page.evaluate(() => ({
+        sideOpen: !document.body.classList.contains('side-hidden'),
+        sideW: document.querySelector('.sidebar').offsetWidth,
+        mainDisp: getComputedStyle(document.querySelector('main.main')).display,
+      }))
+      ok(st.sideOpen && st.sideW === vp.width && st.mainDisp === 'none', `${vp.width}x${vp.height}: starts on full-width Sidebar root`, st)
+      await TB.page.click('.tree .tnode')
+      await TB.page.waitForFunction(() => document.body.classList.contains('side-hidden'), null, { timeout: 4000 })
+      ok(await TB.page.evaluate(() => getComputedStyle(document.querySelector('main.main')).display !== 'none'), `${vp.width}x${vp.height}: tapping note shows detail view`)
+      await TB.browser.close()
+    }
+    const W = await setup(null, { width: 901, height: 800 })
+    const ws = await W.page.evaluate(() => ({
+      sideDisp: getComputedStyle(document.querySelector('.sidebar')).display,
+      mainDisp: getComputedStyle(document.querySelector('main.main')).display,
+      wideIcon: getComputedStyle(document.querySelector('.side-toggle .st-wide')).display,
+      narrowIcon: getComputedStyle(document.querySelector('.side-toggle .st-narrow')).display,
+    }))
+    ok(ws.sideDisp !== 'none' && ws.mainDisp !== 'none' && ws.wideIcon !== 'none' && ws.narrowIcon === 'none', '901px wide boundary keeps side-by-side split view', ws)
+    await W.browser.close()
   }
 
-  // ---- Short swipe snaps back; vertical swipe from edge does nothing ----
+  // ---- Left-edge swipe back on Note (and NO swipe-to-dismiss on Sidebar root) ----
   {
     const T = await setup()
     const { page } = T
-    await page.click('.side-toggle') // Drawer is open at boot; close it so the swipe starts from hidden
-    await page.waitForFunction(() => document.body.classList.contains('side-hidden'))
-    await page.evaluate(async () => { // Real-time gap keeps release velocity low, like a finger
+    // Sidebar root ignores leftward swipe
+    await swipe(page, [[220, 400], [40, 404]])
+    await page.waitForTimeout(300)
+    ok(await page.evaluate(() => !document.body.classList.contains('side-hidden') && !document.querySelector('.sidebar').style.translate && !document.body.classList.contains('side-dragging')), 'sidebar root: leftward swipe does nothing')
+
+    // Enter Note, then test mid-swipe follow + release to Sidebar
+    await page.click('.tree .tnode')
+    await page.waitForFunction(() => document.body.classList.contains('side-hidden'), null, { timeout: 4000 })
+    await page.evaluate(() => {
+      const pe = (type, x, y) => new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, button: 0, buttons: 1 })
+      document.body.dispatchEvent(pe('pointerdown', 6, 400))
+      window.dispatchEvent(pe('pointermove', 160, 404))
+    })
+    const mid = await page.evaluate(() => ({
+      dragging: document.body.classList.contains('side-dragging'),
+      mainT: document.querySelector('main.main').style.translate,
+      sideT: document.querySelector('.sidebar').style.translate,
+      ov: document.body.style.getPropertyValue('--side-ov'),
+      sideDisp: getComputedStyle(document.querySelector('.sidebar')).display,
+    }))
+    ok(mid.dragging && mid.sideDisp === 'flex', 'mid-swipe on note: dragging active and sidebar visible underneath', mid)
+    ok(/^\d+px/.test(mid.mainT), 'mid-swipe on note: main.main translates right with finger', mid.mainT)
+    ok(/^-\d+px/.test(mid.sideT), 'mid-swipe on note: sidebar parallax translates from negative px', mid.sideT)
+    ok(Number(mid.ov) > 0 && Number(mid.ov) < 1, 'mid-swipe on note: overlay opacity tracks progress', mid.ov)
+    await page.evaluate(() => window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: 200, clientY: 405, button: 0, buttons: 0 })))
+    await page.waitForFunction(() => !document.body.classList.contains('side-hidden') && getComputedStyle(document.querySelector('main.main')).display === 'none', null, { timeout: 4000 })
+    ok(await page.evaluate(() => !!history.state?.offidiaRoot), 'long edge-swipe release: returned to Sidebar root')
+
+    // Short edge swipe snaps back to Note; pointercancel snaps back; vertical swipe from edge stays on Note
+    await page.click('.tree .tnode')
+    await page.waitForFunction(() => document.body.classList.contains('side-hidden'), null, { timeout: 4000 })
+    await page.evaluate(async () => {
       const pe = (type, x, y, b) => new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, button: 0, buttons: b })
       document.body.dispatchEvent(pe('pointerdown', 5, 400, 1))
       window.dispatchEvent(pe('pointermove', 40, 402, 1))
       await new Promise((res) => setTimeout(res, 200))
       window.dispatchEvent(pe('pointerup', 40, 402, 0))
     })
-    await page.waitForTimeout(500)
-    let s = await page.evaluate(() => ({ hidden: document.body.classList.contains('side-hidden'), peek: document.body.classList.contains('side-peek') }))
-    ok(s.hidden && !s.peek, 'short swipe: snapped back, still hidden', s)
-    await swipe(page, [[5, 400], [8, 600]])
-    await page.waitForTimeout(300)
-    s = await page.evaluate(() => ({ hidden: document.body.classList.contains('side-hidden'), peek: document.body.classList.contains('side-peek') }))
-    ok(s.hidden && !s.peek, 'vertical swipe from edge: no drawer (scroll wins)', s)
-    await T.browser.close()
-  }
+    await page.waitForTimeout(400)
+    ok(await page.evaluate(() => document.body.classList.contains('side-hidden') && !document.querySelector('main.main').style.translate), 'short edge-swipe: snapped back to Note')
 
-  // ---- Right-to-left swipe on the open drawer collapses it (sideSwipeInit close mode, narrow only) ----
-  {
-    const T = await setup()
-    const { page } = T
-    ok(await page.evaluate(() => !document.body.classList.contains('side-hidden')), 'narrow width: sidebar open at boot')
-    const state = () => page.evaluate(() => ({
-      hidden: document.body.classList.contains('side-hidden'),
-      peek: document.body.classList.contains('side-peek'),
-      dragging: document.body.classList.contains('side-dragging'),
-      translate: document.querySelector('.sidebar').style.translate,
-      ov: document.body.style.getPropertyValue('--side-ov'),
-      display: getComputedStyle(document.querySelector('.sidebar')).display,
-    }))
-    // Short leftward swipe snaps back open (real-time gap keeps release velocity low)
-    await page.evaluate(async () => {
-      const pe = (type, x, y, b) => new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, button: 0, buttons: b })
-      document.querySelector('.sidebar').dispatchEvent(pe('pointerdown', 200, 400, 1))
-      window.dispatchEvent(pe('pointermove', 160, 402, 1))
-      await new Promise((res) => setTimeout(res, 200))
-      window.dispatchEvent(pe('pointerup', 160, 402, 0))
-    })
-    await page.waitForTimeout(500)
-    let s = await state()
-    ok(!s.hidden && !s.dragging && s.display === 'flex', 'short leftward swipe: snapped back, still open', s)
-    // Vertical swipe on the sidebar does not collapse (scroll wins)
-    await page.evaluate(() => {
-      const pe = (type, x, y) => new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, button: 0, buttons: 1 })
-      document.querySelector('.sidebar').dispatchEvent(pe('pointerdown', 200, 300))
-      window.dispatchEvent(pe('pointermove', 208, 560))
-      window.dispatchEvent(pe('pointerup', 208, 560))
-    })
-    await page.waitForTimeout(300)
-    s = await state()
-    ok(!s.hidden && !s.peek && !s.dragging && s.display === 'flex', 'vertical swipe on sidebar: no collapse (scroll wins)', s)
-    // Long leftward swipe collapses the drawer, following the finger
-    await page.evaluate(() => {
-      const pe = (type, x, y) => new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, button: 0, buttons: 1 })
-      document.querySelector('.sidebar').dispatchEvent(pe('pointerdown', 200, 400))
-      window.dispatchEvent(pe('pointermove', 30, 404))
-    })
-    const mid = await state()
-    ok(mid.dragging && !mid.hidden, 'mid-swipe: drawer follows finger left', mid)
-    ok(/^-\d+px/.test(mid.translate), 'mid-swipe: sidebar translate is negative', mid.translate)
-    ok(Number(mid.ov) > 0 && Number(mid.ov) < 1, 'mid-swipe: overlay opacity follows', mid.ov)
-    await page.evaluate(() => window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: 30, clientY: 405, button: 0, buttons: 0 })))
-    await page.waitForFunction(() => document.body.classList.contains('side-hidden'), null, { timeout: 4000 })
-    await page.waitForFunction(() => getComputedStyle(document.querySelector('.sidebar')).display === 'none', null, { timeout: 4000 })
-    ok(true, 'long leftward swipe release: sidebar collapsed')
-    // Velocity-only flick collapses (short distance, fast release)
-    await page.click('.side-toggle')
-    await page.waitForFunction(() => !document.body.classList.contains('side-hidden'))
-    await page.evaluate(async () => {
-      const pe = (type, x, y, b) => new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, button: 0, buttons: b })
-      document.querySelector('.sidebar').dispatchEvent(pe('pointerdown', 200, 400, 1))
-      window.dispatchEvent(pe('pointermove', 170, 402, 1))
-      await new Promise((res) => setTimeout(res, 30))
-      window.dispatchEvent(pe('pointermove', 150, 402, 1))
-      window.dispatchEvent(pe('pointerup', 150, 402, 0))
-    })
-    await page.waitForFunction(() => document.body.classList.contains('side-hidden'), null, { timeout: 4000 })
-    ok(true, 'fast leftward flick: sidebar collapsed on velocity alone')
-    // pointercancel mid-swipe snaps back open
-    await page.click('.side-toggle')
-    await page.waitForFunction(() => !document.body.classList.contains('side-hidden'))
     await page.evaluate(() => {
       const pe = (type, x, y, b) => new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, button: 0, buttons: b })
-      document.querySelector('.sidebar').dispatchEvent(pe('pointerdown', 200, 400, 1))
+      document.body.dispatchEvent(pe('pointerdown', 5, 400, 1))
       window.dispatchEvent(pe('pointermove', 120, 402, 1))
       window.dispatchEvent(pe('pointercancel', 120, 402, 0))
     })
-    await page.waitForTimeout(500)
-    s = await state()
-    ok(!s.hidden && s.display === 'flex', 'pointercancel mid-swipe: snapped back open', s)
-    // Row leftward swipe in edit mode: drawer follows, row drag yields, trailing click suppressed (fresh page: harness noPicker must run before load so edit mode enters without a file modal)
-    {
-      const T = await setup(async (ctx) => { await ctx.addInitScript(H.noPicker) })
-      const { page } = T
-      await page.evaluate(() => window.offidia.setMode('edit'))
-      await page.waitForFunction(() => document.body.classList.contains('editing'), null, { timeout: 4000 })
-      const hash0 = await page.evaluate(() => location.hash)
-      const midRow = await page.evaluate(async () => {
-        const pe = (type, x, y, b) => new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, button: 0, buttons: b })
-        const row = document.querySelector('.tnode'), r = row.getBoundingClientRect()
-        const x0 = r.left + r.width / 2, y0 = r.top + r.height / 2
-        row.dispatchEvent(pe('pointerdown', x0, y0, 1))
-        window.dispatchEvent(pe('pointermove', x0 - 170, y0 + 2, 1))
-        await new Promise((res) => setTimeout(res, 50))
-        return { x0, y0, translate: document.querySelector('.sidebar').style.translate, blockDragging: document.body.classList.contains('block-dragging'), ghost: !!document.querySelector('.tree-ghost') }
-      })
-      ok(/^-\d+px/.test(midRow.translate) && !midRow.blockDragging && !midRow.ghost, 'row leftward swipe in edit mode: drawer follows, row drag yields', midRow)
-      await page.evaluate((pt) => {
-        window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: pt.x, clientY: pt.y, buttons: 0 }))
-        document.querySelector('.tnode')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
-      }, { x: midRow.x0 - 170, y: midRow.y0 })
-      await page.waitForFunction(() => document.body.classList.contains('side-hidden'), null, { timeout: 4000 })
-      await page.waitForTimeout(300)
-      eq('close-swipe: trailing click suppressed (no navigation)', await page.evaluate(() => location.hash), hash0)
-      await T.browser.close()
-    }
+    await page.waitForTimeout(400)
+    ok(await page.evaluate(() => document.body.classList.contains('side-hidden') && !document.body.classList.contains('side-dragging')), 'pointercancel mid-swipe: snapped back to Note')
+
+    await swipe(page, [[5, 400], [8, 600]])
+    await page.waitForTimeout(300)
+    ok(await page.evaluate(() => document.body.classList.contains('side-hidden') && !document.body.classList.contains('side-dragging')), 'vertical swipe from edge: scroll wins, stays on Note')
     await T.browser.close()
   }
 

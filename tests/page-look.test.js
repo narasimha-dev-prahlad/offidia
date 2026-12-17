@@ -202,10 +202,10 @@ const ok = H.check
   // ---- Mobile full width: side padding 64px gutter strip → 11px ----
   await slider.fill('100'); await slider.dispatchEvent('change')
   await page.setViewportSize({ width: 375, height: 812 }); await page.waitForTimeout(150)
+  if (!await page.evaluate(() => document.body.classList.contains('side-hidden'))) await page.click('.tree .tnode')
+  await page.waitForTimeout(200)
   const padL = () => page.evaluate(() => getComputedStyle(document.querySelector('.page')).paddingLeft)
   ok('Mobile full width: side padding 11px', (await padL()) === '11px', await padL())
-  if (!await page.evaluate(() => document.body.classList.contains('side-hidden'))) await page.click('.side-toggle')
-  await page.waitForTimeout(200)
   if (!await page.locator('.menu.more-menu').count()) await page.click(more)
   await page.click('.menu .item:has-text("Full width")'); await page.waitForTimeout(100)
   ok('Mobile normal width: side padding 64px (gutter strip)', (await padL()) === '64px', await padL())

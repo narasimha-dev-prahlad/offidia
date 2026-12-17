@@ -137,11 +137,12 @@ function watchErrors(page, { ignore = /ERR_NAME_NOT_RESOLVED|ERR_INTERNET_DISCON
   return errs
 }
 // Common set: browser + context (file picker removed) + page (error collection) → open copy
-async function open({ kind = 'full', name = 'offidia.html', hash = '', viewport = { width: 1300, height: 900 }, colorScheme = 'light', timeout = 8000, edit = false, ignore } = {}) {
+async function open({ kind = 'full', name = 'offidia.html', hash = '', viewport = { width: 1300, height: 900 }, colorScheme = 'light', timeout = 8000, edit = false, ignore, init } = {}) {
   const file = copy(name, kind)
   const browser = await chromium.launch()
   const ctx = await browser.newContext({ viewport, colorScheme })
   await ctx.addInitScript(noPicker)
+  if (init) await ctx.addInitScript(init) // Caller stub (e.g. speechSynthesis) before app code runs
   const page = await ctx.newPage(); page.setDefaultTimeout(timeout)
   const errs = watchErrors(page, ignore === undefined ? undefined : { ignore })
   await page.goto(url(file) + hash)

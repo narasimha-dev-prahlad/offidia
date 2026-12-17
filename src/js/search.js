@@ -146,6 +146,7 @@ function openSearch() {
     if (it.pick) { st.under = it.p.id; st.picking = false; input.value = st.saved; renderBar(); render(); input.focus(); return }
     close()
     if (it.p.id !== S.pageId || !it.block) go(it.p.id)
+    else if (sideNarrow()) setSideHidden(true)
     if (it.block) revealBlock(it.block)
   }
   const back = h('div', { class: 'modal-back', style: 'place-items:start center;padding-top:12vh', onmousedown: (e) => { if (e.target === back) close() } },
@@ -165,6 +166,6 @@ function openSearch() {
   document.body.append(back)
   renderBar()
   render()
-  if (!(matchMedia('(pointer:coarse)').matches || innerWidth <= 760)) input.focus() // Mobile: do not auto-open the keyboard
+  if (!(matchMedia('(pointer:coarse)').matches || innerWidth <= 900)) input.focus() // Mobile: do not auto-open the keyboard
 }
 

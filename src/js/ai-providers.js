@@ -278,7 +278,7 @@ function openAiSettings() {
   const modalEl = body.closest('.modal')
   if (modalEl) modalEl.classList.add('ai-modal')
   const first = rows.find((r) => r.id === active.value && !r.value().key) || rows.find((r) => !r.value().key) || rows[0]
-  if (!(matchMedia('(pointer:coarse)').matches || innerWidth <= 760)) first.focus() // Mobile sheet:no kbd    
+  if (!(matchMedia('(pointer:coarse)').matches || innerWidth <= 900)) first.focus() // Mobile sheet:no kbd    
   return done.then((saved) => {
     for (const r of rows) r.dispose()
     if (saved) toast(aiProvider() ? tt('AI provider: {status}', { status: aiStatusHint() }) : tt('Cleared all AI provider keys'))

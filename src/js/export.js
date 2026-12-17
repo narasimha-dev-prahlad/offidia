@@ -218,10 +218,11 @@ function exportBlocksHtml(blocks, ctx) {
   const anchors = blocks.some((b) => b.type === 'toc') // With a table of contents, anchor headings with ids
   const col = (b, cls = '') => { const c = [cls, b.color ? 'block-color-' + nc(b.color) : ''].filter(Boolean).join(' '); return (b.color ? ` data-color="${b.color}"` : '') + (c ? ` class="${c}"` : '') }
   const kids = (n) => (n.kids.length ? `<div class="kids">${list(n.kids)}</div>` : '')
+  const rmChip = (rm) => { const c = cleanRemind(rm); return c ? `<time data-date="${c.date}"${c.rm !== '0' ? ` data-remind="${c.rm}"` : ''}${c.txt ? ` data-txt="${escapeHtml(c.txt)}"` : ''}${c.speak === false ? ' data-speak="0"' : ''}>${c.date}</time>` : '' }
   const item = (n) => {
     const b = n.b, sub = n.kids.length ? list(n.kids) : ''
-    if (b.type === 'todo') return `<li${col(b, b.checked ? 'done' : '')}><input type="checkbox" disabled${b.checked ? ' checked' : ''}><span>${inline(b.html)}</span>${b.remind ? `<time data-date="${b.remind.date}"${b.remind.rm && b.remind.rm !== '0' ? ` data-remind="${b.remind.rm}"` : ''}>${b.remind.date}</time>` : ''}${sub}</li>`
-    return `<li${col(b)}>${inline(b.html)}${sub}</li>`
+    if (b.type === 'todo') return `<li${col(b, b.checked ? 'done' : '')}><input type="checkbox" disabled${b.checked ? ' checked' : ''}><span>${inline(b.html)}</span>${rmChip(b.remind)}${sub}</li>`
+    return `<li${col(b)}>${inline(b.html)}${rmChip(b.remind)}${sub}</li>`
   }
   function list(nodes) {
     let out = ''
@@ -236,7 +237,7 @@ function exportBlocksHtml(blocks, ctx) {
     }
     return out
   }
-  function one(n) {
+  function oneRaw(n) {
     const b = n.b
     switch (b.type) {
       case 'h1': case 'h2': case 'h3': {
@@ -292,6 +293,7 @@ function exportBlocksHtml(blocks, ctx) {
         return `<p${col(b)}>${inline(b.html)}</p>` + kids(n)
     }
   }
+  function one(n) { const s = oneRaw(n); return n.b && n.b.remind ? s + rmChip(n.b.remind) : s } // Any-block reminder chip (list types emit theirs in item())
   return list(root.kids)
 }
 /** One page -> <article>. ctx: { link(id) -> URL|null, images, openAll(all toggles expanded), crumbs } */

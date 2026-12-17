@@ -25,6 +25,8 @@ function cleanDateChip(src) {
   el.setAttribute('data-date', iso)
   const rm = validRemind(src.getAttribute('data-remind'), iso)
   if (rm) el.setAttribute('data-remind', rm)
+  const txt = str(src.getAttribute('data-txt')).trim().slice(0, 200); if (txt) el.setAttribute('data-txt', txt)
+  if (src.getAttribute('data-speak') === '0') el.setAttribute('data-speak', '0')
   el.textContent = fmtDate(iso)
   return el
 }
@@ -53,7 +55,8 @@ function decorateDates(root, edit = S.mode === 'edit') {
     t.classList.add('date-chip')
     t.classList.toggle('remind', !!rm)
     t.classList.toggle('due', !!rm && remindAt(iso, rm) <= now)
-    const title = fmtDate(iso) + (rm ? ' · ' + tt('Reminder: {when}', { when: remindText(iso, rm) }) : '')
+    const txt = t.getAttribute('data-txt')
+    const title = fmtDate(iso) + (txt ? ' · ' + txt : '') + (rm ? ' · ' + tt('Reminder: {when}', { when: remindText(iso, rm) }) : '')
     if (t.title !== title) t.title = title
     if (edit && t.contentEditable !== 'false') t.contentEditable = 'false'
   }
@@ -84,6 +87,77 @@ function parseMentionDate(s, now = new Date()) {
   else if ((m = s.match(/^([a-z]+\.?)\s*(\d{1,2})(?:st|nd|rd|th)?(?:,?\s*(\d{4}))?$/)) && enMonthOf(m[1])) day = `${m[3] || now.getFullYear()}-${pad2(enMonthOf(m[1]))}-${pad2(m[2])}` // Dec 25 · December 25 · Dec 25, 2026
   return day ? validDateAttr(day + time) : null
 }
+/** Natural reminder sentence (typed or dictated) → {date, rm|null, txt}; rm null = no explicit offset.
+ *  EN + Bengali + Gujarati: day words, am/pm and 24h times, সকাল ৯টা / સવારે ૯ વાગ્યે,
+ *  relative "in 2 hours" / "২ ঘণ্টা পরে" / "૨ કલાક પછી", offset "1 day before" / "1 দিন আগে".
+ *  Leftover words (minus date/time/filler) become txt. */
+const foldRemindDigits = (s) => s.replace(/[০-৯]/g, (c) => String(c.charCodeAt(0) - 0x09e6)).replace(/[૦-૯]/g, (c) => String(c.charCodeAt(0) - 0x0ae6)) // Bengali/Gujarati digits → ASCII
+const RM_DAY_WORDS_X = [['আজ', 0], ['আগামীকাল', 1], ['কাল', 1], ['পরশু', 2], ['গতকাল', -1], ['આજે', 0], ['આવતીકાલે', 1], ['કાલે', 1], ['પરમદિવસે', 2], ['ગઈકાલે', -1]].sort((a, b) => b[0].length - a[0].length) // i18n-ignore — day words the input understands, longest first
+const RM_MONTHS_X = ['জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর', 'જાન્યુઆરી', 'ફેબ્રુઆરી', 'માર્ચ', 'એપ્રિલ', 'મે', 'જૂન', 'જુલાઈ', 'ઑગસ્ટ', 'સપ્ટેમ્બર', 'ઓક્ટોબર', 'નવેમ્બર', 'ડિસેમ્બર'] // i18n-ignore — month names, index % 12 = month-1
+const RM_FILLER = /^(remind me( to)?|please remind me( to)?|আমাকে মনে করিয়ে দাও|আমাকে মনে করিয়ে দিও|মনে করিয়ে দাও|মনে করিয়ে দিও|યાદ કરાવજે|યાદ અપાવજે)\s+/i // i18n-ignore — "remind me" lead-ins in EN/BN/GU
+function cleanRemindLabel(t) {
+  let s = t.replace(/\s+/g, ' ').trim()
+  for (let i = 0; i < 2; i++) { const m = s.match(RM_FILLER); if (!m) break; s = s.slice(m[0].length) }
+  return s.replace(/\s+please\.?$/i, '').replace(/^(at|on)\s+/i, '').replace(/^[-–—:,;]+\s*/, '').replace(/\s*[-–—:,;]+$/, '').trim()
+}
+function parseRemindText(s, now = new Date()) {
+  let t = foldRemindDigits(str(s).trim())
+  if (!t) return null
+  let rm = null, time = ''
+  const cut = (i, j) => { t = (t.slice(0, i) + ' ' + t.slice(j)).replace(/\s+/g, ' ').trim() }
+  const setTime = (hh, mm) => { time = `T${pad2(hh)}:${pad2(mm)}` }
+  // Relative: in 2 hours / ২ ঘণ্টা পরে / ૨ કલાક પછી
+  let m = t.match(/\bin\s+(\d+)\s*(hours?|hrs?|h|minutes?|mins?|m)\b/i) || t.match(/(\d+)\s*(ঘণ্টা|ঘন্টা|মিনিট)\s*পরে/) || t.match(/(\d+)\s*(કલાક|કલાકો|મિનિટ)\s*પછી/)
+  if (m) {
+    const dt = new Date(now.getTime() + (+m[1]) * (/min|মিনিট|મિનિટ/i.test(m[2]) ? 60000 : 3600000))
+    return { date: `${ymd(dt)}T${pad2(dt.getHours())}:${pad2(dt.getMinutes())}`, rm: null, txt: cleanRemindLabel(t.slice(0, m.index) + ' ' + t.slice(m.index + m[0].length)) }
+  }
+  // Offset before: 1 day before / ১ দিন আগে / ૧ દિવસ પહેલાં
+  m = t.match(/(\d+)\s*(days?|d)\s+before\b/i) || t.match(/(\d+)\s*দিন\s*আগে/) || t.match(/(\d+)\s*દિવસ\s*પહેલાં/)
+  if (m) { const n = +m[1]; rm = n === 1 ? '1d' : n === 2 ? '2d' : n >= 7 ? '1w' : null; cut(m.index, m.index + m[0].length) }
+  // Time of day: 9am / 15:00 / সকাল ৯টা / સવારે ૯ વાગ્યે
+  if ((m = t.match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i))) { let hh = +m[1] % 12; if (m[3].toLowerCase() === 'pm') hh += 12; setTime(hh, +(m[2] || 0)); cut(m.index, m.index + m[0].length) }
+  else if ((m = t.match(/\b(\d{1,2}):(\d{2})\b/))) { setTime(+m[1], +m[2]); cut(m.index, m.index + m[0].length) }
+  else {
+    const per = t.match(/(সকাল|সন্ধ্যা|বিকাল|রাত)\s*(\d{1,2})/) || t.match(/(સવારે|સાંજે|બપોરે|રાત્રે)\s*(\d{1,2})/)
+    const suf = per ? null : (t.match(/(\d{1,2})(টা|টায়|বাজে)/) || t.match(/(\d{1,2})\s*(વાગ્યે|કલાકે)/))
+    const mm2 = per || suf
+    if (mm2) { let hh = +(per ? per[2] : suf[1]); if (per && /সন্ধ্যা|বিকাল|রাত|સાંજે|બપોરે|રાત્રે/.test(per[1]) && hh < 12) hh += 12; setTime(hh, 0); cut(mm2.index, mm2.index + mm2[0].length) }
+  }
+  // Whole remainder is a plain date (existing parser): no label.
+  const whole = parseMentionDate(t, now)
+  if (whole) return { date: time ? whole.slice(0, 10) + time : whole, rm, txt: '' }
+  // Day words anywhere: EN (word boundaries) then BN/GU (script words, longest first).
+  let day = ''
+  const tl = t.toLowerCase()
+  const enDay = DAY_WORDS.flatMap(([k, d, en]) => [[k.toLowerCase(), d], ...(en ? [[en, d]] : [])]).sort((a, b) => b[0].length - a[0].length)
+  let hit = null
+  for (const [w, d] of enDay) { const i = tl.indexOf(w); if (i >= 0 && (i === 0 || /[^a-z0-9]/.test(tl[i - 1])) && (i + w.length >= tl.length || /[^a-z0-9]/.test(tl[i + w.length]))) { hit = [i, i + w.length, d]; break } }
+  if (!hit) for (const [w, d] of RM_DAY_WORDS_X) { const i = t.indexOf(w); if (i >= 0 && (i === 0 || !/[\p{L}\p{M}]/u.test(t[i - 1])) && (i + w.length >= t.length || !/[\p{L}\p{M}]/u.test(t[i + w.length]))) { hit = [i, i + w.length, d]; break } }
+  if (hit) { day = ymd(plusDays(now, hit[2])); cut(hit[0], hit[1]) }
+  if (!day) { // Numeric or month-name date inside the sentence
+    let mm = t.match(/(\d{4})-(\d{1,2})-(\d{1,2})/)
+    if (mm && validDateAttr(`${mm[1]}-${pad2(mm[2])}-${pad2(mm[3])}`)) { day = `${mm[1]}-${pad2(mm[2])}-${pad2(mm[3])}`; cut(mm.index, mm.index + mm[0].length) }
+    else if ((mm = t.match(/\b(\d{1,2})[/.](\d{1,2})(?:[/.](\d{4}))?\b/))) { const iso = `${mm[3] || now.getFullYear()}-${pad2(mm[1])}-${pad2(mm[2])}`; if (validDateAttr(iso)) { day = iso; cut(mm.index, mm.index + mm[0].length) } }
+    else {
+      const wre = /[^\s]+/g; let wm
+      while (!day && (wm = wre.exec(t))) {
+        const wclean = wm[0].replace(/^[^\p{L}\d]+|[^\p{L}\d]+$/gu, '')
+        let mon = enMonthOf(wclean)
+        if (!mon) { const ix = RM_MONTHS_X.indexOf(wclean); if (ix >= 0) mon = (ix % 12) + 1 }
+        if (!mon) continue
+        const dm = t.slice(wre.lastIndex).match(/^\s*(\d{1,2})(?:st|nd|rd|th)?(?:\s*,?\s*(\d{4}))?\b/i)
+        if (!dm) continue
+        const iso = `${dm[2] || now.getFullYear()}-${pad2(mon)}-${pad2(+dm[1])}`
+        if (!validDateAttr(iso)) continue
+        day = iso; cut(wm.index, wm.index + wm[0].length + dm[0].length)
+      }
+    }
+  }
+  if (!day) return null
+  const date = validDateAttr(day + time)
+  return date ? { date, rm, txt: cleanRemindLabel(t) } : null
+}
 /** Date items in the mention (@) menu. While typing a date (@2026-1… · @Dec …), add a hint item so the menu does not close. */
 function mentionDateItems(q, ctx) {
   const ql = q.trim().toLowerCase(), now = new Date()
@@ -110,14 +184,24 @@ function openDateChipPop(chip) {
   if (!el || pageLocked()) return
   let view = null // 1st of the viewed month
   const cur = () => (document.contains(chip) ? validDateAttr(chip.getAttribute('data-date')) : null)
+  let chipTxt = chip.getAttribute('data-txt') || ''
+  let chipSpeak = chip.getAttribute('data-speak') !== '0'
+  let chipRec = null
+  const stopChipRec = () => { if (chipRec) { const r = chipRec; chipRec = null; try { r.stop() } catch { /* already stopped */ } } }
   const apply = (iso, rm) => {
     if (!cur() || !validDateAttr(iso)) return closePop()
     rm = rm ? validRemind(rm, iso) || '0' : null
-    domEdit(el, () => { chip.setAttribute('data-date', iso); if (rm) chip.setAttribute('data-remind', rm); else chip.removeAttribute('data-remind') })
+    domEdit(el, () => {
+      chip.setAttribute('data-date', iso)
+      if (rm) chip.setAttribute('data-remind', rm); else chip.removeAttribute('data-remind')
+      const tx = chipTxt.trim().slice(0, 200); if (tx) chip.setAttribute('data-txt', tx); else chip.removeAttribute('data-txt')
+      if (chipSpeak) chip.removeAttribute('data-speak'); else chip.setAttribute('data-speak', '0')
+    })
     decorateDates(el)
     rebuildPop()
     checkReminders()
   }
+  const applyNow = () => { const iso = cur(); if (iso) apply(iso, validRemind(chip.getAttribute('data-remind'), iso)) }
   openPop(chip, () => {
     const iso = cur()
     if (!iso) return null
@@ -138,6 +222,19 @@ function openDateChipPop(chip) {
     const ti = time ? h('input', { type: 'time', class: 'dc-time', value: time, 'aria-label': tt('Time') }) : null
     if (ti) ti.addEventListener('change', () => { if (/^\d{2}:\d{2}/.test(ti.value)) apply(day + 'T' + ti.value.slice(0, 5), rm) })
     const canNotify = 'Notification' in window && Notification.permission === 'default'
+    const txtInp = h('input', { class: 'dc-txt remind-date', value: chipTxt, placeholder: tt('What to remind about (optional)'), 'aria-label': tt('Reminder text') })
+    txtInp.addEventListener('input', () => { chipTxt = txtInp.value })
+    txtInp.addEventListener('change', () => { chipTxt = txtInp.value; applyNow() })
+    const spkCk = h('input', { type: 'checkbox' })
+    spkCk.checked = chipSpeak
+    spkCk.addEventListener('change', () => { chipSpeak = spkCk.checked; applyNow() })
+    let micBtn = null
+    if (speechRecSupported()) micBtn = popBtn('🎤', () => {
+      if (chipRec) { stopChipRec(); micBtn.classList.remove('recording'); return }
+      micBtn.classList.add('recording')
+      chipRec = startRemindDictation({ onText: (fin, inter) => { const tx = (fin || inter || '').trim(); if (tx) { chipTxt = tx; txtInp.value = tx } }, onError: (e) => { chipRec = null; micBtn.classList.remove('recording'); toast(rmDictationErrorText(e)) }, onEnd: () => { chipRec = null; micBtn.classList.remove('recording') } })
+      if (!chipRec) micBtn.classList.remove('recording')
+    }, 'rm-mic')
     return h('div', { class: 'dpop' },
       h('div', { class: 'cur-date' }, fmtDate(day) + (time ? ' ' + timeLabel(time) : ''), h('small', null, ' · ' + dateLabel(iso))),
       h('div', { class: 'dc-head' }, popBtn('‹', () => nav(-1), 'x'), h('span', null, fmtYM(view.getFullYear(), view.getMonth() + 1)), popBtn('›', () => nav(1), 'x')),
@@ -145,11 +242,15 @@ function openDateChipPop(chip) {
       h('label', { class: 'row' }, ck, ' ' + tt('Include time'), ti),
       h('label', { class: 'row' }, h('span', { class: 'lb' }, ico(tt('🔔 Reminder'))),
         popSel([['', tt('None')], ...(time ? REMIND_TIME : REMIND_DAY)], rm || '', (v) => apply(iso, v || null))),
+      txtInp,
+      micBtn,
+      h('label', { class: 'row' }, spkCk, ' ' + tt('Speak when due')),
       rm && canNotify ? popBtn(tt('Also get browser notifications…'), () => { Promise.resolve(Notification.requestPermission()).then((p) => { rebuildPop(); checkReminders(); if (p === 'granted') fcmInit() }, () => {}) }, 'wide') : null,
       h('div', { class: 'acts' },
         popBtn(tt('Set to today'), () => { view = null; apply(withTime(today), rm) }),
         popBtn(tt('🗑 Delete'), () => { closePop(); if (cur()) { domEdit(el, () => chip.remove()); checkReminders(); if (el.isContentEditable) el.focus({ preventScroll: true }) } }, 'danger')))
   }, { cls: 'datepop', focus: '.dc-day.on', onClose: () => {
+    stopChipRec()
     // On close, return the caret right behind the chip (to keep writing)
     if (!document.contains(chip) || !el.isContentEditable || S.mode !== 'edit') return
     el.focus({ preventScroll: true })
@@ -164,17 +265,18 @@ function openDateChipPop(chip) {
 // Reminders: scan all date chips in the document and notify due ones via the in-app banner · sidebar (🔔 reminders, dot beside page) · browser notification (if permitted).
 const RM = { all: [], due: [], sig: '', timer: 0, tick: 0 }
 const remindSeenKey = () => 'offidia:remind-seen:' + S.doc.docId
+const remindSpokenKey = () => 'offidia:remind-spoken:' + S.doc.docId // Spoken-once map (remind-speech.js); same per-doc sync behaviour as seen
 /** [{ key, pageId, blockId, iso, rm, at, text }] — chronological */
 function collectReminders() {
   const out = [], dup = new Set() // Same text·date counted once, like copies in synced blocks
   const tplEd = tplEditIds(), arch = archivedIds()
   for (const p of S.doc.pages) if (!p.tpl && !tplEd.has(p.id) && !arch.has(p.id)) { // Archived pages stay quiet until unarchived
     const pr = typeof cleanRemind === 'function' ? cleanRemind(p.remind) : null // Page reminder: whole note·todo page
-    if (pr) out.push({ key: `page:${p.id}|${pr.date}|${pr.rm}`, pageId: p.id, blockId: null, iso: pr.date, rm: pr.rm, at: remindAt(pr.date, pr.rm).getTime(), text: '' })
+    if (pr) out.push({ key: `page:${p.id}|${pr.date}|${pr.rm}`, pageId: p.id, blockId: null, iso: pr.date, rm: pr.rm, at: remindAt(pr.date, pr.rm).getTime(), txt: pr.txt || '', speak: pr.speak !== false, text: '' })
     for (const b of p.blocks || []) {
       if (b.type === 'todo' && b.checked) continue // Finished todos disable both chip and structured reminders
-      const tr = b.type === 'todo' && typeof cleanRemind === 'function' ? cleanRemind(b.remind) : null
-      if (tr) { const bt = htmlToText(b.html || '').replace(/\s+/g, ' ').trim(); dup.add(`${tr.date}|${tr.rm}|${bt}`); out.push({ key: `${b.id}|${tr.date}|${tr.rm}|todo`, pageId: p.id, blockId: b.id, iso: tr.date, rm: tr.rm, at: remindAt(tr.date, tr.rm).getTime(), text: bt.length > 60 ? bt.slice(0, 60) + '…' : bt }) }
+      const tr = typeof cleanRemind === 'function' ? cleanRemind(b.remind) : null // Any block type (checked todos already skipped above)
+      if (tr) { const bt = htmlToText(b.html || '').replace(/\s+/g, ' ').trim(); dup.add(`${tr.date}|${tr.rm}|${bt}`); const dt2 = tr.txt || bt; out.push({ key: `${b.id}|${tr.date}|${tr.rm}|todo`, pageId: p.id, blockId: b.id, iso: tr.date, rm: tr.rm, at: remindAt(tr.date, tr.rm).getTime(), txt: tr.txt || '', speak: tr.speak !== false, text: dt2.length > 60 ? dt2.slice(0, 60) + '…' : dt2 }) }
       for (const html of blockHtmls(b)) { // Text · caption · table cell
     if (typeof html !== 'string' || !html.includes('data-remind')) continue
     const d = INERT.createElement('div')
@@ -185,7 +287,8 @@ function collectReminders() {
       const text = (d.textContent || '').replace(/\s+/g, ' ').trim()
       if (dup.has(`${iso}|${rm}|${text}`)) continue
       dup.add(`${iso}|${rm}|${text}`)
-      out.push({ key: `${b.id}|${iso}|${rm}`, pageId: p.id, blockId: b.id, iso, rm, at: remindAt(iso, rm).getTime(), text: text.length > 60 ? text.slice(0, 60) + '…' : text })
+      const ctxt = (t.getAttribute('data-txt') || '').trim(), disp = ctxt || text
+      out.push({ key: `${b.id}|${iso}|${rm}`, pageId: p.id, blockId: b.id, iso, rm, at: remindAt(iso, rm).getTime(), txt: ctxt, speak: t.getAttribute('data-speak') !== '0', text: disp.length > 60 ? disp.slice(0, 60) + '…' : disp })
       }
     }
   }
@@ -209,6 +312,17 @@ function checkReminders() {
       try { new Notification(`🔔 ${dateLabel(r.iso)} · ` + ((p && p.title) || tt('Untitled')), { body: r.text, tag: r.key }) } catch { /* unsupported environment */ }
     }
   }
+  // Speak newly due reminders once (remind-speech.js). Marked spoken even with the pref off, so turning it on later does not replay old due reminders; not marked when speech is unsupported.
+  if (typeof speakDueReminders === 'function' && remindSpeechSupported()) {
+    const spoken = lsGet(remindSpokenKey(), {}) || {}
+    let spChanged = false
+    const fresh = RM.due.filter((r) => r.speak !== false && !spoken[r.key])
+    if (fresh.length && remindSpeakOn()) { if (speakDueReminders(fresh)) { fresh.forEach((r) => { spoken[r.key] = 1 }); spChanged = true } }
+    else if (fresh.length) { fresh.forEach((r) => { spoken[r.key] = 1 }); spChanged = true }
+    const aliveSp = new Set(RM.all.map((r) => r.key))
+    for (const k of Object.keys(spoken)) if (!aliveSp.has(k)) { delete spoken[k]; spChanged = true }
+    if (spChanged) lsSet(remindSpokenKey(), Object.keys(spoken).length ? spoken : null)
+  }
   const alive = new Set(RM.all.map((r) => r.key))
   for (const k of Object.keys(seen)) if (!alive.has(k)) { delete seen[k]; changed = true }
   if (changed) lsSet(remindSeenKey(), Object.keys(seen).length ? seen : null)
@@ -225,6 +339,7 @@ function renderReminderUi() {
     ui.remindBanner.replaceChildren(...[h('span', null, svgIcon('bell')),
       h('span', { class: 'grow' }, h('b', null, dateLabel(r.iso)), ' · ' + ((p && p.title) || tt('Untitled')) + (r.text ? ` — ${r.text}` : '') + (n > 1 ? ' ' + tt('(+{n} more)', { n: n - 1 }) : '')),
       h('button', { onclick: () => gotoReminder(r) }, tt('Open')),
+      h('button', { onclick: () => speakReminder(r) }, tt('Hear')),
       n > 1 && h('button', { onclick: (e) => openReminderList(e.currentTarget) }, tt('View all')),
       h('button', { class: 'primary', onclick: () => ackReminders(due.map((x) => x.key)) }, tt('OK'))].filter(Boolean))
   } else ui.remindBanner.textContent = ''
@@ -250,6 +365,7 @@ function markReminderTree() {
   }
 }
 function ackReminders(keys) {
+  if (typeof stopSpeaking === 'function') stopSpeaking()
   const seen = lsGet(remindSeenKey(), {}) || {}
   for (const k of keys) seen[k] = 'a'
   lsSet(remindSeenKey(), seen)
@@ -269,7 +385,7 @@ function openReminderList(anchor) {
   const due = RM.due, next = RM.all.filter((r) => r.at > now).slice(0, 20)
   openMenu(anchor.getBoundingClientRect(), [
     { section: tt('Inbox') },
-    ...(due.length ? [{ section: tt('Due') }, ...due.map(item), { label: tt('Mark all as seen'), icon: '✓', action: () => ackReminders(due.map((r) => r.key)) }] : []),
+    ...(due.length ? [{ section: tt('Due') }, ...due.flatMap((r) => [{ label: tt('Hear'), icon: '🔊', hint: r.txt || r.text || '', action: () => speakReminder(r) }, item(r)]), { label: tt('Mark all as seen'), icon: '✓', action: () => ackReminders(due.map((r) => r.key)) }] : []),
     ...(next.length ? [{ section: tt('Upcoming') }, ...next.map(item)] : []),
     ...(!due.length && !next.length ? [{ label: tt('No reminders'), off: true }] : []),
   ], { keyboard: true, cls: 'inbox-menu' })

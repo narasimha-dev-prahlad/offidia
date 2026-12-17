@@ -49,10 +49,11 @@ function buildShell() {
     h('button', { class: 'g-add', tabindex: '-1', title: tt('Click: add a block below\nAlt+click: add above'), onmousedown: (e) => e.preventDefault(), onclick: onGutterAdd }, svgIcon('plus')),
     h('div', { class: 'g-handle', title: tt('Drag to move\nClick to open menu'), onpointerdown: onHandleDown }, svgIcon('grip-vertical')))
   ui.scroller = h('div', { class: 'scroller' }, ui.page, ui.gutter)
-  ui.main = h('main', { class: 'main' },
-    h('div', { class: 'topbar' },
-      h('button', { class: 'tb-btn side-toggle', title: shortcutLabel(tt('Sidebar (Ctrl+\\)')), onclick: toggleSidebar }, svgIcon('panel-left')),
-      ui.crumbs,
+    ui.main = h('main', { class: 'main' },
+      h('div', { class: 'topbar' },
+        ui.sideToggle = h('button', { class: 'tb-btn side-toggle', title: shortcutLabel(tt('Sidebar (Ctrl+\\)')), onclick: toggleSidebar },
+          svgIcon('panel-left', 'st-wide'), svgIcon('arrow-left', 'st-narrow')),
+        ui.crumbs,
       (ui.updBadge = h('button', { class: 'upd-badge', type: 'button', hidden: true, onclick: () => updBadgeClick() })), // New-version notice (app-update.js)
       ui.status,
       ui.favBtn,
@@ -119,22 +120,36 @@ function endDocRename() {
   if (!name.hasAttribute('aria-expanded')) name.setAttribute('aria-expanded', 'false')
   name.textContent = S.doc.title || tt('Untitled')
 }
-/** Sidebar button icon: fixes the slot so glyphs of differing widths still align on one line */
-const sideIcon = (ch) => h('span', { class: 'si' }, uiIcon(ch))
-/** On narrow windows (≤760px) the sidebar covers the body: start collapsed, and close when the body is pressed or a page is chosen. */
-const sideNarrow = () => innerWidth <= 760
+/** On narrow windows (≤900px) master-detail runs: the sidebar is the main root page and the note slides over it as a secondary page. */
+const sideNarrow = () => innerWidth <= 900
+function syncSideToggleLabel() {
+  if (!ui.sideToggle) return
+  const label = sideNarrow() ? tt('Back to notes') : shortcutLabel(tt('Sidebar (Ctrl+\\)'))
+  ui.sideToggle.title = label
+  ui.sideToggle.setAttribute('aria-label', label)
+}
+function popNoteHistory() {
+  NAV.poppingToSide = true
+  history.back()
+  setTimeout(() => { NAV.poppingToSide = false }, 300)
+}
 function toggleSidebar() { setSideHidden(!document.body.classList.contains('side-hidden')) }
-function setSideHidden(hidden) {
+function setSideHidden(hidden, { popHistory = true } = {}) {
   const docking = !hidden && sidePeeking() // Dock a floating sidebar in place (so it does not slide back in)
   sidePeekHide(hidden) // Hiding retracts the floating sidebar; showing removes it immediately
   if (document.body.classList.contains('side-hidden') === hidden) return
   if (hidden && ui.wsName.getAttribute('aria-expanded') === 'true') closeMenu()
   if (hidden) SP.block = true // Even with the mouse over the collapsed slot (sidebar button, left edge), do not open peek until the pointer leaves and returns once
   if (!hidden && sideReopenW) { setSideW(sideReopenW); sideReopenW = 0 }
+  const narrow = sideNarrow()
+  if (narrow && hidden && !history.state?.offidiaNote) {
+    try { history.pushState({ offidiaNote: 1 }, '', '#p/' + S.pageId) } catch {}
+  }
   const apply = () => document.body.classList.toggle('side-hidden', hidden)
   if (docking) apply()
   else moSide(apply) // Motion: the sidebar slides and the body widens along
-  if (!sideNarrow()) lsSet('offidia:side-hidden', hidden || null)
+  if (narrow && !hidden && popHistory && history.state?.offidiaNote) popNoteHistory()
+  if (!narrow) lsSet('offidia:side-hidden', hidden || null)
 }
 /** Collapsed-sidebar peek (like Notion): on wide windows with the sidebar collapsed, hovering the left screen edge or the sidebar button
  *  floats the sidebar over the body (body.side-peek). Leaving the sidebar/button retracts it after a moment, but meanwhile, if a menu or
@@ -224,98 +239,97 @@ function sideRzDown(e) {
   addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up)
 }
 function sideNarrowInit() {
-  if (sideNarrow()) document.body.classList.remove('side-hidden') // Full-screen drawer starts open (mobile app landing) — overrides any stored desktop preference
-  const shut = () => { if (sideNarrow()) moSide(() => document.body.classList.add('side-hidden')) }
-  ui.main.addEventListener('pointerdown', (e) => {
-    if (!sideNarrow() || document.body.classList.contains('side-hidden') || e.target.closest('.side-toggle')) return
-    e.preventDefault(); e.stopPropagation(); shut()
-  }, true)
-  ui.sidebar.addEventListener('click', (e) => { if (e.target.closest('.tnode') && !e.target.closest('.tw, .ta')) shut() })
+  let wasNarrow = sideNarrow()
+  if (wasNarrow) document.body.classList.remove('side-hidden') // Sidebar starts open as the main landing page — overrides any stored desktop preference
+  syncSideToggleLabel()
+  ui.sidebar.addEventListener('click', (e) => {
+    if (!sideNarrow()) return
+    if (Date.now() - treeDragEnd < 300) return
+    if (e.target.closest('.tnode') && !e.target.closest('.tw, .ta')) setSideHidden(true)
+  })
+  addEventListener('resize', () => {
+    const nowNarrow = sideNarrow()
+    if (nowNarrow === wasNarrow) return
+    wasNarrow = nowNarrow
+    MO.side?.cancel(); MO.side = null
+    MO.sideNote?.cancel(); MO.sideNote = null
+    ui.sidebar.classList.remove('mo-side-leaving')
+    ui.main.classList.remove('mo-note-leaving')
+    document.body.classList.remove('side-dragging')
+    ui.sidebar.style.translate = ''
+    ui.main.style.translate = ''
+    document.body.style.removeProperty('--side-ov')
+    if (nowNarrow) {
+      sidePeekHide(false)
+      const st = document.body.classList.contains('side-hidden') ? { offidiaNote: 1 } : { offidiaRoot: 1 }
+      try { history.replaceState(st, '', '#p/' + S.pageId) } catch {}
+    } else {
+      document.body.classList.toggle('side-hidden', !!lsGet('offidia:side-hidden', false))
+      try { history.replaceState(null, '', '#p/' + S.pageId) } catch {}
+    }
+    syncSideToggleLabel()
+  })
   sideSwipeInit()
 }
-/** Drawer swipe (mobile width only): swipe right from the screen edge opens the sidebar drawer, following the finger; swipe left on the open drawer collapses it the same way. */
+/** Edge swipe back (narrow width only): swipe right from the left edge of a note reveals the sidebar underneath. */
 const SIDE_EDGE = 28
 function sideSwipeInit() {
-  let st = null, finishing = false, suppressClick = false
-  document.addEventListener('click', (e) => { if (!suppressClick) return; suppressClick = false; const t = e.target instanceof Element ? e.target : null; if (!t || !ui.sidebar.contains(t)) return; e.preventDefault(); e.stopPropagation() }, { capture: true }) // A finished close-swipe must not also click the row it started on (clicks elsewhere, e.g. the toggle, pass through)
+  let st = null, finishing = false
   document.addEventListener('pointerdown', (e) => {
     if (st || finishing || e.pointerType === 'mouse' || !sideNarrow()) return
+    if (!document.body.classList.contains('side-hidden')) return // Sidebar is root; swipe back exists only on a note
     const t = e.target instanceof Element ? e.target : null
     if (!t || menu || pop || document.body.classList.contains('block-dragging') || document.body.classList.contains('side-resizing')) return
-    const close = !document.body.classList.contains('side-hidden')
-    if (close) {
-      if (!ui.sidebar.contains(t) || t.closest('.side-toggle,.side-rz,input,textarea,select,[contenteditable]')) return
-    } else if (e.clientX > SIDE_EDGE || t.closest('.side-toggle,.side-rz,.g-handle,.gutter,input,textarea,select,button,a,[contenteditable]')) return
-    st = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: 0, intent: false, close, samples: [{ t: performance.now(), x: e.clientX }] }
+    if (e.clientX > SIDE_EDGE || t.closest('.side-toggle,.side-rz,.g-handle,.gutter,input,textarea,select,button,a')) return
+    st = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: 0, intent: false, samples: [{ t: performance.now(), x: e.clientX }] }
   }, { capture: true, passive: true })
   addEventListener('pointermove', (e) => {
-    if (!st || e.pointerId !== st.id || st.dead) return
+    if (!st || e.pointerId !== st.id) return
     const dx = e.clientX - st.x0, dy = e.clientY - st.y0
     st.dx = dx
     st.samples.push({ t: performance.now(), x: e.clientX })
     if (st.samples.length > 32) st.samples.shift()
     if (!st.intent) {
-      if (st.close) {
-        if (document.body.classList.contains('block-dragging')) { st.dead = true; return } // Row drag already owns this gesture
-        if (dx > -10 || Math.abs(dx) <= Math.abs(dy) * 1.5) return
-        st.intent = true
-        document.body.classList.add('side-dragging')
-      } else {
-        if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy) * 1.5) return
-        st.intent = true
-        MO.sidePeek?.cancel(); MO.sidePeek = null
-        document.body.classList.add('side-peek', 'side-dragging')
-      }
+      if (dx < 10 || dx < Math.abs(dy) * 1.5) return
+      st.intent = true
+      document.body.classList.add('side-dragging')
     }
     e.preventDefault()
-    const w = ui.sidebar.getBoundingClientRect().width
-    if (st.close) {
-      ui.sidebar.style.translate = `${Math.round(Math.min(0, Math.max(-w, dx)))}px 0`
-      document.body.style.setProperty('--side-ov', String(Math.max(0, Math.min(1, 1 + dx / w))))
-    } else {
-      ui.sidebar.style.translate = `${Math.round(Math.min(0, dx - w))}px 0`
-      document.body.style.setProperty('--side-ov', String(Math.max(0, Math.min(1, dx / w))))
-    }
+    const w = ui.main.getBoundingClientRect().width || innerWidth
+    const p = Math.min(1, Math.max(0, dx / w))
+    ui.main.style.translate = `${Math.round(Math.max(0, dx))}px 0`
+    ui.sidebar.style.translate = `${Math.round(-0.2 * w * (1 - p))}px 0`
+    document.body.style.setProperty('--side-ov', String(1 - p))
   }, { passive: false })
   const end = (e) => {
     if (!st || e.pointerId !== st.id) return
     const s = st; st = null
     if (!s.intent) return
-    const sb = ui.sidebar, w = sb.getBoundingClientRect().width
-    document.body.classList.remove('side-dragging')
-    if (!s.close) document.body.style.removeProperty('--side-ov') // Close mode keeps the faded scrim through its finish animation (below), else it flashes back to full dark
+    const main = ui.main, sb = ui.sidebar, w = main.getBoundingClientRect().width || innerWidth
     s.samples.push({ t: performance.now(), x: e.clientX || s.samples[s.samples.length - 1].x })
     const near = s.samples.filter((p) => p.t >= performance.now() - 100)
     const last = s.samples[s.samples.length - 1], first = near[0] || last
     const vel = last.t > first.t ? (last.x - first.x) / (last.t - first.t) : 0
-    s.dx = last.x - s.x0 // Release position, not last move (throttled moves + fast flick would jump the drawer)
-    const clearT = () => { sb.style.translate = '' }
-    if (s.close) {
-      if (e.type === 'pointerup') { suppressClick = true; setTimeout(() => { suppressClick = false }, 700) } // Click follows pointerup at once; timeout only guards a swallowed click sequence eating the next tap
-      const from = Math.round(Math.min(0, Math.max(-w, s.dx)))
-      if (e.type === 'pointercancel' || !(s.dx < -w * 0.4 || vel < -0.5)) { // Short swipe or cancelled touch: snap back open from finger position
-        finishing = true
-        const done = () => { finishing = false; clearT(); document.body.style.removeProperty('--side-ov') }
-        const a = moAnim(sb, [{ translate: `${from}px 0` }, { translate: '0 0' }], { duration: 180, easing: MO_EASE_OUT })
-        if (a) { a.onfinish = done; a.oncancel = done } else done()
-        return
-      }
+    s.dx = last.x - s.x0 // Release position, not last move (throttled moves + fast flick would jump the sheet)
+    const from = Math.round(Math.max(0, s.dx))
+    const sbFrom = Math.round(-0.2 * w * (1 - Math.min(1, from / w)))
+    const clearT = () => { document.body.classList.remove('side-dragging'); main.style.translate = ''; sb.style.translate = ''; document.body.style.removeProperty('--side-ov') }
+    if (e.type !== 'pointercancel' && (s.dx > w * 0.35 || vel > 0.5)) {
       finishing = true
-      const swap = () => { finishing = false; sb.style.translate = ''; document.body.style.removeProperty('--side-ov'); document.body.classList.add('side-hidden') }
-      const a = moAnim(sb, [{ translate: `${from}px 0` }, { translate: `${-w}px 0` }], { duration: 180, easing: MO_DRAWER })
-      if (a) { a.onfinish = swap; a.oncancel = () => { finishing = false; clearT() } } else swap() // Close: finish from finger position, then hide drawer in same frame
-      return
-    }
-    if (e.type === 'pointercancel' || (s.dx <= w * 0.4 && vel <= 0.5)) { // Short swipe or cancelled touch: snap back from finger position
-      sidePeekHide(true)
-      const a2 = MO.sidePeek
-      if (a2) a2.finished.then(clearT).catch(clearT); else clearT()
+      const done = () => {
+        finishing = false; clearT(); document.body.classList.remove('side-hidden')
+        if (history.state?.offidiaNote) popNoteHistory()
+      }
+      const a = moAnim(main, [{ translate: `${from}px 0` }, { translate: `${w}px 0` }], { duration: 180, easing: MO_DRAWER })
+      moAnim(sb, [{ translate: `${sbFrom}px 0` }, { translate: '0 0' }], { duration: 180, easing: MO_DRAWER })
+      if (a) { a.onfinish = done; a.oncancel = () => { finishing = false; clearT() } } else done()
       return
     }
     finishing = true
-    const swap = () => { finishing = false; sb.style.translate = ''; document.body.classList.remove('side-peek', 'side-hidden') }
-    const a = moAnim(sb, [{ translate: `${Math.round(s.dx - w)}px 0` }, { translate: '0 0' }], { duration: 180, easing: MO_DRAWER })
-    if (a) { a.onfinish = swap; a.oncancel = () => { finishing = false; clearT(); sidePeekHide(false) } } else swap() // Open: finish from finger position, then dock drawer in same frame
+    const a = moAnim(main, [{ translate: `${from}px 0` }, { translate: '0 0' }], { duration: 180, easing: MO_EASE_OUT })
+    moAnim(sb, [{ translate: `${sbFrom}px 0` }, { translate: `${Math.round(-0.2 * w)}px 0` }], { duration: 180, easing: MO_EASE_OUT })
+    const back = () => { finishing = false; clearT() }
+    if (a) { a.onfinish = back; a.oncancel = back } else back()
   }
   addEventListener('pointerup', end); addEventListener('pointercancel', end)
 }
@@ -339,7 +353,7 @@ function appBack() {
   if (BS.ids.length) { clearBlockSel(); return true }
   const ae = document.activeElement // Blur ends the typing run (never undo on Back); the next press hits the next layer
   if (ae && (ae.isContentEditable || ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA')) { ae.blur(); endRun(); return true }
-  if (sideNarrow() && !document.body.classList.contains('side-hidden')) { setSideHidden(true); return true }
+  if (sideNarrow() && document.body.classList.contains('side-hidden')) { setSideHidden(false); return true }
   return false
 }
 /** Flush before Back-at-root exits the app: debounce timers cannot fire once the activity finishes, so await the flush, then the Mongo draft chain. false = stay (draft put failed). */

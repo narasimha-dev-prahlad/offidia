@@ -14,6 +14,6 @@
 .tex-row{display:flex;align-items:center;gap:8px}
 .tex-prev{flex:1;min-width:0;overflow-x:auto;overflow-y:hidden;min-height:22px;color:var(--muted);font-size:13px}
 .tex-ok{border:0;background:var(--accent);color:#fff;border-radius:5px;padding:3px 10px;cursor:pointer;font-size:13px;white-space:nowrap}
-@media (max-width:760px){.cols{flex-direction:column}.col-rz{display:none}}
+@media (max-width:900px){.cols{flex-direction:column}.col-rz{display:none}}
 @media print{.tbl-h,.tbl-add,.col-rz::after{display:none!important}.editing .tbl-wrap{padding:0}.tbl th,.tbl td{border-color:#999}.eq.empty{display:none}.tbl-scroll,.eq{overflow:visible}}
 

@@ -9,7 +9,7 @@ const H = require('./lib/harness'), { ok } = H
   const db = 'p-help-tasks'
 
   // ---- Screen icons: SVG, not glyphs ----
-  ok(await ev(() => [...document.querySelectorAll('.side-btn .si')].every((s) => s.querySelector('svg.icn') && !s.textContent.trim())), 'Sidebar buttons: Icons are SVG')
+  ok(await ev(() => [...document.querySelectorAll('.side-btn .si, .side-header>.tb-btn')].every((s) => s.querySelector('svg.icn') && !s.textContent.trim())), 'Sidebar buttons: Icons are SVG')
   ok(await ev(() => [...document.querySelectorAll('.topbar>.tb-btn')].every((b) => b.querySelector('svg.icn') && !b.textContent.trim())), 'Top bar buttons are SVG')
   ok(await ev(() => { const th = [...document.querySelectorAll('.db-th .pi')]; return th.length > 2 && th.every((s) => s.querySelector('svg.icn') && !s.textContent.trim()) }), 'Table header Properties: Icons are SVG')
   ok(await ev(() => [...document.querySelectorAll('.db-tab .vi')].every((s) => s.querySelector('svg.icn'))), 'Views tab: Icons are SVG')

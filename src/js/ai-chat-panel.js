@@ -46,7 +46,7 @@ function aiChatOpen() {
   if (!AC.el) aiBuildPanel()
   if (!AC.open) { AC.open = true; aiMount() }
   aiRender()
-  if (!(matchMedia('(pointer:coarse)').matches || innerWidth <= 760)) AC.p.input.focus() // Mobile bottom sheet: no keyboard auto-open
+  if (!(matchMedia('(pointer:coarse)').matches || innerWidth <= 900)) AC.p.input.focus() // Mobile bottom sheet: no keyboard auto-open
 }
 function aiChatClose() {
   if (!AC.open) return

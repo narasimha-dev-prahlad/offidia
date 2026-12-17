@@ -1,7 +1,7 @@
 // Whole export with the start document (the real document in the file) → zip → import back → undo, and the print (PDF) screen.
 const H = require('./lib/harness'), { ok } = H
 ;(async () => {
-  const { browser, page, errs } = await H.open({ viewport: { width: 900, height: 1100 }, edit: true, timeout: 20000 })
+  const { browser, page, errs } = await H.open({ viewport: { width: 1100, height: 1100 }, edit: true, timeout: 20000 })
   await page.waitForSelector('.blk')
   const count = () => page.evaluate(() => window.offidia.doc().pages.length)
   const n0 = await count()

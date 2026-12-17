@@ -28,8 +28,7 @@ function onFavPointerDown(e) {
   const move = (ev) => {
     if (!st.started) {
       if (Math.hypot(ev.clientX - st.x0, ev.clientY - st.y0) < 5) return
-      if (ev.pointerType !== 'mouse' && sideNarrow() && !document.body.classList.contains('side-hidden') && (document.body.classList.contains('side-dragging') || (ev.clientX - st.x0 <= -5 && Math.abs(ev.clientX - st.x0) > Math.abs(ev.clientY - st.y0) * 1.5))) return // Leftward drawer swipe (view-shell.js sideSwipeInit) owns this gesture (side-dragging also covers a finger reversing right after intent))
-      st.started = true
+          st.started = true
       st.line = h('div', { class: 'drop-line' })
       document.body.append(st.line)
       document.body.classList.add('block-dragging')

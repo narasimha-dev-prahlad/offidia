@@ -88,5 +88,5 @@ body:not(.editing) .grp-frame,body:not(.editing) .blk[data-type=synced]{display:
 .mmd-svg .mframe{fill:none;stroke:var(--muted)}
 .mmd-svg .mtab{fill:var(--callout);stroke:var(--muted)}
 .mmd-svg .mact{fill:var(--callout);stroke:var(--muted)}
-@media (max-width:760px){.blk[data-mview=split] .body{flex-direction:column}.blk[data-mview=split] .mmd-view{border-left:0;border-top:1px solid var(--line);padding-top:16px}}
+@media (max-width:900px){.blk[data-mview=split] .body{flex-direction:column}.blk[data-mview=split] .mmd-view{border-left:0;border-top:1px solid var(--line);padding-top:16px}}
 @media print{.grp-frame,.blk[data-type=synced],.ubtn-cfg,.ubtn-tpl,.mmd-modes{display:none!important}.blk.grp-sync.grp-last{margin-bottom:2px}.mmd-view{overflow:visible}}

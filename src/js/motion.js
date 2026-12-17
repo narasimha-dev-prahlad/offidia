@@ -13,7 +13,7 @@
 // · When the edit button name changes, letters emerge from blur one by one. When the theme changes, a circle spreads from the pressed spot.
 // As a redrawing app, motion hooks "after drawing, from previous place to new place" (FLIP): renderAll hooks before/after drawing and
 // document capture/bubble listeners (the target handler redraws, then bubble finds the new element).
-const MO = { peekShut: false, side: null, sidePeek: null, drawn: new WeakMap(), page: null, mode: null, peek: false, tree: null, sheet: null, sheetKey: '', scrolls: new WeakMap(), x: -1, y: -1, at: 0, tab: null, tick: null, fold: null }
+const MO = { peekShut: false, side: null, sideNote: null, sidePeek: null, drawn: new WeakMap(), page: null, mode: null, peek: false, tree: null, sheet: null, sheetKey: '', scrolls: new WeakMap(), x: -1, y: -1, at: 0, tab: null, tick: null, fold: null }
 const MO_GONE = [ // Things disappearing as a copy when leaving body
   '.menu', '.dbpop', '.texpop', '.menu-filter', '.fmtbar', '.db-selbar', '.modal-back', '.lightbox', '.db-lightbox', '.fm-full', '.hint-tip', '.drop-cover', '.ch-tip',
 ]
@@ -172,7 +172,7 @@ function moAfterRender() {
   // Page: just after opening/closing a pane (row preview), the pane moves itself, so skip
   const shut = MO.peekShut
   MO.peekShut = false
-  if (shut || MO.peek !== !!(PEEK && PEEK.split)) return
+  if (shut || MO.peek !== !!(PEEK && PEEK.split) || MO.sideNote) return
   // No blur (filter): a blur animation over a page-size area is heavy for the compositor (only for small text · notifications)
   moAnim(ui.page, [{ opacity: 0, translate: '0 10px' }, { opacity: 1, translate: '0 0' }], { duration: 380, easing: MO_EASE_OUT })
   if (ui.cover && ui.cover.isConnected && !ui.cover.hidden) moAnim(ui.cover, [{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: MO_EASE_OUT })
@@ -492,7 +492,34 @@ function moTreeFold(anchor, redraw) {
 // While closing, defer hiding (display:none) with mo-side-leaving drawn. A sidebar covering the body in a narrow window leaves the same way.
 function moSide(apply) {
   if (!moOn() || !ui.sidebar) return apply()
-  const sb = ui.sidebar, wasHidden = document.body.classList.contains('side-hidden')
+  const sb = ui.sidebar, main = ui.main, wasHidden = document.body.classList.contains('side-hidden')
+  if (sideNarrow()) {
+    const sbFrom = MO.side ? getComputedStyle(sb).translate : null
+    const mainFrom = MO.sideNote ? getComputedStyle(main).translate : null
+    if (MO.side) { MO.side.cancel(); MO.side = null }
+    if (MO.sideNote) { MO.sideNote.cancel(); MO.sideNote = null }
+    sb.classList.remove('mo-side-leaving')
+    main.classList.remove('mo-note-leaving')
+    apply()
+    const nowHidden = document.body.classList.contains('side-hidden')
+    if (nowHidden === wasHidden) return
+    const opts = { duration: nowHidden ? 320 : 300, easing: MO_DRAWER }
+    let a, b
+    if (nowHidden) {
+      sb.classList.add('mo-side-leaving')
+      b = moAnim(main, [{ translate: mainFrom && mainFrom !== 'none' ? mainFrom : '100% 0' }, { translate: '0 0' }], opts)
+      a = moAnim(sb, [{ translate: sbFrom && sbFrom !== 'none' ? sbFrom : '0 0' }, { translate: '-20% 0' }], opts)
+    } else {
+      main.classList.add('mo-note-leaving')
+      b = moAnim(main, [{ translate: mainFrom && mainFrom !== 'none' ? mainFrom : '0 0' }, { translate: '100% 0' }], opts)
+      a = moAnim(sb, [{ translate: sbFrom && sbFrom !== 'none' ? sbFrom : '-20% 0' }, { translate: '0 0' }], opts)
+    }
+    if (!a) sb.classList.remove('mo-side-leaving')
+    else { MO.side = a; a.onfinish = () => { if (MO.side === a) MO.side = null; sb.classList.remove('mo-side-leaving') } }
+    if (!b) main.classList.remove('mo-note-leaving')
+    else { MO.sideNote = b; b.onfinish = () => { if (MO.sideNote === b) MO.sideNote = null; main.classList.remove('mo-note-leaving') } }
+    return
+  }
   const from = MO.side ? getComputedStyle(sb).marginLeft : null // Pressed again mid-motion: from current place
   if (MO.side) { MO.side.cancel(); MO.side = null }
   sb.classList.remove('mo-side-leaving')

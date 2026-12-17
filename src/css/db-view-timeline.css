@@ -57,4 +57,4 @@
 .tl-gl .tg{border:0;background:none;color:var(--faint);border-radius:4px;cursor:pointer;width:22px;height:22px;padding:0;font-size:12px;flex:none}
 .tl-gl .tg:hover{background:var(--hover);color:var(--fg)}
 @media print{.tl-gl .tg{display:none!important}}
-@media (max-width:760px){.fm-card{padding:16px 16px 20px}.fm-card .fm-title{font-size:22px}}
+@media (max-width:900px){.fm-card{padding:16px 16px 20px}.fm-card .fm-title{font-size:22px}}

@@ -109,7 +109,7 @@ function aiJsonBlocks(list, ctx) {
     const base = newBlock(type)
     if (type === 'synced' && raw.sync) delete base.orig // sync: copy (from orig); else new orig   
     const nb = normalizeBlock({ ...base, ...raw, type }, uid('b'))
-    if (b.remind != null && !nb.remind) throw aiErr(`blocks[${i}]: "remind" needs a todo block and a valid date ("date": "YYYY-MM-DD[THH:MM]").`)
+    if (b.remind != null && !nb.remind) throw aiErr(`blocks[${i}]: "remind" needs a valid date ("date": "YYYY-MM-DD[THH:MM]").`)
     aiBlockRefs(nb, `blocks[${i}]`)
     return nb
   })
@@ -179,9 +179,9 @@ const aiIcon = (v) => { const s = str(v).trim(); return s && s.length <= 16 && /
 
 // -- Tools -- 
 const AI_BLOCKS_DOC = 'Blocks as JSON, for what Markdown cannot express. A page is a flat list: nesting is "indent" (0–8; children follow their parent with a deeper indent). '
-  + 'Text blocks p, h1, h2, h3, bullet, number, todo ("checked", and a to-do reminder "remind": {"date": "YYYY-MM-DD" or "YYYY-MM-DDTHH:MM", "rm": "0"|"5m"|"10m"|"15m"|"30m"|"1h"|"2h"|"1d"|"2d"}), toggle ("open"), quote, callout ("icon": emoji) hold "html": inline HTML with <b> <i> <u> <s> <code> <mark> <br>, <a href="…">, '
+  + 'Text blocks p, h1, h2, h3, bullet, number, todo ("checked"), toggle ("open"), quote, callout ("icon": emoji) hold "html": inline HTML with <b> <i> <u> <s> <code> <mark> <br>, <a href="…">, '
   + 'colored text <span data-color="red"> or background <span data-color="red_bg"> (gray, brown, orange, yellow, green, blue, purple, pink, red), a page mention <a href="#p/PAGE_ID" data-page="PAGE_ID">title</a>, '
-  + 'inline math <span data-tex="x^2">x^2</span>, a date <time data-date="2026-12-20">. Any block takes "color" (the same names, or NAME_bg for a background). Headings take "toggle": true to fold their children. '
+  + 'inline math <span data-tex="x^2">x^2</span>, a date <time data-date="2026-12-20">. Any block takes "color" (the same names, or NAME_bg for a background), and any block may carry a reminder "remind": {"date": "YYYY-MM-DD" or "YYYY-MM-DDTHH:MM", "rm": "0"|"5m"|"10m"|"15m"|"30m"|"1h"|"2h"|"1d"|"2d", "txt"?: "what the reminder says", "speak"?: false}. Headings take "toggle": true to fold their children. '
   + 'Others: code {text, lang, caption?, wrap?}; divider; equation {tex}; table {rows: [[cell html…]…], hrow?: header row, hcol?: header column, bg?: cell colors}; image {src, caption, width?, align?: center|right}; '
   + 'bookmark|embed {url, caption}; video|audio|file|pdf {src, name, caption}; page {page: PAGE_ID} (link to a page); database {db: DATABASE_ID} (shows a database; add "views": [...] for its own linked views); '
   + 'columns (a row of 2–5 columns): a columns block, then for each column a column block (indent +1, optional "w" width ratio) followed by its content (indent +2); '
@@ -279,12 +279,12 @@ const AI_TOOLS = [
   },
   {
     name: 'create_page', label: tt('Create note'), icon: 'plus', write: true,
-    description: 'Create a new note with content (markdown or blocks; do not repeat the title as a heading). Without parent_id it becomes a top-level note. For a to-do note, give todo blocks (JSON blocks with "remind" where the user wants a reminder) and optionally a note-level "remind".',
+    description: 'Create a new note with content (markdown or blocks; do not repeat the title as a heading). Without parent_id it becomes a top-level note. Any blocks may carry "remind" where the user wants a reminder; optionally a note-level "remind".',
     parameters: { type: 'object', required: ['title'], properties: {
       title: { type: 'string' },
       ...AI_CONTENT_REF,
       parent_id: { type: 'string', description: 'Create it as a sub-note of this note.' },
-      remind: { type: 'object', description: 'Optional whole-note reminder {"date": "YYYY-MM-DD" or "YYYY-MM-DDTHH:MM", "rm": "0"|"5m"|"10m"|"15m"|"30m"|"1h"|"2h"|"1d"|"2d"}.', properties: { date: { type: 'string' }, rm: { type: 'string' } } },
+      remind: { type: 'object', description: 'Optional whole-note reminder {"date": "YYYY-MM-DD" or "YYYY-MM-DDTHH:MM", "rm": "0"|"5m"|"10m"|"15m"|"30m"|"1h"|"2h"|"1d"|"2d", "txt"?, "speak"?}.', properties: { date: { type: 'string' }, rm: { type: 'string' }, txt: { type: 'string' }, speak: { type: 'boolean' } } },
       icon: { type: 'string', description: 'Optional single emoji.' } } },
     prep(a, ctx) {
       const title = str(a.title).trim().slice(0, 300)
@@ -379,7 +379,7 @@ const AI_TOOLS = [
   },
   {
     name: 'update_blocks', label: tt('Change block properties'), icon: 'pen-line', write: true,
-    description: 'Change some fields of existing blocks without rewriting them: check or uncheck to-dos ("checked"), set or clear a to-do reminder ("remind": {"date", "rm"} on todo blocks; null clears), set or remove a color or background, change the type (p → h2, bullet → todo…), a callout icon, open or close toggles, indent (children move along), image width or alignment, code language, table cells, button actions, linked database views… Each change sets only the given fields; null removes a field. Block fields are described under insert_blocks.blocks.',
+    description: 'Change some fields of existing blocks without rewriting them: check or uncheck to-dos ("checked"), set or clear a reminder ("remind": {"date", "rm", "txt"?, "speak"?} on any block; null clears), set or remove a color or background, change the type (p → h2, bullet → todo…), a callout icon, open or close toggles, indent (children move along), image width or alignment, code language, table cells, button actions, linked database views… Each change sets only the given fields; null removes a field. Block fields are described under insert_blocks.blocks.',
     parameters: { type: 'object', required: ['page_id', 'changes'], properties: {
       page_id: { type: 'string' },
       changes: { type: 'array', items: { type: 'object', required: ['block_id', 'set'], properties: { block_id: { type: 'string' }, set: { type: 'object', description: 'Fields to set, e.g. {"checked": true}, {"color": "blue_bg"}, {"type": "h2"}, {"indent": 1}.' } } } } } },
@@ -404,7 +404,7 @@ const AI_TOOLS = [
         }
         for (const [key, v] of Object.entries(set)) { if (v === null) delete next[key]; else next[key] = v }
         const nb = normalizeBlock(next, cur.id)
-        if ('remind' in set && set.remind !== null && !nb.remind) throw aiErr(`changes[${k}]: "remind" needs a todo block and a valid date ("date": "YYYY-MM-DD[THH:MM]").`)
+        if ('remind' in set && set.remind !== null && !nb.remind) throw aiErr(`changes[${k}]: "remind" needs a valid date ("date": "YYYY-MM-DD[THH:MM]").`)
         aiBlockRefs(nb, `changes[${k}]`, 'views' in set || 'actions' in set)
         aiTame([nb], ctx)
         return { id, old: cur, nb, shift: indentOf(nb) - indentOf(cur), keys: [...(type !== cur.type ? ['type'] : []), ...Object.keys(set)] }
@@ -431,24 +431,25 @@ const AI_TOOLS = [
   },
   {
     name: 'set_reminder', label: tt('Set reminder'), icon: 'bell', write: true,
-    description: 'Set or clear a reminder. Without block_id it sets the whole-note reminder of page_id (a note or a to-do note). With block_id it sets that to-do block\'s reminder (the block must be a todo). date format YYYY-MM-DD or YYYY-MM-DDTHH:MM; rm is how long before: 0, 5m, 10m, 15m, 30m, 1h, 2h, 1d, 2d (default 0 = at the date/time). Give date: null to clear. A checked to-do never reminds.',
+    description: 'Set or clear a reminder. Without block_id it sets the whole-note reminder of page_id (a note or a to-do note). With block_id it sets that block\'s reminder (any block). Convert the user\'s words in any language ("tomorrow 9am", Bengali/Gujarati sentences) into the ISO date yourself, and put what to remind about in "txt". date format YYYY-MM-DD or YYYY-MM-DDTHH:MM; rm is how long before: 0, 5m, 10m, 15m, 30m, 1h, 2h, 1d, 2d (default 0 = at the date/time). Give date: null to clear. A checked to-do never reminds.',
     parameters: { type: 'object', required: ['page_id'], properties: {
       page_id: { type: 'string' },
-      block_id: { type: 'string', description: 'A todo block on that note. Omit for a whole-note reminder.' },
+      block_id: { type: 'string', description: 'Any block on that note. Omit for a whole-note reminder.' },
       date: { type: ['string', 'null'], description: 'YYYY-MM-DD or YYYY-MM-DDTHH:MM, or null to clear the reminder.' },
-      rm: { type: 'string', description: 'Offset key: 0, 5m, 10m, 15m, 30m, 1h, 2h, 1d or 2d. Default 0.' } } },
+      rm: { type: 'string', description: 'Offset key: 0, 5m, 10m, 15m, 30m, 1h, 2h, 1d or 2d. Default 0.' },
+      txt: { type: 'string', description: 'What the reminder says when due, e.g. "Call John".' },
+      speak: { type: 'boolean', description: 'Speak aloud when due. Omit for the app setting; false = never speak.' } } },
     prep(a) {
       const p = aiEditablePage(a.page_id)
       const bid = str(a.block_id)
       const b = bid ? p.blocks[blockIndex(bid, p)] : null
       if (bid && !b) throw aiErr(`No block ${bid} on note "${titleOf(p)}". Read the note again to get current block ids.`)
-      if (bid && b.type !== 'todo') throw aiErr('A reminder block_id must point to a todo block.')
       if (a.date === undefined) throw aiErr('date is required: YYYY-MM-DD[THH:MM], or null to clear.')
       if (a.rm != null && !['0', '5m', '10m', '15m', '30m', '1h', '2h', '1d', '2d'].includes(str(a.rm))) throw aiErr('rm must be one of 0, 5m, 10m, 15m, 30m, 1h, 2h, 1d, 2d.')
-      const v = a.date === null ? null : cleanRemind({ date: a.date, rm: a.rm || '0' })
+      const v = a.date === null ? null : cleanRemind({ date: a.date, rm: a.rm || '0', txt: a.txt, speak: a.speak === false ? false : undefined })
       if (a.date !== null && !v) throw aiErr('date must be YYYY-MM-DD or YYYY-MM-DDTHH:MM.')
       const target = bid ? `${aiQuote(p)} · “${aiClip(blockPlain(b).trim() || b.type, 32)}”` : aiQuote(p)
-      const note = v ? `🔔 ${v.date} (${v.rm})` : tt('Clear reminder')
+      const note = v ? `🔔 ${v.date} (${v.rm})${v.txt ? ' · ' + v.txt : ''}` : tt('Clear reminder')
       return {
         title: tt('Set reminder'), target, note,
         apply() {

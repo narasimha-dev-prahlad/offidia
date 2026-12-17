@@ -103,8 +103,10 @@ I18N.en = {
   'Type something…': 'Type something…',
   'Inbox': 'Inbox',
   'New': 'New',
+  'Search (Ctrl+P)': null,
   'Search': 'Search',
   'Library': 'Library',
+  'Recent': 'Recent',
   'Update available': 'Update available',
   'Trash': 'Trash',
   'Import': 'Import',
@@ -114,12 +116,14 @@ I18N.en = {
   'Sidebar (Ctrl+\\)': 'Sidebar (Ctrl+\\)',
   'Assistant': null,
   'More': 'More',
+  'New folder': 'New folder',
   'New to-do': 'New to-do',
   'New chat': 'New chat',
   'New database': 'New database',
   'Untitled': 'Untitled',
   'Sidebar width': 'Sidebar width',
   'Drag to resize\nClick to collapse': 'Drag to resize\nClick to collapse',
+  'Could not save, so the notebook was not switched': 'Could not save, so the notebook was not switched',
   'Change workspace icon': 'Change workspace icon',
   'Add workspace icon': 'Add workspace icon',
   'Workspace icon': 'Workspace icon',
@@ -130,20 +134,19 @@ I18N.en = {
   'This document was carried over from {from}. Discard it and go back to this HTML file’s document': 'This document was carried over from {from}. Discard it and go back to this HTML file’s document',
 
   // view-sidebar.js
-  'Add sub-note': 'Add sub-note',
   'Add sub-note or folder': 'Add sub-note or folder',
-  'Add folder': 'Add folder',
-  'New folder': 'New folder',
-  'No notes yet': 'No notes yet',
-  '{n} sub-notes': { one: '{n} sub-note', other: '{n} sub-notes' },
   'Note menu': 'Note menu',
 
   // view-page.js
   'Change icon': 'Change icon',
   'Last edited {time}': 'Last edited {time}',
+  'No notes yet': 'No notes yet',
+  '{n} sub-notes': { one: '{n} sub-note', other: '{n} sub-notes' },
   'Add icon': 'Add icon',
   'Add cover': 'Add cover',
   'Add comment': 'Add comment',
+  'Remove from favorites': 'Remove from favorites',
+  'Add to favorites': 'Add to favorites',
   'Expand/collapse': 'Expand/collapse',
   '🖼 Add an image — click to choose a file': '🖼 Add an image — click to choose a file',
   "🖼 Couldn't load image": "🖼 Couldn't load image",
@@ -229,9 +232,8 @@ I18N.en = {
 
   // sidebar-sections.js
   'Favorites': 'Favorites',
-  'Recent': 'Recent',
   'Archived': 'Archived',
-  'plural::Note': 'Note',
+  'Notes': null,
   'Expand': 'Expand',
   'Collapse': 'Collapse',
   'Open in Library': 'Open in Library',
@@ -249,8 +251,6 @@ I18N.en = {
   'Move up': 'Move up',
   'Move down': 'Move down',
   'Hide from sidebar': 'Hide from sidebar',
-  'Remove from favorites': 'Remove from favorites',
-  'Add to favorites': 'Add to favorites',
 
   // theme.js
   'System': 'System',
@@ -369,7 +369,6 @@ I18N.en = {
   'Trash is empty': 'Trash is empty',
   'Row': 'Row',
   'Open (read-only)': 'Open (read-only)',
-  '{n} sub-notes': { one: '{n} sub-note', other: '{n} sub-notes' },
   'Originally in: {from} · Deleted: {when}': 'Originally in: {from} · Deleted: {when}',
   'Auto-deletes in {n} days': { one: 'Auto-deletes in {n} day', other: 'Auto-deletes in {n} days' },
   'Auto-deletes soon': 'Auto-deletes soon',
@@ -1122,8 +1121,10 @@ I18N.en = {
   'Deleted :{name}:': 'Deleted :{name}:',
 
   // ui-page-menu.js
-  'Archive': 'Archive',
   'Unarchive': 'Unarchive',
+  'Archive': 'Archive',
+  'Add sub-note': 'Add sub-note',
+  'Add folder': 'Add folder',
   'Set as start note': 'Set as start note',
   'Under another note': 'Under another note',
   'Copy link': 'Copy link',
@@ -1971,6 +1972,12 @@ I18N.en = {
   'New note “{title}”': 'New note “{title}”',
   'Create inside this note and link to it': 'Create inside this note and link to it',
 
+  // remind-speech.js
+  'Reminder': null,
+  'Microphone access denied': null,
+  'No speech heard — try again': null,
+  'Could not start the microphone': null,
+
   // mention-date.js
   'On the day (9 AM)': 'On the day (9 AM)',
   '1 day before (9 AM)': '1 day before (9 AM)',
@@ -1999,10 +2006,17 @@ I18N.en = {
   'Mark all as seen': 'Mark all as seen',
   'Upcoming': 'Upcoming',
   'No reminders': 'No reminders',
+  'Hear': null,
+  'What to remind about (optional)': null,
+  'Reminder text': null,
+  'Speak when due': null,
 
   // todo-remind.js
   'Could not read that date': 'Could not read that date',
   'Add note reminder': 'Add note reminder',
+  'Always speak reminders': null,
+  'Bengali': null,
+  'Gujarati': null,
 
   // backlinks.js
   'Notes that link to this note': 'Notes that link to this note',
@@ -2094,8 +2108,8 @@ I18N.en = {
   'Click to connect to this HTML file or the cloud': 'Click to connect to this HTML file or the cloud',
   'Connect to server': 'Connect to server',
   'MongoDB': null,
-  'Reconnect to MongoDB': null,
   'Notebooks': 'Notebooks',
+  'Reconnect to MongoDB': null,
   'Disconnect from server': 'Disconnect from server',
   "Disconnected from the server. From now on, edits are kept temporarily in this browser, and the note won't reconnect to the server automatically next time.": "Disconnected from the server. From now on, edits are kept temporarily in this browser, and the note won't reconnect to the server automatically next time.",
   'Disconnect file': 'Disconnect file',
@@ -2140,6 +2154,7 @@ I18N.en = {
   'Loaded the latest contents of {name} and connected': 'Loaded the latest contents of {name} and connected',
   'Newer': 'Newer',
   'Document': 'Document',
+  'plural::Note': 'Note',
   'Different document': 'Different document',
   'Changed since this note was opened': 'Changed since this note was opened',
   'Same as when this note was opened': 'Same as when this note was opened',
@@ -2224,7 +2239,6 @@ I18N.en = {
   'Mongo server unreachable · temporary browser storage only': 'Mongo server unreachable · temporary browser storage only',
   'This Google account is not allowed': 'This Google account is not allowed',
   'You have unsaved changes. Press Ctrl+S to save.': 'You have unsaved changes. Press Ctrl+S to save.',
-  'Could not save, so the notebook was not switched': 'Could not save, so the notebook was not switched',
   'The draft is kept on the server': 'The draft is kept on the server',
   'Could not open the notebook': 'Could not open the notebook',
 

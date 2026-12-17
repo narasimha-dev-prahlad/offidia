@@ -9,3 +9,7 @@
 .remind-pop .acts{gap:6px}
 .remind-pop .acts .pb.primary{background:var(--accent);border:1px solid var(--accent);color:#fff;border-radius:6px;text-align:center;font-weight:600;min-height:34px;padding:6px 14px}
 .remind-pop .acts .pb.primary:hover{background:var(--accent);filter:brightness(.92);color:#fff}
+.remind-pop .remind-preview{min-height:18px;color:var(--muted);font-size:12px;margin:0 0 6px}
+.remind-pop .pb.rm-mic{padding:2px 10px}
+.remind-pop .pb.rm-mic.recording{color:var(--danger);border-color:var(--danger)}
+.dpop .dc-txt{width:100%;font:inherit;color:var(--fg);background:var(--side);border:1px solid var(--line);border-radius:6px;padding:5px 8px;margin:2px 0 6px}

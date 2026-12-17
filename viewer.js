@@ -25,7 +25,7 @@ window.offidiaMobile = (() => {
       await PushNotifications.addListener('registrationError', () => {})
       await PushNotifications.addListener('pushNotificationActionPerformed', (action) => {
         const pageId = action?.notification?.data?.pageId
-        if (pageId) location.hash = '#p/' + encodeURIComponent(pageId)
+        if (pageId) { if (renderer?.openPage) renderer.openPage(pageId); else location.hash = '#p/' + encodeURIComponent(pageId) }
       })
       await PushNotifications.register()
     } catch {}
@@ -38,7 +38,7 @@ window.offidiaMobile = (() => {
         localListening = true
         await LocalNotifications.addListener('localNotificationActionPerformed', (e) => {
           const pageId = e?.notification?.extra?.pageId
-          if (pageId) location.hash = '#p/' + encodeURIComponent(pageId)
+          if (pageId) { if (renderer?.openPage) renderer.openPage(pageId); else location.hash = '#p/' + encodeURIComponent(pageId) }
         })
       }
       const perm = await LocalNotifications.checkPermissions?.()
@@ -74,7 +74,7 @@ window.offidiaMobile = (() => {
         let consumed = false
         try { consumed = await renderer?.onBack?.() } catch { consumed = true } // A throwing layer must not fall through to exit
         if (consumed) return
-        if (canGoBack) { history.back(); return }
+        if (canGoBack && !history.state?.offidiaRoot) { history.back(); return }
         if (await renderer?.exitFlush?.()) { try { await App.exitApp() } catch { /* already closing */ } }
       })
       void setupPush()

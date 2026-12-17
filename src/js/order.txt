@@ -101,6 +101,7 @@ code-highlight.js
 block-code.js
 block-mermaid.js
 mention-page.js
+remind-speech.js
 mention-date.js
 todo-remind.js
 backlinks.js

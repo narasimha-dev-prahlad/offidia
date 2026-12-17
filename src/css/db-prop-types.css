@@ -51,5 +51,5 @@ a.db-rel:hover{background:var(--press)}
 .dbpop .dq-t{flex:none;width:122px;margin-bottom:4px}
 .dbpop .row.to .dq-pair{flex:1}
 .dbpop input[type=checkbox]{accent-color:var(--accent)}
-@media (max-width:760px){.page.db-page{padding:40px 16px 30vh}.db-prop .k{width:110px}}
+@media (max-width:900px){.page.db-page{padding:40px 16px 30vh}.db-prop .k{width:110px}}
 @media print{.db-rh,.db-tools,.db-add-row,.db-th.add,.db-tab.add,.dadd{display:none!important}}

@@ -13,4 +13,4 @@
 .upd-notes .upd-gap{height:4px}
 .modal .upd-body .x-note a{color:var(--accent)}
 .modal .upd-auto{margin-top:12px;font-size:14px}
-@media (max-width:760px){.upd-badge{padding:4px 6px}.upd-badge span{display:none}}
+@media (max-width:900px){.upd-badge{padding:4px 6px}.upd-badge span{display:none}}

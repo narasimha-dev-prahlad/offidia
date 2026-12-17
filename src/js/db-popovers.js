@@ -65,7 +65,7 @@ function rebuildPop() {
   focusPop()
 }
 function focusPop() {
-  if (matchMedia('(pointer:coarse)').matches || innerWidth <= 760) return // Mobile bottom sheet: never auto-open the keyboard
+  if (matchMedia('(pointer:coarse)').matches || innerWidth <= 900) return // Mobile bottom sheet: never auto-open the keyboard
   const f = pop && pop.focus && pop.el.querySelector(pop.focus)
   if (!f) return
   f.focus({ preventScroll: true })

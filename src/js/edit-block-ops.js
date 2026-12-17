@@ -9,7 +9,7 @@ function convertBlock(b, type) {
   const plain = fromCode ? b.text || '' : null
   const html = fromCode ? escapeHtml(plain).replace(/\n/g, '<br>') : b.html
   const keepToggle = isToggle(b) && isHeading(b.type) && isHeading(type), wasOpen = !!b.open // Between toggle headings, keep the toggle
-  for (const k of ['html', 'text', 'lang', 'checked', 'remind', 'open', 'icon', 'src', 'caption', 'page', 'db', 'views', 'toggle', ...((BLOCK_DEFS[b.type] || {}).fields || [])]) delete b[k]
+  for (const k of ['html', 'text', 'lang', 'checked', 'open', 'icon', 'src', 'caption', 'page', 'db', 'views', 'toggle', ...((BLOCK_DEFS[b.type] || {}).fields || [])]) delete b[k] // 'remind' survives type changes: any block type may carry it
   for (const k of ['wrap', 'width', 'align']) delete b[k]
   if (MEDIA_TYPES.has(b.type)) for (const k of MEDIA_KEYS) delete b[k]
   for (const k of XTYPE_FIELDS) delete b[k]

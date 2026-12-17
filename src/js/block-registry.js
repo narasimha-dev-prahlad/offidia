@@ -62,9 +62,8 @@ function normalizeBlock(b, id) {
   else if (type !== 'divider') out.html = sanitizeInline(b.html)
   if (type === 'code' || type === 'image') normalizeMediaProps(out, b)
   if (type === 'todo') { if (b.checked) out.checked = true; else delete out.checked }
-  // Todo reminders (todo-remind.js): only todo blocks get {date, rm}. Other types deleted.
-  if (type === 'todo') { const rm = typeof cleanRemind === 'function' ? cleanRemind(b.remind) : null; if (rm) out.remind = rm; else delete out.remind }
-  else delete out.remind
+  // Reminders (todo-remind.js): any block may carry {date, rm, txt?, speak?}.
+  const rm = typeof cleanRemind === 'function' ? cleanRemind(b.remind) : null; if (rm) out.remind = rm; else delete out.remind
   if (type === 'toggle') { if (b.open) out.open = true; else delete out.open }
   if (isHeading(type)) { if (b.toggle) { out.toggle = true; if (b.open) out.open = true; else delete out.open } else delete out.toggle }
   if (type === 'callout') out.icon = str(b.icon) || '💡'

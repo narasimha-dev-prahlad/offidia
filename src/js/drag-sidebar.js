@@ -10,8 +10,7 @@ function onTreePointerDown(e) {
   const move = (ev) => {
     if (!st.started) {
       if (Math.hypot(ev.clientX - st.x0, ev.clientY - st.y0) < 5) return
-      if (ev.pointerType !== 'mouse' && sideNarrow() && !document.body.classList.contains('side-hidden') && (document.body.classList.contains('side-dragging') || (ev.clientX - st.x0 <= -5 && Math.abs(ev.clientX - st.x0) > Math.abs(ev.clientY - st.y0) * 1.5))) return // Leftward drawer swipe (view-shell.js sideSwipeInit) owns this gesture (side-dragging also covers a finger reversing right after intent))
-      st.started = true
+          st.started = true
       st.ghost = h('div', { class: 'drag-ghost tree-ghost' }, node.querySelector('.ti').cloneNode(true), node.querySelector('.tt').cloneNode(true))
       st.line = h('div', { class: 'drop-line', hidden: true })
       document.body.append(st.ghost, st.line)

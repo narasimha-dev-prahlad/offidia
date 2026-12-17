@@ -20,6 +20,7 @@ const viewer = html
   .replace(entry, `
 void window.offidiaMobile.start({
   boot,
+  openPage: (id) => { if (!S.doc) location.hash = '#p/' + encodeURIComponent(id); else if (pageById(id)) go(id) },
   onBack: () => appBack(),
   exitFlush: () => appExitFlush(),
   reminders: () => collectReminders().map((r) => ({ ...r, pageTitle: (typeof pageById === 'function' && pageById(r.pageId)?.title) || tt('Untitled') })),

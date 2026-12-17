@@ -82,7 +82,10 @@ function openDbView(dbId, viewId) {
   if (!dbPageOf(dbId)) return
   DBUI.view.set(dbId, viewId)
   if (S.pageId !== dbId) go(dbId)
-  else refreshDb(dbId) // refreshDb syncs the marker via markTreeViews
+  else {
+    refreshDb(dbId) // refreshDb syncs the marker via markTreeViews
+    if (sideNarrow()) setSideHidden(true)
+  }
 }
 /** Switching tabs on a database screen also moves the sidebar view-row marker (marker only, no redraw) */
 function markTreeViews() {

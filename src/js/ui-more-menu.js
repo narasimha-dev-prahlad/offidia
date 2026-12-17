@@ -59,6 +59,7 @@ function blocksToMarkdown(list) {
       case 'database': { const d = blockDb(b); line = d ? (d.title ? `**${d.title}**\n\n` : '') + dbToMarkdown(d, Array.isArray(b.views) ? b.id : '') : ''; break }
       default: { const def = BLOCK_DEFS[b.type]; line = def ? (def.md ? def.md(b, pad, all) : null) : pad + mdLineEsc(t) }
     }
+    if (line != null && b.type !== 'todo' && b.remind) line += ` 📅 ${b.remind.date}` // Any-block reminder date (todo adds its own above)
     if (line == null) continue
     out.push((out.length && !(list && prevList) ? '\n' : '') + line)
     prevList = list
@@ -80,11 +81,12 @@ function blocksToHtml(list) {
   }
   for (const b of list) {
     const ind = Math.max(0, indentOf(b) - base), html = b.html || ''
+    const rmC = cleanRemind(b.remind), rmSuffix = rmC ? `<time data-date="${rmC.date}"${rmC.rm !== '0' ? ` data-remind="${rmC.rm}"` : ''}${rmC.txt ? ` data-txt="${escapeHtml(rmC.txt)}"` : ''}${rmC.speak === false ? ' data-speak="0"' : ''}>${rmC.date}</time>` : '' // Any-block reminder chip (clipboard HTML)
     const tag = b.type === 'number' ? 'ol' : LIST_TYPES.has(b.type) ? 'ul' : ''
     if (tag) {
       closeTo(ind, tag)
       if (!stack.length || stack[stack.length - 1].ind < ind) { out += `<${tag}>`; stack.push({ tag, ind }) }
-      out += `<li>${b.type === 'todo' ? (b.checked ? '[x] ' : '[ ] ') : ''}${html}</li>`
+      out += `<li>${b.type === 'todo' ? (b.checked ? '[x] ' : '[ ] ') : ''}${html}${rmSuffix}</li>`
       continue
     }
     closeTo(-1)
@@ -101,6 +103,7 @@ function blocksToHtml(list) {
       case 'database': { const d = blockDb(b); if (d) out += (d.title ? `<h3>${escapeHtml(d.title)}</h3>` : '') + dbToHtml(d, Array.isArray(b.views) ? b.id : ''); break }
       default: { const def = BLOCK_DEFS[b.type]; out += def ? (def.html ? def.html(b, list) : '') : `<p>${html}</p>` }
     }
+    if (rmSuffix) out += rmSuffix
   }
   closeTo(-1)
   return out
