@@ -40,7 +40,7 @@ function openSettingsPop(anchor) {
     if (typeof fn !== 'function') { toast(fail); return }
     Promise.resolve().then(() => fn.call(nativePlug)).catch(() => toast(fail))
   }
-  const testBtn = h('button', { class: 'set-chip', type: 'button', onclick: async () => {
+  const makeTestBtn = () => { const testBtn = h('button', { class: 'set-chip', type: 'button', onclick: async () => {
     if (testBtn.disabled) return
     if (typeof mongoFetch !== 'function' && typeof mongoApi !== 'function') { toast(tt('Send test notification unavailable')); return }
     testBtn.disabled = true
@@ -54,7 +54,8 @@ function openSettingsPop(anchor) {
       else toast((e && e.message) || tt('Test notification failed'))
     }
     finally { testBtn.disabled = false }
-  } }, tt('Send test notification'))
+  } }, tt('Send test notification')); return testBtn }
+  const testBtn = makeTestBtn()
   const nativeRows = nativePlug ? [sec('zap', tt('Background monitoring'),
     h('div', { class: 'set-status' }, nativeStatus),
     h('div', { class: 'set-chips' },
@@ -62,6 +63,22 @@ function openSettingsPop(anchor) {
       h('button', { class: 'set-chip', type: 'button', onclick: () => nativeOpen('openBatterySettings', tt('Could not open battery settings')) }, tt('Battery')),
       h('button', { class: 'set-chip', type: 'button', onclick: () => { const ln = window.Capacitor?.Plugins?.LocalNotifications; if (!ln || typeof ln.changeExactNotificationSetting !== 'function') { toast(tt('Could not open exact alarm settings')); return } Promise.resolve().then(() => ln.changeExactNotificationSetting()).catch(() => toast(tt('Could not open exact alarm settings'))) } }, tt('Exact alarms')),
       testBtn))] : []
+  // Web notifications: permission + FCM token. Without this row a web reminder had no path to grant permission, so closed-app push never registered.
+  const pushStatus = h('div', { class: 'set-status' })
+  const pushHint = h('p', { class: 'x-note set-note' })
+  const allowBtn = h('button', { class: 'set-chip', type: 'button', dataset: { setting: 'notifications-allow' }, onclick: async () => { allowBtn.disabled = true; try { await fcmInit() } catch {} allowBtn.disabled = false; paintPush() } }, tt('Allow notifications'))
+  function paintPush() {
+    const supported = typeof Notification !== 'undefined' && 'serviceWorker' in navigator && /^https?:$/.test(location.protocol)
+    const perm = supported ? Notification.permission : 'unsupported'
+    pushStatus.textContent = perm === 'unsupported' ? tt('Notifications are not available in this browser')
+      : perm === 'denied' ? tt('Notifications are blocked for this site')
+      : perm === 'granted' ? (fcmToken() ? tt('On — this browser gets reminders even when the app is closed') : tt('Permission granted, but registration did not finish — tap Allow again'))
+      : tt('Not allowed yet — allow notifications to get reminders when the app is closed')
+    pushHint.textContent = perm === 'denied' ? tt('Allow Offidia in your browser site settings for this site, then try again here') : ''
+    allowBtn.disabled = !supported || perm === 'denied'
+  }
+  paintPush()
+  const pushSec = nativePlug ? [] : [sec('bell', tt('Notifications'), pushStatus, pushHint, h('div', { class: 'set-chips' }, allowBtn, makeTestBtn()))] // Web only; native rows already carry the test button
   function refreshNativeStatus() {
     if (!nativePlug || typeof nativePlug.status !== 'function') return
     nativePlug.status().then((s) => {
@@ -69,8 +86,8 @@ function openSettingsPop(anchor) {
     }).catch(() => { nativeStatus.textContent = tt('Status unavailable') })
   }
   refreshNativeStatus()
-  const refreshOnShow = () => { if (!document.hidden) refreshNativeStatus() }
-  if (nativePlug) { document.addEventListener('visibilitychange', refreshOnShow); window.addEventListener('focus', refreshOnShow) }
+  const refreshOnShow = () => { if (!document.hidden) { refreshNativeStatus(); paintPush() } } // Repaint after returning from browser site settings
+  document.addEventListener('visibilitychange', refreshOnShow); window.addEventListener('focus', refreshOnShow)
   if (matchMedia('(display-mode: standalone)').matches) { installBtn.disabled = true; installState.textContent = tt('Installed') }
   else if (window.__pwaInstallEvent) installBtn.disabled = false
   else { installBtn.disabled = true; installState.textContent = tt('Install not available in this browser') }
@@ -93,6 +110,7 @@ function openSettingsPop(anchor) {
     sec('sparkles', tt('Features'), h('label', { class: 'x-row set-row' }, tt('Double-click to edit'), dbl)),
     sec('mic', tt('Voice'), voiceKey, voiceNote),
     sec('download', tt('App'), h('div', { class: 'x-row set-install-row' }, installBtn, installState)),
+    ...pushSec,
     storageSec,
     ...nativeRows)
   setTimeout(() => { if (window.__pwaInstallEvent && !matchMedia('(display-mode: standalone)').matches) { installBtn.disabled = false; installState.textContent = '' } }, 800) // prompt may arrive while panel open

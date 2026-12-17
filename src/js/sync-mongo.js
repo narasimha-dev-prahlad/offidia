@@ -48,7 +48,7 @@ function mongoUpBannerClear() { if (ui.banner && ui.banner.dataset.kind === 'mon
 function mongoErr(status, message) {
   const e = new Error(message || 'MongoDB server error')
   e.status = status
-  e.name = status === 401 ? 'NotAllowedError' : status === 404 ? 'NotFoundError' : 'MongoError'
+  e.name = status === 401 || status === 403 ? 'NotAllowedError' : status === 404 ? 'NotFoundError' : 'MongoError'
   return e
 }
 async function mongoFetch(path, opt = {}, timeoutMs = 10000, retried = false) {
@@ -74,6 +74,10 @@ async function mongoFetch(path, opt = {}, timeoutMs = 10000, retried = false) {
     if (opt.raw) return res
     const text = await res.text()
     return text ? JSON.parse(text) : null
+  } catch (e) {
+    // A timeout/network cut is offline, not a corrupt save: name it so the status reads "Offline · Retrying" and the write retry keeps pacing
+    if (e && (e.name === 'AbortError' || (e instanceof TypeError && /fetch/i.test(e.message)))) { const err = new Error(e.message || 'Network error'); err.name = 'NetworkError'; err.cause = e; throw err }
+    throw e
   } finally { clearTimeout(timer) }
 }
 const mongoApi = (path, opt) => mongoFetch(path, opt)
@@ -287,7 +291,7 @@ async function mongoPoll() {
   if (!MONGO.on || !MONGO.docId) return
   if (MONGO.polling) { MONGO.pollAgain = true; return } // single-flight: SSE bursts + interval poll coalesce into one follow-up pass
   MONGO.polling = true
-  try { await mongoPollOnce() } finally { MONGO.polling = false }
+  try { await mongoPollOnce(); if (!dirty() && F.error) { F.error = null; renderStatus() } } finally { MONGO.polling = false } // A good poll clears a stale save error (same contract as the file poll)
   if (MONGO.pollAgain) { MONGO.pollAgain = false; return mongoPoll() }
 }
 async function mongoPollOnce() {

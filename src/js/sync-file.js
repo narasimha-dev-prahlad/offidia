@@ -50,7 +50,7 @@ function renderStatus() {
     text = F.conflict.kind === 'invalid' ? byKind(F.handle, tt("Can't read the cloud document"), tt("Can't read the server document"), tt('Can’t read the document on disk'))
       : byKind(F.handle, tt('Conflict with cloud'), tt('Conflict with server'), tt('Conflict with disk'))
   }
-  else if (F.error) { cls = 'bad'; text = F.error.name === 'NetworkError' ? tt('Offline · Retrying') : docTooBigErr(F.error) ? tt('Too large to save · Click to split') : tt('Save failed · Retrying') }
+  else if (F.error) { cls = 'bad'; text = F.error.name === 'NetworkError' ? tt('Offline · Retrying') : docTooBigErr(F.error) ? tt('Too large to save · Click to split') : F.error.status === 400 ? tt('Save failed · Invalid data') : tt('Save failed · Retrying') }
   else if (F.writing || dirty()) { cls = 'busy'; text = tt('Saving…') }
   else { cls = 'ok'; text = F.savedAt ? tt('Saved {time}', { time: F.savedAt.toLocaleTimeString(UI_LOCALE) }) : tt('Saved') }
   ui.status.className = 'status edit-only ' + cls
@@ -181,7 +181,7 @@ async function writeNow() {
   } finally {
     F.writing = false
     renderStatus()
-    if (F.handle === handle && !F.conflict && dirty() && !docTooBigErr(F.error)) scheduleWrite(F.error ? pace().retry : pace().again)
+    if (F.handle === handle && !F.conflict && dirty() && !docTooBigErr(F.error) && F.error?.status !== 400) scheduleWrite(F.error ? pace().retry : pace().again) // A 400 rejects this payload deterministically: retrying it every 3s never helps; the next edit re-attempts
   }
 }
 
@@ -237,7 +237,7 @@ function pollDisk() {
     F.pollQueued = false
     const handle = F.handle
     if (!handle) return
-    if (handle.mongo) { await mongoPoll().catch((err) => { F.error = err; renderStatus() }); return }
+    if (handle.mongo) { await mongoPoll().catch((err) => console.warn('[offidia] Poll failed', err.message || err)); return } // A poll failure is not a save failure: never overwrite F.error with it (it stuck forever after one transient timeout)
     let file
     try { file = await handle.getFile() } catch (err) {
       if (handle.save && err && err.name === 'NotAllowedError') { // Login expired or the server blocked reading: disconnect and fall back to the draft

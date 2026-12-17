@@ -46,7 +46,9 @@ window.offidiaMobile = (() => {
       const rej = (sr && sr.rejected) || []
       if (rej.length && renderer?.onTriggerRejected) renderer.onTriggerRejected(rej)
       try { const token = renderer?.authToken ? await renderer.authToken() : null; if (token && renderer?.syncDocId?.()) await n.setSyncInfo({ base: renderer.syncBase?.() || '', docId: renderer.syncDocId(), token }).catch(() => {}) } catch {}
-      if (rules.length) await n.startMonitor().catch(() => {})
+      // Timed reminders also need the monitor: maybeFetch (which fires due timed ones) only runs inside it, so stopping it for "no app-open rules" killed all background timed delivery
+      const timed = (renderer.reminders?.() || []).some((r) => r && Number.isFinite(r.at) && r.at > Date.now() - 2400000)
+      if (rules.length || timed) await n.startMonitor().catch(() => {})
       else await n.stopMonitor?.().catch(() => {})
     } catch {}
   }

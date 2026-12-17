@@ -14,7 +14,7 @@
 const SPLIT = { doc: '', len: -1, pending: 0, warned: '', asking: false } // Size while editing: measured document (docId) . character count (-1: not yet) . assets added since . documents already warned
 
 /** Is this an error caused by the document being too large (string length limit -- the document JSON text itself passed the limit) */
-function docTooBigErr(e) { return !!e && e.name === 'RangeError' && /string length/i.test(str(e.message)) }
+function docTooBigErr(e) { return !!e && ((e.name === 'RangeError' && /string length/i.test(str(e.message))) || e.status === 413) } // Server 413 is the same too-large case
 /** Measure the current document's size (document JSON text + characters of assets in use). Assets are not joined into one text. Infinity when it cannot even be made into text */
 function docSizeExact() {
   SPLIT.doc = S.doc.docId

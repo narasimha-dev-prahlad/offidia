@@ -5,6 +5,7 @@
 const FCM_SDK = 'https://www.gstatic.com/firebasejs/12.0.0'
 let fcmPromise = null
 let fbAppPromise = null
+let fcmWired = false // onMessage wired once; a retry after a partial failure must not stack foreground handlers
 /** The one shared Firebase app for FCM + Auth; a second initializeApp() would throw duplicate-app. */
 async function fbApp(getApp) {
   if (!fbAppPromise) fbAppPromise = (async () => { try { return getApp() } catch { const { initializeApp } = await import(FCM_SDK + '/firebase-app.js'); return initializeApp(FCM_CONFIG) } })()
@@ -26,10 +27,10 @@ async function fcmInit() {
       ])
       const messaging = getMessaging(await fbApp(getApp))
       const registration = await navigator.serviceWorker.register('/sw.js')
-      onMessage(messaging, (payload) => { // Push received while app is open
+      if (!fcmWired) { fcmWired = true; onMessage(messaging, (payload) => { // Push received while app is open
         const n = payload.notification || {}
         registration.showNotification(n.title || 'Offidia', { body: n.body || '', icon: logoFaviconUrl(), data: payload.data || {} }).catch(() => {})
-      })
+      }) }
       const token = await getToken(messaging, { vapidKey: FCM_CONFIG.vapidKey, serviceWorkerRegistration: registration })
       if (token) {
         lsSet('offidia:fcm-token', token)
@@ -37,6 +38,6 @@ async function fcmInit() {
       }
       return token || null
     } catch { return null }
-  })()
+  })().then((t) => { if (!t) fcmPromise = null; return t }) // Denied/failed stays retryable this session (the Allow button re-runs it)
   return fcmPromise
 }
