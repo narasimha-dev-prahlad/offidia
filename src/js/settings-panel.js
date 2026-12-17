@@ -43,12 +43,23 @@ function openSettingsPop(anchor) {
   if (matchMedia('(display-mode: standalone)').matches) { installBtn.disabled = true; installState.textContent = tt('Installed') }
   else if (window.__pwaInstallEvent) installBtn.disabled = false
   else { installBtn.disabled = true; installState.textContent = tt('Install not available in this browser') }
+  const storageVal = h('div', { class: 'set-status' })
+  const storageSec = sec('database', tt('Storage'), storageVal)
+  // Real R2 bucket usage only (GET /api/storage sums object sizes server-side). No server/R2 = no card, never a constant.
+  if (typeof mongoApi === 'function') mongoApi('/api/storage').then((r) => {
+    if (!r || !r.enabled) { storageSec.remove(); return }
+    const units = ['B', 'KB', 'MB', 'GB', 'TB']
+    let v = Number(r.bytes || 0), i = 0
+    while (v >= 1024 && i < units.length - 1) { v /= 1024; i++ }
+    storageVal.textContent = tt('Storage: {size} used', { size: (i ? v.toFixed(2) : String(Math.round(v))) + ' ' + units[i] })
+  }).catch(() => storageSec.remove())
+  else storageSec.remove()
   const body = h('div', { class: 'x-form set-form' },
     sec('palette', tt('Appearance'), h('div', { class: 'set-seg' }, themeBtns)),
     sec('sparkles', tt('Features'), h('label', { class: 'x-row set-row' }, tt('Double-click to edit'), dbl)),
     sec('mic', tt('Voice'), voiceKey, h('p', { class: 'x-note set-note' }, tt('Stored only on this device.'))),
     sec('download', tt('App'), h('div', { class: 'x-row set-install-row' }, installBtn, installState)),
-    sec('database', tt('Storage'), h('div', { class: 'set-status' }, tt('Storage: approx. 9 GB used of 10 GB')), h('div', { class: 'storage-bar', 'aria-hidden': 'true' }, h('span', null))),
+    storageSec,
     ...nativeRows)
   setTimeout(() => { if (window.__pwaInstallEvent && !matchMedia('(display-mode: standalone)').matches) { installBtn.disabled = false; installState.textContent = '' } }, 800) // prompt may arrive while panel open
   modal({ title: tt('Settings'), body, actions: [{ label: tt('Close'), value: true, primary: true }], onOpen: ({ el }) => el.querySelector('.modal')?.classList.add('set-modal') })

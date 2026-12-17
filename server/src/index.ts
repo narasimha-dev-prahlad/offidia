@@ -6,7 +6,7 @@ import { GridFSBucket, ObjectId } from 'mongodb';
 import { constants, createHash, createSign, verify as cryptoVerify, X509Certificate, type KeyObject } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { r2Enabled, r2Bucket, r2Has, r2Put, r2Get } from './r2.ts';
+import { r2Enabled, r2Bucket, r2Has, r2Put, r2Get, r2ListUsage } from './r2.ts';
 
 const PORT = Number(process.env.PORT || 8787);
 const HOST = process.env.HOST || '127.0.0.1';
@@ -882,6 +882,11 @@ const app = new Elysia()
     if (query.pageId) filter.pageId = query.pageId;
     await VersionModel.deleteMany(filter).lean();
     return { ok: true };
+  })
+  .get('/api/storage', async () => { // real R2 bucket usage for the Settings card; no constants
+    if (!r2Enabled) return { enabled: false, bytes: 0, objects: 0 };
+    try { const u = await r2ListUsage(); return { enabled: true, bucket: r2Bucket, bytes: u.bytes, objects: u.objects }; }
+    catch (e) { console.error('r2 list failed:', String(e).slice(0, 300)); fail(502, 'STORAGE_UNAVAILABLE', 'Storage usage unavailable'); }
   })
   .post('/api/assets/check', async ({ body }: any) => {
     const hashes: string[] = (body.hashes || []).filter((h: unknown) => typeof h === 'string' && HASH_RE.test(h));

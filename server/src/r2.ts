@@ -15,14 +15,14 @@ const EMPTY_HASH = createHash('sha256').update('').digest('hex');
 const hmac = (key: string | Buffer, data: string) => createHmac('sha256', key).update(data).digest();
 const sha256Hex = (data: string | Buffer) => createHash('sha256').update(data).digest('hex');
 
-function authHeaders(method: string, key: string, payloadHash: string): Record<string, string> {
+function authHeaders(method: string, key: string, payloadHash: string, canonicalQuery = ''): Record<string, string> {
   const d = new Date();
   const amzDate = d.toISOString().replace(/[:-]|\.\d{3}/g, '');
   const datestamp = amzDate.slice(0, 8);
-  const uri = `/${BUCKET}/${key}`;
+  const uri = key ? `/${BUCKET}/${key}` : `/${BUCKET}`;
   const canonicalHeaders = `host:${new URL(ENDPOINT).host}\nx-amz-content-sha256:${payloadHash}\nx-amz-date:${amzDate}\n`;
   const signedHeaders = 'host;x-amz-content-sha256;x-amz-date';
-  const canonicalRequest = [method, uri, '', canonicalHeaders, signedHeaders, payloadHash].join('\n');
+  const canonicalRequest = [method, uri, canonicalQuery, canonicalHeaders, signedHeaders, payloadHash].join('\n');
   const scope = `${datestamp}/auto/s3/aws4_request`;
   const stringToSign = ['AWS4-HMAC-SHA256', amzDate, scope, sha256Hex(canonicalRequest)].join('\n');
   const kSigning = hmac(hmac(hmac(hmac('AWS4' + SECRET_ACCESS_KEY, datestamp), 'auto'), 's3'), 'aws4_request');
@@ -34,12 +34,13 @@ function authHeaders(method: string, key: string, payloadHash: string): Record<s
   };
 }
 
-async function r2Request(method: string, key: string, init: { body?: Buffer; contentType?: string; range?: string; timeoutMs?: number; signal?: AbortSignal } = {}): Promise<Response> {
+async function r2Request(method: string, key: string, init: { body?: Buffer; contentType?: string; range?: string; timeoutMs?: number; signal?: AbortSignal; query?: Record<string, string> } = {}): Promise<Response> {
   const payloadHash = init.body ? sha256Hex(init.body) : EMPTY_HASH;
-  const headers: Record<string, string> = { ...authHeaders(method, key, payloadHash) };
+  const qs = init.query ? Object.keys(init.query).sort().map((k) => `${encodeURIComponent(k)}=${encodeURIComponent(init.query![k])}`).join('&') : '';
+  const headers: Record<string, string> = { ...authHeaders(method, key, payloadHash, qs) };
   if (init.contentType) headers['content-type'] = init.contentType;
   if (init.range) headers.range = init.range;
-  return fetch(`${ENDPOINT}/${BUCKET}/${key}`, {
+  return fetch(`${ENDPOINT}/${BUCKET}${key ? '/' + key : ''}${qs ? '?' + qs : ''}`, {
     method,
     headers,
     body: init.body,
@@ -67,6 +68,25 @@ export async function r2Get(key: string, range?: string): Promise<Response> {
   const timer = setTimeout(() => ctl.abort(), 20000);
   try { return await r2Request('GET', key, { range, signal: ctl.signal }); }
   finally { clearTimeout(timer); }
+}
+
+// Real bucket usage: sum of every object's Size via ListObjectsV2 pagination (no quota constants).
+export async function r2ListUsage(): Promise<{ bytes: number; objects: number }> {
+  let bytes = 0, objects = 0, token = '';
+  for (let page = 0; page < 100; page++) {
+    const query: Record<string, string> = { 'list-type': '2', 'max-keys': '1000' };
+    if (token) query['continuation-token'] = token;
+    const res = await r2Request('GET', '', { query, timeoutMs: 30000 });
+    if (!res.ok) throw new Error(`r2 list failed: HTTP ${res.status}`);
+    const xml = await res.text();
+    for (const m of xml.matchAll(/<Size>(\d+)<\/Size>/g)) bytes += Number(m[1]);
+    objects += (xml.match(/<Contents>/g) || []).length;
+    if (!/<IsTruncated>true<\/IsTruncated>/.test(xml)) break;
+    const next = xml.match(/<NextContinuationToken>([^<]+)<\/NextContinuationToken>/);
+    token = next ? next[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&') : '';
+    if (!token) break;
+  }
+  return { bytes, objects };
 }
 
 export async function r2Delete(key: string): Promise<void> {

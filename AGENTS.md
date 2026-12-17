@@ -68,7 +68,7 @@ Order inside `src/js/order.txt` is execution order — when in doubt, grep the s
 - Strict package validation: `validPkg()` in `todo-remind.js` (`^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$`) replaces every ad-hoc trigger regex (cleanRemind, chip sanitize, collectors, AI).
 - Background without opening the app: `UsagePollService.maybeFetch()` pulls `/api/docs/:id` every 60 s using the Bearer token persisted by `OffidiaNative.setSyncInfo` (from `viewer.js` → `renderer.authToken()`), re-derives app-open rules natively (`extractRules`, mirrors `collectAppTriggers`), replaces rules only when the fingerprint set changes, and raises a high-channel notification for timed reminders that came due in the last 40 minutes while offline (`notifyDueTimed`, `announced` prefs). Any failure keeps the previous rules; an expired token refreshes on the next app open. Offline asset/media payloads still need the app open (documents come from the local cache).
 - Offline prefs: failed prefs PUTs re-queue and retry (`prefsFlush`, 15 s + `online`), so snooze/seen state syncs when the connection returns.
-- Settings → Storage card shows the fixed Android quota line (approx. 9 GB of 10 GB) with a bar; the quota is a display constant, not a live bucket read.
+- Settings → Storage card shows live R2 bucket usage only: `GET /api/storage` (`server/src/r2.ts` `r2ListUsage` sums `ListObjectsV2` sizes, paginated); card hidden when R2 is disabled or unreachable — never a constant or fake quota.
 - Permissions: `RECORD_AUDIO` added for voice dictation. Photos/videos need no manifest permission — image/video picking uses the WebView file chooser (SAF) and `capture="environment"` uses the camera app's own grant.
 
 ## Voice, settings, PWA, background push (2026-12-17)
