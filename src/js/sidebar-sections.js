@@ -8,7 +8,7 @@ const SIDE_SEC_KEY = 'offidia:side-secs' // { order: ['pages', 'fav', 'recent'],
 const SIDE_FOLD_KEY = 'offidia:side-fold' // { fav: true, recent: true, pages: true } = folded
 const SIDE_SHOW_DEFAULT = { fav: 0, recent: 5, pages: 0, archived: 0 } // 0 = all
 const SIDE_SHOW_CHOICES = [5, 10, 15, 20, 0]
-const sideSecName = (key) => (key === 'fav' ? tt('Favorites') : key === 'recent' ? tt('Recent') : key === 'archived' ? tt('Archived') : tt('Note', null, 'plural'))
+const sideSecName = (key) => (key === 'fav' ? tt('Favorites') : key === 'recent' ? tt('Recent') : key === 'archived' ? tt('Archived') : tt('Notes'))
 const sideObj = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? o : {})
 function sideSecs() {
   const v = sideObj(lsGet(SIDE_SEC_KEY, null))

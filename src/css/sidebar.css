@@ -10,6 +10,7 @@ body.side-dragging main.main::after{content:'';position:absolute;inset:0;z-index
 .side-header{height:calc(var(--topbar-h) + var(--sat));flex:none;display:flex;align-items:center;gap:4px;padding:var(--sat) 8px 0 calc(var(--topbar-h) + var(--sal))}
 .side-header>.tb-btn{position:relative;display:grid;place-items:center;width:30px;height:28px;padding:0;color:var(--muted)}
 .side-header>.tb-btn:hover{color:var(--fg)}
+.side-header>.side-hsearch{margin-left:auto}
 .menu.side-new-menu{min-width:180px}
 /* Width handle: on the right border. Dragging resizes it; dragging near the left end, or just clicking, collapses it (view-shell.js sideRzDown) */
 .side-rz{position:absolute;top:0;bottom:0;right:-4px;width:8px;z-index:6;cursor:col-resize;touch-action:none}

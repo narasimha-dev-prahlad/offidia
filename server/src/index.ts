@@ -381,6 +381,7 @@ const app = new Elysia()
   .onError(({ error, code, request }) => {
     if (error instanceof HttpError) return new Response(JSON.stringify({ error: { code: error.code, message: error.message } }), { status: error.status, headers: { 'content-type': 'application/json', ...corsFor(request) } });
     if (code === 'VALIDATION') return new Response(JSON.stringify({ error: { code: 'VALIDATION_ERROR', message: 'Invalid request' } }), { status: 400, headers: { 'content-type': 'application/json', ...corsFor(request) } });
+    if (code === 'NOT_FOUND') return new Response(JSON.stringify({ error: { code: 'NOT_FOUND', message: 'Not found' } }), { status: 404, headers: { 'content-type': 'application/json', ...corsFor(request) } });
     console.error('offidia server error', error);
     return new Response(JSON.stringify({ error: { code: 'INTERNAL', message: 'Internal error' } }), { status: 500, headers: { 'content-type': 'application/json', ...corsFor(request) } });
   })

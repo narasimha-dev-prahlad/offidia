@@ -28,7 +28,7 @@ async function fcmInit() {
       const registration = await navigator.serviceWorker.register('/firebase-messaging-sw.js')
       onMessage(messaging, (payload) => { // Push received while app is open
         const n = payload.notification || {}
-        registration.showNotification(n.title || 'Offidia', { body: n.body || '', data: payload.data || {} }).catch(() => {})
+        registration.showNotification(n.title || 'Offidia', { body: n.body || '', icon: logoFaviconUrl(), data: payload.data || {} }).catch(() => {})
       })
       const token = await getToken(messaging, { vapidKey: FCM_CONFIG.vapidKey, serviceWorkerRegistration: registration })
       if (token) lsSet('offidia:fcm-token', token)

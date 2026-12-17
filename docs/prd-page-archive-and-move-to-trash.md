@@ -2,6 +2,8 @@
 
 Status: approved plan from planning turn; recommended defaults applied (no answers to the 7 questions arrived before implementation).
 
+> Paths note (2026-12-17 promotion): `agent-native/src/` below now means root `src/`; the copy-byte-identical sync rule (acceptance 8–9, Files, Verification) is obsolete — there is one tree now.
+
 ## Intent
 
 From the user request (agent-native build, sidebar row `...` menu in screenshot): the menu that today offers Add sub-note / Add folder / Copy link / Open in new tab must also offer **Archive** and **Move to trash**. Moving to trash asks for confirmation first. The action is never a permanent delete: the note goes to the existing Trash, restorable via toast Undo or the Trash panel.
