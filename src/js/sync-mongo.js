@@ -416,7 +416,6 @@ async function mongoBootDoc(embedded, retried403 = false) {
     MONGO.docId = defDoc && docs.some((d) => d.docId === defDoc) ? defDoc
       : lastDoc && docs.some((d) => d.docId === lastDoc) ? lastDoc
       : docs[0] ? docs[0].docId : ''
-    await prefsSeed(MONGO.docId)
     let assembled = (list.docs || []).some((d) => d.docId === MONGO.docId)
       ? await mongoApi(`/api/docs/${encodeURIComponent(MONGO.docId)}`)
       : null
@@ -425,6 +424,7 @@ async function mongoBootDoc(embedded, retried403 = false) {
       await mongoApi(`/api/docs/${encodeURIComponent(MONGO.docId)}/import`, { method: 'POST', json: { doc: blank } })
       assembled = await mongoApi(`/api/docs/${encodeURIComponent(MONGO.docId)}`)
     }
+    await prefsSeed(MONGO.docId)
     const loaded = await mongoFinishLoad(assembled, MONGO.docId)
     if (!loaded) return null
     const { normalized, afterDraft } = loaded

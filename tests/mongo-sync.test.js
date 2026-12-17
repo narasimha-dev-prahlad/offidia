@@ -55,12 +55,12 @@ const apiStatus = async (p, opt) => { const r = await fetch(base + p, opt); retu
     await until(async () => (await T.status()).mongo && !!(await T.x('!!S.doc')), 12000)
   }
 
-  // ---- 1. Boot: connect to Mongo without asking, and import the embedded Document to the server ----
+  // ---- 1. Boot: connect to Mongo without asking; an empty server gets one blank notebook (never the embedded starter) ----
   const A = await mkPage()
   await openMongo(A)
   ok((await A.status()).mongo, 'boot: mongo connected without asking')
   const docId = (await A.doc()).docId
-  ok(await until(async () => { const r = await api('/api/docs/' + encodeURIComponent(docId)); return r && r.doc && r.doc.pages.length > 0 }), 'boot: embedded document imported to MongoDB')
+  ok(await until(async () => { const r = await api('/api/docs/' + encodeURIComponent(docId)); return r && r.doc && r.doc.pages.length === 1 && r.doc.title === 'New document' && !JSON.stringify(r.doc).includes('Getting started') }), 'boot: blank notebook created in MongoDB, no starter content')
   ok((await A.status()).cloud === null && (await A.x('cloudLink()')) === null, 'cloud: no cloud link exists')
   const edited = await A.x(`(async () => { await window.offidia.setMode('edit'); return document.body.classList.contains('editing') })()`)
   ok(edited, 'edit: enters edit mode directly in server mode')
@@ -162,7 +162,7 @@ const apiStatus = async (p, opt) => { const r = await fetch(base + p, opt); retu
   ok(!!listed3 && listed3.icon === '' && listed3.pageCount === 1, 'switch: docs list icon+pageCount for imported', listed3)
   const embListed = ((await api('/api/docs')).docs || []).find((d) => d.docId === docId)
   const embDoc = (await api(`/api/docs/${encodeURIComponent(docId)}`)).doc
-  ok(!!embListed && embListed.icon === '📒' && embListed.pageCount === embDoc.pages.length, 'switch: docs list icon+live pageCount for embedded', embListed)
+  ok(!!embListed && embListed.icon === '' && embListed.pageCount === embDoc.pages.length, 'switch: docs list icon+live pageCount for first notebook', embListed)
   await B.x(`lsSet('offidia:last-doc', '${doc3Id}')`)
   await B.page.reload()
   await B.page.waitForFunction(() => !!window.offidia && !!window.__x)
@@ -181,8 +181,8 @@ const apiStatus = async (p, opt) => { const r = await fetch(base + p, opt); retu
   ok(await until(async () => B.page.evaluate(() => !document.querySelector('.modal-back'))), 'switch: notebook modal closed')
   await B.page.evaluate(() => document.querySelector('.ws-title').click())
   ok(await until(async () => B.page.evaluate(() => { const el = document.querySelector('.nb-strip-main'); if (el) { el.click(); return true } return false })), 'switch: strip opens notebook modal')
-  ok(await until(async () => clickCard('offidia demo')), 'switch: embedded notebook card listed')
-  ok(await until(async () => (await B.doc()).docId === docId), 'switch: card click loads embedded notebook')
+  ok(await until(async () => clickCard('New document')), 'switch: first notebook card listed')
+  ok(await until(async () => (await B.doc()).docId === docId), 'switch: card click loads first notebook')
   eq('switch: last-doc updated after switch', await B.x(`lsGet('offidia:last-doc', '')`), docId)
   ok(await until(async () => B.x(`mongoSwitchDoc('${doc3Id}')`)), 'switch: mongoSwitchDoc back to second notebook')
   await B.page.evaluate(() => document.querySelector('.ws-title').click())
@@ -214,9 +214,9 @@ const apiStatus = async (p, opt) => { const r = await fetch(base + p, opt); retu
   ok(await until(async () => B.page.evaluate(() => [...document.querySelectorAll('.nb-card')].some((e) => e.textContent.includes('Second Notebook') && e.querySelector('.nb-badge.def') && e.querySelector('.nb-badge.def').textContent.includes('Default')))), 'default: Default badge on starred card')
   ok(await until(async () => ((await api('/api/prefs/global')).data || {})['offidia:default-doc'] === doc3Id), 'default: default-doc synced to global prefs')
   ok(await until(async () => B.page.evaluate(() => { const b = document.querySelector('.modal .acts button'); if (b) { b.click(); return true } return false })), 'default: modal closed after set')
-  if ((await B.x(`S.doc.docId`)) !== docId) ok(await B.x(`mongoSwitchDoc('${docId}')`), 'default: switch to embedded notebook')
-  else ok(true, 'default: already on embedded notebook')
-  eq('default: last-doc at embedded after switch', await B.x(`lsGet('offidia:last-doc', '')`), docId)
+  if ((await B.x(`S.doc.docId`)) !== docId) ok(await B.x(`mongoSwitchDoc('${docId}')`), 'default: switch to first notebook')
+  else ok(true, 'default: already on first notebook')
+  eq('default: last-doc at first notebook after switch', await B.x(`lsGet('offidia:last-doc', '')`), docId)
   eq('default: local default-doc survives switch', await B.x(`lsGet('offidia:default-doc', '')`), doc3Id)
   await B.page.reload()
   await B.page.waitForFunction(() => !!window.offidia && !!window.__x)
@@ -229,7 +229,7 @@ const apiStatus = async (p, opt) => { const r = await fetch(base + p, opt); retu
   ok(await until(async () => (await B.status()).mongo && (await B.doc()).docId === doc3Id), 'default: fresh-device boot peeks synced default')
   await B.page.route(`**/api/docs/${docId}`, async (route) => { await new Promise((r) => setTimeout(r, 1500)); await route.continue() })
   await openNbModal('switch-load')
-  ok(await until(async () => clickCard('offidia demo')), 'switch-load: embedded card clicked')
+  ok(await until(async () => clickCard('New document')), 'switch-load: first notebook card clicked')
   ok(await until(async () => B.page.evaluate(() => !!document.querySelector('.modal-back') && [...document.querySelectorAll('.nb-card')].some((e) => e.classList.contains('busy')))), 'switch-load: modal stays open with busy card')
   ok(await B.page.evaluate(() => { const b = document.querySelector('.modal .acts button'); return !!b && b.disabled }), 'switch-load: Close disabled while busy')
   await B.page.keyboard.press('Escape')
@@ -251,7 +251,7 @@ const apiStatus = async (p, opt) => { const r = await fetch(base + p, opt); retu
   ok(await until(async () => clickCard('Second Notebook')), 'switch-fail: retry card clicked')
   ok(await until(async () => (await B.doc()).docId === doc3Id), 'switch-fail: retry loads second notebook')
   ok(await until(async () => B.page.evaluate(() => !document.querySelector('.modal-back'))), 'switch-fail: modal closes after retry')
-  ok(await B.x(`mongoSwitchDoc('${docId}')`), 'default-cleanup: back to embedded notebook')
+  ok(await B.x(`mongoSwitchDoc('${docId}')`), 'default-cleanup: back to first notebook')
   await openNbModal('default-cleanup')
   // Non-current notebook download: standalone HTML with that notebook's content (not the open one)
   const [dl] = await Promise.all([
