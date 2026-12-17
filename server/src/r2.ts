@@ -34,7 +34,7 @@ function authHeaders(method: string, key: string, payloadHash: string): Record<s
   };
 }
 
-async function r2Request(method: string, key: string, init: { body?: Buffer; contentType?: string; range?: string; timeoutMs?: number } = {}): Promise<Response> {
+async function r2Request(method: string, key: string, init: { body?: Buffer; contentType?: string; range?: string; timeoutMs?: number; signal?: AbortSignal } = {}): Promise<Response> {
   const payloadHash = init.body ? sha256Hex(init.body) : EMPTY_HASH;
   const headers: Record<string, string> = { ...authHeaders(method, key, payloadHash) };
   if (init.contentType) headers['content-type'] = init.contentType;
@@ -43,13 +43,16 @@ async function r2Request(method: string, key: string, init: { body?: Buffer; con
     method,
     headers,
     body: init.body,
-    signal: init.timeoutMs ? AbortSignal.timeout(init.timeoutMs) : undefined,
+    signal: init.signal ?? (init.timeoutMs ? AbortSignal.timeout(init.timeoutMs) : undefined),
   });
 }
 
+// Throws on anything but 200/404, so callers can tell "absent" from "unreachable or rejected credentials".
 export async function r2Has(key: string): Promise<boolean> {
   const res = await r2Request('HEAD', key, { timeoutMs: 10000 });
-  return res.status === 200;
+  if (res.status === 200) return true;
+  if (res.status === 404) return false;
+  throw new Error(`r2 head failed: HTTP ${res.status}`);
 }
 
 export async function r2Put(key: string, buf: Buffer, mime: string): Promise<void> {
@@ -58,8 +61,12 @@ export async function r2Put(key: string, buf: Buffer, mime: string): Promise<voi
   if (!res.ok) throw new Error(`r2 put failed: HTTP ${res.status} ${(await res.text().catch(() => '')).slice(0, 200)}`);
 }
 
+// Abort applies until the response headers arrive; the body keeps streaming, so large media is not cut off.
 export async function r2Get(key: string, range?: string): Promise<Response> {
-  return r2Request('GET', key, { range });
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 20000);
+  try { return await r2Request('GET', key, { range, signal: ctl.signal }); }
+  finally { clearTimeout(timer); }
 }
 
 export async function r2Delete(key: string): Promise<void> {

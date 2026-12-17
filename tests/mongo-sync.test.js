@@ -18,7 +18,7 @@ async function startServer() {
   fs.writeFileSync(htmlPath, H.targetHtml({ hook: true }))
   bot = spawn(process.env.HOME + '/.bun/bin/bun', ['--smol', 'run', 'src/index.ts'], {
     cwd: SERVER_DIR,
-    env: { ...process.env, PORT: '0', HOST: '127.0.0.1', MONGODB_URI: `mongodb://127.0.0.1:27017/${DB_NAME}`, OFFIDIA_HTML_PATH: htmlPath, FIREBASE_PROJECT_ID: '', ALLOWED_EMAILS: '', OFFIDIA_DEMO_MODE: '0' },
+    env: { ...process.env, PORT: '0', HOST: '127.0.0.1', MONGODB_URI: `mongodb://127.0.0.1:27017/${DB_NAME}`, OFFIDIA_HTML_PATH: htmlPath, FIREBASE_PROJECT_ID: '', ALLOWED_EMAILS: '', OFFIDIA_DEMO_MODE: '0', R2_ACCESS_KEY_ID: '' }, // '' keeps the suite on GridFS: no live R2 writes, deterministic bytes
     stdio: ['ignore', 'pipe', 'pipe'],
   })
   base = await new Promise((resolve, reject) => {

@@ -402,8 +402,13 @@ async function gridfsPut(hash: string, buf: Buffer): Promise<void> {
 // New blobs go to R2; GridFS stays the read fallback for everything stored before R2 existed.
 // A failed R2 write falls back to GridFS, so an upload is never lost to a storage outage.
 async function assetHas(hash: string): Promise<boolean> {
-  if (r2Enabled && (await r2Has(hash).catch(() => false))) return true;
-  return gridfsHas(hash);
+  if (!r2Enabled) return gridfsHas(hash);
+  let r2: boolean | null = null; // null = R2 unreachable or refused the credentials
+  try { r2 = await r2Has(hash); } catch { /* transient R2 failure */ }
+  if (r2 === true) return true;
+  if (await gridfsHas(hash)) return true;
+  if (r2 === null) return true; // AssetMeta already proved the upload; never reject a save for a flaky R2
+  return false;
 }
 async function assetPut(hash: string, buf: Buffer, mime: string): Promise<void> {
   if (r2Enabled) {
@@ -886,8 +891,13 @@ const app = new Elysia()
   .put('/api/assets/:hash', async ({ params, query, request }: any) => {
     if (!HASH_RE.test(params.hash)) fail(400, 'VALIDATION_ERROR', 'hash must be sha256 hex');
     const mime = typeof query.mime === 'string' && query.mime.length <= 100 ? query.mime : 'application/octet-stream';
+    if (Number(request.headers.get('content-length') || 0) > ASSET_MAX_BYTES) fail(413, 'TOO_LARGE', 'Asset too large'); // no doomed 64 MB buffering
     if (await assetHas(params.hash)) {
-      for await (const _chunk of request.body) { /* drain: bytes already stored */ }
+      let drained = 0;
+      for await (const chunk of request.body) { // drain: bytes already stored; capped so a re-PUT cannot stream forever
+        drained += (chunk as Uint8Array).length;
+        if (drained > ASSET_MAX_BYTES) fail(413, 'TOO_LARGE', 'Asset too large');
+      }
       await AssetMeta.findByIdAndUpdate(params.hash, { $set: { mime } }, { upsert: true }).lean();
       return { ok: true, hash: params.hash, exists: true };
     }
@@ -902,7 +912,7 @@ const app = new Elysia()
       chunks.push(buf);
     }
     if (hasher.digest('hex') !== params.hash) fail(400, 'VALIDATION_ERROR', 'Asset bytes do not match hash');
-    await assetPut(params.hash, Buffer.concat(chunks), mime);
+    await assetPut(params.hash, Buffer.concat(chunks, size), mime);
     await AssetMeta.findByIdAndUpdate(params.hash, { $set: { mime, size } }, { upsert: true }).lean();
     return { ok: true, hash: params.hash, size };
   })
@@ -921,8 +931,9 @@ const app = new Elysia()
     };
     if (r2Enabled) {
       const r2res = await r2Get(params.hash, request.headers.get('range') || undefined).catch(() => null);
-      if (r2res && r2res.status !== 404) {
-        for (const h of ['content-length', 'content-range', 'accept-ranges']) { const v = r2res.headers.get(h); if (v) headers[h] = v; }
+      if (r2res && r2res.ok) { // only 200/206: an R2 403/5xx must fall through to GridFS, never become a cached "asset"
+        for (const h of ['content-range', 'accept-ranges']) { const v = r2res.headers.get(h); if (v) headers[h] = v; }
+        if (!r2res.headers.get('content-encoding')) { const len = r2res.headers.get('content-length'); if (len) headers['content-length'] = len; }
         if (r2res.status === 206) headers['accept-ranges'] = headers['accept-ranges'] || 'bytes';
         return new Response(r2res.body, { status: r2res.status, headers });
       }

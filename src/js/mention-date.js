@@ -289,7 +289,10 @@ function snoozeReminders(keys, ms = 600000) {
   if (typeof stopSpeaking === 'function') stopSpeaking()
   RM.sig = ''; checkReminders(); renderTree()
 }
-function findRemindItem(key) { return RM.all.find((r) => r.key === key) || collectAppTriggers().find((r) => r.key === key) || null }
+function findRemindItem(key) {
+  const k = String(key || '').replace(/\|due$/, '') // Native timed notifications suffix their key with |due
+  return RM.all.find((r) => r.key === k || r.key === key) || collectAppTriggers().find((r) => r.key === k || r.key === key) || null
+}
 function doneRemindItem(r) {
   if (!r) return
   let blk = null
@@ -309,8 +312,9 @@ function applyNativeRemindState(list) {
   let changed = false
   for (const a of list || []) {
     if (!a || !a.key) continue
-    if (a.action === 'done') { const r = findRemindItem(a.key); if (r) { doneRemindItem(r); changed = true } }
-    else if (a.action === 'snooze') { const sm = lsGet(remindSnoozeKey(), {}) || {}; sm[a.key] = Number.isFinite(a.until) ? a.until : Date.now() + 600000; setRemindSnooze(sm); changed = true }
+    const key = String(a.key || '').replace(/\|due$/, '')
+    if (a.action === 'done') { const r = findRemindItem(key); if (r) { doneRemindItem(r); changed = true } else { const sm = lsGet(remindSnoozeKey(), {}) || {}; sm[key] = -1; setRemindSnooze(sm); changed = true } }
+    else if (a.action === 'snooze') { const sm = lsGet(remindSnoozeKey(), {}) || {}; sm[key] = Number.isFinite(a.until) ? a.until : Date.now() + 600000; setRemindSnooze(sm); changed = true }
   }
   if (changed) { RM.sig = ''; checkReminders() }
 }

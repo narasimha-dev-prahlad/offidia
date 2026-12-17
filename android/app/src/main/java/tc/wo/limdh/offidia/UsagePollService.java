@@ -196,6 +196,7 @@ public class UsagePollService extends Service {
             while ((n = in.read(buf)) > 0) { total += n; if (total > 20 * 1024 * 1024) return; bos.write(buf, 0, n); }
             JSONObject doc = new JSONObject(bos.toString("UTF-8")).optJSONObject("doc");
             if (doc == null) return;
+            notifyDueTimed(prefs, doc);
             JSONArray fresh = extractRules(doc);
             Set<String> oldFps = new HashSet<>();
             JSONArray old = new JSONArray(prefs.getString("rules_json", "[]"));
@@ -209,6 +210,81 @@ public class UsagePollService extends Service {
         } finally {
             if (con != null) con.disconnect();
         }
+    }
+
+    /** Timed reminders that came due while offline: the background fetch is the only channel when the app was never opened, so announce any due in the last 40 minutes (once per key+time, prefs-remembered). */
+    private void notifyDueTimed(SharedPreferences prefs, JSONObject doc) {
+        try {
+            long now = System.currentTimeMillis();
+            Set<String> announced = new HashSet<>();
+            JSONArray prev = new JSONArray(prefs.getString("announced", "[]"));
+            for (int i = 0; i < prev.length(); i++) announced.add(prev.optString(i));
+            Set<String> keep = new HashSet<>(announced);
+            List<JSONObject> due = new ArrayList<>();
+            JSONArray pages = doc.optJSONArray("pages");
+            if (pages != null) for (int i = 0; i < pages.length(); i++) {
+                JSONObject p = pages.optJSONObject(i);
+                if (p == null || p.optBoolean("tpl", false) || p.optBoolean("archived", false)) continue;
+                String pid = p.optString("id", ""), title = p.optString("title", "");
+                addDue(due, keep, announced, p.optJSONObject("remind"), pid, "", title, "", now);
+                JSONArray blocks = p.optJSONArray("blocks");
+                if (blocks == null) continue;
+                for (int j = 0; j < blocks.length(); j++) {
+                    JSONObject b = blocks.optJSONObject(j);
+                    if (b == null) continue;
+                    if ("todo".equals(b.optString("type", "")) && b.optBoolean("checked", false)) continue;
+                    String bid = b.optString("id", "");
+                    addDue(due, keep, announced, b.optJSONObject("remind"), pid, bid, title, stripHtml(b.optString("html", "")), now);
+                }
+            }
+            prefs.edit().putString("announced", new JSONArray(keep).toString()).apply();
+            for (JSONObject r : due) fireTimed(r);
+        } catch (Exception ignored) {
+            // Never break the poll loop over a notification.
+        }
+    }
+
+    private void addDue(List<JSONObject> due, Set<String> keep, Set<String> announced, JSONObject rm, String pid, String bid, String title, String html, long now) throws Exception {
+        if (rm == null || rm.optJSONObject("trigger") != null) return;
+        String iso = rm.optString("date", "");
+        if (iso.isEmpty()) return;
+        long at = remindAtMs(iso, rm.optString("rm", "0"));
+        if (at <= 0 || at > now || now - at > 40 * 60000L) return;
+        String key = (bid.isEmpty() ? "page:" + pid : bid) + "|" + iso + "|" + rm.optString("rm", "0") + "|due";
+        keep.add(key);
+        if (announced.contains(key)) return;
+        JSONObject r = new JSONObject();
+        String txt = rm.optString("txt", "");
+        r.put("key", key);
+        r.put("title", title.isEmpty() ? "Offidia" : title);
+        r.put("txt", clip60(!txt.isEmpty() ? txt : html));
+        r.put("pageId", pid);
+        r.put("fp", key);
+        due.add(r);
+    }
+
+    private void fireTimed(JSONObject r) {
+        try {
+            Intent intent = new Intent(this, MainActivity.class);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            intent.putExtra("pageId", r.optString("pageId", ""));
+            int piFlags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_IMMUTABLE : 0);
+            PendingIntent pi = PendingIntent.getActivity(this, r.optString("fp", "").hashCode(), intent, piFlags);
+            Notification n = new NotificationCompat.Builder(this, CHANNEL_HIGH)
+                .setSmallIcon(smallIcon())
+                .setContentTitle("🔔 " + r.optString("title", "Offidia"))
+                .setContentText(r.optString("txt", ""))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(Notification.CATEGORY_REMINDER)
+                .setDefaults(Notification.DEFAULT_SOUND | Notification.DEFAULT_VIBRATE)
+                .setContentIntent(pi)
+                .addAction(0, "Done", actionPi(r.optString("fp", ""), "done", r))
+                .addAction(0, "Snooze", actionPi(r.optString("fp", ""), "snooze", r))
+                .setAutoCancel(true)
+                .build();
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) nm.notify(r.optString("fp", "").hashCode(), n);
+        } catch (Exception ignored) { }
     }
 
     private static String clip60(String s) {
