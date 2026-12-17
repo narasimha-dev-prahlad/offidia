@@ -402,7 +402,7 @@ async function mongoFinishLoad(assembled, docId, deferBaselines = false) {
 async function mongoBootDoc(embedded, retried403 = false) {
   try {
     if (!(await mongoProbe())) return null
-    if (AUTH.mode === 'firebase' && !(await authReadyUser())) { /* Agent preview hosts may not be Firebase-authorized yet: never hard-block boot/edit on the gate — the API 403s unauthenticated calls anyway, and the embedded document stays usable locally. Signed-in users still go through the gate below. */ }
+    if (AUTH.mode === 'firebase' && !(await authReadyUser()) && authSoftSignedOutOK()) { /* Soft hosts only (authSoftSignedOutOK): preview/local/Capacitor may not be Firebase-authorized yet — never hard-block there. Production hosts take the gate below. */ }
     else if (!(await authGateIfNeeded())) return null
     const list = await mongoApi('/api/docs')
     const docs = list.docs || []

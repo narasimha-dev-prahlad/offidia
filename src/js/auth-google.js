@@ -103,9 +103,14 @@ async function authVerifyAllowed() {
     throw e
   }
 }
+/** Soft signed-out pass only where Firebase sign-in cannot complete yet: agent preview host pending console authorization, file://, loopback, Capacitor localhost. Production hosts (e.g. onrender.com) get the hard login gate first. */
+function authSoftSignedOutOK() {
+  const hn = (location.hostname || '').toLowerCase()
+  return !hn || hn === 'localhost' || hn === '127.0.0.1' || hn === '::1' || hn.endsWith('.advancequiz.cloud')
+}
 /** Hard gate before the first authenticated call: MODE firebase waits for an allowed Google user, demo waits for admin/admin. Timers never open it. */
 async function authGateIfNeeded() {
-  if (AUTH.mode === 'firebase' && !(await authReadyUser())) return true // Agent build: no session yet — boot/edit proceed locally; the API still rejects unauthenticated calls. A signed-in but blocked/unsigned user still hits the gate below.
+  if (AUTH.mode === 'firebase' && !(await authReadyUser()) && authSoftSignedOutOK()) return true // Soft hosts only (see above); production hosts fall through to the gate. A signed-in but blocked user still hits the gate below.
   if (AUTH.mode === 'demo') { if (lsGet(DEMO_KEY, false)) return true }
   else if (AUTH.mode === 'firebase') {
     const u = await authReadyUser()
