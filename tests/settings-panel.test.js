@@ -46,7 +46,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-settings', title
     // Turn toggle on, close, dblclick enters edit
     await page.click('.ws-actions button[aria-label="Settings"]')
     await page.waitForSelector('.set-form')
-    ok(await ev(() => document.querySelector('.set-form input[data-setting="meta-asr-key"]').value === 'test-voice-key-123' && document.querySelector('.set-form input[data-setting="meta-asr-key"]').type === 'password'), 'reopen: voice key present, masked')
+    ok(await ev(() => { const i = document.querySelector('.set-form input[data-setting="meta-asr-key"]'); return i && i.value === '' && i.type === 'password' && metaAsrKey() === 'test-voice-key-123' }), 'reopen: field empty (key cleared from DOM), memo holds key')
     await page.check('.set-form input[data-setting="edit-dblclick"]'); await w(150)
     ok(await ev(() => JSON.parse(localStorage.getItem('offidia:edit-dblclick')) === true), 'toggle on stores true')
     await page.keyboard.press('Escape'); await w(200)

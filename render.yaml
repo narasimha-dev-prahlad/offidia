@@ -3,6 +3,7 @@
 # PORT is injected by Render automatically; do not set it manually.
 # Secrets are sync:false — paste values once in the Render dashboard (never commit them):
 #   MONGODB_URI  (Atlas or other hosted MongoDB; Render cannot reach 127.0.0.1 MongoDB)
+#   OFFIDIA_SECRET_KEY  (voice key at-rest encryption; generate: openssl rand -hex 32)
 services:
   - type: web
     name: offidia

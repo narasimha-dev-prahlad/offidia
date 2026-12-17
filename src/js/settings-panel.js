@@ -9,19 +9,18 @@ function openSettingsPop(anchor) {
     checked: lsGet('offidia:edit-dblclick', false) === true ? true : null,
     onchange: (e) => lsSet('offidia:edit-dblclick', e.target.checked ? true : null) })
   const voiceNote = h('p', { class: 'x-note set-note' }, tt('Stored encrypted on the server, tied to your sign-in.'))
-  let voiceDirty = false
   const voiceKey = h('input', { class: 'set-key', type: 'password', dataset: { setting: 'meta-asr-key' },
     'aria-label': tt('Voice transcription key'), placeholder: tt('Meta ASR key (saved to your account)'),
-    value: metaAsrKey(),
-    oninput: () => { voiceDirty = true },
+    onpaste: () => setTimeout(() => { voiceKey.value = voiceKey.value.trim(); voiceKey.dispatchEvent(new Event('change', { bubbles: true })) }, 30),
     onchange: async (e) => {
       const v = e.target.value.trim()
-      metaAsrSetKey(v) // memory only; never localStorage
+      metaAsrSetKey(v) // memory only; never localStorage/DOM
+      e.target.value = '' // clear pasted copy from the page at once
       if (typeof mongoApi !== 'function' || !MONGO.on) return // file mode: session memo only, no server to save to
       try { await mongoApi('/api/settings/voice-key', { method: 'PUT', json: { key: v } }) }
-      catch { toast(tt('Could not save voice key')) }
+      catch (err) { toast(err && err.status === 503 ? tt('Voice key storage not configured on server') : tt('Could not save voice key')) }
     } })
-  void metaAsrLoadKey().then(() => { if (!voiceDirty && !voiceKey.value) voiceKey.value = metaAsrKey() }).catch(() => {})
+  void metaAsrLoadKey() // preload memo for dictation; field stays empty, key never written back into DOM
   const installState = h('span', { class: 'x-note' })
   const installBtn = h('button', { class: 'set-install', type: 'button', dataset: { setting: 'install' }, onclick: async () => {
     const ev = window.__pwaInstallEvent

@@ -1025,14 +1025,14 @@ const app = new Elysia()
   }, { body: t.Object({ patch: t.Object({}, { additionalProperties: true }) }) })
   .get('/api/settings/voice-key', async ({ request, set }: any) => {
     set.headers = { 'cache-control': 'no-store' };
-    if (!secretKeyBuf()) { set.status = 503; return { enabled: false }; }
+    if (!secretKeyBuf()) fail(503, 'SECRET_NOT_CONFIGURED', 'Voice key storage not configured on server');
     const owner = pushOwner(request);
     const doc: any = await UserSecret.findById(secretDocId(owner)).lean();
     return { enabled: true, key: doc?.cipher ? secretDecrypt(owner, doc.cipher) : '' };
   })
   .put('/api/settings/voice-key', async ({ request, body, set }: any) => {
     set.headers = { 'cache-control': 'no-store' };
-    if (!secretKeyBuf()) { set.status = 503; return { enabled: false }; }
+    if (!secretKeyBuf()) fail(503, 'SECRET_NOT_CONFIGURED', 'Voice key storage not configured on server');
     const owner = pushOwner(request);
     const key = String(body.key || '').trim();
     if (!key) await UserSecret.deleteOne({ _id: secretDocId(owner) }).lean();
