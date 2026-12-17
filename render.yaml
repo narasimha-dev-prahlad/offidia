@@ -1,0 +1,28 @@
+# Render Blueprint — Offidia Web Service (Docker/Bun)
+# Usage: Render Dashboard → New → Blueprint → pick this repo → Apply.
+# PORT is injected by Render automatically; do not set it manually.
+# Secrets are sync:false — paste values once in the Render dashboard (never commit them):
+#   MONGODB_URI  (Atlas or other hosted MongoDB; Render cannot reach 127.0.0.1 MongoDB)
+services:
+  - type: web
+    name: offidia
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: HOST
+        value: "0.0.0.0"
+      - key: NODE_ENV
+        value: production
+      - key: FIREBASE_PROJECT_ID
+        value: offidia-notes
+      - key: ALLOWED_EMAILS
+        value: narasimha.dev.prahlad@gmail.com,admin@gmail.com,rupamsrija@gmail.com,narsingh.dev.pralad@gmail.com
+      - key: OFFIDIA_DEMO_MODE
+        value: "0"
+      - key: FCM_PROJECT_ID
+        value: offidia-notes
+      - key: MONGODB_URI
+        sync: false

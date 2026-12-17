@@ -1,0 +1,11 @@
+.git
+node_modules
+server/node_modules
+android
+solidjs
+uniwind
+*.apk
+offidia.html
+www
+.hecaton
+.vite

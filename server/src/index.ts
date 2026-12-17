@@ -579,6 +579,17 @@ const corsFor = (request: Request): Record<string, string> =>
   request.headers.get('origin') === APP_ORIGIN ? { 'access-control-allow-origin': APP_ORIGIN, vary: 'Origin' } : {};
 
 const app = new Elysia()
+  // COOP allow-popups on every response: Firebase sign-in popup polls window.closed; default COOP severs opener (same fix as serve.mjs proxy).
+  .mapResponse(({ response, set }) => {
+    const coop = { 'cross-origin-opener-policy': 'same-origin-allow-popups' };
+    if (response instanceof Response) {
+      const headers = new Headers(response.headers);
+      for (const [k, v] of Object.entries(coop)) headers.set(k, v);
+      return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+    }
+    Object.assign(set.headers, coop);
+    return response;
+  })
   .onAfterResponse(({ request, set, response }) => {
     const cors = corsFor(request);
     if (!Object.keys(cors).length || !new URL(request.url).pathname.startsWith('/api/')) return;
