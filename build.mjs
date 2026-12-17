@@ -30,4 +30,4 @@ if (!viewer.includes('window.offidiaMobile.start({')) throw new Error('Mobile en
 writeFileSync(new URL('index.html', output), viewer)
 const viewerScript = readFileSync(new URL('viewer.js', import.meta.url), 'utf8').replace(/<\/script>/gi, '<\\/script>')
 writeFileSync(new URL('ota.html', output), viewer.replace('<script src="viewer.js"></script>', '<script>\n' + viewerScript + '\n</script>'))
-writeFileSync(new URL('ota.json', output), JSON.stringify({ version, build, url: 'https://offidia.advancequiz.cloud/agent-native/ota.html' }))
+writeFileSync(new URL('ota.json', output), JSON.stringify({ version, build, url: 'https://offidia.advancequiz.cloud/ota.html' }))

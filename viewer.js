@@ -4,9 +4,9 @@
 // there is no local library and no WebDAV in the app.
 window.offidiaMobile = (() => {
   const { App, PushNotifications, LocalNotifications } = window.Capacitor.Plugins
-  // OTA is disabled in agent builds: no /agent-native/ server route exists and the update UI is suppressed, so updates ship as rebuilt APKs.
-  // Re-enabling it needs the server route + badge/flush-first UI as one package, with these keys/paths namespaced agent-native-ota-*
-  // (same appId + signing as mobile/, so shared Preferences must never carry a mobile/ OTA into this shell).
+  // OTA is disabled: no OTA server route exists and the update UI is suppressed, so updates ship as rebuilt APKs.
+  // Re-enabling it needs the server route + badge/flush-first UI as one package, with its own namespaced keys/paths
+  // (shared Preferences with the retired mobile/ app: never pick up an old OTA payload).
   let renderer = null
   const prepare = Promise.resolve() // Nothing downloaded to apply at cold open
   let pendingMeta = null // Never set while OTA is disabled
