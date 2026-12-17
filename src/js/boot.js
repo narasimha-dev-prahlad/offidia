@@ -46,14 +46,29 @@ async function boot(mobile) {
   let doc = null
   const broken = !mobile?.doc && !!BOOT_BLOCK && !(doc = bootDoc())
   const embedded = mobile?.doc || doc || starterDoc(broken ? uuid() : 'new-' + cyrb53(location.origin + location.pathname).toString(36))
-  S.doc = embedded
-  let lateBoot = null // The server load can wait on the sign-in gate: render the embedded document at once instead of freezing on the splash, then adopt the server document if nothing was touched meanwhile
-  if (!broken) {
-    const bootLoad = mongoBootDoc(embedded).catch(() => null)
-    const early = await Promise.race([bootLoad, new Promise((r) => setTimeout(() => r(undefined), 1200))])
-    if (early) S.doc = early
-    else lateBoot = bootLoad
-  }
+  const served = !!MONGO_BASE || /^https?:$/.test(location.protocol) // Served origin (web/app): Google sign-in first, nothing renders before it. file:// keeps the standalone embedded document.
+  if (!broken && served) {
+    if (!MONGO_BASE && /\/login\/?$/.test(location.pathname)) { // /login page: sign-in first (gate over the splash, no shell), then on to the app
+      await mongoProbe().catch(() => false)
+      if (AUTH.mode === 'firebase') await authGateIfNeeded().catch(() => {})
+      location.replace('/' + location.hash); return
+    }
+    if (!MONGO_BASE) { // Web app root: probe + session check before anything renders; signed out goes to /login on the black splash, never to the embedded document
+      await mongoProbe().catch(() => false)
+      if (AUTH.mode === 'firebase' && !(await authReadyUser().catch(() => null))) { location.replace('/login' + location.hash); return }
+    }
+    const serverDoc = await mongoBootDoc(embedded).catch(() => null) // Awaits the sign-in gate; the splash (src/index.html) stays until a document is ready
+    if (serverDoc) S.doc = serverDoc
+    else if (AUTH.mode === 'loopback') S.doc = embedded // Local test/dev server without auth env: embedded document is the fixture
+    else {
+      const cached = (await authReadyUser().catch(() => null)) ? mongoOfflineDoc() : null
+      if (cached) { S.doc = cached.doc; MONGO.docId = cached.docId; mongoDownBanner() } // Offline with a signed-in session: last cached notebook, edits queue as drafts and sync when the server returns
+      else {
+        if (AUTH.mode === 'firebase' && !document.querySelector('.auth-gate') && !sessionStorage.getItem('offidia:boot-gate-reload')) void authGateIfNeeded().then(() => { sessionStorage.setItem('offidia:boot-gate-reload', '1'); location.reload() }).catch(() => {})
+        return // Signed out or offline without cache: keep the splash/gate only. mongoArmRetry reloads into this boot once the server answers.
+      }
+    }
+  } else S.doc = embedded
   cloudHome = S.doc.docId // Key by which this HTML file finds cloud file to connect to
   S.expanded = new Set(lsGet(expandKey(), [S.doc.home]))
   applyTheme()
@@ -70,14 +85,6 @@ async function boot(mobile) {
   mongoDownBanner() // Probe may have failed before the shell existed: show the offline banner now
   document.getElementById('splash')?.remove() // First paint done: drop the splash screen (src/index.html)
   initServiceWorkerAndPush()
-  if (lateBoot) void lateBoot.then((sd) => {
-    if (!sd || S.doc !== embedded || S.rev !== 0) return // Sign-in landed late and the page was already edited: never swap the document under the user
-    S.doc = sd
-    S.pageId = pageById(S.pageId)?.id || sd.home
-    S.expanded = new Set(lsGet(expandKey(), [sd.home]))
-    setHash(S.pageId, true)
-    renderAll()
-  })
   flushBlockJump()
   changeHooks.push(onDocChanged)
   if (MONGO.draftPending) { MONGO.draftPending = false; S.savedRev = S.rev - 1; void flush() }

@@ -7,7 +7,7 @@ const PREFS_EXCLUDE = [
   (k) => k.startsWith('offidia:draft:'),
   (k) => k.startsWith('offidia:ai-chats:'), // Chats are stored only in the chats collection (sync-mongo.js)
   (k) => k === 'offidia:notion',
-  (k) => k === 'offidia:demo-login',
+  (k) => k.startsWith('offidia:cache:'), // Offline notebook cache: this device only, like drafts
   (k) => k === 'offidia:fcm-token', // Per-device push registration, mirrors to prefs by default
   (k) => k === 'offidia:last-doc', // The notebook last opened in this browser: differs per device
   (k) => k === 'offidia:meta-asr-key', // Voice key stays on this device only

@@ -1,5 +1,5 @@
-// ---- Server login: Google in production, demo admin/admin on debug servers -----------------
-// AUTH.mode comes from /api/health: firebase (Google allowlist) | demo | loopback (sync-mongo.js probe).
+// ---- Server login: Google allowlist only --------------------------------------------------
+// AUTH.mode comes from /api/health: firebase (Google allowlist) | loopback (sync-mongo.js probe; local tests/dev server without auth env).
 // Browsers use Firebase Auth popup (redirect fallback when popup is blocked); Android uses the OffidiaAuth native plugin (android/).
 try { localStorage.removeItem('offidia:server-token') } catch { /* Ignore */ }
 const AUTH = { mode: null, email: '', user: null, mods: null, ready: null, redirect: null, redirectError: '', signInPromise: null, notAllowed: false, notAllowedEmail: '' }
@@ -8,7 +8,6 @@ function blockedEmail() { try { return sessionStorage.getItem(BLOCKED_KEY) || ''
 function setBlockedEmail(em) { try { em ? sessionStorage.setItem(BLOCKED_KEY, em) : sessionStorage.removeItem(BLOCKED_KEY) } catch { /* Ignore */ } }
 const GOOGLE_G = '<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 30.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-6.2 0-11.4-4.1-13.3-9.7l-6.4 5C7.7 39.6 15.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.3-2.3 4.3-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg>'
 function googleG() { const s = h('span', { style: 'display:inline-flex;flex:none' }); s.innerHTML = GOOGLE_G; return s }
-const DEMO_KEY = 'offidia:demo-login'
 function nativeAuth() { try { return window.Capacitor?.Plugins?.OffidiaAuth || null } catch { return null } }
 async function fbAuthMods() {
   if (AUTH.mods) return AUTH.mods
@@ -81,10 +80,11 @@ async function googleSignIn() {
   return AUTH.signInPromise
 }
 async function googleSignOut() {
-  AUTH.user = null; AUTH.email = ''
   const p = nativeAuth()
-  if (p) { try { await p.signOut() } catch { /* Ignore */ } return }
-  try { const m = await fbAuthMods(); await m.signOut(m.auth) } catch { /* Ignore */ }
+  if (p) await p.signOut()
+  else { const m = await fbAuthMods(); await m.signOut(m.auth); if (m.auth.currentUser) throw new Error('Google sign-out failed') }
+  AUTH.user = null; AUTH.email = ''
+  try { if (typeof MONGO !== 'undefined' && MONGO.docId) lsSet('offidia:cache:' + MONGO.docId, null); lsSet('offidia:cache:last', null) } catch { /* Ignore */ }
 }
 /** Ask the server whether the current Google account is allowed. False = 403 (account signed out, blocked email remembered). Other errors throw. */
 async function authVerifyAllowed() {
@@ -103,16 +103,9 @@ async function authVerifyAllowed() {
     throw e
   }
 }
-/** Soft signed-out pass only where Firebase sign-in cannot complete yet: agent preview host pending console authorization, file://, loopback, Capacitor localhost. Production hosts (e.g. onrender.com) get the hard login gate first. */
-function authSoftSignedOutOK() {
-  const hn = (location.hostname || '').toLowerCase()
-  return !hn || hn === 'localhost' || hn === '127.0.0.1' || hn === '::1' || hn.endsWith('.advancequiz.cloud')
-}
-/** Hard gate before the first authenticated call: MODE firebase waits for an allowed Google user, demo waits for admin/admin. Timers never open it. */
+/** Hard gate before the first authenticated call and before anything renders on a served origin: firebase mode waits for an allowed Google user. Timers never open it. Loopback (local test/dev server) passes without sign-in. */
 async function authGateIfNeeded() {
-  if (AUTH.mode === 'firebase' && !(await authReadyUser()) && authSoftSignedOutOK()) return true // Soft hosts only (see above); production hosts fall through to the gate. A signed-in but blocked user still hits the gate below.
-  if (AUTH.mode === 'demo') { if (lsGet(DEMO_KEY, false)) return true }
-  else if (AUTH.mode === 'firebase') {
+  if (AUTH.mode === 'firebase') {
     const u = await authReadyUser()
     if (u) {
       const em = ((u && u.email) || '').toLowerCase()
@@ -125,15 +118,7 @@ async function authGateIfNeeded() {
     let wrap = null
     const finish = () => { if (wrap) wrap.remove(); resolve(true) }
     let body
-    if (AUTH.mode === 'demo') {
-      const err = h('div', { style: 'color:var(--danger);min-height:1.2em;margin-top:8px' }, '')
-      const fail = (msg) => { err.textContent = msg }
-      const user = h('input', { type: 'text', autocomplete: 'username', placeholder: tt('Username'), style: 'width:100%;box-sizing:border-box;margin:8px 0;padding:8px' })
-      const pass = h('input', { type: 'password', autocomplete: 'current-password', placeholder: tt('Password'), style: 'width:100%;box-sizing:border-box;margin:8px 0;padding:8px' })
-      const submit = () => { if (user.value === 'admin' && pass.value === 'admin') { lsSet(DEMO_KEY, true); finish() } else fail(tt('Wrong username or password')) }
-      for (const inp of [user, pass]) inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit() })
-      body = [user, pass, h('div', { class: 'acts' }, h('button', { class: 'primary', type: 'button', onclick: submit }, tt('Demo login'))), err]
-    } else {
+    {
       const blockedAddr0 = AUTH.notAllowedEmail || blockedEmail()
       const label = h('span', null, blockedAddr0 ? tt('Use a different Google account') : tt('Sign in with Google'))
       const warnEmail = h('div', { style: 'opacity:.85;margin-top:2px;overflow-wrap:anywhere' }, blockedAddr0 ? tt('Signed in as {email}', { email: blockedAddr0 }) : '')
@@ -162,11 +147,11 @@ async function authGateIfNeeded() {
       ]
     }
     wrap = h('div', { class: 'modal-back' },
-      h('div', { class: 'modal' + (AUTH.mode === 'demo' ? '' : ' auth-gate'), role: 'dialog', 'aria-modal': 'true' },
-        h('h2', null, AUTH.mode === 'demo' ? tt('Demo login') : tt('Sign in')),
+      h('div', { class: 'modal auth-gate', role: 'dialog', 'aria-modal': 'true' },
+        h('h2', null, tt('Sign in')),
         ...body))
     document.body.append(wrap)
-    const first = wrap.querySelector('input,button')
+    const first = wrap.querySelector('button')
     if (first) first.focus()
   })
 }

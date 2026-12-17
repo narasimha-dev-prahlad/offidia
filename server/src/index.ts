@@ -13,8 +13,7 @@ const LOOPBACK = HOST === '127.0.0.1' || HOST === 'localhost' || HOST === '::1';
 // Defaults apply only when the var is ABSENT (Render manual Web Service without blueprint env). Explicit '' (tests) stays loopback.
 const FIREBASE_PROJECT_ID = process.env.FIREBASE_PROJECT_ID ?? 'offidia-notes';
 const ALLOWED_EMAILS = new Set((process.env.ALLOWED_EMAILS ?? 'narasimha.dev.prahlad@gmail.com,admin@gmail.com,rupamsrija@gmail.com,narsingh.dev.pralad@gmail.com').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean));
-const DEMO_MODE = process.env.OFFIDIA_DEMO_MODE === '1' || process.env.OFFIDIA_DEMO_MODE === 'true';
-const AUTH_MODE = ALLOWED_EMAILS.size && FIREBASE_PROJECT_ID ? 'firebase' : (ALLOWED_EMAILS.size || FIREBASE_PROJECT_ID) ? 'partial' : DEMO_MODE ? 'demo' : 'loopback';
+const AUTH_MODE = ALLOWED_EMAILS.size && FIREBASE_PROJECT_ID ? 'firebase' : (ALLOWED_EMAILS.size || FIREBASE_PROJECT_ID) ? 'partial' : 'loopback';
 const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/offidia';
 const HTML_PATH = process.env.OFFIDIA_HTML_PATH || new URL('../../offidia.html', import.meta.url).pathname;
 const WEB_HTML_PATH = new URL('../../www/index.html', import.meta.url).pathname; // Web frontend build (www/); served at /agent-native too, on this origin so Firebase auth (authorized domain) works
@@ -29,12 +28,6 @@ if (AUTH_MODE === 'partial') {
   console.error('Refusing to start: FIREBASE_PROJECT_ID and ALLOWED_EMAILS must be set together.');
   process.exit(2);
 }
-if (AUTH_MODE === 'firebase' && DEMO_MODE) console.warn('OFFIDIA_DEMO_MODE ignored: Google allowlist mode is active.');
-if (AUTH_MODE === 'demo' && !LOOPBACK && HOST !== '0.0.0.0') {
-  console.error('Refusing to start: demo mode is for loopback or 0.0.0.0 development binds only.');
-  process.exit(2);
-}
-if (AUTH_MODE === 'demo') console.warn('OFFIDIA_DEMO_MODE=1: API auth disabled for local demo login. Never expose this server publicly.');
 if (AUTH_MODE === 'loopback' && !LOOPBACK) {
   console.error('Refusing to bind non-loopback HOST without Google allowlist auth.');
   process.exit(2);
@@ -146,7 +139,7 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object
 const pageKey = (docId: string, pageId: string) => `${docId}\u001f${pageId}`;
 const sha256 = (buf: Buffer) => createHash('sha256').update(buf).digest('hex');
 const sha256Str = (s: string) => sha256(Buffer.from(s));
-// Verified email stashed per-request in onRequest (firebase mode); loopback/demo handlers fall back to 'local'.
+// Verified email stashed per-request in onRequest (firebase mode); loopback handlers fall back to 'local'.
 const ownerByRequest = new WeakMap<Request, string>();
 const pushOwner = (request: Request): string => ownerByRequest.get(request) || 'local';
 
@@ -664,7 +657,9 @@ const app = new Elysia()
   .get('/health', () => ({ ok: true }))
   .get('/api/health', () => ({ ok: true, auth: AUTH_MODE === 'firebase', mode: AUTH_MODE, service: 'offidia' }))
   .get('/', () => Bun.file(HTML_PATH))
+  .get('/login', () => Bun.file(HTML_PATH)) // Boot at /login renders only the Google sign-in gate (boot.js), then redirects to /
   .get('/offidia.html', () => Bun.file(HTML_PATH))
+  .get('/login/', () => Bun.file(HTML_PATH))
   .get('/agent-native', () => Bun.file(WEB_HTML_PATH))
   .get('/agent-native/', () => Bun.file(WEB_HTML_PATH))
   .get('/manifest.webmanifest', () => new Response(Bun.file(new URL('../../pwa/manifest.webmanifest', import.meta.url)), { headers: { 'content-type': 'application/manifest+json', 'cache-control': 'public, max-age=3600' } }))

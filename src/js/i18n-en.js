@@ -95,6 +95,8 @@ I18N.en = {
   // settings-panel.js
   'Voice transcription key': 'Voice transcription key',
   'Meta ASR key (this device only)': 'Meta ASR key (this device only)',
+  'Installed': 'Installed',
+  'Install not available in this browser': 'Install not available in this browser',
   'Install app': 'Install app',
   'Background monitoring': 'Background monitoring',
   'Usage access': 'Usage access',
@@ -105,8 +107,6 @@ I18N.en = {
   'Test notification failed': 'Test notification failed',
   'Send test notification': 'Send test notification',
   'Monitor': 'Monitor',
-  'Installed': 'Installed',
-  'Install not available in this browser': 'Install not available in this browser',
   'Appearance': 'Appearance',
   'Features': 'Features',
   'Double-click to edit': 'Double-click to edit',
@@ -2264,9 +2264,11 @@ I18N.en = {
   'If the server requires a sign-in, your browser will ask for a username and password. offidia never receives or stores your sign-in details.': 'If the server requires a sign-in, your browser will ask for a username and password. offidia never receives or stores your sign-in details.',
 
   // sync-mongo.js
+  'New document': 'New document',
   'Mongo server unreachable · temporary browser storage only': 'Mongo server unreachable · temporary browser storage only',
   'Not connected to MongoDB — you are offline. Showing the local copy; notebooks on the server are unavailable until the connection returns.': 'Not connected to MongoDB — you are offline. Showing the local copy; notebooks on the server are unavailable until the connection returns.',
   'This Google account is not allowed': 'This Google account is not allowed',
+  'Sign in with Google to continue': 'Sign in with Google to continue',
   'You have unsaved changes. Press Ctrl+S to save.': 'You have unsaved changes. Press Ctrl+S to save.',
   'The draft is kept on the server': 'The draft is kept on the server',
   'Could not open the notebook': 'Could not open the notebook',
@@ -2284,7 +2286,6 @@ I18N.en = {
   'The current document stays as saved in {target}.': 'The current document stays as saved in {target}.',
   'Unsaved changes to the current document are kept as a draft in this browser; reopen this HTML file to recover them.': 'Unsaved changes to the current document are kept as a draft in this browser; reopen this HTML file to recover them.',
   'The current document stays in this HTML file.': 'The current document stays in this HTML file.',
-  'New document': 'New document',
   'Start over from a blank document. The new document stands on its own with no file or cloud connection, and is first saved to a new file or the cloud when you save it.': 'Start over from a blank document. The new document stands on its own with no file or cloud connection, and is first saved to a new file or the cloud when you save it.',
   'Start from blank': 'Start from blank',
   'New document started. Could not save to the server.': 'New document started. Could not save to the server.',
@@ -2401,6 +2402,7 @@ I18N.en = {
   'Edit names': 'Edit names',
   'Privacy Policy': 'Privacy Policy',
   'Sign out of Google': 'Sign out of Google',
+  'Could not sign out of Google': 'Could not sign out of Google',
   'Document actions': 'Document actions',
   'New document…': 'New document…',
   'Blank · standalone file': 'Blank · standalone file',
@@ -2731,15 +2733,10 @@ I18N.en = {
   'This note is locked. Unlock it to add images': 'This note is locked. Unlock it to add images',
 
   // auth-google.js
-  'Username': 'Username',
-  'Password': 'Password',
-  'Wrong username or password': 'Wrong username or password',
-  'Demo login': 'Demo login',
   'Use a different Google account': 'Use a different Google account',
   'Sign in with Google': 'Sign in with Google',
   'Signed in as {email}': 'Signed in as {email}',
   'Google sign-in failed': 'Google sign-in failed',
-  'Sign in with Google to continue': 'Sign in with Google to continue',
   'Only allowed Google accounts can sign in.': 'Only allowed Google accounts can sign in.',
   'Sign in': 'Sign in',
 

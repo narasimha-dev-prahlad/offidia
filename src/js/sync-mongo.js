@@ -30,6 +30,10 @@ const MONGO = {
   chatsPending: null, chatsDocId: null,
 }
 const LAST_DOC_KEY = 'offidia:last-doc' // The notebook last opened in this browser (excluded from prefs-sync)
+const CACHE_LAST_KEY = 'offidia:cache:last' // Last notebook saved to the offline cache on this device (excluded from prefs-sync)
+function mongoCachePut(doc) { try { lsSet('offidia:cache:' + doc.docId, { at: Date.now(), body: docText(doc, docAssetTotal(doc) > DOC_LIMIT.inline) }); lsSet(CACHE_LAST_KEY, doc.docId) } catch { /* Cache is best-effort: quota or serialization failure keeps the old copy */ } }
+function mongoOfflineDoc() { const id = lsGet(CACHE_LAST_KEY, ''); if (!id) return null; const c = lsGet('offidia:cache:' + id, null); if (!c || typeof c.body !== 'string') return null; const doc = parseDocText(c.body); return doc ? { docId: doc.docId, doc } : null }
+function blankNotebookDoc() { const home = newPage(''); return normalizeDoc({ format: FORMAT, version: 1, docId: uuid(), title: tt('New document'), home: home.id, modified: nowIso(), pages: [home] }) }
 const DEFAULT_DOC_KEY = 'offidia:default-doc' // The notebook that opens on a normal start (synced in global prefs, set from the Notebooks popup star)
 const MONGO_BASE = window.offidiaMobile ? 'https://offidia.onrender.com' : '' // App origin is not the server origin; desktop stays same-origin. Render is the app's server now (was advancequiz tunnel to local server).
 
@@ -63,7 +67,7 @@ async function mongoFetch(path, opt = {}, timeoutMs = 10000, retried = false) {
     if (!res.ok) {
       let msg = 'HTTP ' + res.status, revField = null, codeField = ''
       try { const j = await res.json(); if (j && j.error && j.error.message) msg = j.error.message; revField = j.rev ?? null; codeField = (j.error && j.error.code) || '' } catch { /* Ignore */ }
-      if (codeField === 'EMAIL_NOT_ALLOWED' && !AUTH.notAllowed) { AUTH.notAllowed = true; AUTH.notAllowedEmail = AUTH.email || ''; setBlockedEmail(AUTH.notAllowedEmail); void googleSignOut(); toast(tt('This Google account is not allowed'), 4000) }
+      if (codeField === 'EMAIL_NOT_ALLOWED' && !AUTH.notAllowed) { AUTH.notAllowed = true; AUTH.notAllowedEmail = AUTH.email || ''; setBlockedEmail(AUTH.notAllowedEmail); void googleSignOut().catch(() => {}); toast(tt('This Google account is not allowed'), 4000) }
       const err = mongoErr(res.status, msg); err.rev = revField; err.code = codeField; throw err
     }
     if (opt.raw) return res
@@ -74,6 +78,7 @@ async function mongoFetch(path, opt = {}, timeoutMs = 10000, retried = false) {
 const mongoApi = (path, opt) => mongoFetch(path, opt)
 
 async function mongoProbe(attempt = 0) {
+  if (MONGO.on && attempt === 0) return true // Already probed this page load (boot pre-check, then mongoBootDoc)
   if (!MONGO_BASE && !/^https?:$/.test(location.protocol)) return false
   try {
     const h = await mongoFetch('/api/health', {}, 8000) // Render free tier cold start can take 30s+; boot paint is render-first so a long probe only delays the banner, not first paint
@@ -402,8 +407,7 @@ async function mongoFinishLoad(assembled, docId, deferBaselines = false) {
 async function mongoBootDoc(embedded, retried403 = false) {
   try {
     if (!(await mongoProbe())) return null
-    if (AUTH.mode === 'firebase' && !(await authReadyUser()) && authSoftSignedOutOK()) { /* Soft hosts only (authSoftSignedOutOK): preview/local/Capacitor may not be Firebase-authorized yet — never hard-block there. Production hosts take the gate below. */ }
-    else if (!(await authGateIfNeeded())) return null
+    if (!(await authGateIfNeeded())) return null
     const list = await mongoApi('/api/docs')
     const docs = list.docs || []
     let defDoc = '' // Server global prefs are authoritative when reachable; the local key is only the fallback when the peek fails
@@ -411,13 +415,14 @@ async function mongoBootDoc(embedded, retried403 = false) {
     const lastDoc = lsGet(LAST_DOC_KEY, '')
     MONGO.docId = defDoc && docs.some((d) => d.docId === defDoc) ? defDoc
       : lastDoc && docs.some((d) => d.docId === lastDoc) ? lastDoc
-      : docs[0] ? docs[0].docId : embedded.docId
+      : docs[0] ? docs[0].docId : ''
     await prefsSeed(MONGO.docId)
     let assembled = (list.docs || []).some((d) => d.docId === MONGO.docId)
       ? await mongoApi(`/api/docs/${encodeURIComponent(MONGO.docId)}`)
       : null
-    if (!assembled) {
-      await mongoApi(`/api/docs/${encodeURIComponent(MONGO.docId)}/import`, { method: 'POST', json: { doc: embedded } })
+    if (!assembled) { // Empty server: create one blank notebook (never the embedded starter document)
+      const blank = blankNotebookDoc(); MONGO.docId = blank.docId
+      await mongoApi(`/api/docs/${encodeURIComponent(MONGO.docId)}/import`, { method: 'POST', json: { doc: blank } })
       assembled = await mongoApi(`/api/docs/${encodeURIComponent(MONGO.docId)}`)
     }
     const loaded = await mongoFinishLoad(assembled, MONGO.docId)
@@ -436,14 +441,15 @@ async function mongoBootDoc(embedded, retried403 = false) {
         location.reload()
       }
     } catch { /* Ignore */ }
+    mongoCachePut(afterDraft || normalized)
     return afterDraft || normalized
   } catch (err) {
-    console.warn('[offidia] MongoDB load failed, falling back to embedded document', err)
+    console.warn('[offidia] MongoDB load failed', err)
     if (AUTH.mode === 'firebase' && err && err.status === 403 && !retried403) {
       await authGateIfNeeded() // Blocked-account gate; web redirect reloads the page, native resolves after an allowed sign-in
       return mongoBootDoc(embedded, true)
     }
-    if (err && err.status === 401) { // Server reachable, signed out (soft gate): not "offline" — prompt sign-in instead of the mongo-down text
+    if (err && err.status === 401) { // Server reachable, signed out: not "offline" — prompt sign-in instead of the mongo-down text
       MONGO.failMsg = tt('Sign in with Google to continue'); MONGO.down = false; MONGO.auth = true; mongoDownBanner(); return null
     }
     MONGO.failMsg = err && err.status === 403 ? tt('This Google account is not allowed') : ''
@@ -460,6 +466,7 @@ async function mongoRetryBoot() {
     AUTH.notAllowed = false
     const sd = await mongoBootDoc(S.doc)
     if (!sd || !MONGO.on) { renderStatus(); return false }
+    if (document.getElementById('splash')) { location.reload(); return true } // Boot stopped at the sign-in gate (below) and never built the shell: reload into the normal boot path
     if (dirty()) { renderStatus(); return false } // Edited during the load: keep the live doc (flush + draft reconcile it), never adopt over it
     S.doc = sd; S.carried = null; S.detached = false
     if (!pageById(S.pageId)) S.pageId = S.doc.home
@@ -513,7 +520,7 @@ async function mongoSwitchDoc(targetId) {
     MONGO.assetUrls = {}
     MONGO.docId = targetId; flipped = true
     mongoApplyBaselines(loaded.baselines)
-    S.doc = loaded.afterDraft || loaded.normalized
+    S.doc = loaded.afterDraft || loaded.normalized; mongoCachePut(S.doc)
     S.carried = null; S.detached = false
     S.rev++; S.savedRev = S.rev
     S.expanded = new Set([S.doc.home])

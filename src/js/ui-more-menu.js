@@ -150,7 +150,7 @@ function openDocumentMenu(anchor) {
     { section: tt('Settings') },
     ...moreMenuExtra(anchor),
     { label: tt('Privacy Policy'), icon: 'lock', action: () => window.open('https://cr545l.github.io/offidia/privacy.html', '_blank', 'noopener') },
-    MONGO.on && AUTH.mode === 'firebase' && { label: tt('Sign out of Google'), icon: 'lock', hint: AUTH.email || '', action: async () => { await googleSignOut(); location.reload() } },
+    AUTH.mode === 'firebase' && (AUTH.email || AUTH.user) && { label: tt('Sign out of Google'), icon: 'lock', hint: AUTH.email || '', action: async () => { try { await googleSignOut() } catch { toast(tt('Could not sign out of Google'), 4000); return } location.reload() } },
     mermaidCdnItem(),
     { section: tt('Document actions') },
     !MONGO.on && { label: tt('New document…'), icon: 'square-pen', hint: tt('Blank · standalone file'), action: startNewDocument },
