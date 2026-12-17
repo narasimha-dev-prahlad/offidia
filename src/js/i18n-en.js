@@ -2038,6 +2038,18 @@ I18N.en = {
   'Mark all as seen': 'Mark all as seen',
   'Upcoming': 'Upcoming',
   'No reminders': 'No reminders',
+  'Snooze': 'Snooze',
+  'Reminders': 'Reminders',
+  'Snoozed': 'Snoozed',
+  'On app open': 'On app open',
+  'Add a reminder or to-do…': 'Add a reminder or to-do…',
+  'App package (optional)': 'App package (optional)',
+  'After {when}': 'After {when}',
+  'Snoozed until {when}': 'Snoozed until {when}',
+  'Allow Usage access or app-open reminders will not fire.': 'Allow Usage access or app-open reminders will not fire.',
+  'Reminder added': 'Reminder added',
+  'Battery': 'Battery',
+  'App not installed on this phone: {pkg}': 'App not installed on this phone: {pkg}',
 
   // todo-remind.js
   'Could not read that date': 'Could not read that date',
@@ -2046,6 +2058,9 @@ I18N.en = {
   'Gujarati': 'Gujarati',
   'Always speak reminders': 'Always speak reminders',
   'Add note reminder': 'Add note reminder',
+  'Loud notification': 'Loud notification',
+  'App not found on this phone': 'App not found on this phone',
+  'App package must look like com.example.app': 'App package must look like com.example.app',
 
   // backlinks.js
   'Notes that link to this note': 'Notes that link to this note',

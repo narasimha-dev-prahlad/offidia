@@ -283,7 +283,7 @@ function snoozeReminders(keys, ms = 600000) {
   if (!keys.length) return
   const until = Date.now() + ms
   const sm = lsGet(remindSnoozeKey(), {}) || {}; keys.forEach((k) => { sm[k] = until }); setRemindSnooze(sm)
-  const seen = lsGet(remindSeenKey(), {}) || {}; keys.forEach((k) => { seen[k] = 'n' }); lsSet(remindSeenKey(), seen)
+  const seen = lsGet(remindSeenKey(), {}) || {}; keys.forEach((k) => delete seen[k]); lsSet(remindSeenKey(), Object.keys(seen).length ? seen : null)
   const spoken = lsGet(remindSpokenKey(), {}) || {}; keys.forEach((k) => delete spoken[k]); lsSet(remindSpokenKey(), Object.keys(spoken).length ? spoken : null)
   keys.forEach((k) => delete RM.alertAt[k])
   if (typeof stopSpeaking === 'function') stopSpeaking()
