@@ -41,6 +41,10 @@ if (AUTH_MODE === 'loopback' && !LOOPBACK) {
 }
 if (AUTH_MODE === 'loopback') console.warn('No auth configured: loopback only. Set FIREBASE_PROJECT_ID and ALLOWED_EMAILS before exposing this server.');
 
+// Redacted boot log: host only, never credentials — tells apart "env missing" (127.0.0.1) from Atlas auth/network failures.
+let mongoHost = 'unparseable';
+try { mongoHost = new URL(MONGODB_URI).host || 'no-host'; } catch { /* keep label */ }
+console.log(`mongo target: ${mongoHost} (MONGODB_URI ${process.env.MONGODB_URI ? 'set' : 'NOT set, using local default'})`);
 await mongoose.connect(MONGODB_URI, { maxPoolSize: 5, minPoolSize: 0, serverSelectionTimeoutMS: 5000 });
 const db = mongoose.connection.db;
 if (!db) throw new Error('MongoDB connection has no db handle');
