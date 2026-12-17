@@ -162,7 +162,7 @@ const apiStatus = async (p, opt) => { const r = await fetch(base + p, opt); retu
   ok(!!listed3 && listed3.icon === '' && listed3.pageCount === 1, 'switch: docs list icon+pageCount for imported', listed3)
   const embListed = ((await api('/api/docs')).docs || []).find((d) => d.docId === docId)
   const embDoc = (await api(`/api/docs/${encodeURIComponent(docId)}`)).doc
-  ok(!!embListed && embListed.icon === '' && embListed.pageCount === embDoc.pages.length, 'switch: docs list icon+live pageCount for first notebook', embListed)
+  ok(!!embListed && embListed.icon === '📒' && embListed.pageCount === embDoc.pages.length, 'switch: docs list icon+live pageCount for first notebook', embListed)
   await B.x(`lsSet('offidia:last-doc', '${doc3Id}')`)
   await B.page.reload()
   await B.page.waitForFunction(() => !!window.offidia && !!window.__x)
@@ -331,6 +331,23 @@ const apiStatus = async (p, opt) => { const r = await fetch(base + p, opt); retu
   await B.x(`MONGO.on = false; MONGO.down = true`)
   eq('probe: retries once after a failed health check', await B.x(`(async () => { let n = 0; const orig = window.fetch; window.fetch = (u, o) => { if (String(u).includes('/api/health') && ++n === 1) return Promise.reject(new TypeError('Failed to fetch')); return orig(u, o) }; try { const r = await mongoProbe(); return [r, n, MONGO.on] } finally { window.fetch = orig } })()`), [true, 2, true])
   eq('probe: two retries then down', await B.x(`(async () => { let n = 0; const orig = window.fetch; window.fetch = (u, o) => { if (String(u).includes('/api/health')) { n++; return Promise.reject(new TypeError('Failed to fetch')) } return orig(u, o) }; try { return [await mongoProbe(), n, MONGO.down] } finally { window.fetch = orig } })()`), [false, 3, true])
+
+  // ---- 9. meta-rev ETag + SSE push: unchanged rev answers 304, a persisted write pushes a rev event ----
+  const mr1 = await fetch(base + `/api/docs/${encodeURIComponent(docId)}/meta-rev`)
+  ok(mr1.status === 200 && (mr1.headers.get('etag') || '').length > 2, 'meta-rev: ETag header present', mr1.headers.get('etag'))
+  const mrRev = (await mr1.json()).rev
+  const mr2 = await fetch(base + `/api/docs/${encodeURIComponent(docId)}/meta-rev`, { headers: { 'if-none-match': `"${mrRev}"` } })
+  ok(mr2.status === 304 && !(await mr2.text()), 'meta-rev: matching If-None-Match answers 304 empty')
+  ok((await A.x('pace().poll')) >= 20000, 'poll: mongo fallback poll at least 20s', await A.x('pace().poll'))
+  const sseCtl = new AbortController()
+  const sseRes = await fetch(base + `/api/docs/${encodeURIComponent(docId)}/events`, { signal: sseCtl.signal })
+  ok(sseRes.status === 200 && (sseRes.headers.get('content-type') || '').includes('text/event-stream'), 'events: SSE stream opens', sseRes.status)
+  const sseRead = (async () => { const rd = sseRes.body.getReader(); const dc = new TextDecoder(); let acc = ''; while (!acc.includes('event: rev')) { const { done, value } = await rd.read(); if (done) break; acc += dc.decode(value, { stream: true }) } return acc })()
+  const curDoc = (await api('/api/docs/' + encodeURIComponent(docId))).doc
+  await jpost(`/api/docs/${encodeURIComponent(docId)}/meta`, { baseRev: mrRev, meta: { title: 'SSE Title Probe', icon: curDoc.icon, home: curDoc.home, modified: curDoc.modified, trashDays: curDoc.trashDays, people: curDoc.people, emojis: curDoc.emojis, trashEntries: (curDoc.trash || []).map(({ pages: _p, ...e }) => e), templatesEntries: (curDoc.templates || []).map(({ pages: _p, ...e }) => e), assetsManifest: asm.assetsManifest } }, 'PUT')
+  const sseGot = await Promise.race([sseRead, sleep(6000).then(() => '')])
+  ok(sseGot.includes('event: rev'), 'events: persisted meta write pushes rev event', sseGot.slice(0, 120))
+  sseCtl.abort()
 
   ok(!A.errs.length && !B.errs.length && !C.errs.length, 'no console errors', [...A.errs, ...B.errs, ...C.errs].slice(0, 3))
   await B.ctx.close(); await C.ctx.close(); await A.ctx.close()

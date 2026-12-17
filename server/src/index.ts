@@ -468,6 +468,17 @@ async function bumpDocRev(docId: string): Promise<number> {
   return d?.rev ?? 0;
 }
 
+// SSE fan-out is in-process (single instance): shortcut — multi-instance needs an external bus/change stream.
+const docSubscribers = new Map<string, Set<ReadableStreamDefaultController>>();
+const sseEnc = new TextEncoder();
+function emitDocRev(docId: string, rev: number) {
+  const subs = docSubscribers.get(docId);
+  if (!subs?.size) return;
+  const msg = sseEnc.encode(`event: rev\ndata: ${JSON.stringify({ rev })}\n\n`);
+  for (const c of [...subs]) { try { c.enqueue(msg); } catch { subs.delete(c); } }
+  if (!subs.size) docSubscribers.delete(docId);
+}
+
 async function assembleDoc(docId: string) {
   const doc = await DocumentModel.findById(docId).lean();
   if (!doc) return null;
@@ -569,6 +580,7 @@ async function importDocument(docId: string, raw: unknown) {
     }
   }
   const assembled = await assembleDoc(docId);
+  emitDocRev(docId, assembled?.rev ?? 1); // after every upsert: rev is only a hint, clients refetch
   return { rev: assembled?.rev ?? 1 };
 }
 
@@ -619,7 +631,7 @@ const app = new Elysia()
     if (!url.pathname.startsWith('/api/')) return;
     if (url.pathname === '/api/health') return;
     if (request.method === 'OPTIONS' && request.headers.get('origin') === APP_ORIGIN) {
-      return new Response(null, { status: 204, headers: { ...corsFor(request), ...COOP, 'access-control-allow-methods': 'GET,PUT,POST,DELETE,OPTIONS', 'access-control-allow-headers': 'Authorization, Content-Type', 'access-control-max-age': '86400' } });
+      return new Response(null, { status: 204, headers: { ...corsFor(request), ...COOP, 'access-control-allow-methods': 'GET,PUT,POST,DELETE,OPTIONS', 'access-control-allow-headers': 'Authorization, Content-Type, If-None-Match', 'access-control-max-age': '86400' } });
     }
     if (request.method === 'PUT' && /^\/api\/docs\/[^/]+\/pages\/[^/]+$/.test(url.pathname)) {
       const len = Number(request.headers.get('content-length') || 0);
@@ -695,13 +707,45 @@ const app = new Elysia()
   .post('/api/docs/:id/import', async ({ params, body }: any) => importDocument(params.id, body.doc), {
     body: t.Object({ doc: t.Any() }),
   })
-  .get('/api/docs/:id/meta-rev', async ({ params }: any) => {
+  .get('/api/docs/:id/meta-rev', async ({ params, request, set }: any) => {
     const doc = await DocumentModel.findById(params.id).select('rev modified').lean();
     if (!doc) fail(404, 'NOT_FOUND', 'Document not found');
+    const etag = `"${doc.rev}"`;
+    if (request.headers.get('if-none-match') === etag) return new Response(null, { status: 304, headers: { etag, ...corsFor(request) } });
+    set.headers = { etag };
     const pages = await PageModel.find({ docId: params.id }).select('pageId pageRev').lean();
     const pageRevs: Record<string, number> = {};
     for (const p of pages) pageRevs[p.pageId] = p.pageRev;
     return { rev: doc.rev, modified: doc.modified, pageRevs };
+  })
+  .get('/api/docs/:id/events', async ({ params, request }: any) => {
+    const doc = await DocumentModel.findById(params.id).select('rev').lean();
+    if (!doc) fail(404, 'NOT_FOUND', 'Document not found');
+    let subs = docSubscribers.get(params.id);
+    if (!subs) { subs = new Set(); docSubscribers.set(params.id, subs); }
+    if (subs.size >= 8) return new Response(JSON.stringify({ error: { code: 'TOO_MANY_SUBSCRIBERS', message: 'Too many live connections' } }), { status: 429, headers: { 'content-type': 'application/json', ...corsFor(request), ...COOP } });
+    let ctl: ReadableStreamDefaultController | null = null;
+    let hb: ReturnType<typeof setInterval> | null = null;
+    let alive: ReturnType<typeof setTimeout> | null = null;
+    const done = () => {
+      if (hb) clearInterval(hb);
+      if (alive) clearTimeout(alive);
+      hb = alive = null;
+      if (ctl) subs.delete(ctl);
+      if (!subs.size) docSubscribers.delete(params.id);
+    };
+    const stream = new ReadableStream<Uint8Array>({
+      start(c) {
+        ctl = c;
+        subs.add(c);
+        try { c.enqueue(sseEnc.encode(`event: hello\ndata: ${JSON.stringify({ rev: doc.rev })}\n\n`)); } catch { done(); return; }
+        hb = setInterval(() => { try { c.enqueue(sseEnc.encode(':hb\n\n')); } catch { done(); } }, 5000);
+        alive = setTimeout(() => { try { c.close(); } catch { /* closed */ } done(); }, 4 * 60 * 1000); // max stream age: client reconnects with a fresh token
+      },
+      cancel() { done(); },
+    });
+    request.signal.addEventListener('abort', () => { try { ctl?.close(); } catch { /* closed */ } done(); });
+    return new Response(stream, { headers: { ...corsFor(request), 'content-type': 'text/event-stream', 'cache-control': 'no-cache, no-transform', 'x-accel-buffering': 'no' } });
   })
   .put('/api/docs/:id/meta', async ({ params, body }: any) => {
     const meta = body.meta || {};
@@ -718,14 +762,16 @@ const app = new Elysia()
     if (!existing) fail(404, 'NOT_FOUND', 'Document not found');
     if (body.baseRev != null) {
       const d: any = await DocumentModel.findOneAndUpdate({ _id: params.id, rev: body.baseRev }, { $set: setFields, $inc: { rev: 1 } }, { returnDocument: 'after' }).lean();
-      if (d) return { rev: d.rev, conflict: false };
+      if (d) { emitDocRev(params.id, d.rev); return { rev: d.rev, conflict: false }; }
       await snapshotMetaConflict(params.id, existing);
       const cur: any = await DocumentModel.findById(params.id).lean();
       const d2: any = await DocumentModel.findOneAndUpdate({ _id: params.id, rev: cur.rev }, { $set: setFields, $inc: { rev: 1 } }, { returnDocument: 'after' }).lean();
       if (!d2) return new Response(JSON.stringify({ error: { code: 'CONFLICT', message: 'Meta conflict' }, rev: cur.rev }), { status: 409, headers: { 'content-type': 'application/json' } });
+      emitDocRev(params.id, d2.rev);
       return { rev: d2.rev, conflict: true };
     }
     const d: any = await DocumentModel.findByIdAndUpdate(params.id, { $set: setFields, $inc: { rev: 1 } }, { returnDocument: 'after' }).lean();
+    emitDocRev(params.id, d.rev);
     return { rev: d.rev, conflict: false };
   }, { body: t.Object({ baseRev: t.Optional(t.Number()), meta: t.Object({}, { additionalProperties: true }) }) })
   .put('/api/docs/:id/pages/:pageId', async ({ params, body }: any) => {
@@ -737,7 +783,9 @@ const app = new Elysia()
       const cur: any = await PageModel.findById(key).lean();
       if (cur && body.basePageRev != null && cur.pageRev !== body.basePageRev) await snapshotConflict(docId, pageId, cur.data);
       await PageModel.findByIdAndDelete(key).lean();
-      return { pageRev: 0, rev: await bumpDocRev(docId), gone: true };
+      const rev = await bumpDocRev(docId);
+      emitDocRev(docId, rev);
+      return { pageRev: 0, rev, gone: true };
     }
     const page = body.page;
     if (!isObj(page) || page.id !== pageId) fail(400, 'VALIDATION_ERROR', 'page.id must match pageId');
@@ -768,7 +816,9 @@ const app = new Elysia()
       }
     }
     if (pageRev == null) fail(409, 'CONFLICT', 'Page changed concurrently; retry');
-    return { pageRev, rev: await bumpDocRev(docId), conflict };
+    const rev = await bumpDocRev(docId);
+    emitDocRev(docId, rev);
+    return { pageRev, rev, conflict };
   }, { body: t.Object({ basePageRev: t.Optional(t.Number()), state: t.Optional(t.String()), trashId: t.Optional(t.Union([t.String(), t.Null()])), page: t.Any(), assetHashes: t.Optional(t.Array(t.String())), gone: t.Optional(t.Boolean()) }) })
   .get('/api/docs/:id/versions', async ({ params, query }: any) => {
     const filter: Record<string, unknown> = { docId: params.id };
@@ -969,6 +1019,8 @@ app.listen({ hostname: HOST, port: PORT }, () => {
 
 const shutdown = async () => {
   stopPushScheduler();
+  for (const subs of docSubscribers.values()) for (const c of subs) { try { c.close(); } catch { /* closed */ } }
+  docSubscribers.clear();
   try { app.stop(); } catch { /* already stopped */ }
   await mongoose.disconnect();
   process.exit(0);

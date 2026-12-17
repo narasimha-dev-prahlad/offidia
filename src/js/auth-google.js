@@ -83,6 +83,7 @@ async function googleSignOut() {
   const p = nativeAuth()
   if (p) await p.signOut()
   else { const m = await fbAuthMods(); await m.signOut(m.auth); if (m.auth.currentUser) throw new Error('Google sign-out failed') }
+  if (typeof mongoSseStop === 'function') mongoSseStop()
   AUTH.user = null; AUTH.email = ''
   try { if (typeof MONGO !== 'undefined' && MONGO.docId) lsSet('offidia:cache:' + MONGO.docId, null); lsSet('offidia:cache:last', null) } catch { /* Ignore */ }
 }

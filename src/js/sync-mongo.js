@@ -27,7 +27,7 @@ const MONGO = {
   pageRev: {}, pageHash: {}, metaHash: '',
   manifest: {}, assetUrls: {}, assetKnown: new Set(),
   auth: false, draftPending: false, chatsTimer: 0, down: false, failMsg: '', epoch: 0, switching: false,
-  chatsPending: null, chatsDocId: null,
+  chatsPending: null, chatsDocId: null, sseCtl: null, sseTimer: 0,
 }
 const LAST_DOC_KEY = 'offidia:last-doc' // The notebook last opened in this browser (excluded from prefs-sync)
 const CACHE_LAST_KEY = 'offidia:cache:last' // Last notebook saved to the offline cache on this device (excluded from prefs-sync)
@@ -63,6 +63,7 @@ async function mongoFetch(path, opt = {}, timeoutMs = 10000, retried = false) {
     if (res.status === 401 && !retried && AUTH.mode === 'firebase' && (AUTH.user || nativeAuth())) {
       return mongoFetch(path, opt, timeoutMs, true) // Silent token refresh only; the login gate owns popups (user gesture)
     }
+    if (res.status === 304) return opt.raw ? res : null // meta-rev unchanged (ETag); only mongoPoll sends If-None-Match
     if (res.status === 404) throw mongoErr(404, 'Not found')
     if (!res.ok) {
       let msg = 'HTTP ' + res.status, revField = null, codeField = ''
@@ -78,7 +79,6 @@ async function mongoFetch(path, opt = {}, timeoutMs = 10000, retried = false) {
 const mongoApi = (path, opt) => mongoFetch(path, opt)
 
 async function mongoProbe(attempt = 0) {
-  if (MONGO.on && attempt === 0) return true // Already probed this page load (boot pre-check, then mongoBootDoc)
   if (!MONGO_BASE && !/^https?:$/.test(location.protocol)) return false
   try {
     const h = await mongoFetch('/api/health', {}, 8000) // Render free tier cold start can take 30s+; boot paint is render-first so a long probe only delays the banner, not first paint
@@ -249,7 +249,7 @@ function mongoAdoptHandle() {
   F.handle = {
     mongo: true,
     name: 'MongoDB',
-    pace: { write: 400, max: 2000, again: 250, retry: 3000, poll: 1000 },
+    pace: { write: 400, max: 2000, again: 250, retry: 3000, poll: 20000 },
     save: async () => mongoSaveDoc(),
     getFile: async () => { const b = new Blob([''], { type: 'text/html' }); b.rev = MONGO.docRev; b.size = 0; return b },
   }
@@ -259,6 +259,7 @@ function mongoAdoptHandle() {
   F.lastAssets = {}
   F.size = 1
   startPolling()
+  mongoSseStart()
 }
 
 async function mongoReloadFromServer(assembled) {
@@ -284,14 +285,53 @@ async function mongoReloadFromServer(assembled) {
 async function mongoPoll() {
   if (!MONGO.on || !MONGO.docId) return
   const docId = MONGO.docId, epoch = MONGO.epoch
-  const meta = await mongoFetch(`/api/docs/${encodeURIComponent(docId)}/meta-rev`, {}, 5000)
+  const meta = await mongoFetch(`/api/docs/${encodeURIComponent(docId)}/meta-rev`, { headers: { 'if-none-match': '"' + MONGO.docRev + '"' } }, 5000)
   if (epoch !== MONGO.epoch || docId !== MONGO.docId) return
-  if (meta.rev === MONGO.docRev) return
+  if (!meta || meta.rev === MONGO.docRev) return
   if (dirty()) return // The next flush reconciles with per-page CAS (the server keeps the conflict version first)
   const assembled = await mongoApi(`/api/docs/${encodeURIComponent(docId)}`)
   if (epoch !== MONGO.epoch || docId !== MONGO.docId) return
   if (dirty()) return
   await mongoReloadFromServer(assembled)
+}
+function mongoSseStop() {
+  clearTimeout(MONGO.sseTimer)
+  MONGO.sseTimer = 0
+  const ctl = MONGO.sseCtl
+  MONGO.sseCtl = null
+  if (ctl) { try { ctl.abort() } catch { /* already closed */ } }
+}
+// Live rev-push over fetch-stream (EventSource cannot send the Bearer token). mongoPoll (20s) stays as fallback.
+async function mongoSseStart() {
+  mongoSseStop()
+  if (!MONGO.on || !MONGO.docId) return
+  const docId = MONGO.docId, epoch = MONGO.epoch
+  const ctl = new AbortController()
+  MONGO.sseCtl = ctl
+  const live = () => MONGO.sseCtl === ctl && epoch === MONGO.epoch && docId === MONGO.docId && MONGO.on
+  while (live()) {
+    try {
+      const headers = {}
+      const token = await authIdToken()
+      if (token) headers.authorization = 'Bearer ' + token
+      const res = await fetch(MONGO_BASE + `/api/docs/${encodeURIComponent(docId)}/events`, { headers, signal: ctl.signal, credentials: MONGO_BASE ? 'omit' : 'same-origin' })
+      if (!res.ok || !res.body) throw new Error('SSE ' + res.status)
+      const reader = res.body.getReader(), dec = new TextDecoder()
+      let buf = ''
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        buf += dec.decode(value, { stream: true })
+        let i
+        while ((i = buf.indexOf('\n\n')) >= 0) {
+          const block = buf.slice(0, i); buf = buf.slice(i + 2)
+          if (block.startsWith('event: rev') && live()) mongoPoll().catch(() => {})
+        }
+      }
+    } catch { /* reconnect below unless stopped */ }
+    if (!live()) return
+    await new Promise((r) => { MONGO.sseTimer = setTimeout(r, 3000) })
+  }
 }
 
 function mongoDraftPayload() {
@@ -406,7 +446,7 @@ async function mongoFinishLoad(assembled, docId, deferBaselines = false) {
 
 async function mongoBootDoc(embedded, retried403 = false) {
   try {
-    if (!(await mongoProbe())) return null
+    if (!MONGO.on && !(await mongoProbe())) return null // Boot pre-check may already have probed this page load
     if (!(await authGateIfNeeded())) return null
     const list = await mongoApi('/api/docs')
     const docs = list.docs || []
@@ -477,6 +517,7 @@ async function mongoRetryBoot() {
 }
 
 async function mongoCreateForNewDoc(doc) {
+  mongoSseStop()
   const prevId = MONGO.docId
   MONGO.docId = doc.docId
   try {
@@ -507,6 +548,7 @@ async function mongoSwitchDoc(targetId) {
     if (dirty() || F.conflict || F.error) draftPut() // Auto-save over manual save: unsaved edits ride along as this notebook's server draft (applied on its next load) — a failed flush must not trap the user in this notebook
     mongoFlushChats()
     MONGO.epoch++
+    mongoSseStop()
     clearInterval(F.poll); clearTimeout(F.timer); clearTimeout(MONGO.chatsTimer); clearTimeout(draftTimer)
     await prefsSeed(targetId)
     const assembled = await mongoApi(`/api/docs/${encodeURIComponent(targetId)}`)

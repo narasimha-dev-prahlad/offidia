@@ -388,7 +388,7 @@ function disconnect(forget) {
   if (old && F.own && F.lastBody != null) ownBody = F.lastBody // This page's own file: recognized when reconnecting after disconnect
   Object.assign(F, { handle: null, shell: null, stamp: null, seen: null, lastBody: null, lastAssets: null, size: 0, conflict: null, error: null, firstPending: 0, own: false })
   hideBanner()
-  if (old && old.mongo) MONGO.on = false
+  if (old && old.mongo) { MONGO.on = false; mongoSseStop() }
   if (forget && old) {
     if (old.cloud) cloudForget()
     else if (old.dav && !old.davTarget) davSetOff(true)

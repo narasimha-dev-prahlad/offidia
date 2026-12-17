@@ -316,7 +316,7 @@ async function deleteNotebookFlow(nb) {
       if (dirty() || F.conflict || F.error) { draftPut(); toast(tt('Could not save, so the notebook was not deleted'), 4000); return }
       mongoFlushChats()
       lsSet(LAST_DOC_KEY, null)
-      MONGO.epoch++; clearInterval(F.poll); clearTimeout(F.timer); clearTimeout(MONGO.chatsTimer); clearTimeout(draftTimer)
+      MONGO.epoch++; mongoSseStop(); clearInterval(F.poll); clearTimeout(F.timer); clearTimeout(MONGO.chatsTimer); clearTimeout(draftTimer)
       MONGO.switching = true
       let rest = null
       try {
