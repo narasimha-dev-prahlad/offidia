@@ -47,8 +47,12 @@ function openSettingsPop(anchor) {
     try {
       const r = typeof mongoFetch === 'function' ? await mongoFetch('/api/push/test', { method: 'POST', json: {} }, 30000) : await mongoApi('/api/push/test', { method: 'POST', json: {} })
       const okRes = r && r.enabled !== false && Array.isArray(r.results) && r.results.length > 0 && r.results.every((x) => x.ok)
-      toast(okRes ? tt('Test notification sent') : tt('Test notification failed'))
-    } catch (e) { toast(e && e.name === 'AbortError' ? tt('Test notification timed out. Check connection and try again.') : (e && e.message) || tt('Test notification failed')) }
+      toast(okRes ? tt('Test notification sent') : r && Array.isArray(r.results) && !r.results.length ? tt('No notification token registered yet') : tt('Test notification failed'))
+    } catch (e) {
+      if (e && e.name === 'AbortError') toast(tt('Test notification timed out. Check connection and try again.'))
+      else if (e && e.status === 503) toast(tt('Push is not configured on the server'))
+      else toast((e && e.message) || tt('Test notification failed'))
+    }
     finally { testBtn.disabled = false }
   } }, tt('Send test notification'))
   const nativeRows = nativePlug ? [sec('zap', tt('Background monitoring'),
