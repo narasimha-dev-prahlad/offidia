@@ -36,8 +36,10 @@ async function fcmInit() {
       try { token = await getToken(messaging, { vapidKey: FCM_CONFIG.vapidKey, serviceWorkerRegistration: registration }) }
       catch (e) { if (!/pushManager/.test(String(e && e.message))) throw e; registration = await navigator.serviceWorker.ready; token = await getToken(messaging, { vapidKey: FCM_CONFIG.vapidKey, serviceWorkerRegistration: registration }) }
       if (token) {
+        const prev = fcmToken()
         lsSet('offidia:fcm-token', token)
-        if (typeof mongoApi === 'function') { try { await mongoApi('/api/push/register', { method: 'PUT', json: { token, platform: 'web', utcOffsetMin: -new Date().getTimezoneOffset() } }) } catch {} }
+        if (typeof mongoApi === 'function') { try { await mongoApi('/api/push/register', { method: 'PUT', json: { token, platform: 'web', utcOffsetMin: -new Date().getTimezoneOffset() } }) } catch {} 
+          if (prev && prev !== token) { try { await mongoApi('/api/push/register', { method: 'DELETE', json: { token: prev } }) } catch {} } } // Rotated token: drop the stale row or every test send fails NotRegistered on it
       }
       return token || null
     } catch { return null }

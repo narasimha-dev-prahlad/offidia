@@ -46,7 +46,7 @@ function openSettingsPop(anchor) {
     testBtn.disabled = true
     try {
       const r = typeof mongoFetch === 'function' ? await mongoFetch('/api/push/test', { method: 'POST', json: {} }, 30000) : await mongoApi('/api/push/test', { method: 'POST', json: {} })
-      const okRes = r && r.enabled !== false && Array.isArray(r.results) && r.results.length > 0 && r.results.every((x) => x.ok)
+      const okRes = r && r.enabled !== false && Array.isArray(r.results) && r.results.some((x) => x.ok) // One live token delivered: stale rotated tokens (deleted server-side on send) must not fail the test
       const bad = r && Array.isArray(r.results) && r.results.find((x) => !x.ok)
       toast(okRes ? tt('Test notification sent') : bad ? tt('Test notification failed: {error}', { error: String(bad.error || 'send failed').slice(0, 120) }) : r && Array.isArray(r.results) && !r.results.length ? tt('No notification token registered yet') : tt('Test notification failed'))
     } catch (e) {

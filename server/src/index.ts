@@ -225,7 +225,7 @@ async function sendPush(token: string, msg: { title: string; body: string; data?
     let errStatus: string | undefined;
     let errMsg = 'FCM send failed: ' + res.status;
     try { const j: any = await res.json(); errStatus = j?.error?.status; if (typeof j?.error?.message === 'string') errMsg = j.error.message; } catch { /* keep status text */ }
-    if (res.status === 404 || errStatus === 'UNREGISTERED') await PushToken.deleteOne({ _id: sha256Str(token) }).catch(() => {});
+    if (res.status === 404 || errStatus === 'UNREGISTERED' || errStatus === 'NOT_FOUND' || /notregistered|not registered|unregistered/i.test(errMsg + ' ' + (errStatus || ''))) await PushToken.deleteOne({ _id: sha256Str(token) }).catch(() => {}); // Stale/rotated token: remove so later sends and tests stay clean
     return { ok: false, error: errMsg, status: errStatus || res.status };
   } catch (e: any) {
     return { ok: false, error: String(e?.message || e) };
