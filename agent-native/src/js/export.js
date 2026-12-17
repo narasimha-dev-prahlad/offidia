@@ -96,6 +96,7 @@ function exportMdBlocks(p, ctx) {
 function exportPageMd(p, ctx) {
   const head = '# ' + (p.title || tt('Untitled')) + '\n\n'
   if (p.db) return head + dbToMarkdown(p) + '\n'
+  if (p.folder) return head + folderKids(p).map((c) => { const href = ctx && ctx.link ? ctx.link(c.id) : null; const t = c.title || tt('Untitled'); return '- ' + (href ? `[${t}](${href})` : t) }).join('\n') + '\n'
   const dbp = isRowPage(p) ? dbPageOf(p.parent) : null // Row properties as "name: value" lines, like Notion
   // File property: embedded files become files in the zip and are linked (name only when exporting without images)
   const val = (q) => (q.type === 'files' ? fileList(p, q).map((f) => { const href = f.src.startsWith('asset:') ? (ctx && ctx.asset ? ctx.asset(f.src.slice(6), f.name) : null) : f.src; return href ? `[${f.name}](${href})` : f.name }).join(', ') : valText(p, q).replace(/\n/g, ' '))
@@ -297,12 +298,13 @@ function exportPageHtml(p, ctx) {
   const trail = ctx.crumbs ? ancestors(p).map((q) => { const href = ctx.link(q.id); return href ? `<a href="${escapeHtml(href)}">${escapeHtml(q.title || tt('Untitled'))}</a>` : '' }).filter(Boolean) : []
   const dbp = isRowPage(p) ? dbPageOf(p.parent) : null
   const props = dbp ? dbp.db.props.filter((q) => q.type !== 'title' && q.type !== 'button' && !isEmptyVal(p, q)) : []
+  const folderBody = p.folder ? '<ul>' + folderKids(p).map((c) => { const href = ctx.link ? ctx.link(c.id) : null; const t = escapeHtml(c.title || tt('Untitled')); return '<li>' + (href ? '<a href="' + escapeHtml(href) + '">' + t + '</a>' : t) + '</li>' }).join('') + '</ul>' : ''
   return `<article class="xp" id="x-${escapeHtml(p.id)}">${trail.length ? `<nav class="xcrumbs">${trail.join(' / ')}</nav>` : ''}<header>`
     + exportCover(p, ctx)
     + (p.icon ? `<div class="page-header-icon"><span class="icon">${exportIcon(p.icon, '', ctx)}</span></div>` : '')
     + `<h1 class="page-title">${escapeHtml(p.title || tt('Untitled'))}</h1>`
     + (props.length ? `<table class="properties"><tbody>${props.map((q) => `<tr><th>${escapeHtml(q.name)}</th><td>${exportValHtml(p, q, ctx)}</td></tr>`).join('')}</tbody></table>` : '')
-    + `</header><div class="page-body">${p.db ? exportDbHtml(p, ctx) : exportBlocksHtml(p.blocks, { ...ctx, page: p })}</div></article>`
+    + `</header><div class="page-body">${p.db ? exportDbHtml(p, ctx) : p.folder ? folderBody : exportBlocksHtml(p.blocks, { ...ctx, page: p })}</div></article>`
 }
 function exportHtmlDoc(title, body) {
   return `<!DOCTYPE html>\n<html lang="${UI_LANG}">\n<head>\n<meta charset="UTF-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<meta name="generator" content="offidia export">\n<title>${escapeHtml(title)}</title>\n<style>\n${exportCss()}\n</style>\n</head>\n<body class="xdoc">\n${body}\n</body>\n</html>\n`

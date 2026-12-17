@@ -1563,7 +1563,7 @@ function notionApply(C, o) {
   let at = S.doc.pages.length
   if (o.parent) { const desc = pageDescendants(o.parent); at = S.doc.pages.indexOf(desc.length ? desc[desc.length - 1] : pageById(o.parent)) + 1 }
   S.doc.pages.splice(at, 0, ...pages)
-  if (o.parent) for (const nd of roots) pageById(o.parent).blocks.push(nd.kind === 'db' && !nd.full ? newBlock('database', { db: nd.id }) : newBlock('page', { page: nd.id }))
+  if (o.parent && !pageById(o.parent).folder) for (const nd of roots) pageById(o.parent).blocks.push(nd.kind === 'db' && !nd.full ? newBlock('database', { db: nd.id }) : newBlock('page', { page: nd.id }))
   touched()
   return roots.length ? roots[0].id : pages[0].id
 }

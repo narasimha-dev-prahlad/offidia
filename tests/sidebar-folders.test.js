@@ -48,16 +48,29 @@ const H = require('./lib/harness'), { ok, eq } = H
   eq('parent page: sub-notes heading count', sub.head, '1 sub-note')
   eq('parent page: only unreferenced child listed', sub.rows, ['Child one'])
 
+  // Row + button: opens a chooser menu, never adds directly.
+  await page.evaluate(() => window.offidia.setMode('edit')); await page.waitForTimeout(80)
+  const beforePlus = (await doc()).pages.length
+  await page.hover('.tree .tnode[data-id="p1"]'); await page.waitForTimeout(60); await page.locator('.tree .tnode[data-id="p1"] .ta button[title="Add sub-note or folder"]').click(); await page.waitForTimeout(120)
+  eq('row + menu: items', (await menuTexts()).filter((t) => /Add/.test(t)), ['Add sub-note', 'Add folder'])
+  await esc()
+  eq('row + menu: opening it adds nothing', (await doc()).pages.length, beforePlus)
+  await page.hover('.tree .tnode[data-id="p1"]'); await page.waitForTimeout(60); await page.locator('.tree .tnode[data-id="p1"] .ta button[title="Add sub-note or folder"]').click(); await page.waitForTimeout(120)
+  await page.click('.menu .item:has-text("Add folder")'); await page.waitForTimeout(200)
+  d = await doc()
+  ok(d.pages.some((p) => p.parent === 'p1' && p.folder), 'row + menu: Add folder creates a folder under p1', d.pages.map((p) => [p.id, p.parent, p.folder]))
+  await esc()
+
   // View mode row menu: create actions present (previously only Copy link / Open in new tab).
   await page.evaluate(() => window.offidia.setMode('view')); await page.waitForTimeout(100)
   ok(await rowBtn('p1'), 'view mode: Note menu button clickable')
   await page.waitForTimeout(80)
   const vt = await menuTexts()
-  ok(['Add sub-note', 'Add sub-folder', 'Copy link', 'Open in new tab'].every((w) => vt.some((t) => t.includes(w))), 'view mode menu: sub-note + sub-folder + extras', vt)
-  await page.click('.menu .item:has-text("Add sub-folder")'); await page.waitForTimeout(250)
+  ok(['Add sub-note', 'Add folder', 'Copy link', 'Open in new tab'].every((w) => vt.some((t) => t.includes(w))), 'view mode menu: sub-note + folder + extras', vt)
+  await page.click('.menu .item:has-text("Add folder")'); await page.waitForTimeout(250)
   d = await doc()
   const sf = d.pages.find((p) => p.parent === 'p1' && p.folder)
-  ok(!!sf, 'view mode: Add sub-folder creates folder under p1 (entering edit)', [sf && sf.id, await page.evaluate(() => document.body.classList.contains('editing'))])
+  ok(!!sf, 'view mode: Add folder creates folder under p1 (entering edit)', [sf && sf.id, await page.evaluate(() => document.body.classList.contains('editing'))])
   await esc()
 
   // Top New menu offers New folder at top level.

@@ -67,7 +67,7 @@ const heldPage = (b) => pageById(b.type === 'page' ? b.page : b.type === 'databa
 const holdsPage = (id) => (b) => (b.type === 'page' && b.page === id) || (b.type === 'database' && b.db === id && !Array.isArray(b.views))
 /** Can page p be dropped into page's body: not itself or a page under it, a database . template editing . locked page, nor while a row pane is open. */
 function treeCanDropInBody(p, page) {
-  return !!p && !!page && S.mode === 'edit' && !PEEK && !!ui.blocks && p.id !== page.id && !page.db && !page.tplEdit && !pageLocked(page)
+  return !!p && !!page && S.mode === 'edit' && !PEEK && !!ui.blocks && p.id !== page.id && !page.db && !page.folder && !page.tplEdit && !pageLocked(page)
     && !pageDescendants(p.id).some((q) => q.id === page.id)
 }
 /** When a sidebar page is dragged over the body: show the drop spot with the same line as block dragging (between blocks . new column beside a block).
@@ -136,7 +136,7 @@ function movePageTo(id, targetId, zone) {
       pages.splice(pages.indexOf(t) + (zone === 'after' ? 1 : 0), 0, p)
     }
     const d = p.parent !== from && dbPageOf(p.parent)
-    if (d) afterRowInsert(d, p) // Moved into a database and became a row: assign an ID number
+    if (d) { delete p.folder; afterRowInsert(d, p) } // Moved into a database and became a row: assign an ID number, drop folder
   })
 }
 

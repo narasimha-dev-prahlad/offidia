@@ -12,11 +12,22 @@ function openLangMenu(id, anchor) {
 function openPageMenu(id, anchor) {
   if (!pageById(id)) return
   if (S.mode !== 'edit') {
-    openMenu(anchor.getBoundingClientRect(), pageMenuExtra(id, anchor), { keyboard: true })
+    const createSub = async (isFolder) => {
+      if (S.mode !== 'edit') await enterEdit()
+      if (S.mode !== 'edit') return
+      addPage(id, { folder: isFolder })
+    }
+    const par = pageById(id)
+    openMenu(anchor.getBoundingClientRect(), [
+      { label: tt('Add sub-note'), icon: '＋', action: () => createSub(false) },
+      !dbPageOf(id) && !isRowPage(par) && { label: tt('Add folder'), icon: 'folder', action: () => createSub(true) },
+      ...pageMenuExtra(id, anchor),
+    ].filter(Boolean), { keyboard: true })
     return
   }
   openMenu(anchor.getBoundingClientRect(), [
     { label: tt('Add sub-note'), icon: '＋', action: () => addPage(id) },
+    !dbPageOf(id) && !isRowPage(pageById(id)) && { label: tt('Add folder'), icon: 'folder', action: () => addPage(id, { folder: true }) },
     { label: tt('Duplicate'), icon: '⧉', action: () => duplicatePage(id) },
     { label: tt('Move up'), icon: '↑', action: () => movePage(id, -1) },
     { label: tt('Move down'), icon: '↓', action: () => movePage(id, 1) },
@@ -24,6 +35,14 @@ function openPageMenu(id, anchor) {
     ...pageMenuTplX(id),
     S.doc.home !== id && { label: tt('Set as start note'), icon: '🏠', action: () => commit(() => { S.doc.home = id }) },
     { label: tt('Delete'), icon: '🗑', danger: true, action: () => deletePage(id) },
+  ].filter(Boolean), { keyboard: true })
+}
+/** Sidebar row + button: choose what to add under this note (no direct add). */
+function openAddMenu(id, anchor) {
+  if (!pageById(id)) return
+  openMenu(anchor.getBoundingClientRect(), [
+    { label: tt('Add sub-note'), icon: '＋', action: () => addPage(id) },
+    !dbPageOf(id) && !isRowPage(pageById(id)) && { label: tt('Add folder'), icon: 'folder', action: () => addPage(id, { folder: true }) },
   ].filter(Boolean), { keyboard: true })
 }
 // ---- Page menu extras: rename, move, favorites, copy link, open in new tab -----------------
@@ -86,7 +105,7 @@ function movePageUnder(id, parentId) {
     pages.push(p)
     p.updated = nowIso()
     const d = p.parent !== from && dbPageOf(p.parent)
-    if (d) afterRowInsert(d, p) // moved into a database and became a row: assign an ID number
+    if (d) { delete p.folder; afterRowInsert(d, p) } // moved into a database and became a row: assign an ID number
     if (t) { S.expanded.add(t.id); lsSet(expandKey(), [...S.expanded]) }
   })
   return true

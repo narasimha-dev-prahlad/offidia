@@ -20,8 +20,9 @@ Bun.serve({
     const rel = u.pathname.replace(/^\//, '')
     if (rel.includes('..')) return new Response('Not found', { status: 404 })
     const file = Bun.file(root + (rel || 'index.html'))
-    if (await file.exists()) return withCoop(new Response(file))
-    return withCoop(new Response(Bun.file(root + 'index.html')))
+    const serveFile = (f) => { const res = new Response(f); res.headers.set('Cache-Control', 'no-cache'); return withCoop(res) } // Rebuilt www must reach browsers immediately (no heuristic cache)
+    if (await file.exists()) return serveFile(file)
+    return serveFile(Bun.file(root + 'index.html'))
   },
 })
 console.log('agent-native preview http://localhost:' + port + ' -> ' + upstream)

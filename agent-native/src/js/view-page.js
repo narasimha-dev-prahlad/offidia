@@ -55,13 +55,59 @@ function renderPageBody() {
     hideGutter()
     return
   }
+  if (p.folder) { // Pure container: child list instead of blocks
+    ui.page.append(folderContents(p, edit))
+    ui.blocks.hidden = true
+    ui.page.append(ui.blocks)
+    hideGutter()
+    return
+  }
   const owner = isRowPage(p) ? dbPageOf(p.parent) : null
   if (owner && p.tpl) ui.page.append(templateBanner(p, owner))
   if (owner) ui.page.append(renderRowProps(p, owner, edit))
   ui.page.append(ui.blocks)
   renderBlocks()
   if (owner) appendTemplateHint(p, owner, edit)
+  if (!p.db) { const sub = subNotesSection(p); if (sub) ui.page.append(sub) }
   renderTplHint(p, edit)
+}
+const folderKids = (p) => S.doc.pages.filter((q) => q.parent === p.id && !dbPageOf(q.parent) && !(q.tplEdit && tplById(q.tplEdit))) // Tree children (no DB rows · template-editing pages)
+const childCounts = () => { const m = new Map(); for (const q of S.doc.pages) if (q.parent && !dbPageOf(q.parent) && !(q.tplEdit && tplById(q.tplEdit))) m.set(q.parent, (m.get(q.parent) || 0) + 1); return m } // Tree-filtered direct-child counts in one pass
+function childRow(c, counts) {
+  const n = counts.get(c.id) || 0
+  return h('div', { class: 'tnode', dataset: { id: c.id }, onclick: () => go(c.id) },
+    h('span', { class: 'tw' }),
+    h('span', { class: c.icon ? 'ti' : 'ti default-icon' }, pageIcon(c)),
+    h('span', { class: 'tt' }, c.title || tt('Untitled')),
+    n ? h('span', { class: 'tn-count' }, String(n)) : null,
+    h('span', { class: 'ta' }, h('button', { title: tt('Note menu'), onclick: (e) => { e.stopPropagation(); openPageMenu(c.id, e.currentTarget) } }, svgIcon('ellipsis'))))
+}
+/** Folder body: its child list instead of blocks (pure container). Create buttons only in edit mode. */
+function folderContents(p, edit) {
+  const box = h('div', { class: 'folder-kids' })
+  const kids = folderKids(p), counts = childCounts()
+  if (kids.length) box.append(...kids.map((c) => childRow(c, counts)))
+  else box.append(h('div', { class: 'folder-empty' }, tt('No notes yet')))
+  if (edit) {
+    const newDb = () => { const pages = createDbPages(p.id, 'table', tt('New database')); commit(() => S.doc.pages.push(...pages), { render: false }); go(pages[0].id, { focusTitle: 'select' }) }
+    box.append(h('div', { class: 'folder-new' },
+      h('button', { type: 'button', class: 'folder-new-btn', onclick: () => addPage(p.id) }, svgIcon('file-text'), ' ', tt('New note')),
+      h('button', { type: 'button', class: 'folder-new-btn', onclick: () => addPage(p.id, { folder: true }) }, svgIcon('folder'), ' ', tt('New folder')),
+      h('button', { type: 'button', class: 'folder-new-btn', onclick: newDb }, svgIcon('table'), ' ', tt('New database'))))
+  }
+  return box
+}
+/** Derived sub-notes list for a normal page: direct children not already linked by a page/database block on it. */
+function subNotesSection(p) {
+  const held = new Set()
+  for (const b of p.blocks) { if (b.type === 'page') held.add(b.page); else if (b.type === 'database' && !Array.isArray(b.views)) held.add(b.db) }
+  const kids = folderKids(p).filter((c) => !held.has(c.id))
+  if (!kids.length) return null
+  const box = h('div', { class: 'sub-notes' })
+  box.append(h('div', { class: 'sub-notes-head' }, tt('{n} sub-notes', { n: kids.length })))
+  const counts = childCounts()
+  box.append(...kids.map((c) => childRow(c, counts)))
+  return box
 }
 /** ⋯ menu items: add icon, add cover, add comment, page reminder, backlinks (instead of a button row above the title).
  *  If an icon exists, remove it via the picker's 'Remove'. anchor is the ⋯ button that opened the menu (a row element disappears when the menu closes). */
@@ -71,7 +117,7 @@ function pageToolItems(p, edit, anchor) {
     edit && !p.icon && { label: tt('Add icon'), icon: 'smile-plus', action: () => openEmojiPicker(anchor, (em) => commit(() => { const q = pageById(p.id); if (q) q.icon = em })) },
     edit && !p.cover && { label: tt('Add cover'), icon: 'image', action: () => commit(() => { const q = pageById(p.id); if (q) q.cover = randomCover() }) },
     edit && cmPageComposeOn(p) && { label: tt('Add comment'), icon: 'message-square', action: () => cmOpenPageCompose(p.id) },
-    pageRemindItem(p, edit, anchor),
+    !p.folder && pageRemindItem(p, edit, anchor),
     blToolItem(p),
     sideNarrow() && { label: isFav(p) ? tt('Remove from favorites') : tt('Add to favorites'), icon: isFav(p) ? '★' : '☆', action: () => toggleFav(p.id) }, // Narrow: topbar icon buttons live in the ⋯ menu instead (responsive-print.css hides them)
     sideNarrow() && { label: tt('Inbox'), icon: 'bell', hint: ui.remindBadge && !ui.remindBadge.hidden ? ui.remindBadge.textContent : '', action: () => openReminderList(anchor) },

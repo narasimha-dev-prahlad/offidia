@@ -148,7 +148,7 @@ const errs = []
   // view-mode context menu
   await ev(() => offidia.setMode('view'))
   await page.click('.tree .tnode[data-id="p-demo"]', { button: 'right' })
-  ok(await ev(() => [...document.querySelectorAll('.menu .item')].map((e) => e.textContent.trim()).filter((t) => /Add sub-note|Add sub-folder|Copy link|Open in new tab/.test(t)).length === 4), 'view-mode context menu has sub-note · sub-folder · copy link · open in new tab')
+  ok(await ev(() => [...document.querySelectorAll('.menu .item')].map((e) => e.textContent.trim()).filter((t) => /Add sub-note|Add folder|Copy link|Open in new tab/.test(t)).length === 4), 'view-mode context menu has sub-note · folder · copy link · open in new tab')
   await page.keyboard.press('Escape')
   for (const selector of ['.tree .tnode[data-id="p-demo"]', '.side-top .tnode[data-fav]', '.side-top .tnode:not([data-fav])']) {
     const row = page.locator(selector).first()

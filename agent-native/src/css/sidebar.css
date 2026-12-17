@@ -82,6 +82,15 @@ body.side-resizing iframe{pointer-events:none}
 @media (hover:none){.tnode .ta{opacity:1;pointer-events:auto}}
 .tnode .ta button{border:0;background:none;width:22px;height:22px;border-radius:4px;cursor:pointer;color:var(--muted);padding:0}
 .tnode .ta button:hover{background:var(--press)}
+.tnode .tn-count{flex:none;min-width:18px;height:16px;padding:0 4px;border-radius:8px;background:var(--press);color:var(--muted);font-size:10px;line-height:16px;text-align:center}
+.folder-kids .tnode,.sub-notes .tnode{height:34px}
+.folder-empty{color:var(--faint);padding:8px 4px}
+.folder-new{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.folder-new-btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--press);background:none;border-radius:6px;padding:6px 10px;cursor:pointer;color:var(--muted);font:inherit;font-size:13px}
+.folder-new-btn:hover{background:var(--hover);color:var(--fg)}
+.folder-new-btn .icn{width:15px;height:15px}
+.sub-notes{margin-top:28px;border-top:1px solid var(--press);padding-top:10px}
+.sub-notes-head{color:var(--faint);font-size:13px;margin:0 0 6px 2px}
 .side-btn .si{width:18px;flex:none;text-align:center}
 /* View rows under a database (view-sidebar.js treeViewRows): a small dot in the icon slot, like Notion */
 .tnode .ti .tv-dot{display:inline-block;width:4px;height:4px;border-radius:50%;background:currentColor;vertical-align:middle}

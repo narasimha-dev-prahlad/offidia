@@ -131,6 +131,7 @@ I18N.en = {
 
   // view-sidebar.js
   'Add sub-note': 'Add sub-note',
+  'Add sub-note or folder': 'Add sub-note or folder',
   'Note menu': 'Note menu',
 
   // view-page.js
@@ -1111,7 +1112,7 @@ I18N.en = {
   'Deleted :{name}:': 'Deleted :{name}:',
 
   // ui-page-menu.js
-  'Add sub-folder': 'Add sub-folder',
+  'Add folder': 'Add folder',
   'Set as start note': 'Set as start note',
   'Under another note': 'Under another note',
   'Copy link': 'Copy link',

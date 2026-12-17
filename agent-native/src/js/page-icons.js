@@ -49,6 +49,7 @@ const pageIconValue = (name, color = '') => 'icon:' + name + (COLOR_NAMES.includ
 /** Line-icon value drawn on pages with no icon chosen (drawn only, never stored).
  *  A database gets an icon of its first view's kind (same shape as the view tab); other pages · rows · templates get the document shape */
 function defaultPageIcon(p) {
+  if (p && p.folder && !p.db) return 'icon:folder'
   if (!p || !p.db) return 'icon:file-text'
   const v = Array.isArray(p.db.views) ? p.db.views[0] : null
   return 'icon:' + ((v && VIEW_TYPES[v.type]) || VIEW_TYPES.table).icon

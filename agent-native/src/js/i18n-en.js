@@ -131,6 +131,11 @@ I18N.en = {
 
   // view-sidebar.js
   'Add sub-note': 'Add sub-note',
+  'Add sub-note or folder': 'Add sub-note or folder',
+  'Add folder': 'Add folder',
+  'New folder': 'New folder',
+  'No notes yet': 'No notes yet',
+  '{n} sub-notes': { one: '{n} sub-note', other: '{n} sub-notes' },
   'Note menu': 'Note menu',
 
   // view-page.js
@@ -807,6 +812,7 @@ I18N.en = {
   'No note is open': 'No note is open',
   'Switch to edit mode to add to the note': 'Switch to edit mode to add to the note',
   "Can't add to a database note": "Can't add to a database note",
+  "Can't add to a folder": "Can't add to a folder",
   'This note is locked': 'This note is locked',
   '(omitted: context is too long)': '(omitted: context is too long)',
 

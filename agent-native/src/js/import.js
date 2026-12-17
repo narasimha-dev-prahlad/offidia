@@ -402,7 +402,7 @@ async function importApply(tree, docs, o, R) {
       if (!(nd.parent && nd.parent.kind === 'db')) {
         let page
         if (nd.kind === 'db' || nd.kind === 'obsdb') { page = createDbPages(null, 'table', nd.title)[0]; page.db.props = page.db.props.filter((p) => p.type === 'title') }
-        else { page = newPage(nd.title, null); page.blocks = []; page.icon = nd.icon || (nd.kind === 'folder' ? '📁' : '') }
+        else { page = newPage(nd.title, null); page.blocks = []; page.icon = nd.icon || (nd.kind === 'folder' ? '📁' : ''); if (nd.kind === 'folder') page.folder = true }
         if (o.obsidian && nd.mtime > 0) page.created = page.updated = new Date(nd.mtime).toISOString() // Vault: file modified time (browser cannot know creation time)
         nd.page = page
         nd.id = page.id
@@ -445,7 +445,7 @@ async function importApply(tree, docs, o, R) {
       if (nd.icon && nd.isRow) nd.page.icon = nd.icon
       if (nd.kind === 'db' || nd.kind === 'obsdb') continue
       if (!nd.isRow) R.pages++
-      if (nd.kind === 'folder') { nd.page.blocks = nd.isRow ? [] : nd.kids.map((c) => newBlock(c.kind === 'db' ? 'database' : 'page', c.kind === 'db' ? { db: c.id } : { page: c.id })); continue }
+      if (nd.kind === 'folder') { nd.page.blocks = []; continue } // Pure container: child list is derived, no kid blocks
       const out = []
       for (const b of nd.blocks) {
         mapBlockHtml(b, (html) => { // Text · captions · table cells
@@ -479,7 +479,7 @@ async function importApply(tree, docs, o, R) {
       }
       nd.page.blocks = out
     }
-    if (o.parent) for (const nd of roots) pageById(o.parent).blocks.push(newBlock(nd.kind === 'db' ? 'database' : 'page', nd.kind === 'db' ? { db: nd.id } : { page: nd.id }))
+    if (o.parent && !pageById(o.parent).folder) for (const nd of roots) { if (nd.kind === 'folder') continue; pageById(o.parent).blocks.push(newBlock(nd.kind === 'db' ? 'database' : 'page', nd.kind === 'db' ? { db: nd.id } : { page: nd.id })) }
     if (roots.length) R.first = roots[0].id
     // 4) offidia documents: merge pages as-is
     for (const d of docs) {

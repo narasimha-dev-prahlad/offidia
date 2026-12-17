@@ -20,14 +20,14 @@ function openPageMenu(id, anchor) {
     const par = pageById(id)
     openMenu(anchor.getBoundingClientRect(), [
       { label: tt('Add sub-note'), icon: '＋', action: () => createSub(false) },
-      !dbPageOf(id) && !isRowPage(par) && { label: tt('Add sub-folder'), icon: 'folder', action: () => createSub(true) },
+      !dbPageOf(id) && !isRowPage(par) && { label: tt('Add folder'), icon: 'folder', action: () => createSub(true) },
       ...pageMenuExtra(id, anchor),
     ].filter(Boolean), { keyboard: true })
     return
   }
   openMenu(anchor.getBoundingClientRect(), [
     { label: tt('Add sub-note'), icon: '＋', action: () => addPage(id) },
-    !dbPageOf(id) && !isRowPage(pageById(id)) && { label: tt('Add sub-folder'), icon: 'folder', action: () => addPage(id, { folder: true }) },
+    !dbPageOf(id) && !isRowPage(pageById(id)) && { label: tt('Add folder'), icon: 'folder', action: () => addPage(id, { folder: true }) },
     { label: tt('Duplicate'), icon: '⧉', action: () => duplicatePage(id) },
     { label: tt('Move up'), icon: '↑', action: () => movePage(id, -1) },
     { label: tt('Move down'), icon: '↓', action: () => movePage(id, 1) },
@@ -35,6 +35,14 @@ function openPageMenu(id, anchor) {
     ...pageMenuTplX(id),
     S.doc.home !== id && { label: tt('Set as start note'), icon: '🏠', action: () => commit(() => { S.doc.home = id }) },
     { label: tt('Delete'), icon: '🗑', danger: true, action: () => deletePage(id) },
+  ].filter(Boolean), { keyboard: true })
+}
+/** Sidebar row + button: choose what to add under this note (no direct add). */
+function openAddMenu(id, anchor) {
+  if (!pageById(id)) return
+  openMenu(anchor.getBoundingClientRect(), [
+    { label: tt('Add sub-note'), icon: '＋', action: () => addPage(id) },
+    !dbPageOf(id) && !isRowPage(pageById(id)) && { label: tt('Add folder'), icon: 'folder', action: () => addPage(id, { folder: true }) },
   ].filter(Boolean), { keyboard: true })
 }
 // ---- Page menu extras: rename, move, favorites, copy link, open in new tab -----------------

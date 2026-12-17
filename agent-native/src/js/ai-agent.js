@@ -29,7 +29,7 @@ const aiLivePage = (id) => {
   if (p) return p
   throw aiErr(isTrashed(str(id)) ? `Note ${id} is in the trash.` : `No note with id ${JSON.stringify(str(id))}. Use list_pages or search_pages to find note ids.`)
 }
-const aiPageKind = (p) => (p.db ? 'database' : isRowPage(p) ? 'row' : 'page')
+const aiPageKind = (p) => (p.db ? 'database' : p.folder ? 'folder' : isRowPage(p) ? 'row' : 'page')
 const aiPath = (p) => pathHint(p)
 const aiHiddenIds = () => tplEditIds() // Tpl pages: no lists/search  
 /** Page to write (blocks edit). Else throw why */
@@ -38,6 +38,7 @@ function aiEditablePage(id, { title = false } = {}) {
   if (p.tpl && !dbPageOf(p.parent)) throw aiErr('This is not an editable note.')
   if (pageLocked(p)) throw aiErr(`Note "${titleOf(p)}" is locked. Ask the user to unlock it first.`)
   if (p.db && !title) throw aiErr(`Note "${titleOf(p)}" is a database, which has no blocks. Use add_database_rows, update_database_rows, delete_database_rows, update_database_properties or update_database_views.`)
+  if (p.folder && !title) throw aiErr(`Note "${titleOf(p)}" is a folder, which has no blocks. Create a note inside it instead.`)
   return p
 }
 /** 1 block Markdown (no list/indent)   */
@@ -645,6 +646,7 @@ const AI_TOOLS = [
       if (parent && (parent.id === p.id || pageDescendants(p.id).some((d) => d.id === parent.id))) throw aiErr('Cannot move a note inside itself or its own sub-notes.')
       if (parent && parent.tpl) throw aiErr('Cannot move a note into a template.')
       if (parent && parent.db && p.db) throw aiErr('A database cannot become a row of another database.')
+      if (parent && isRowPage(parent)) throw aiErr('Cannot move a note into a database row.')
       if (after && (after.id === p.id || (after.parent || null) !== (parent ? parent.id : null))) throw aiErr('after_page_id must be another child note of the new parent.')
       const from = p.parent ? pageById(p.parent) : null
       const becomes = parent && parent.db && (!from || from.id !== parent.id) ? ' · ' + tt('becomes a row') : from && from.db && (!parent || parent.id !== from.id) ? ' · ' + tt('becomes a normal note') : ''
@@ -659,7 +661,7 @@ const AI_TOOLS = [
               if (sibs.length) { const moving = [p, ...pageDescendants(p.id)]; const pages = S.doc.pages; for (const q of moving) pages.splice(pages.indexOf(q), 1); pages.splice(pages.indexOf(sibs[0]), 0, ...moving) }
             }
             const d = p.parent !== was && dbPageOf(p.parent)
-            if (d) { if (!isObj(p.props)) p.props = {}; afterRowInsert(d, p) } // Into a DB: becomes row (ID·2-way)
+            if (d) { delete p.folder; if (!isObj(p.props)) p.props = {}; afterRowInsert(d, p) } // Into a DB: becomes row (ID·2-way)
             p.updated = nowIso()
             dbCacheClear()
           })
