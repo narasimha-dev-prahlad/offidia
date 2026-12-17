@@ -20,8 +20,10 @@ Bun.serve({
     const rel = u.pathname.replace(/^\//, '')
     if (rel.includes('..')) return new Response('Not found', { status: 404 })
     const file = Bun.file(root + (rel || 'index.html'))
-    const serveFile = (f) => { const res = new Response(f); res.headers.set('Cache-Control', 'no-cache'); return withCoop(res) } // Rebuilt www must reach browsers immediately (no heuristic cache)
+    const pwaAssets = new Set(['manifest.webmanifest', 'sw.js', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'])
+    const serveFile = (f) => { const res = new Response(f); res.headers.set('Cache-Control', 'no-cache'); const ext = f.name.split('.').pop(); const types = { webmanifest: 'application/manifest+json', js: 'text/javascript', png: 'image/png' }; if (types[ext]) res.headers.set('Content-Type', types[ext]); return withCoop(res) } // Rebuilt www must reach browsers immediately (no heuristic cache)
     if (await file.exists()) return serveFile(file)
+    if (pwaAssets.has(rel)) return new Response('Not found', { status: 404 }) // SPA fallback must not swallow PWA assets
     return serveFile(Bun.file(root + 'index.html'))
   },
 })

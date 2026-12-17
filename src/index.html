@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="generator" content="offidia">
 <link rel="icon" href="data:,"><!-- Tab icon: filled by the script logo (src/js/logo.js) -->
+<link rel="manifest" href="/manifest.webmanifest">
+<script>window.__pwaInstallEvent=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();window.__pwaInstallEvent=e});addEventListener('appinstalled',()=>{window.__pwaInstallEvent=null})</script>
 <title>My notes</title>
 <!--
   offidia: a note editor in a single file (document + viewer + editor).
@@ -33,8 +35,8 @@
   - Toggle headings: {"type":"h1"~"h3","toggle":true,"open":true}, table of contents: {"type":"toc"}, block links: {"type":"breadcrumb"}.
   - Media blocks: {"type":"bookmark","url",…,"title","desc","thumb"}, {"type":"embed","url"}, {"type":"video"|"audio"|"file"|"pdf","src","name","size"} (all may take "caption").
     Buttons: {"type":"button","label","icon","actions":[…]}, synced blocks: {"type":"synced","sync":bundleId,"orig":true} + indented children (content stored only in the original).
-  - In-text dates: <time data-date="YYYY-MM-DD[THH:MM]" data-remind="1d">…</time> (data-remind is a reminder, optional; optional data-txt = reminder text, data-speak="0" = do not speak aloud).
-  - Reminders: page "remind", block "remind" (any block type), or the in-text chip. Shape {date, rm, txt?, speak?} (txt = what the reminder says, speak:false = never speak; absent speak follows the app setting, default on). Checked todos do not remind. Spoken playback (remind-speech.js) needs the app open; push while closed is FCM (firebase-messaging-sw.js).
+  - In-text dates: <time data-date="YYYY-MM-DD[THH:MM]" data-remind="1d">…</time> (data-remind is a reminder, optional; optional data-txt = reminder text, data-speak="0" = do not speak aloud, data-trigger="<android package>" = app-open trigger instead of the timed path).
+  - Reminders: page "remind", block "remind" (any block type), or the in-text chip. Shape {date, rm, txt?, speak?, trigger?} (txt = what the reminder says, speak:false = never speak; absent speak follows the app setting, default on; trigger {pkg, when:'open'} = native app-open reminder, date optional then = not-before gate, trigger-only valid with rm '0'). Checked todos do not remind. Spoken playback (remind-speech.js) needs the app open; push while closed is FCM (firebase-messaging-sw.js).
   - Page decoration (all optional): "cover"('preset:name' | 'asset:key' | URL), "coverPos", "font"('serif'|'mono'), "smallText", "fullWidth", "locked", "archived" (archived: hidden from tree·search·favorites·recent·reminders, listed in the Archived sidebar section until unarchived), "folder" (pure container: opens as its child list, holds notes/folders, no editable blocks), "fav" (favorite order number).
     "icon" is an emoji, image ('asset:key' | URL), or line icon ('icon:name' | 'icon:name:color' — name is a Lucide icon name, color is a color name). Callout "icon" works the same.
   - Optional top-level document fields (1.4.0): "trash" (deleted page bundles [{id, at, root, from, pos, pages}]), "trashDays" (auto-cleanup deadline, default 30 days · 0 = off),

@@ -38,6 +38,14 @@
 .nb-cbtn{width:26px;height:26px;flex:none;border:0;border-radius:5px;background:none;cursor:pointer;color:var(--faint);padding:0;display:grid;place-items:center}
 .nb-cbtn:hover{background:var(--hover);color:inherit}
 .nb-cbtn.danger:hover{color:var(--danger)}
+/* Settings panel (settings-panel.js) */
+.set-sec{font-weight:600;margin-top:6px}
+.set-seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.set-seg button{border:0;background:none;padding:5px 14px;cursor:pointer;color:var(--muted);font:inherit}
+.set-seg button+button{border-left:1px solid var(--line)}
+.set-seg button:hover{background:var(--hover)}
+.set-seg button[aria-pressed="true"]{background:var(--sel);color:var(--fg);font-weight:600}
+.set-key{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px 8px;width:100%}
 .nb-cbtn.nb-defbtn.on{color:#e0a100}
 .nb-cbtn.nb-defbtn.on .icn{fill:currentColor}
 .nb-card.busy{cursor:wait}

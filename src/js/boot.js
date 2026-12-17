@@ -1,4 +1,22 @@
 // ---- Boot --------------------------------------------------------------------
+/** Register the PWA service worker late (after first paint) and forward native push tokens to the server. */
+function initServiceWorkerAndPush() {
+  try {
+    window.addEventListener('offidia:push-token', (e) => {
+      const token = e?.detail?.token
+      if (!token) return
+      const platform = e?.detail?.platform || 'web'
+      if (typeof mongoApi === 'function') mongoApi('/api/push/register', { method: 'PUT', json: { token, platform, utcOffsetMin: -new Date().getTimezoneOffset() } }).catch(() => {})
+    })
+  } catch {}
+  try {
+    if (location.protocol.startsWith('http') && 'serviceWorker' in navigator) {
+      const reg = () => { navigator.serviceWorker.register('/sw.js').catch(() => {}) }
+      if (typeof requestIdleCallback === 'function') requestIdleCallback(reg, { timeout: 4000 })
+      else setTimeout(reg, 2000)
+    }
+  } catch {}
+}
 async function resumeConnection(wantEdit, drafted = false) {
   if (MONGO.on) { if (wantEdit) setMode('edit'); return }
   if (cloudLink()) {
@@ -48,6 +66,7 @@ async function boot(mobile) {
   setHash(S.pageId, true)
   renderAll()
   document.getElementById('splash')?.remove() // First paint done: drop the splash screen (src/index.html)
+  initServiceWorkerAndPush()
   if (lateBoot) void lateBoot.then((sd) => {
     if (!sd || S.doc !== embedded || S.rev !== 0) return // Sign-in landed late and the page was already edited: never swap the document under the user
     S.doc = sd

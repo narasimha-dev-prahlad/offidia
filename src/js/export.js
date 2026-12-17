@@ -218,7 +218,7 @@ function exportBlocksHtml(blocks, ctx) {
   const anchors = blocks.some((b) => b.type === 'toc') // With a table of contents, anchor headings with ids
   const col = (b, cls = '') => { const c = [cls, b.color ? 'block-color-' + nc(b.color) : ''].filter(Boolean).join(' '); return (b.color ? ` data-color="${b.color}"` : '') + (c ? ` class="${c}"` : '') }
   const kids = (n) => (n.kids.length ? `<div class="kids">${list(n.kids)}</div>` : '')
-  const rmChip = (rm) => { const c = cleanRemind(rm); return c ? `<time data-date="${c.date}"${c.rm !== '0' ? ` data-remind="${c.rm}"` : ''}${c.txt ? ` data-txt="${escapeHtml(c.txt)}"` : ''}${c.speak === false ? ' data-speak="0"' : ''}>${c.date}</time>` : '' }
+  const rmChip = (rm) => { const c = cleanRemind(rm); if (!c) return ''; const trig = c.trigger ? ` data-trigger="${escapeHtml(c.trigger.pkg)}"` : ''; if (!c.date) return `<time${trig}${c.txt ? ` data-txt="${escapeHtml(c.txt)}"` : ''}>${escapeHtml(c.trigger ? c.trigger.pkg : '')}</time>`; return `<time data-date="${c.date}"${trig}${c.rm !== '0' ? ` data-remind="${c.rm}"` : ''}${c.txt ? ` data-txt="${escapeHtml(c.txt)}"` : ''}${c.speak === false ? ' data-speak="0"' : ''}>${c.date}</time>` }
   const item = (n) => {
     const b = n.b, sub = n.kids.length ? list(n.kids) : ''
     if (b.type === 'todo') return `<li${col(b, b.checked ? 'done' : '')}><input type="checkbox" disabled${b.checked ? ' checked' : ''}><span>${inline(b.html)}</span>${rmChip(b.remind)}${sub}</li>`

@@ -3,7 +3,9 @@
 import { Elysia, t } from 'elysia';
 import mongoose from 'mongoose';
 import { GridFSBucket, ObjectId } from 'mongodb';
-import { constants, createHash, verify as cryptoVerify, X509Certificate, type KeyObject } from 'node:crypto';
+import { constants, createHash, createSign, verify as cryptoVerify, X509Certificate, type KeyObject } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 
 const PORT = Number(process.env.PORT || 8787);
 const HOST = process.env.HOST || '127.0.0.1';
@@ -18,6 +20,9 @@ const WEB_HTML_PATH = new URL('../../www/index.html', import.meta.url).pathname;
 const PAGE_MAX_BYTES = 15 * 1024 * 1024;
 const ASSET_MAX_BYTES = 64 * 1024 * 1024;
 const HASH_RE = /^[0-9a-f]{64}$/;
+const FCM_SA_PATH_RAW = process.env.FCM_SERVICE_ACCOUNT_PATH || '~/.config/offidia/firebase-service-account.json';
+const FCM_SERVICE_ACCOUNT_PATH = FCM_SA_PATH_RAW === '~' ? homedir() : FCM_SA_PATH_RAW.startsWith('~/') ? homedir() + FCM_SA_PATH_RAW.slice(1) : FCM_SA_PATH_RAW;
+const FCM_PROJECT_ID_ENV = process.env.FCM_PROJECT_ID || '';
 
 if (AUTH_MODE === 'partial') {
   console.error('Refusing to start: FIREBASE_PROJECT_ID and ALLOWED_EMAILS must be set together.');
@@ -105,6 +110,18 @@ const assetMetaSchema = new Schema({
   mime: String,
   size: Number,
 }, { timestamps: true });
+const pushTokenSchema = new Schema({
+  _id: { type: String, required: true },
+  token: { type: String, required: true },
+  owner: { type: String, index: true },
+  utcOffsetMin: { type: Number, default: 0 },
+  platform: String,
+  updatedAt: { type: Date, default: Date.now },
+});
+const pushSentSchema = new Schema({
+  _id: { type: String, required: true },
+  createdAt: { type: Date, default: Date.now },
+});
 
 const DocumentModel = mongoose.models.Document || mongoose.model('Document', docSchema);
 const PageModel = mongoose.models.Page || mongoose.model('Page', pageSchema);
@@ -113,6 +130,8 @@ const PrefModel = mongoose.models.Pref || mongoose.model('Pref', prefSchema);
 const ChatModel = mongoose.models.Chat || mongoose.model('Chat', chatSchema);
 const DraftModel = mongoose.models.Draft || mongoose.model('Draft', draftSchema);
 const AssetMeta = mongoose.models.AssetMeta || mongoose.model('AssetMeta', assetMetaSchema);
+const PushToken = mongoose.models.PushToken || mongoose.model('PushToken', pushTokenSchema);
+const PushSent = mongoose.models.PushSent || mongoose.model('PushSent', pushSentSchema);
 
 class HttpError extends Error {
   constructor(public status: number, public code: string, message: string) { super(message); }
@@ -121,6 +140,203 @@ const fail = (status: number, code: string, message: string): never => { throw n
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const pageKey = (docId: string, pageId: string) => `${docId}\u001f${pageId}`;
 const sha256 = (buf: Buffer) => createHash('sha256').update(buf).digest('hex');
+const sha256Str = (s: string) => sha256(Buffer.from(s));
+// Verified email stashed per-request in onRequest (firebase mode); loopback/demo handlers fall back to 'local'.
+const ownerByRequest = new WeakMap<Request, string>();
+const pushOwner = (request: Request): string => ownerByRequest.get(request) || 'local';
+
+// ---- FCM HTTP v1 sender (manual JWT; no dependency) ----
+let fcmSA: any = null;
+try {
+  if (existsSync(FCM_SERVICE_ACCOUNT_PATH)) {
+    const parsed = JSON.parse(readFileSync(FCM_SERVICE_ACCOUNT_PATH, 'utf8'));
+    if (isObj(parsed) && typeof parsed.client_email === 'string' && typeof parsed.private_key === 'string') fcmSA = parsed;
+  }
+} catch { fcmSA = null; }
+const FCM_PROJECT_ID = FCM_PROJECT_ID_ENV || (fcmSA && typeof fcmSA.project_id === 'string' ? fcmSA.project_id : '') || 'offidia-notes';
+const fcmEnabled = !!fcmSA;
+if (!fcmEnabled) console.warn('push: disabled (no service account)');
+let fcmTokenCache: { access: string; exp: number } | null = null;
+let fcmTokenPending: Promise<string> | null = null;
+const b64url = (v: string | Buffer) => Buffer.from(v as any).toString('base64url');
+async function getFcmAccessToken(): Promise<string> {
+  if (fcmTokenCache && Date.now() < fcmTokenCache.exp - 60000) return fcmTokenCache.access;
+  if (fcmTokenPending) return fcmTokenPending;
+  fcmTokenPending = (async () => {
+    const tokenUri = (typeof fcmSA.token_uri === 'string' && fcmSA.token_uri) || 'https://oauth2.googleapis.com/token';
+    const now = Math.floor(Date.now() / 1000);
+    const signingInput = b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' })) + '.' + b64url(JSON.stringify({
+      iss: fcmSA.client_email,
+      scope: 'https://www.googleapis.com/auth/firebase.messaging',
+      aud: tokenUri,
+      iat: now,
+      exp: now + 3600,
+    }));
+    const signer = createSign('RSA-SHA256');
+    signer.update(signingInput);
+    signer.end();
+    const jwt = signingInput + '.' + b64url(signer.sign(fcmSA.private_key));
+    const form = new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: jwt });
+    const res = await fetch(tokenUri, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: form.toString(), signal: AbortSignal.timeout(10000) });
+    if (!res.ok) throw new Error('FCM token exchange failed: ' + res.status);
+    const j: any = await res.json();
+    if (typeof j.access_token !== 'string' || !j.access_token) throw new Error('FCM token exchange failed: no access_token');
+    const expiresIn = Number(j.expires_in || 3600);
+    fcmTokenCache = { access: j.access_token, exp: Date.now() + Math.max(60, expiresIn) * 1000 };
+    return j.access_token;
+  })().finally(() => { fcmTokenPending = null; });
+  return fcmTokenPending;
+}
+async function sendPush(token: string, msg: { title: string; body: string; data?: Record<string, string> }): Promise<{ ok: boolean; error?: string; status?: number | string }> {
+  try {
+    const access = await getFcmAccessToken();
+    const data: Record<string, string> = {};
+    for (const [k, v] of Object.entries(msg.data || {})) data[k] = String(v);
+    const res = await fetch(`https://fcm.googleapis.com/v1/projects/${FCM_PROJECT_ID}/messages:send`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + access, 'content-type': 'application/json' },
+      body: JSON.stringify({ message: { token, notification: { title: msg.title, body: msg.body }, data } }),
+      signal: AbortSignal.timeout(10000),
+    });
+    if (res.ok) return { ok: true };
+    let errStatus: string | undefined;
+    let errMsg = 'FCM send failed: ' + res.status;
+    try { const j: any = await res.json(); errStatus = j?.error?.status; if (typeof j?.error?.message === 'string') errMsg = j.error.message; } catch { /* keep status text */ }
+    if (res.status === 404 || errStatus === 'UNREGISTERED') await PushToken.deleteOne({ _id: sha256Str(token) }).catch(() => {});
+    return { ok: false, error: errMsg, status: errStatus || res.status };
+  } catch (e: any) {
+    return { ok: false, error: String(e?.message || e) };
+  }
+}
+
+// ---- Reminder scheduler (extract from live pages; claim before send) ----
+const RM_MIN: Record<string, number> = { '0': 0, '5m': 5, '10m': 10, '15m': 15, '30m': 30, '1h': 60, '2h': 120, '1d': 1440, '2d': 2880, '1w': 10080 };
+type PushRem = { key: string; date: string; rm: string; txt: string; title: string; pageId: string; blockId: string };
+function parseRemindDate(date: unknown): { y: number; mo: number; d: number; h?: number; mi?: number } | null {
+  if (typeof date !== 'string') return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?$/.exec(date);
+  if (!m) return null;
+  const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+  const check = new Date(Date.UTC(y, mo - 1, d));
+  if (check.getUTCFullYear() !== y || check.getUTCMonth() !== mo - 1 || check.getUTCDate() !== d) return null;
+  if (m[4] !== undefined && (Number(m[4]) > 23 || Number(m[5]) > 59)) return null;
+  return { y, mo, d, ...(m[4] !== undefined ? { h: Number(m[4]), mi: Number(m[5]) } : {}) };
+}
+function cleanRemindServer(v: unknown): { date: string; rm: string; txt: string } | null {
+  if (!isObj(v)) return null;
+  if ((v as any).trigger) return null; // app-open triggers fire natively on device, never as timed push
+  const p = parseRemindDate(v.date);
+  if (!p) return null;
+  const rm = typeof v.rm === 'string' && v.rm in RM_MIN ? v.rm : '0';
+  return { date: v.date as string, rm, txt: typeof v.txt === 'string' ? v.txt.trim().slice(0, 200) : '' };
+}
+function extractRemindersFromPageData(data: any, docId: string): PushRem[] {
+  void docId;
+  const out: PushRem[] = [];
+  if (!isObj(data)) return out;
+  if (data.tpl === true || data.template === true || data.archived === true) return out;
+  const pageId = typeof data.id === 'string' ? data.id : '';
+  if (!pageId || pageId.startsWith('tpl')) return out;
+  const title = typeof data.title === 'string' ? data.title : '';
+  const seen = new Set<string>();
+  const push = (r: PushRem) => { if (!seen.has(r.key)) { seen.add(r.key); out.push(r); } };
+  const pr = cleanRemindServer(data.remind);
+  if (pr) push({ key: `page:${pageId}|${pr.date}|${pr.rm}`, date: pr.date, rm: pr.rm, txt: pr.txt || title, title, pageId, blockId: '' });
+  const walkStrings = (v: unknown, cb: (s: string) => void, seenObj: Set<unknown>) => {
+    if (typeof v === 'string') { cb(v); return; }
+    if (!v || typeof v !== 'object' || seenObj.has(v)) return;
+    seenObj.add(v);
+    for (const child of Object.values(v as Record<string, unknown>)) walkStrings(child, cb, seenObj);
+  };
+  const visitBlock = (b: any) => {
+    if (!isObj(b)) return;
+    const blockId = typeof b.id === 'string' ? b.id : '';
+    if (!(b.checked === true && b.type === 'todo')) {
+      const br = cleanRemindServer(b.remind);
+      if (br) push({ key: `block:${blockId}|${br.date}|${br.rm}`, date: br.date, rm: br.rm, txt: br.txt || title, title, pageId, blockId });
+      walkStrings(b, (s) => {
+        if (!s.includes('<time')) return;
+        const re = /<time[^>]*data-date="([^"]+)"[^>]*>/g;
+        let m: RegExpExecArray | null;
+        while ((m = re.exec(s))) {
+          if (/data-trigger=/.test(m[0])) continue;
+          if (!parseRemindDate(m[1])) continue;
+          const rm = /data-remind="([^"]*)"/.exec(m[0])?.[1] || '0';
+          const txt = (/data-txt="([^"]*)"/.exec(m[0])?.[1] || '').slice(0, 200);
+          const date = m[1];
+          push({ key: `chip:${pageId}:${date}:${rm}:${txt}`, date, rm, txt: txt || title, title, pageId, blockId });
+        }
+      }, new Set());
+    }
+    for (const kids of [b.children, b.blocks]) if (Array.isArray(kids)) for (const k of kids) visitBlock(k);
+  };
+  if (Array.isArray(data.blocks)) for (const b of data.blocks) visitBlock(b);
+  return out;
+}
+let pushTickRunning = false;
+let pushTimer: ReturnType<typeof setInterval> | null = null;
+let pushKick: ReturnType<typeof setTimeout> | null = null;
+async function tickPushReminders() {
+  if (pushTickRunning || !fcmEnabled) return;
+  pushTickRunning = true;
+  try {
+    const tokens: any[] = await PushToken.find({}).lean();
+    if (!tokens.length) return;
+    const pages: any[] = await PageModel.find({ state: 'live' }).lean();
+    // Archived roots flag only the root; descendants follow the parent chain (per doc).
+    const byDoc = new Map<string, any[]>();
+    for (const p of pages) { const arr = byDoc.get(p.docId) || []; arr.push(p); byDoc.set(p.docId, arr); }
+    const rems: Array<PushRem & { docId: string }> = [];
+    for (const [docId, list] of byDoc) {
+      const byId = new Map<string, any>(list.map((p: any) => [p.pageId, p.data]));
+      const isArchived = (data: any): boolean => {
+        let cur = data, guard = 0;
+        while (isObj(cur) && guard++ < 10000) {
+          if (cur.archived === true) return true;
+          const parent = typeof cur.parent === 'string' ? cur.parent : typeof cur.parentId === 'string' ? cur.parentId : null;
+          if (!parent || !byId.has(parent)) return false;
+          cur = byId.get(parent);
+        }
+        return false;
+      };
+      for (const p of list) {
+        if (isArchived(p.data)) continue;
+        for (const r of extractRemindersFromPageData(p.data, docId)) rems.push({ ...r, docId });
+      }
+    }
+    if (!rems.length) return;
+    const now = Date.now();
+    let sends = 0;
+    outer: for (const tok of tokens) {
+      const owner = String(tok.owner || 'local');
+      const offset = typeof tok.utcOffsetMin === 'number' && Number.isFinite(tok.utcOffsetMin) ? tok.utcOffsetMin : 0;
+      for (const r of rems) {
+        if (sends >= 200) break outer;
+        const p = parseRemindDate(r.date);
+        if (!p) continue;
+        const atMs = Date.UTC(p.y, p.mo - 1, p.d, p.h ?? 9, p.mi ?? 0) - offset * 60000 - (RM_MIN[r.rm] ?? 0) * 60000;
+        if (!(now - 600000 <= atMs && atMs <= now)) continue;
+        const claimId = sha256Str(`${owner}|${r.docId}|${r.key}|${atMs}`);
+        try { await PushSent.create({ _id: claimId, createdAt: new Date() }); } catch { continue; }
+        sends++;
+        const res = await sendPush(String(tok.token), { title: r.title || 'Offidia', body: r.txt || r.title || 'Reminder', data: { pageId: r.pageId, blockId: r.blockId, docId: r.docId, key: r.key } });
+        if (!res.ok) await PushSent.deleteOne({ _id: claimId }).catch(() => {});
+      }
+    }
+  } catch { /* scheduler tick must never crash the server */ } finally { pushTickRunning = false; }
+}
+function startPushScheduler() {
+  if (pushTimer) return;
+  const run = () => { tickPushReminders().catch(() => {}); };
+  pushKick = setTimeout(run, 5000);
+  pushKick.unref?.();
+  pushTimer = setInterval(run, 60000);
+  pushTimer.unref?.();
+}
+function stopPushScheduler() {
+  if (pushKick) { clearTimeout(pushKick); pushKick = null; }
+  if (pushTimer) { clearInterval(pushTimer); pushTimer = null; }
+}
 
 const CERTS_URL = 'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
 let certCache: { exp: number; keys: Map<string, KeyObject> } | null = null;
@@ -410,6 +626,7 @@ const app = new Elysia()
         set.status = 403;
         return new Response(JSON.stringify({ error: { code: 'EMAIL_NOT_ALLOWED', message: 'This Google account is not allowed' } }), { status: 403, headers: { 'content-type': 'application/json', ...corsFor(request) } });
       }
+      ownerByRequest.set(request, verified.email);
     }
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       const origin = request.headers.get('origin');
@@ -430,6 +647,11 @@ const app = new Elysia()
   .get('/offidia.html', () => Bun.file(HTML_PATH))
   .get('/agent-native', () => Bun.file(WEB_HTML_PATH))
   .get('/agent-native/', () => Bun.file(WEB_HTML_PATH))
+  .get('/manifest.webmanifest', () => new Response(Bun.file(new URL('../../pwa/manifest.webmanifest', import.meta.url)), { headers: { 'content-type': 'application/manifest+json', 'cache-control': 'public, max-age=3600' } }))
+  .get('/sw.js', () => new Response(Bun.file(new URL('../../pwa/sw.js', import.meta.url)), { headers: { 'content-type': 'text/javascript', 'cache-control': 'no-cache' } }))
+  .get('/icon-192.png', () => new Response(Bun.file(new URL('../../pwa/icon-192.png', import.meta.url)), { headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400, immutable' } }))
+  .get('/icon-512.png', () => new Response(Bun.file(new URL('../../pwa/icon-512.png', import.meta.url)), { headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400, immutable' } }))
+  .get('/icon-maskable-512.png', () => new Response(Bun.file(new URL('../../pwa/icon-maskable-512.png', import.meta.url)), { headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400, immutable' } }))
   .get('/api/docs', async () => {
     const docs = await DocumentModel.find({}).select('title icon modified rev updatedAt').sort({ updatedAt: -1 }).limit(100).lean();
     const counts = await PageModel.aggregate([
@@ -658,6 +880,44 @@ const app = new Elysia()
     }
     return { rev };
   }, { body: t.Object({ patch: t.Object({}, { additionalProperties: true }) }) })
+  .put('/api/push/register', async ({ request, body }: any) => {
+    const owner = pushOwner(request);
+    const tokenId = sha256Str(String(body.token));
+    const existing: any = await PushToken.findById(tokenId).lean();
+    const utcOffsetMin = body.utcOffsetMin !== undefined ? Math.max(-840, Math.min(840, Math.round(Number(body.utcOffsetMin)))) : (typeof existing?.utcOffsetMin === 'number' ? existing.utcOffsetMin : 0);
+    const platform = typeof body.platform === 'string' ? body.platform : (typeof existing?.platform === 'string' ? existing.platform : '');
+    await PushToken.findByIdAndUpdate(tokenId, { $set: { token: String(body.token), owner, utcOffsetMin, platform, updatedAt: new Date() } }, { upsert: true }).lean();
+    return { ok: true, owner, utcOffsetMin };
+  }, { body: t.Object({ token: t.String({ minLength: 1 }), utcOffsetMin: t.Optional(t.Number({ minimum: -840, maximum: 840 })), platform: t.Optional(t.String()) }) })
+  .delete('/api/push/register', async ({ request, body }: any) => {
+    const owner = pushOwner(request);
+    await PushToken.deleteOne({ _id: sha256Str(String(body.token)), owner }).lean();
+    return { ok: true };
+  }, { body: t.Object({ token: t.String({ minLength: 1 }) }) })
+  .post('/api/push/test', async ({ request, body, set }: any) => {
+    const owner = pushOwner(request);
+    let tokens: any[] = [];
+    if (body.token) {
+      const found: any = await PushToken.findOne({ _id: sha256Str(String(body.token)), owner }).lean();
+      if (!found) fail(404, 'NOT_FOUND', 'push token not found');
+      tokens = [found];
+    } else {
+      tokens = await PushToken.find({ owner }).lean();
+    }
+    if (!fcmEnabled) {
+      set.status = 503;
+      return { enabled: false, error: 'push disabled: service account not configured' };
+    }
+    const title = typeof body.title === 'string' ? body.title : 'Offidia';
+    const text = typeof body.body === 'string' ? body.body : 'Push test';
+    const results: Array<{ tokenSuffix: string; ok: boolean; error?: string }> = [];
+    for (const tok of tokens) {
+      const tokenStr = String(tok.token);
+      const res = await sendPush(tokenStr, { title, body: text, data: { test: '1' } });
+      results.push({ tokenSuffix: tokenStr.slice(-6), ok: res.ok, ...(res.ok ? {} : { error: res.error || 'send failed' }) });
+    }
+    return { enabled: true, results };
+  }, { body: t.Object({ title: t.Optional(t.String()), body: t.Optional(t.String()), token: t.Optional(t.String()) }) })
   .get('/api/chats/:docId', async ({ params }: any) => {
     const chats = await ChatModel.find({ docId: params.docId }).sort({ updatedAt: -1 }).lean();
     return { chats: chats.map((c: any) => c.data) };
@@ -689,9 +949,11 @@ const app = new Elysia()
 app.listen({ hostname: HOST, port: PORT }, () => {
   const port = (app.server as any)?.port ?? PORT;
   console.log(`OFFIDIA_READY ${port}`);
+  startPushScheduler();
 });
 
 const shutdown = async () => {
+  stopPushScheduler();
   try { app.stop(); } catch { /* already stopped */ }
   await mongoose.disconnect();
   process.exit(0);

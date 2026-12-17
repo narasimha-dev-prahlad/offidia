@@ -24,6 +24,7 @@ void window.offidiaMobile.start({
   onBack: () => appBack(),
   exitFlush: () => appExitFlush(),
   reminders: () => collectReminders().map((r) => ({ ...r, pageTitle: (typeof pageById === 'function' && pageById(r.pageId)?.title) || tt('Untitled') })),
+  appTriggers: () => collectAppTriggers().map((r) => ({ ...r, pageTitle: (pageById(r.pageId) || {}).title || '' })),
 })
 `)
   .replace(/\}\)\(\);\s*<\/script>\s*<\/body>/, '});\n</script>\n</body>')

@@ -25,13 +25,16 @@ async function fcmInit() {
         import(FCM_SDK + '/firebase-messaging.js'),
       ])
       const messaging = getMessaging(await fbApp(getApp))
-      const registration = await navigator.serviceWorker.register('/firebase-messaging-sw.js')
+      const registration = await navigator.serviceWorker.register('/sw.js')
       onMessage(messaging, (payload) => { // Push received while app is open
         const n = payload.notification || {}
         registration.showNotification(n.title || 'Offidia', { body: n.body || '', icon: logoFaviconUrl(), data: payload.data || {} }).catch(() => {})
       })
       const token = await getToken(messaging, { vapidKey: FCM_CONFIG.vapidKey, serviceWorkerRegistration: registration })
-      if (token) lsSet('offidia:fcm-token', token)
+      if (token) {
+        lsSet('offidia:fcm-token', token)
+        if (typeof mongoApi === 'function') { try { await mongoApi('/api/push/register', { method: 'PUT', json: { token, platform: 'web', utcOffsetMin: -new Date().getTimezoneOffset() } }) } catch {} }
+      }
       return token || null
     } catch { return null }
   })()

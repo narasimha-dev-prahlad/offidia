@@ -21,13 +21,26 @@ window.offidiaMobile = (() => {
       if (PushNotifications.createChannel) await PushNotifications.createChannel({ id: 'reminders', name: 'Reminders', description: 'Reminder notifications', importance: 5, sound: 'default', visibility: 1 })
       const perm = await PushNotifications.requestPermissions()
       if (perm && perm.receive !== 'granted') return
-      await PushNotifications.addListener('registration', ({ value }) => { try { localStorage.setItem('offidia:fcm-token', JSON.stringify(value)) } catch {} })
+      await PushNotifications.addListener('registration', ({ value }) => {
+        try { localStorage.setItem('offidia:fcm-token', JSON.stringify(value)) } catch {}
+        try { window.dispatchEvent(new CustomEvent('offidia:push-token', { detail: { token: value, platform: 'android' } })) } catch {}
+      })
       await PushNotifications.addListener('registrationError', () => {})
       await PushNotifications.addListener('pushNotificationActionPerformed', (action) => {
         const pageId = action?.notification?.data?.pageId
         if (pageId) { if (renderer?.openPage) renderer.openPage(pageId); else location.hash = '#p/' + encodeURIComponent(pageId) }
       })
       await PushNotifications.register()
+    } catch {}
+  }
+  const native = () => { try { return window.Capacitor?.Plugins?.OffidiaNative || null } catch { return null } }
+  async function syncTriggers() {
+    const n = native()
+    if (!n || !renderer?.appTriggers) return
+    try {
+      const rules = (renderer.appTriggers() || []).map((r) => ({ pkg: r.pkg, txt: r.txt || r.text || '', pageId: r.pageId, title: r.pageTitle || '', notBefore: r.notBefore || 0 }))
+      await n.setRules({ rules, enabled: rules.length > 0 }).catch(() => {})
+      if (rules.length) await n.startMonitor().catch(() => {})
     } catch {}
   }
   let localListening = false
@@ -69,7 +82,7 @@ window.offidiaMobile = (() => {
     async start(api) {
       renderer = api
       try { await api.boot({}) } catch { /* Boot failed */ }
-      await App.addListener('appStateChange', ({ isActive }) => { if (isActive) void rescheduleLocal() })
+      await App.addListener('appStateChange', ({ isActive }) => { if (isActive) { void rescheduleLocal(); void syncTriggers() } })
       await App.addListener('backButton', async ({ canGoBack }) => {
         let consumed = false
         try { consumed = await renderer?.onBack?.() } catch { consumed = true } // A throwing layer must not fall through to exit
@@ -79,7 +92,8 @@ window.offidiaMobile = (() => {
       })
       void setupPush()
       void rescheduleLocal()
-      setInterval(() => { if (!document.hidden) void rescheduleLocal() }, 60000)
+      void syncTriggers()
+      setInterval(() => { if (!document.hidden) { void rescheduleLocal(); void syncTriggers() } }, 60000)
     }
   }
 })()

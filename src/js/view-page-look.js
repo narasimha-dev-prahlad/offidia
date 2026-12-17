@@ -103,19 +103,11 @@ async function iconToAsset(file) {
   S.doc.assets[key] = data
   return 'asset:' + key
 }
-let favBase = null
 /** Browser tab icon: the current page's icon, else the document icon, else the app logo. Only changes the live screen; never written to the file. */
 function updateFavicon(p) {
   const link = document.querySelector('link[rel="icon"]')
   if (!link) return
-  if (favBase == null) favBase = link.getAttribute('href') || ''
-  let href = favBase
-  const icon = (p && p.icon) || str(S.doc.icon)
-  if (isPageIcon(icon)) href = pageIconUrl(icon, pageIconHex(icon, matchMedia('(prefers-color-scheme: dark)').matches)) || favBase // If not yet decompressed, retry once decompression finishes
-  else if (icon && ((p && p.icon) || icon !== DOC_ICON_DEFAULT)) {
-    href = isIconImg(icon) ? safeSrc(resolveSrc(icon)) || favBase
-      : emojiSrc(icon) || 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y=".9em" font-size="90">${escapeHtml(icon)}</text></svg>`)
-  }
+  const href = appIconUrl()
   if (link.getAttribute('href') !== href) link.setAttribute('href', href)
 }
 

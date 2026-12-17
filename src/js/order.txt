@@ -16,6 +16,7 @@ block-registry.js
 core-state.js
 people.js
 core-caret.js
+settings-panel.js
 view-shell.js
 view-sidebar.js
 view-page.js
@@ -54,6 +55,7 @@ shortcuts.js
 ai-providers.js
 ai-chat.js
 ai-agent.js
+meta-asr.js
 ai-chat-panel.js
 block-image.js
 block-image-tools.js

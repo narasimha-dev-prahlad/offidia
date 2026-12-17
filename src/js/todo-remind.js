@@ -3,28 +3,34 @@
 // Same shape as the date chip (mention-date.js) { date: 'YYYY-MM-DD[THH:MM]', rm: '0'|'1h'|… } —
 // so the existing reminder collection (collectReminders), banner, sidebar inbox, and browser notifications pick it up unchanged.
 // A checked to-do is done, so it is excluded from reminders (likewise for existing chip reminders).
-/** Validate: keep {date, rm} plus optional txt (≤200 chars) and speak:false. A bad date gives null; a bad reminder interval becomes the same day ('0'). Absent speak = follow the app setting (remind-speech.js). */
+/** Validate: keep {date, rm} plus optional txt (≤200 chars), speak:false and trigger {pkg, when:'open'} (app-open reminder, FR-20; date then optional = not-before gate). A bad date gives null unless a valid trigger is present; a bad interval becomes '0'; an invalid trigger is dropped silently. Absent speak = follow the app setting (remind-speech.js). */
 function cleanRemind(v) {
   if (!isObj(v)) return null
+  const pkg = isObj(v.trigger) ? str(v.trigger.pkg).trim() : ''
+  const trigger = pkg.length >= 1 && pkg.length <= 128 && /^[A-Za-z0-9_.-]+$/.test(pkg) && v.trigger.when === 'open' ? { pkg, when: 'open' } : null
   const date = validDateAttr(v.date)
-  if (!date) return null
+  if (!date && !trigger) return null
   const rm = str(v.rm)
-  const out = { date, rm: ['0', '5m', '10m', '15m', '30m', '1h', '2h', '1d', '2d', '1w'].includes(rm) ? rm : '0' } // Hour/day units are also allowed for dateless dates (based on 09:00 that day). Do not rely on mention-date constants (initialization order)
+  const out = {} // Hour/day units are also allowed for dateless dates (based on 09:00 that day). Do not rely on mention-date constants (initialization order)
+  if (date) out.date = date
+  out.rm = ['0', '5m', '10m', '15m', '30m', '1h', '2h', '1d', '2d', '1w'].includes(rm) ? rm : '0'
   const txt = str(v.txt).trim().slice(0, 200); if (txt) out.txt = txt
   if (v.speak === false) out.speak = false
+  if (trigger) out.trigger = trigger
   return out
 }
 /** Reminder picker popover: a typed or dictated sentence ("tomorrow 9am call John", also Bengali/Gujarati) or a plain date · includes time · interval · label · speak. apply({date, rm, txt?, speak?}|null) */
 function openRemindPop(anchor, cur, apply) {
   cur = cleanRemind(cur)
-  let dayText = cur ? fmtDate(cur.date.slice(0, 10)) : ''
-  let hasTime = !!(cur && cur.date.includes('T'))
+  let dayText = cur && cur.date ? fmtDate(cur.date.slice(0, 10)) : ''
+  let hasTime = !!(cur && cur.date && cur.date.includes('T'))
   let timeText = hasTime ? cur.date.slice(11) : '09:00'
   let rm = cur ? cur.rm : '0', rmTouched = false, timeTouched = false
   let label = (cur && cur.txt) || ''
+  let trigPkg = (cur && cur.trigger && cur.trigger.pkg) || ''
   let speak = !cur || cur.speak !== false
   let sttLang = lsGet(RM_STT_LANG_KEY, 'bn-IN') || 'bn-IN'
-  let previewEl = null, labelInp = null, rec = null
+  let previewEl = null, labelInp = null, trigInp = null, rec = null
   const stopRec = () => { if (rec) { const r = rec; rec = null; try { r.stop() } catch { /* already stopped */ } } }
   const withTime = (d) => { const m = /^(\d{1,2}):(\d{2})$/.exec(timeText.trim()); return d.slice(0, 10) + 'T' + (m ? pad2(m[1]) + ':' + m[2] : '09:00') }
   const resolveDate = (p) => (hasTime && timeTouched) || !p.date.includes('T') ? (hasTime ? withTime(p.date) : p.date) : p.date // Sentence time wins unless the time field was edited
@@ -38,11 +44,18 @@ function openRemindPop(anchor, cur, apply) {
   }
   const save = () => {
     const p = parseRemindText(dayText)
-    if (!p) { toast(tt('Could not read that date')); return }
+    const tp = ((trigInp && trigInp.value) || '').trim()
+    const trig = tp && tp.length <= 128 && /^[A-Za-z0-9_.-]+$/.test(tp) ? { pkg: tp, when: 'open' } : null
+    const txt = ((labelInp && labelInp.value) || label || '').trim() || (p && p.txt) || ''
+    if (!p) {
+      if (!trig) { toast(tt('Could not read that date')); return }
+      const v0 = cleanRemind({ trigger: trig, txt: txt || undefined, speak: speak ? undefined : false })
+      if (!v0) { toast(tt('Could not read that date')); return }
+      stopRec(); closePop(); apply(v0); return
+    }
     const date = resolveDate(p)
     if (p.rm && !rmTouched) rm = p.rm
-    const txt = ((labelInp && labelInp.value) || label || '').trim() || p.txt || ''
-    const v = cleanRemind({ date, rm, txt: txt || undefined, speak: speak ? undefined : false })
+    const v = cleanRemind({ date, rm, txt: txt || undefined, speak: speak ? undefined : false, ...(trig ? { trigger: trig } : {}) })
     if (!v) { toast(tt('Could not read that date')); return }
     stopRec(); closePop(); apply(v)
   }
@@ -51,6 +64,17 @@ function openRemindPop(anchor, cur, apply) {
     dateInp.addEventListener('input', () => { dayText = dateInp.value; preview() })
     labelInp = h('input', { class: 'remind-date remind-label', value: label, placeholder: tt('What to remind about (optional)'), 'aria-label': tt('Reminder text') })
     labelInp.addEventListener('input', () => { label = labelInp.value; preview() })
+    trigInp = h('input', { class: 'remind-date', value: trigPkg, placeholder: 'com.zomato.android', spellcheck: 'false', 'aria-label': tt('On app open (package)'), dataset: { triggerPkg: '' } })
+    let trigSel = null
+    try {
+      const np = window.Capacitor?.Plugins?.OffidiaNative
+      if (np && typeof np.listApps === 'function') {
+        trigSel = h('select', { class: 'remind-date', 'aria-label': tt('On app open (package)') })
+        trigSel.append(h('option', { value: '' }, tt('On app open (package)')))
+        np.listApps().then((r) => { for (const a of (r && r.apps) || []) trigSel.append(h('option', { value: a.pkg }, a.label ? `${a.label} (${a.pkg})` : a.pkg)) }).catch(() => {})
+        trigSel.addEventListener('change', () => { if (trigSel.value && trigInp) trigInp.value = trigSel.value })
+      }
+    } catch { /* native app list unavailable */ }
     previewEl = h('div', { class: 'remind-preview' })
     const ck = h('input', { type: 'checkbox' })
     ck.checked = hasTime
@@ -84,6 +108,8 @@ function openRemindPop(anchor, cur, apply) {
       micRow,
       previewEl,
       labelInp,
+      trigInp,
+      trigSel,
       h('label', { class: 'row' }, ck, ' ' + tt('Include time'), hasTime ? ti : null),
       h('label', { class: 'row' }, h('span', { class: 'lb' }, ico(tt('🔔 Reminder'))),
         popSel(hasTime ? REMIND_TIME : REMIND_DAY, rm, (v) => { rm = v; rmTouched = true; preview() })),
@@ -98,20 +124,22 @@ function openRemindPop(anchor, cur, apply) {
 function pageRemindItem(p, edit, anchor) {
   const rm = cleanRemind(p.remind)
   if (!rm && !edit) return null
-  const label = rm ? tt('Reminder: {when}', { when: dateLabel(rm.date) }) : tt('Add note reminder')
-  const due = rm && remindAt(rm.date, rm.rm) <= new Date()
-  if (!edit) return { label, icon: 'bell', hint: remindText(rm.date, rm.rm), off: true, danger: due }
-  return { label, icon: 'bell', hint: rm ? remindText(rm.date, rm.rm) : '', danger: due, action: () => openRemindPop(anchor, rm, (v) => { commit(() => { const q = pageById(p.id); if (!q) return; if (v) q.remind = v; else delete q.remind }); checkReminders() }) }
+  const label = rm ? tt('Reminder: {when}', { when: rm.date ? dateLabel(rm.date) : rm.trigger.pkg }) : tt('Add note reminder')
+  const due = !!(rm && rm.date && remindAt(rm.date, rm.rm) <= new Date())
+  const hint = rm ? (rm.date ? remindText(rm.date, rm.rm) : rm.trigger.pkg) : ''
+  if (!edit) return { label, icon: 'bell', hint, off: true, danger: due }
+  return { label, icon: 'bell', hint, danger: due, action: () => openRemindPop(anchor, rm, (v) => { commit(() => { const q = pageById(p.id); if (!q) return; if (v) q.remind = v; else delete q.remind }); checkReminders() }) }
 }
 /** Reminder badge on a to-do block. Hidden when checked (done). */
 function todoRemindBadge(b, edit) {
   const rm = cleanRemind(b.remind)
   if (!rm || b.checked) return null
-  const due = remindAt(rm.date, rm.rm) <= new Date()
+  const due = !!(rm.date && remindAt(rm.date, rm.rm) <= new Date())
   const pid = curPage() && curPage().id, bid = b.id
+  const when = rm.date ? remindText(rm.date, rm.rm) : rm.trigger.pkg
   return h('button', { class: 'todo-remind-badge' + (due ? ' due' : ''), type: 'button', tabindex: '-1',
-    title: fmtDate(rm.date) + (rm.txt ? ' · ' + rm.txt : '') + ' · ' + tt('Reminder: {when}', { when: remindText(rm.date, rm.rm) }),
-    onclick: edit ? (e) => { e.stopPropagation(); openRemindPop(e.currentTarget, rm, (v) => commit(() => { const q = pageById(pid), blk = q && blockById(bid, q); if (!blk) return; if (v) blk.remind = v; else delete blk.remind })) } : null }, '🔔 ' + dateLabel(rm.date))
+    title: (rm.date ? fmtDate(rm.date) : rm.trigger.pkg) + (rm.txt ? ' · ' + rm.txt : '') + ' · ' + tt('Reminder: {when}', { when }),
+    onclick: edit ? (e) => { e.stopPropagation(); openRemindPop(e.currentTarget, rm, (v) => commit(() => { const q = pageById(pid), blk = q && blockById(bid, q); if (!blk) return; if (v) blk.remind = v; else delete blk.remind })) } : null }, '🔔 ' + (rm.date ? dateLabel(rm.date) : rm.trigger.pkg))
 }
 /** New to-do page: a normal page containing only checkbox to-do blocks, not database rows. */
 function createTodoPage() {

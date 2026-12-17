@@ -238,3 +238,15 @@ else {
   fs.writeFileSync(opt.out, out)
   console.log(`Built: ${rel(opt.out)} (${html === built.html ? summary : `version ${version}, css ${built.css.length}, js ${built.js.length}, ${out.length} bytes, document preserved`})`)
 }
+
+// PWA assets next to the output (manifest/SW/icons); fail loud when pwa/ is absent.
+{
+  const pwaDir = path.join(root, 'pwa')
+  if (!fs.existsSync(pwaDir)) die('pwa/ assets missing (manifest.webmanifest, sw.js, icon-*.png).')
+  const outDir = path.dirname(opt.out)
+  fs.mkdirSync(outDir, { recursive: true })
+  for (const f of ['manifest.webmanifest', 'sw.js', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png']) {
+    const s = path.join(pwaDir, f)
+    if (fs.existsSync(s)) fs.copyFileSync(s, path.join(outDir, f))
+  }
+}

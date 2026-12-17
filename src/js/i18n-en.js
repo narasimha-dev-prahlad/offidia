@@ -92,6 +92,30 @@ I18N.en = {
   'Save': 'Save',
   'Renamed {n} members': { one: 'Renamed {n} member', other: 'Renamed {n} members' },
 
+  // settings-panel.js
+  'Voice transcription key': 'Voice transcription key',
+  'Meta ASR key (this device only)': 'Meta ASR key (this device only)',
+  'Install app': 'Install app',
+  'Background monitoring': 'Background monitoring',
+  'Usage access': 'Usage access',
+  'Battery': 'Battery',
+  'Exact alarms': 'Exact alarms',
+  'Send test notification unavailable': 'Send test notification unavailable',
+  'Test notification sent': 'Test notification sent',
+  'Test notification failed': 'Test notification failed',
+  'Send test notification': 'Send test notification',
+  'Monitor': 'Monitor',
+  'Installed': 'Installed',
+  'Install not available in this browser': 'Install not available in this browser',
+  'Appearance': 'Appearance',
+  'Features': 'Features',
+  'Double-click to edit': 'Double-click to edit',
+  'Voice': 'Voice',
+  'Stored only on this device.': 'Stored only on this device.',
+  'App': 'App',
+  'Settings': 'Settings',
+  'Close': 'Close',
+
   // view-shell.js
   "Type '/' for commands": "Type '/' for commands",
   'Heading 1': 'Heading 1',
@@ -752,7 +776,6 @@ I18N.en = {
   'Backspace right after, or Ctrl+Z': 'Backspace right after, or Ctrl+Z',
   'Use the sidebar to search and the top bar to enter edit mode. Modifier shortcuts below use an external keyboard. Type / commands and @ mentions with the on-screen keyboard.': 'Use the sidebar to search and the top bar to enter edit mode. Modifier shortcuts below use an external keyboard. Type / commands and @ mentions with the on-screen keyboard.',
   'If the Windows IME takes Ctrl+Shift+0, or Edge takes Ctrl+Shift+L · Ctrl+Shift+S, use the alternative keys listed alongside them (Ctrl+Alt+0 · Ctrl+Alt+L · Ctrl+Shift+X).': 'If the Windows IME takes Ctrl+Shift+0, or Edge takes Ctrl+Shift+L · Ctrl+Shift+S, use the alternative keys listed alongside them (Ctrl+Alt+0 · Ctrl+Alt+L · Ctrl+Shift+X).',
-  'Close': 'Close',
   'AI provider': 'AI provider',
 
   // ai-providers.js
@@ -904,6 +927,7 @@ I18N.en = {
   'Recent chats': 'Recent chats',
   'Message to AI': 'Message to AI',
   'Provider · model': 'Provider · model',
+  'Dictate': 'Dictate',
   'Drag to resize': 'Drag to resize',
   'AI chat': 'AI chat',
   'New AI chat': 'New AI chat',
@@ -962,6 +986,9 @@ I18N.en = {
   'Stop response': 'Stop response',
   'Send (Enter)': 'Send (Enter)',
   'Deny and say what to do instead…': 'Deny and say what to do instead…',
+  'Stop dictation': 'Stop dictation',
+  'Voice key not set. Add it in Settings.': 'Voice key not set. Add it in Settings.',
+  'Could not start the microphone': 'Could not start the microphone',
   'Edit permission': 'Edit permission',
   'Add the response to the note as blocks (can be undone)': 'Add the response to the note as blocks (can be undone)',
   'Set up an AI provider key first': 'Set up an AI provider key first',
@@ -976,7 +1003,6 @@ I18N.en = {
   'Delete this chat': 'Delete this chat',
   'Chat deleted': 'Chat deleted',
   'Your model': 'Your model',
-  'Settings': 'Settings',
   'Model & key settings…': 'Model & key settings…',
   'Search notes to add to context': 'Search notes to add to context',
   'Current note': 'Current note',
@@ -1979,7 +2005,6 @@ I18N.en = {
   '(+{n} more)': '(+{n} more)',
   'Microphone access denied': 'Microphone access denied',
   'No speech heard — try again': 'No speech heard — try again',
-  'Could not start the microphone': 'Could not start the microphone',
   'Reminder': 'Reminder',
 
   // mention-date.js
@@ -2016,6 +2041,7 @@ I18N.en = {
 
   // todo-remind.js
   'Could not read that date': 'Could not read that date',
+  'On app open (package)': 'On app open (package)',
   'Bengali': 'Bengali',
   'Gujarati': 'Gujarati',
   'Always speak reminders': 'Always speak reminders',
@@ -2392,8 +2418,8 @@ I18N.en = {
   '{n} pages': { one: '{n} page', other: '{n} pages' },
   'Delete…': 'Delete…',
   'Could not rename the notebook': 'Could not rename the notebook',
-  'Downloaded, but {n} files could not be included': null,
-  'Could not download the notebook': null,
+  'Downloaded, but {n} files could not be included': 'Downloaded, but {n} files could not be included',
+  'Could not download the notebook': 'Could not download the notebook',
   'Delete notebook': 'Delete notebook',
   'Delete notebook “{name}”? All notes in this notebook will be deleted.': 'Delete notebook “{name}”? All notes in this notebook will be deleted.',
   'Could not save, so the notebook was not deleted': 'Could not save, so the notebook was not deleted',

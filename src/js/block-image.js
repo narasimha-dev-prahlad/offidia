@@ -1,6 +1,6 @@
 // ---- Images ------------------------------------------------------------------
 function pickImages(cb) {
-  const inp = h('input', { type: 'file', accept: 'image/*', multiple: true })
+  const inp = h('input', { type: 'file', accept: 'image/*', multiple: true, ...(matchMedia('(hover: none)').matches ? { capture: 'environment' } : {}) })
   inp.addEventListener('change', () => cb(Array.from(inp.files || [])))
   inp.click()
 }

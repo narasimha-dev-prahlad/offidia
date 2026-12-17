@@ -51,6 +51,7 @@ function aiChatOpen() {
 }
 function aiChatClose() {
   if (!AC.open) return
+  if (AC.dict) AC.dict.stop() // Dictation: endStream now; final/error callback only cleans state (panel gone)
   AC.open = false
   aiChatSync()
   closePop(); closeMenu()
@@ -98,6 +99,7 @@ function aiBuildPanel() {
   P.input = h('textarea', { class: 'ai-input', rows: '1', spellcheck: 'false', 'aria-label': tt('Message to AI'), placeholder: AI_PLACEHOLDER })
   P.model = h('button', { type: 'button', class: 'ai-model-btn', title: tt('Provider · model'), onclick: (e) => aiModelMenu(e.currentTarget) })
   P.perm = h('button', { type: 'button', class: 'ai-perm-btn', onclick: (e) => aiPermMenu(e.currentTarget) })
+  P.mic = h('button', { type: 'button', class: 'ai-ib ai-mic', 'aria-label': tt('Dictate'), 'aria-pressed': 'false', onclick: aiDictToggle }, svgIcon('mic'))
   P.send = h('button', { type: 'button', class: 'ai-send', onclick: () => (AC.busy && !aiFeedbackReady() ? aiStop() : aiSend(P.input.value)) })
   const rz = h('div', { class: 'ai-rz', title: tt('Drag to resize'), onpointerdown: aiResizeStart })
   AC.el = h('section', { class: 'ai-panel', role: 'dialog', 'aria-label': tt('AI chat') }, rz,
@@ -105,7 +107,7 @@ function aiBuildPanel() {
       btn(svgIcon('square-pen'), tt('New chat'), () => aiStartChat()), P.dock, btn(svgIcon('x'), tt('Close (Esc)'), aiChatClose)),
     P.list,
     h('div', { class: 'ai-compose', onmousedown: (e) => { if (e.target === e.currentTarget) { e.preventDefault(); P.input.focus() } } },
-      P.chips, P.input, h('div', { class: 'ai-cbar' }, P.model, P.perm, h('span', { class: 'ai-grow' }), P.send)))
+      P.chips, P.input, h('div', { class: 'ai-cbar' }, P.model, P.perm, h('span', { class: 'ai-grow' }), P.mic, P.send)))
   P.input.addEventListener('input', (e) => {
     aiAutosize()
     aiPaintSend()
@@ -334,6 +336,39 @@ function aiPaintSend() {
   P.send.classList.toggle('stop', stop)
   P.send.disabled = !AC.busy && !P.input.value.trim()
   P.input.placeholder = AC.busy && AC.busy.wait ? tt('Deny and say what to do instead…') : AI_PLACEHOLDER
+}
+/** Dictation (meta-asr.js): anchored at caret; partials replace interim text, final commits, never auto-sends */
+function aiPaintMic(on) {
+  const b = AC.p.mic
+  if (!b) return
+  b.setAttribute('aria-pressed', String(!!on))
+  b.setAttribute('aria-label', on ? tt('Stop dictation') : tt('Dictate'))
+  b.title = on ? tt('Stop dictation') : tt('Dictate')
+  b.classList.toggle('on', !!on)
+  b.style.color = on ? 'var(--accent)' : ''
+}
+function aiDictEnd() { AC.dict = null; aiPaintMic(false) }
+function aiDictToggle() {
+  if (AC.dict) { AC.dict.stop(); return } // endStream sent; final/error restores button + commits text
+  if (isMetaAsrKeyless()) { toast(tt('Voice key not set. Add it in Settings.')); return }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast(tt('Could not start the microphone')); return }
+  const P = AC.p, inp = P.input
+  const s0 = inp.selectionStart == null ? inp.value.length : inp.selectionStart
+  const s1 = inp.selectionEnd == null ? inp.value.length : inp.selectionEnd
+  const dict = { prefix: inp.value.slice(0, s0), suffix: inp.value.slice(s1) }
+  const paint = (t) => {
+    inp.value = dict.prefix + t + dict.suffix
+    const pos = dict.prefix.length + t.length
+    try { inp.setSelectionRange(pos, pos) } catch { /* detached/not focusable */ }
+    aiAutosize(); aiPaintSend()
+  }
+  dict.stop = metaAsrStart({
+    onPartial: (t) => { if (AC.open) paint(t) },
+    onFinal: (t) => { const was = AC.dict === dict; aiDictEnd(); if (was && AC.open) { paint(t || ''); inp.focus() } },
+    onError: (m) => { const was = AC.dict === dict; aiDictEnd(); if (was && m) toast(m) },
+  })
+  AC.dict = dict
+  aiPaintMic(true)
 }
 const aiPerm = () => (AC.chat && AI_PERMS.includes(AC.chat.perm) ? AC.chat.perm : AC.perm)
 function aiPaintPerm() {

@@ -1,0 +1,175 @@
+package tc.wo.limdh.offidia;
+
+import android.app.AlarmManager;
+import android.app.AppOpsManager;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Process;
+import android.provider.Settings;
+import androidx.core.content.ContextCompat;
+import com.getcapacitor.JSArray;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import org.json.JSONArray;
+
+@CapacitorPlugin(name = "OffidiaNative")
+public class OffidiaNative extends Plugin {
+    static final String PREFS = "offidia_native_rules";
+
+    static boolean usageGranted(Context ctx) {
+        try {
+            AppOpsManager ops = (AppOpsManager) ctx.getSystemService(Context.APP_OPS_SERVICE);
+            if (ops == null) return false;
+            String op = Build.VERSION.SDK_INT >= 29 ? AppOpsManager.OPSTR_GET_USAGE_STATS : "android:get_usage_stats";
+            return ops.checkOpNoThrow(op, Process.myUid(), ctx.getPackageName()) == AppOpsManager.MODE_ALLOWED;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private SharedPreferences prefs() {
+        return getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    private static String shortMsg(Exception e) {
+        String m = e.getMessage();
+        if (m == null || m.isEmpty()) m = e.getClass().getSimpleName();
+        return m.length() > 120 ? m.substring(0, 120) : m;
+    }
+
+    @PluginMethod
+    public void setRules(PluginCall call) {
+        try {
+            JSONArray rules = call.getArray("rules");
+            boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", false));
+            prefs().edit()
+                .putString("rules_json", rules == null ? "[]" : rules.toString())
+                .putBoolean("enabled", enabled)
+                .apply();
+            call.resolve();
+        } catch (Exception e) {
+            call.reject(shortMsg(e));
+        }
+    }
+
+    @PluginMethod
+    public void getRules(PluginCall call) {
+        JSObject out = new JSObject();
+        JSONArray rules;
+        try {
+            rules = new JSONArray(prefs().getString("rules_json", "[]"));
+        } catch (Exception e) {
+            rules = new JSONArray();
+        }
+        out.put("rules", rules);
+        out.put("enabled", prefs().getBoolean("enabled", false));
+        call.resolve(out);
+    }
+
+    @PluginMethod
+    public void startMonitor(PluginCall call) {
+        try {
+            ContextCompat.startForegroundService(getContext(), new Intent(getContext(), UsagePollService.class));
+            call.resolve();
+        } catch (Exception e) {
+            call.reject(shortMsg(e));
+        }
+    }
+
+    @PluginMethod
+    public void stopMonitor(PluginCall call) {
+        try {
+            getContext().stopService(new Intent(getContext(), UsagePollService.class));
+        } catch (Exception e) {
+            call.reject(shortMsg(e));
+            return;
+        }
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void status(PluginCall call) {
+        Context ctx = getContext();
+        JSObject out = new JSObject();
+        out.put("usageAccess", usageGranted(ctx));
+        boolean exact = true;
+        try {
+            if (Build.VERSION.SDK_INT >= 31) {
+                AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
+                exact = am != null && am.canScheduleExactAlarms();
+            }
+        } catch (Exception e) {
+            exact = false;
+        }
+        out.put("exactAlarm", exact);
+        out.put("serviceRunning", UsagePollService.running);
+        call.resolve(out);
+    }
+
+    @PluginMethod
+    public void listApps(PluginCall call) {
+        try {
+            PackageManager pm = getContext().getPackageManager();
+            Intent intent = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+            List<ResolveInfo> found = pm.queryIntentActivities(intent, 0);
+            List<JSObject> apps = new ArrayList<>();
+            for (ResolveInfo ri : found) {
+                if (ri.activityInfo == null) continue;
+                String pkgName = ri.activityInfo.packageName;
+                JSObject o = new JSObject();
+                o.put("pkg", pkgName);
+                CharSequence label = ri.loadLabel(pm);
+                o.put("label", label == null ? pkgName : label.toString());
+                apps.add(o);
+            }
+            Collections.sort(apps, (a, b) -> String.valueOf(a.optString("label")).compareToIgnoreCase(String.valueOf(b.optString("label"))));
+            JSArray out = new JSArray();
+            for (int i = 0; i < apps.size() && i < 300; i++) out.put(apps.get(i));
+            JSObject res = new JSObject();
+            res.put("apps", out);
+            call.resolve(res);
+        } catch (Exception e) {
+            call.reject(shortMsg(e));
+        }
+    }
+
+    private void openIntent(PluginCall call, Intent intent) {
+        try {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(intent);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject(shortMsg(e));
+        }
+    }
+
+    @PluginMethod
+    public void openUsageAccessSettings(PluginCall call) {
+        openIntent(call, new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS));
+    }
+
+    @PluginMethod
+    public void openBatterySettings(PluginCall call) {
+        Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+        intent.setData(Uri.parse("package:" + getContext().getPackageName()));
+        openIntent(call, intent);
+    }
+
+    @PluginMethod
+    public void openAppSettings(PluginCall call) {
+        Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+        intent.setData(Uri.parse("package:" + getContext().getPackageName()));
+        openIntent(call, intent);
+    }
+}

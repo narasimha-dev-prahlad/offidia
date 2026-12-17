@@ -27,6 +27,7 @@ function cleanDateChip(src) {
   if (rm) el.setAttribute('data-remind', rm)
   const txt = str(src.getAttribute('data-txt')).trim().slice(0, 200); if (txt) el.setAttribute('data-txt', txt)
   if (src.getAttribute('data-speak') === '0') el.setAttribute('data-speak', '0')
+  const tpkg = str(src.getAttribute('data-trigger')).trim(); if (tpkg.length >= 1 && tpkg.length <= 128 && /^[A-Za-z0-9_.-]+$/.test(tpkg)) el.setAttribute('data-trigger', tpkg)
   el.textContent = fmtDate(iso)
   return el
 }
@@ -56,7 +57,8 @@ function decorateDates(root, edit = S.mode === 'edit') {
     t.classList.toggle('remind', !!rm)
     t.classList.toggle('due', !!rm && remindAt(iso, rm) <= now)
     const txt = t.getAttribute('data-txt')
-    const title = fmtDate(iso) + (txt ? ' · ' + txt : '') + (rm ? ' · ' + tt('Reminder: {when}', { when: remindText(iso, rm) }) : '')
+    const tpkg = str(t.getAttribute('data-trigger')).trim()
+    const title = fmtDate(iso) + (txt ? ' · ' + txt : '') + (rm ? ' · ' + tt('Reminder: {when}', { when: remindText(iso, rm) }) : '') + (tpkg.length >= 1 && tpkg.length <= 128 && /^[A-Za-z0-9_.-]+$/.test(tpkg) ? ' · ' + tpkg : '')
     if (t.title !== title) t.title = title
     if (edit && t.contentEditable !== 'false') t.contentEditable = 'false'
   }
@@ -272,11 +274,11 @@ function collectReminders() {
   const tplEd = tplEditIds(), arch = archivedIds()
   for (const p of S.doc.pages) if (!p.tpl && !tplEd.has(p.id) && !arch.has(p.id)) { // Archived pages stay quiet until unarchived
     const pr = typeof cleanRemind === 'function' ? cleanRemind(p.remind) : null // Page reminder: whole note·todo page
-    if (pr) out.push({ key: `page:${p.id}|${pr.date}|${pr.rm}`, pageId: p.id, blockId: null, iso: pr.date, rm: pr.rm, at: remindAt(pr.date, pr.rm).getTime(), txt: pr.txt || '', speak: pr.speak !== false, text: '' })
+    if (pr && !pr.trigger) out.push({ key: `page:${p.id}|${pr.date}|${pr.rm}`, pageId: p.id, blockId: null, iso: pr.date, rm: pr.rm, at: remindAt(pr.date, pr.rm).getTime(), txt: pr.txt || '', speak: pr.speak !== false, text: '' }) // Trigger reminders belong to the native app-open path (FR-20)
     for (const b of p.blocks || []) {
       if (b.type === 'todo' && b.checked) continue // Finished todos disable both chip and structured reminders
       const tr = typeof cleanRemind === 'function' ? cleanRemind(b.remind) : null // Any block type (checked todos already skipped above)
-      if (tr) { const bt = htmlToText(b.html || '').replace(/\s+/g, ' ').trim(); dup.add(`${tr.date}|${tr.rm}|${bt}`); const dt2 = tr.txt || bt; out.push({ key: `${b.id}|${tr.date}|${tr.rm}|todo`, pageId: p.id, blockId: b.id, iso: tr.date, rm: tr.rm, at: remindAt(tr.date, tr.rm).getTime(), txt: tr.txt || '', speak: tr.speak !== false, text: dt2.length > 60 ? dt2.slice(0, 60) + '…' : dt2 }) }
+      if (tr && !tr.trigger) { const bt = htmlToText(b.html || '').replace(/\s+/g, ' ').trim(); dup.add(`${tr.date}|${tr.rm}|${bt}`); const dt2 = tr.txt || bt; out.push({ key: `${b.id}|${tr.date}|${tr.rm}|todo`, pageId: p.id, blockId: b.id, iso: tr.date, rm: tr.rm, at: remindAt(tr.date, tr.rm).getTime(), txt: tr.txt || '', speak: tr.speak !== false, text: dt2.length > 60 ? dt2.slice(0, 60) + '…' : dt2 }) }
       for (const html of blockHtmls(b)) { // Text · caption · table cell
     if (typeof html !== 'string' || !html.includes('data-remind')) continue
     const d = INERT.createElement('div')
@@ -284,6 +286,8 @@ function collectReminders() {
     for (const t of d.querySelectorAll('time[data-date][data-remind]')) {
       const iso = validDateAttr(t.getAttribute('data-date')), rm = iso && validRemind(t.getAttribute('data-remind'), iso)
       if (!rm) continue
+      const tpkg = str(t.getAttribute('data-trigger')).trim()
+      if (tpkg.length >= 1 && tpkg.length <= 128 && /^[A-Za-z0-9_.-]+$/.test(tpkg)) continue // Native app-open path owns trigger chips (FR-20)
       const text = (d.textContent || '').replace(/\s+/g, ' ').trim()
       if (dup.has(`${iso}|${rm}|${text}`)) continue
       dup.add(`${iso}|${rm}|${text}`)
@@ -294,6 +298,35 @@ function collectReminders() {
   }
   }
   return out.sort((a, b) => a.at - b.at)
+}
+/** App-open trigger reminders (FR-20): same sources/exclusions as collectReminders, for the native poller (viewer.js → OffidiaNative.setRules). [{key, pageId, blockId, pkg, txt, speak, text, notBefore}] sorted by key. */
+function collectAppTriggers() {
+  const out = []
+  const tplEd = tplEditIds(), arch = archivedIds()
+  const clip60 = (s) => { const t = str(s).replace(/\s+/g, ' ').trim(); return t.length > 60 ? t.slice(0, 60) + '…' : t }
+  for (const p of S.doc.pages) if (!p.tpl && !tplEd.has(p.id) && !arch.has(p.id)) {
+    const pr = typeof cleanRemind === 'function' ? cleanRemind(p.remind) : null
+    if (pr && pr.trigger) out.push({ key: `page:${p.id}|trig:${pr.trigger.pkg}`, pageId: p.id, blockId: null, pkg: pr.trigger.pkg, txt: pr.txt || '', speak: pr.speak !== false, text: pr.txt || '', notBefore: pr.date ? remindAt(pr.date, pr.rm).getTime() : 0 })
+    for (const b of p.blocks || []) {
+      if (b.type === 'todo' && b.checked) continue
+      const tr = typeof cleanRemind === 'function' ? cleanRemind(b.remind) : null
+      if (tr && tr.trigger) { const bt = htmlToText(b.html || ''); const dt2 = tr.txt || bt; out.push({ key: `block:${b.id}|trig:${tr.trigger.pkg}`, pageId: p.id, blockId: b.id, pkg: tr.trigger.pkg, txt: tr.txt || '', speak: tr.speak !== false, text: clip60(dt2), notBefore: tr.date ? remindAt(tr.date, tr.rm).getTime() : 0 }) }
+      for (const html of blockHtmls(b)) {
+        if (typeof html !== 'string' || !html.includes('data-trigger')) continue
+        const d = INERT.createElement('div')
+        d.innerHTML = html
+        for (const t of d.querySelectorAll('time[data-date][data-trigger]')) {
+          const iso = validDateAttr(t.getAttribute('data-date'))
+          const tpkg = str(t.getAttribute('data-trigger')).trim()
+          if (!iso || tpkg.length < 1 || tpkg.length > 128 || !/^[A-Za-z0-9_.-]+$/.test(tpkg)) continue
+          const rm = validRemind(t.getAttribute('data-remind'), iso) || '0'
+          const ctxt = (t.getAttribute('data-txt') || '').trim()
+          out.push({ key: `chip:${p.id}|${iso}|trig:${tpkg}`, pageId: p.id, blockId: b.id, pkg: tpkg, txt: ctxt, speak: t.getAttribute('data-speak') !== '0', text: clip60(ctxt || (d.textContent || '')), notBefore: remindAt(iso, rm).getTime() })
+        }
+      }
+    }
+  }
+  return out.sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0)
 }
 /** Recompute due reminders and reflect on screen (banner · sidebar · chip color). Exclude seen reminders and those over 30 days past. */
 function checkReminders() {

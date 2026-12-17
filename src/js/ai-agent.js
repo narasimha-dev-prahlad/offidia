@@ -431,13 +431,14 @@ const AI_TOOLS = [
   },
   {
     name: 'set_reminder', label: tt('Set reminder'), icon: 'bell', write: true,
-    description: 'Set or clear a reminder. Without block_id it sets the whole-note reminder of page_id (a note or a to-do note). With block_id it sets that block\'s reminder (any block). Convert the user\'s words in any language ("tomorrow 9am", Bengali/Gujarati sentences) into the ISO date yourself, and put what to remind about in "txt". date format YYYY-MM-DD or YYYY-MM-DDTHH:MM; rm is how long before: 0, 5m, 10m, 15m, 30m, 1h, 2h, 1d, 2d (default 0 = at the date/time). Give date: null to clear. A checked to-do never reminds.',
+    description: 'Set or clear a reminder. Without block_id it sets the whole-note reminder of page_id (a note or a to-do note). With block_id it sets that block\'s reminder (any block). Convert the user\'s words in any language ("tomorrow 9am", Bengali/Gujarati sentences) into the ISO date yourself, and put what to remind about in "txt". date format YYYY-MM-DD or YYYY-MM-DDTHH:MM; rm is how long before: 0, 5m, 10m, 15m, 30m, 1h, 2h, 1d, 2d (default 0 = at the date/time). Give date: null to clear (or null + trigger_pkg for a trigger-only app-open reminder). Optional trigger_pkg = Android package (e.g. com.zomato.android): the reminder fires when that app is opened instead of at the date (date then is only a not-before gate); never invent a package the user did not name — ask them to pick one. A checked to-do never reminds.',
     parameters: { type: 'object', required: ['page_id'], properties: {
       page_id: { type: 'string' },
       block_id: { type: 'string', description: 'Any block on that note. Omit for a whole-note reminder.' },
       date: { type: ['string', 'null'], description: 'YYYY-MM-DD or YYYY-MM-DDTHH:MM, or null to clear the reminder.' },
       rm: { type: 'string', description: 'Offset key: 0, 5m, 10m, 15m, 30m, 1h, 2h, 1d or 2d. Default 0.' },
       txt: { type: 'string', description: 'What the reminder says when due, e.g. "Call John".' },
+      trigger_pkg: { type: 'string', description: 'Android package for an app-open reminder, e.g. com.zomato.android. Omit for a timed reminder. Never invent one the user did not name.' },
       speak: { type: 'boolean', description: 'Speak aloud when due. Omit for the app setting; false = never speak.' } } },
     prep(a) {
       const p = aiEditablePage(a.page_id)
@@ -446,10 +447,13 @@ const AI_TOOLS = [
       if (bid && !b) throw aiErr(`No block ${bid} on note "${titleOf(p)}". Read the note again to get current block ids.`)
       if (a.date === undefined) throw aiErr('date is required: YYYY-MM-DD[THH:MM], or null to clear.')
       if (a.rm != null && !['0', '5m', '10m', '15m', '30m', '1h', '2h', '1d', '2d'].includes(str(a.rm))) throw aiErr('rm must be one of 0, 5m, 10m, 15m, 30m, 1h, 2h, 1d, 2d.')
-      const v = a.date === null ? null : cleanRemind({ date: a.date, rm: a.rm || '0', txt: a.txt, speak: a.speak === false ? false : undefined })
-      if (a.date !== null && !v) throw aiErr('date must be YYYY-MM-DD or YYYY-MM-DDTHH:MM.')
+      const tPkg = a.trigger_pkg == null ? '' : str(a.trigger_pkg).trim()
+      if (a.trigger_pkg != null && a.trigger_pkg !== '' && !(tPkg.length >= 1 && tPkg.length <= 128 && /^[A-Za-z0-9_.-]+$/.test(tPkg))) throw aiErr('trigger_pkg must be an Android package name like com.example.app (letters, digits, _ . -, 1-128 chars).')
+      const trig = tPkg ? { pkg: tPkg, when: 'open' } : undefined
+      const v = a.date === null ? (trig ? cleanRemind({ trigger: trig, rm: a.rm || '0', txt: a.txt, speak: a.speak === false ? false : undefined }) : null) : cleanRemind({ date: a.date, rm: a.rm || '0', txt: a.txt, speak: a.speak === false ? false : undefined, ...(trig ? { trigger: trig } : {}) })
+      if ((a.date !== null || trig) && !v) throw aiErr('date must be YYYY-MM-DD or YYYY-MM-DDTHH:MM.')
       const target = bid ? `${aiQuote(p)} · “${aiClip(blockPlain(b).trim() || b.type, 32)}”` : aiQuote(p)
-      const note = v ? `🔔 ${v.date} (${v.rm})${v.txt ? ' · ' + v.txt : ''}` : tt('Clear reminder')
+      const note = v ? `🔔 ${v.date ? v.date + ' (' + v.rm + ')' : 'on app open'}${v.trigger ? ' · ' + v.trigger.pkg : ''}${v.txt ? ' · ' + v.txt : ''}` : tt('Clear reminder')
       return {
         title: tt('Set reminder'), target, note,
         apply() {
