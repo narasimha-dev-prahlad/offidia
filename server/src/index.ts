@@ -171,10 +171,10 @@ function secretDecrypt(owner: string, stored: string): string { try { const [ivB
 // ---- FCM HTTP v1 sender (manual JWT; no dependency) ----
 let fcmSA: any = null;
 try {
-  if (existsSync(FCM_SERVICE_ACCOUNT_PATH)) {
-    const parsed = JSON.parse(readFileSync(FCM_SERVICE_ACCOUNT_PATH, 'utf8'));
-    if (isObj(parsed) && typeof parsed.client_email === 'string' && typeof parsed.private_key === 'string') fcmSA = parsed;
-  }
+  // Env JSON first (Render dashboard secret env), then the file (local ~/.config or a Render secret file). Never commit either.
+  const fromEnv = process.env.FCM_SERVICE_ACCOUNT_JSON || '';
+  const parsed = fromEnv ? JSON.parse(fromEnv) : existsSync(FCM_SERVICE_ACCOUNT_PATH) ? JSON.parse(readFileSync(FCM_SERVICE_ACCOUNT_PATH, 'utf8')) : null;
+  if (isObj(parsed) && typeof parsed.client_email === 'string' && typeof parsed.private_key === 'string') fcmSA = parsed;
 } catch { fcmSA = null; }
 const FCM_PROJECT_ID = FCM_PROJECT_ID_ENV || (fcmSA && typeof fcmSA.project_id === 'string' ? fcmSA.project_id : '') || 'offidia-notes';
 const fcmEnabled = !!fcmSA;
