@@ -35,12 +35,12 @@ body.sel-dragging .page,body.sel-dragging .page *,body.block-dragging .page,body
 .editing .blk[data-type=callout] .c-icon:hover{background:var(--hover)}
 .blk[data-type=todo] .marker input{width:16px;height:16px;margin:4px 0 0;cursor:pointer;accent-color:var(--accent)}
 /* Touch: 36px hit area around an 18px visual box; negative margins keep the glyph at its old spot */
-@media (hover:none),(max-width:900px){
+@media screen and (hover:none),screen and (max-width:900px){
 .blk[data-type=todo] .marker input{appearance:none;-webkit-appearance:none;position:relative;width:36px;height:36px;margin:-5px -8px -9px}
 .blk[data-type=todo] .marker input::before{content:'';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:18px;height:18px;box-sizing:border-box;border:1.5px solid var(--muted);border-radius:4px}
 .blk[data-type=todo] .marker input:checked::before{background:var(--accent);border-color:var(--accent)}
 .blk[data-type=todo] .marker input:checked::after{content:'';position:absolute;top:50%;left:50%;width:10px;height:6px;border:solid #fff;border-width:0 0 2px 2px;transform:translate(-50%,-65%) rotate(-45deg)}
-.blk[data-type=todo] .marker input:disabled::before{opacity:.5}
+.blk[data-type=todo] .marker input:disabled::before,.blk[data-type=todo] .marker input:disabled::after{opacity:.5}
 .blk[data-type=todo] .marker input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 }
 .blk[data-type=todo].done .txt{text-decoration:line-through;color:var(--faint)}

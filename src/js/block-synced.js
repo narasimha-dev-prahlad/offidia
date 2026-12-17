@@ -130,7 +130,7 @@ changeHooks.unshift(() => {
   }
 })
 function syncRepaint(p, head) {
-  const r = kidRange(p.blocks, head), edit = S.mode === 'edit' && !pageLocked(p), live = !PEEK && !pageLocked(p)
+  const r = kidRange(p.blocks, head), edit = S.mode === 'edit' && !pageLocked(p), live = !(PEEK && p.id === PEEK.hostId) && !pageLocked(p)
   for (let i = r[0]; i < r[1]; i++) {
     const b = p.blocks[i], row = rowEl(b.id), def = BLOCK_DEFS[b.type]
     if (!row) continue

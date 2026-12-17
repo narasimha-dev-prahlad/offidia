@@ -127,7 +127,7 @@ function pageToolItems(p, edit, anchor) {
 
 function renderBlocks() {
   const p = curPage(), edit = S.mode === 'edit' && !pageLocked(p)
-  const live = !PEEK && !pageLocked(p) // Main page surface (view mode included): todo checkboxes tick here; previews/peek pass no live flag
+  const live = !(PEEK && p.id === PEEK.hostId) && !pageLocked(p) // Main page surface (view mode included, peek pane included): todo checkboxes tick here; peek host/previews pass no live flag
   const mo = moBlocksBefore(ui.blocks) // Motion: positions before drawing
   mediaStash(ui.blocks)
   ui.blocks.textContent = ''
