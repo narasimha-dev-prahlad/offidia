@@ -143,6 +143,17 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-todo-remind', ti
     ok(pr4 && pr4.date.endsWith('T09:00') && pr4.txt.includes('જોનને'), 'parser: Gujarati sentence', pr4)
     const pr5 = await iev("parseRemindText('in 2 hours check oven')")
     ok(pr5 && pr5.txt === 'check oven', 'parser: relative in 2 hours', pr5)
+    // Relative math from a fixed now: minutes stay minutes (bare "m" used to mean hours) and a wall-clock time comes out, not a zone shift
+    const rel = (s) => iev(`(() => { const r = parseRemindText(${JSON.stringify(s)}, new Date('2026-12-17T21:59:00')); return r && r.date })()`)
+    ok(await rel('in 5 minutes') === '2026-12-17T22:04', 'parser: "in 5 minutes" = +5 minutes', await rel('in 5 minutes'))
+    ok(await rel('in 5m') === '2026-12-17T22:04', 'parser: "in 5m" = minutes, not hours', await rel('in 5m'))
+    ok(await rel('5 minutes later') === '2026-12-17T22:04', 'parser: "5 minutes later"', await rel('5 minutes later'))
+    ok(await rel('after 5 minutes') === '2026-12-17T22:04', 'parser: "after 5 minutes"', await rel('after 5 minutes'))
+    ok(await rel('৫ মিনিট পর') === '2026-12-17T22:04', 'parser: Bengali "৫ মিনিট পর"', await rel('৫ মিনিট পর'))
+    // AI set_reminder: a relative date is resolved against the real clock, never the model's guess
+    const relAi = await iev("(() => AI_TOOLS.find((x) => x.name === 'set_reminder').prep({ page_id: 'p1', block_id: 'b1', date: 'in 5 minutes', txt: 'Check' }).apply())()")
+    const relMin = relAi ? Math.round((new Date(relAi.reminder.date) - Date.now()) / 60000) : NaN
+    ok(relAi && relAi.reminder && /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(relAi.reminder.date) && relMin >= 3 && relMin <= 6, 'AI set_reminder: relative date = now + 5 min', relAi && relAi.reminder)
     const prN = await iev("parseRemindText('no date here')")
     ok(prN === null, 'parser: no date gives null', prN)
     const cr = await iev("cleanRemind({ date: '2027-01-01', rm: '0', txt: '  Call John ', speak: false })")

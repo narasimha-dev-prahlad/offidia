@@ -110,9 +110,10 @@ function parseRemindText(s, now = new Date()) {
   const cut = (i, j) => { t = (t.slice(0, i) + ' ' + t.slice(j)).replace(/\s+/g, ' ').trim() }
   const setTime = (hh, mm) => { time = `T${pad2(hh)}:${pad2(mm)}` }
   // Relative: in 2 hours / ২ ঘণ্টা পরে / ૨ કલાક પછી
-  let m = t.match(/\bin\s+(\d+)\s*(hours?|hrs?|h|minutes?|mins?|m)\b/i) || t.match(/(\d+)\s*(ঘণ্টা|ঘন্টা|মিনিট)\s*পরে/) || t.match(/(\d+)\s*(કલાક|કલાકો|મિનિટ)\s*પછી/)
+  let m = t.match(/\b(?:in|after)\s+(\d+)\s*(hours?|hrs?|h|minutes?|mins?|m)\b/i) || t.match(/\b(\d+)\s*(hours?|hrs?|h|minutes?|mins?|m)\s+(?:later|from now)\b/i) || t.match(/(\d+)\s*(ঘণ্টা|ঘন্টা|মিনিট)\s*(?:পরে|পর)/) || t.match(/(\d+)\s*(કલાક|કલાકો|મિનિટ)\s*પછી/)
   if (m) {
-    const dt = new Date(now.getTime() + (+m[1]) * (/min|মিনিট|મિનિટ/i.test(m[2]) ? 60000 : 3600000))
+    // Bare "m" is minutes; only h/hours is an hour (it used to mean hours, so "in 5m" landed 5 hours late).
+    const dt = new Date(now.getTime() + (+m[1]) * (/^(h|hours?|hrs?)$/i.test(m[2]) ? 3600000 : 60000))
     return { date: `${ymd(dt)}T${pad2(dt.getHours())}:${pad2(dt.getMinutes())}`, rm: null, txt: cleanRemindLabel(t.slice(0, m.index) + ' ' + t.slice(m.index + m[0].length)) }
   }
   // Offset before: 1 day before / ১ দিন আগে / ૧ દિવસ પહેલાં
