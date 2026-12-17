@@ -1,6 +1,8 @@
 // ---- Page operations --------------------------------------------------------------
-function addPage(parentId, { link = false, afterBlock = null } = {}) {
-  const np = newPage(tt('New note'), parentId)
+function addPage(parentId, { link = false, afterBlock = null, folder = false } = {}) {
+  if (folder && parentId) { const par = pageById(parentId); if (!par || par.db || isRowPage(par)) return }
+  const np = newPage(folder ? tt('New folder') : tt('New note'), parentId)
+  if (folder) np.folder = true
   commit(() => {
     const pages = S.doc.pages
     let at = pages.length

@@ -16,7 +16,8 @@ Isolated agent-native frontend + Capacitor Android shell. Same `appId tc.wo.limd
 - Sync rule: every file in `src/` is byte-identical to `../src/` EXCEPT:
   - new: `js/assistant-bridge.js`, `js/assistant-share.js`, `css/assistant.css`
   - `css/base.css` (alias vars + `--topbar-h`), `css/main.css`, `css/sidebar.css` (46px topbar token on desktop; ≤760px takes the 55px bar from `../src/css/responsive-print.css`. `.side-scroll` is byte-identical incl. `touch-action:pan-y`)
-  - `css/responsive-print.css` (≤760px chrome copied from `../src` + 56px page left padding for the block gutter + coarse-pointer rules: 44px gutter/topbar/fmtbar hit areas, `.side-rz`/`.ai-rz` hidden)
+  - `css/responsive-print.css` (≤760px chrome copied from `../src` + 64px page left padding for the block gutter + coarse-pointer rules: 44px fmtbar hit areas, shorter Done button, `.side-rz`/`.ai-rz` hidden, topbar fav/bell/assistant buttons hidden — they live in the ⋯ menu on narrow screens)
+  - `js/view-page.js` (`pageToolItems`: narrow-only Favorite/Inbox/Assistant items mirroring the hidden topbar buttons)
   - `js/theme.js` (`.dark/.light` class toggle), `js/view-shell.js` (assistant topbar button), `js/ai-chat-panel.js` (`aria-pressed` sync), `js/ai-agent.js` (await read-tool `run` for bridge settle), `js/app-update.js` (update UI suppressed), `js/ai-providers.js` + `js/ai-chat.js` (keyless Ollama/LM Studio), `js/sync-file.js` (dot-only status)
   - `js/db-csv.js` (CSV formula guard + `saveText` via `assistantSaveText`), `js/export.js` (CSV formula guard)
   - pre-existing agent-only deltas (unchanged by the mobile pass): `js/app-mode-save.js`, `js/auth-google.js`, `js/sync-mongo.js`

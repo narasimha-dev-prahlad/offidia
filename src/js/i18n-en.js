@@ -113,6 +113,7 @@ I18N.en = {
   'Drag to move\nClick to open menu': 'Drag to move\nClick to open menu',
   'Sidebar (Ctrl+\\)': 'Sidebar (Ctrl+\\)',
   'More': 'More',
+  'New folder': 'New folder',
   'New to-do': 'New to-do',
   'New chat': 'New chat',
   'New database': 'New database',
@@ -135,6 +136,8 @@ I18N.en = {
   // view-page.js
   'Change icon': 'Change icon',
   'Last edited {time}': 'Last edited {time}',
+  'No notes yet': 'No notes yet',
+  '{n} sub-notes': { one: '{n} sub-note', other: '{n} sub-notes' },
   'Add icon': 'Add icon',
   'Add cover': 'Add cover',
   'Add comment': 'Add comment',
@@ -357,7 +360,6 @@ I18N.en = {
   'Trash is empty': 'Trash is empty',
   'Row': 'Row',
   'Open (read-only)': 'Open (read-only)',
-  '{n} sub-notes': { one: '{n} sub-note', other: '{n} sub-notes' },
   'Originally in: {from} · Deleted: {when}': 'Originally in: {from} · Deleted: {when}',
   'Auto-deletes in {n} days': { one: 'Auto-deletes in {n} day', other: 'Auto-deletes in {n} days' },
   'Auto-deletes soon': 'Auto-deletes soon',
@@ -805,6 +807,7 @@ I18N.en = {
   'No note is open': 'No note is open',
   'Switch to edit mode to add to the note': 'Switch to edit mode to add to the note',
   "Can't add to a database note": "Can't add to a database note",
+  "Can't add to a folder": "Can't add to a folder",
   'This note is locked': 'This note is locked',
   '(omitted: context is too long)': '(omitted: context is too long)',
 
@@ -1108,6 +1111,7 @@ I18N.en = {
   'Deleted :{name}:': 'Deleted :{name}:',
 
   // ui-page-menu.js
+  'Add sub-folder': 'Add sub-folder',
   'Set as start note': 'Set as start note',
   'Under another note': 'Under another note',
   'Copy link': 'Copy link',
@@ -2198,7 +2202,6 @@ I18N.en = {
   'Mongo server unreachable · temporary browser storage only': 'Mongo server unreachable · temporary browser storage only',
   'This Google account is not allowed': 'This Google account is not allowed',
   'You have unsaved changes. Press Ctrl+S to save.': 'You have unsaved changes. Press Ctrl+S to save.',
-  'Could not save, so the notebook was not switched': 'Could not save, so the notebook was not switched',
   'The draft is kept on the server': 'The draft is kept on the server',
   'Could not open the notebook': 'Could not open the notebook',
 

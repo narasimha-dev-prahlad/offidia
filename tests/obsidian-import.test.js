@@ -97,7 +97,7 @@ const VAULT = {
   ok(vault && home && beta && proj && alpha && sub && gamma && notes && noteC && !P('Old') && !P('Drawing') && !P('Welcome'), 'folder: titles are file names (no trash)', fresh.map((p) => p.title))
   eq('folder: the chosen folder is the top page; tree below it as on disk (folder note is the folder page)', [vault.parent, home.parent, beta.parent, proj.parent, alpha.parent, sub.parent, gamma.parent, noteC.parent],
     [null, vault.id, vault.id, vault.id, proj.id, proj.id, sub.id, notes.id])
-  eq('folder: the top page lists what is in the folder', vault.blocks.filter((b) => b.type === 'page').length, 4)
+  ok(vault.folder === true && vault.blocks.length === 0, 'folder: the top page is a pure container (contents derived, no kid blocks)', [vault.folder, vault.blocks.length])
   const B = home.blocks
   const txt = (b) => (b && b.html) || ''
   eq('title: a first heading that differs from the file name stays as a heading', [B[0].type, B[0].html], ['h1', 'Welcome'])

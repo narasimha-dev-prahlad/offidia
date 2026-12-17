@@ -22,6 +22,7 @@ function normalizePageLook(page) {
   if (cover && Number.isFinite(pos) && Math.round(pos) !== 50) page.coverPos = Math.max(0, Math.min(100, Math.round(pos))); else delete page.coverPos
   if (page.font !== 'serif' && page.font !== 'mono') delete page.font
   for (const k of ['smallText', 'fullWidth', 'locked']) { if (page[k]) page[k] = true; else delete page[k] }
+  if (page.folder && !page.db) page.folder = true; else delete page.folder // Pure container page (opens as child list, no blocks)
   if (page.backlinks !== 'open' && page.backlinks !== 'off') delete page.backlinks
   if (page.discussion !== 'off') delete page.discussion
 }

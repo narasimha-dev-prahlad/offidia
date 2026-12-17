@@ -353,6 +353,7 @@ function aiInsertBlocked() {
   if (!p) return tt('No note is open')
   if (S.mode !== 'edit') return tt('Switch to edit mode to add to the note')
   if (p.db) return tt("Can't add to a database note")
+  if (p.folder) return tt("Can't add to a folder")
   if (pageLocked(p)) return tt('This note is locked')
   return ''
 }

@@ -49,6 +49,7 @@ function showGutter(row, at = null) {
   const b = blockById(row.dataset.id)
   if (!b) return hideGutter()
   syncHover(row)
+  if (matchMedia('(hover: none)').matches) { ui.blocks.querySelectorAll('.blk.gutter-on').forEach((e) => e.classList.remove('gutter-on')); row.classList.add('gutter-on') } // Touch: shift this row right so the gutter sits in space the row itself frees, never over its text (full-width pages have only 11px padding)
   const boxes = rowBoxes(row), sc = ui.scroller.getBoundingClientRect()
   if (boxes.length && at) {
     // Multi-column block's own handle: when the mouse is in empty space below the first column's blocks, place it left of the columns at mouse height.
@@ -80,6 +81,7 @@ function showGutter(row, at = null) {
 function hideGutter() {
   if (!ui.gutter || BD) return
   syncHover(null)
+  ui.blocks?.querySelectorAll('.blk.gutter-on').forEach((e) => e.classList.remove('gutter-on'))
   ui.gutter.hidden = true
   gutterId = null
 }

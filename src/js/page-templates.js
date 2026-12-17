@@ -170,6 +170,7 @@ function newPageFromTemplate(tpl, parentId = null) {
   if (parentId && !pageById(parentId)) parentId = null
   const src = tplSource(tpl)
   const { root, pages } = clonePageTree(src.pages, src.root)
+  if (root.folder && parentId && (dbPageOf(parentId) || isRowPage(pageById(parentId)))) delete root.folder // Stamped under a database: root becomes a row, not a folder
   root.parent = parentId
   commit(() => {
     addPagesUnder(parentId, pages)
@@ -181,7 +182,7 @@ function newPageFromTemplate(tpl, parentId = null) {
 /** Put a template's body into the current page. With blockId, at that block (replacing it if empty); without, replace the whole body. */
 function fillFromTemplate(tpl, pageId, blockId = null) {
   const p = pageById(pageId)
-  if (!p || p.db || !needEdit()) return false
+  if (!p || p.db || p.folder || !needEdit()) return false
   if (pageLocked(p)) { toast(tt('This note is locked. Unlock it before inserting a template.')); return false }
   const src = tplSource(tpl)
   const asDb = !!src.pages.find((q) => q.id === src.root).db // A template whose root is a database is inserted as an inline database

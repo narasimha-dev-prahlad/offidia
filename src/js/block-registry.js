@@ -117,11 +117,15 @@ function normalizeDoc(raw) {
     if ('props' in p) { if (isObj(p.props)) page.props = { ...p.props }; else delete page.props }
     if ('comments' in p) { const cm = normalizeComments(p.comments); if (cm) page.comments = cm; else delete page.comments }
     normalizePageLook(page)
-    const prm = typeof cleanRemind === 'function' ? cleanRemind(page.remind) : null; if (prm) page.remind = prm; else delete page.remind // Page remind (todo)    
+    const prm = typeof cleanRemind === 'function' ? cleanRemind(page.remind) : null; if (prm) page.remind = prm; else delete page.remind // Page remind (todo)
+    if (page.folder) delete page.remind // Folders are containers, no reminder    
     return page
   })
   const byId = new Map(doc.pages.map((p) => [p.id, p]))
   for (const p of doc.pages) if (p.parent && (!byId.has(p.parent) || p.parent === p.id)) p.parent = null
+  const dbIdSet = new Set(doc.pages.filter((p) => p.db).map((p) => p.id))
+  const rowIdSet = new Set(doc.pages.filter((p) => dbIdSet.has(p.parent)).map((p) => p.id))
+  for (const p of doc.pages) if (p.folder && (dbIdSet.has(p.parent) || rowIdSet.has(p.parent))) delete p.folder // A database row cannot be a folder
   for (const p of doc.pages) { // Uncycle 
     const chain = new Set([p.id])
     for (let q = byId.get(p.parent); q; q = byId.get(q.parent)) {

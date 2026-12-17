@@ -144,7 +144,7 @@ const VAULT = {
   ok(act && arc && work && [act, arc, work].every((b) => b.db === tasks.id), 'linked: other bases on the same notes become linked views of the database', [act, arc, work])
   eq('linked: their own filters (select · folder · tag)', [act.views.map((v) => [v.name, v.type, v.filters]), arc.views[0].type, arc.views[0].filterOp, arc.views[0].filters.map((f) => [f.op, f.value]), work.views[0].filters],
     [[['Doing', 'table', [{ prop: props['Status'].id, op: 'is', value: doingId }]]], 'list', 'or', [['is', 'Tasks/Archive'], ['starts', 'Tasks/Archive/']], [{ prop: props.tags.id, op: 'has', value: devId }]])
-  ok(bases.blocks.filter((b) => b.type === 'page').length === 4, 'folder page lists the base pages and the database', bases.blocks)
+  ok(bases.folder === true && bases.blocks.length === 0, 'folder page is a pure container for the base pages and the database', [bases.folder, bases.blocks.length])
 
   // Inside notes: embeds · ```base
   const hb = home.blocks.filter((b) => b.type === 'database')

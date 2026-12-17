@@ -131,7 +131,7 @@ function renderSideSecs() {
   if (!favOpen || favOpen.doc !== S.doc.docId) { favOpen = new Set(lsGet(favOpenKey(), [])); favOpen.doc = S.doc.docId }
   const c = sideSecs(), fold = sideFolds()
   const node = (out, p, depth, top) => {
-    const views = p.db ? p.db.views : null, kids = p.db ? [] : childPages(p.id) // A database expands views instead of rows (same as the tree)
+    const views = p.db ? p.db.views : null, kids = p.db ? [] : folderKids(p) // A database expands views instead of rows (same as the tree)
     const has = top !== null && (views ? views.length : kids.length) > 0, open = has && favOpen.has(p.id)
     out.push(h('div', { class: 'tnode' + (p.id === S.pageId && !(views && open) ? ' on' : ''), style: `--d:${depth}`, dataset: top ? { id: p.id, fav: '1' } : { id: p.id },
       onclick: () => { if (Date.now() - treeDragEnd > 300) go(p.id) } },
@@ -144,6 +144,7 @@ function renderSideSecs() {
       } }, has ? svgIcon('chevron-right') : ''),
       h('span', { class: 'ti' }, pageIcon(p)),
       h('span', { class: 'tt' }, p.title || tt('Untitled')),
+      kids.length ? h('span', { class: 'tn-count' }, String(kids.length)) : null,
       h('span', { class: 'ta' },
         h('button', { title: tt('Note menu'), onclick: (e) => { e.stopPropagation(); openPageMenu(p.id, e.currentTarget) } }, svgIcon('ellipsis')))))
     if (open && views) out.push(...treeViewRows(p, depth + 1))

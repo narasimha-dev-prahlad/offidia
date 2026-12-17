@@ -53,6 +53,7 @@ function renderTree(animate = true) {
         h('span', { class: 'tw' + (open ? ' open' : ''), onclick: (e) => { e.stopPropagation(); if (has) toggleExpand(p.id, e.currentTarget.parentElement) } }, has ? svgIcon('chevron-right') : ''),
         h('span', { class: p.icon ? 'ti' : 'ti default-icon' }, pageIcon(p)),
         h('span', { class: 'tt' }, p.title || tt('Untitled')),
+        (kids.get(p.id) || []).length ? h('span', { class: 'tn-count' }, String((kids.get(p.id) || []).length)) : null,
         h('span', { class: 'ta' },
           h('button', { class: 'edit-only', title: tt('Add sub-note'), onclick: (e) => { e.stopPropagation(); addPage(p.id) } }, svgIcon('plus')),
           h('button', { title: tt('Note menu'), onclick: (e) => { e.stopPropagation(); openPageMenu(p.id, e.currentTarget) } }, svgIcon('ellipsis')))))

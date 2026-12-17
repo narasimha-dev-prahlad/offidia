@@ -559,8 +559,9 @@ aiAddTools([
     prep(a, ctx) {
       const title = str(a.title).trim().slice(0, 300)
       const parent = str(a.parent_id) && str(a.parent_id) !== 'root' ? aiLivePage(a.parent_id) : null
-      if (parent && (parent.db || parent.tpl)) throw aiErr('parent_id must be a normal note (not a database or template).')
+      if (parent && (parent.db || parent.tpl || isRowPage(parent))) throw aiErr('parent_id must be a normal note (not a database or template).')
       if (a.inline && !parent) throw aiErr('inline needs parent_id.')
+      if (a.inline && parent.folder) throw aiErr('Cannot insert a database inline into a folder; create it under the folder instead.')
       if (a.inline && pageLocked(parent)) throw aiErr(`Note "${titleOf(parent)}" is locked.`)
       if (a.properties != null && !Array.isArray(a.properties)) throw aiErr('properties must be a list.')
       // Draft DB: make+check,not in doc(apply adds)

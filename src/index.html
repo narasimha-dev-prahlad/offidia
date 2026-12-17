@@ -35,7 +35,7 @@
     Buttons: {"type":"button","label","icon","actions":[…]}, synced blocks: {"type":"synced","sync":bundleId,"orig":true} + indented children (content stored only in the original).
   - In-text dates: <time data-date="YYYY-MM-DD[THH:MM]" data-remind="1d">…</time> (data-remind is a reminder, optional).
   - Page reminders are page "remind": {date, rm}; todo-block reminders are block "remind": {date, rm} (todo blocks only; rm is the same key as data-remind). Checked todos do not remind. Push while the app is closed is handled by firebase-messaging-sw.js (FCM) in a separate file.
-  - Page decoration (all optional): "cover"('preset:name' | 'asset:key' | URL), "coverPos", "font"('serif'|'mono'), "smallText", "fullWidth", "locked", "fav" (favorite order number).
+  - Page decoration (all optional): "cover"('preset:name' | 'asset:key' | URL), "coverPos", "font"('serif'|'mono'), "smallText", "fullWidth", "locked", "folder" (pure container: opens as its child list, holds notes/folders, no editable blocks), "fav" (favorite order number).
     "icon" is an emoji, image ('asset:key' | URL), or line icon ('icon:name' | 'icon:name:color' — name is a Lucide icon name, color is a color name). Callout "icon" works the same.
   - Optional top-level document fields (1.4.0): "trash" (deleted page bundles [{id, at, root, from, pos, pages}]), "trashDays" (auto-cleanup deadline, default 30 days · 0 = off),
     "templates" (my page templates [{id, name, icon, created, root, pages}]), "history" (page versions [{id, page, at, kind, title, icon, blocks, props?}]).

@@ -86,7 +86,7 @@ async function importReady(run, parent) {
   if (S.mode !== 'edit') { await enterEdit(); if (S.mode !== 'edit') throw stale(tt("Couldn't add to the document because it isn't in edit mode")) }
   if (run.pv) run.pv.close()
   const at = pageById(parent)
-  return parent && at && !at.db ? parent : null
+  return parent && at && !at.db && !isRowPage(at) ? parent : null
 }
 function importStop(run) {
   if (IMPORT_RUN === run) IMPORT_RUN = null

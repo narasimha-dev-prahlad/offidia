@@ -52,6 +52,13 @@ Order inside `src/js/order.txt` is execution order — when in doubt, grep the s
 - Push (app closed): FCM web push — config in `src/js/firebase-config.js`, registration in `src/js/fcm-push.js` (starts when the user grants browser notifications; token via `window.offidia.pushToken()`), and `firebase-messaging-sw.js` at repo root (must be served from origin root; single-file downloads degrade to in-app reminders only). Sending needs a server with FCM HTTP v1 credentials (`cloudmessaging.messages.create`).
 - Validation: `cleanRemind()` drops bad dates, bad offsets become `'0'`; non-todo blocks lose `remind` in `normalizeBlock`.
 
+## Folders & nested notes
+
+- Pure-container folder: page with `"folder": true` (canonicalized in `view-page-look.js` `normalizePageLook` + `block-registry.js`; stripped on DB pages/rows, `remind` stripped). Opens as a derived child list (`folderContents` in `view-page.js`); its stored empty block is never rendered/edited. Default icon `icon:folder` (`defaultPageIcon`).
+- Create: row `...` menu "Add sub-note" / "Add sub-folder" (both modes — view mode enters edit first), top New menu "New folder", and the open folder's footer buttons (New note / New folder / New database). Single creation path: `addPage(parentId, {folder:true})` in `edit-page-ops.js` (refuses DB/row parents for folders).
+- Counts are direct children only: sidebar `.tn-count` badge (tree + Favorites/Recent) and a derived "N sub-notes" section on normal pages (`subNotesSection`, deduped against page-link blocks). Dragging a sidebar page into an open folder's body is blocked (`treeCanDropInBody`); sidebar center-drop reparenting into a folder is allowed. AI block tools reject folders in `aiEditablePage`.
+- Imported Obsidian/plain folders become pure containers (`import.js`); export/print render the child list (`export.js`). Tests: `tests/sidebar-folders.test.js`.
+
 ## Mobile app (Task 3)
 
 - **MongoDB-only in the app** — documents, assets, drafts and settings (via `prefs-sync.js`) live in `server/`'s MongoDB. No WebDAV, no Dropbox/Google Drive, no local document library in the app (the desktop browser keeps its file/WebDAV paths unchanged). `mobile/viewer.js` is slim by design: OTA + native push/local notifications only, exposing `window.offidiaMobile` = `{prepare, start, onUpdate, applyUpdate}`. Deleting a viewer method also requires deleting its `window.offidiaMobile?.method()` callers in `src/js` — `?.` does not guard a missing method (boot crash in `renderAll`).

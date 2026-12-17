@@ -160,7 +160,7 @@ function offidiaApply(sub, o, R) {
   if (o.parent) { const desc = pageDescendants(o.parent); at = S.doc.pages.indexOf(desc.length ? desc[desc.length - 1] : pageById(o.parent)) + 1 }
   S.doc.pages.splice(at, 0, ...pages)
   const roots = pages.filter((p) => p.parent === o.parent)
-  if (o.parent) for (const p of roots) pageById(o.parent).blocks.push(newBlock('page', { page: p.id }))
+  if (o.parent && !pageById(o.parent).folder) for (const p of roots) pageById(o.parent).blocks.push(newBlock('page', { page: p.id }))
   const home = list[sub.pages.findIndex((p) => p.id === sub.home)]
   R.first = (home && home.parent === o.parent ? home : roots[0] || pages[0]).id
   const dbs = new Set(pages.filter((p) => p.db).map((p) => p.id))

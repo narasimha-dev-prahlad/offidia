@@ -85,6 +85,7 @@ function openSideNewMenu(anchor) {
   }
   openMenu(anchor.getBoundingClientRect(), [
     { label: tt('New note'), icon: 'file-text', action: () => create(() => addPage(null)) },
+    { label: tt('New folder'), icon: 'folder', action: () => create(() => addPage(null, { folder: true })) },
     { label: tt('New to-do'), icon: 'square-check', action: () => create(createTodoPage) },
     { label: tt('New chat'), icon: 'message-square', action: () => { if (sideNarrow()) setSideHidden(true); aiChatOpen(); aiStartChat() } },
     { label: tt('New database'), icon: 'table', action: () => create(addRootDatabase) },
