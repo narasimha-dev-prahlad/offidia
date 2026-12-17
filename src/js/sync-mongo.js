@@ -27,7 +27,7 @@ const MONGO = {
   pageRev: {}, pageHash: {}, metaHash: '',
   manifest: {}, assetUrls: {}, assetKnown: new Set(),
   auth: false, draftPending: false, chatsTimer: 0, down: false, failMsg: '', epoch: 0, switching: false,
-  chatsPending: null, chatsDocId: null, sseCtl: null, sseTimer: 0,
+  chatsPending: null, chatsDocId: null, sseCtl: null, sseTimer: 0, sseWake: null, polling: false, pollAgain: false,
 }
 const LAST_DOC_KEY = 'offidia:last-doc' // The notebook last opened in this browser (excluded from prefs-sync)
 const CACHE_LAST_KEY = 'offidia:cache:last' // Last notebook saved to the offline cache on this device (excluded from prefs-sync)
@@ -284,6 +284,13 @@ async function mongoReloadFromServer(assembled) {
 }
 async function mongoPoll() {
   if (!MONGO.on || !MONGO.docId) return
+  if (MONGO.polling) { MONGO.pollAgain = true; return } // single-flight: SSE bursts + interval poll coalesce into one follow-up pass
+  MONGO.polling = true
+  try { await mongoPollOnce() } finally { MONGO.polling = false }
+  if (MONGO.pollAgain) { MONGO.pollAgain = false; return mongoPoll() }
+}
+async function mongoPollOnce() {
+  if (!MONGO.on || !MONGO.docId) return
   const docId = MONGO.docId, epoch = MONGO.epoch
   const meta = await mongoFetch(`/api/docs/${encodeURIComponent(docId)}/meta-rev`, { headers: { 'if-none-match': '"' + MONGO.docRev + '"' } }, 5000)
   if (epoch !== MONGO.epoch || docId !== MONGO.docId) return
@@ -297,6 +304,9 @@ async function mongoPoll() {
 function mongoSseStop() {
   clearTimeout(MONGO.sseTimer)
   MONGO.sseTimer = 0
+  const wake = MONGO.sseWake
+  MONGO.sseWake = null
+  if (wake) wake()
   const ctl = MONGO.sseCtl
   MONGO.sseCtl = null
   if (ctl) { try { ctl.abort() } catch { /* already closed */ } }
@@ -309,13 +319,16 @@ async function mongoSseStart() {
   const ctl = new AbortController()
   MONGO.sseCtl = ctl
   const live = () => MONGO.sseCtl === ctl && epoch === MONGO.epoch && docId === MONGO.docId && MONGO.on
+  let fails = 0
   while (live()) {
     try {
       const headers = {}
       const token = await authIdToken()
       if (token) headers.authorization = 'Bearer ' + token
       const res = await fetch(MONGO_BASE + `/api/docs/${encodeURIComponent(docId)}/events`, { headers, signal: ctl.signal, credentials: MONGO_BASE ? 'omit' : 'same-origin' })
+      if (res.status === 404 || res.status === 403) return // doc gone or access lost: the 20s poll surfaces it, reconnecting cannot help
       if (!res.ok || !res.body) throw new Error('SSE ' + res.status)
+      fails = 0
       const reader = res.body.getReader(), dec = new TextDecoder()
       let buf = ''
       for (;;) {
@@ -325,12 +338,13 @@ async function mongoSseStart() {
         let i
         while ((i = buf.indexOf('\n\n')) >= 0) {
           const block = buf.slice(0, i); buf = buf.slice(i + 2)
-          if (block.startsWith('event: rev') && live()) mongoPoll().catch(() => {})
+          if ((block.startsWith('event: rev') || block.startsWith('event: hello')) && live()) mongoPoll().catch(() => {})
         }
       }
     } catch { /* reconnect below unless stopped */ }
     if (!live()) return
-    await new Promise((r) => { MONGO.sseTimer = setTimeout(r, 3000) })
+    fails++
+    await new Promise((r) => { MONGO.sseWake = r; MONGO.sseTimer = setTimeout(() => { MONGO.sseWake = null; r() }, Math.min(fails * 3000, 30000)) })
   }
 }
 

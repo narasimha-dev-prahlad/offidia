@@ -127,11 +127,12 @@ function pageToolItems(p, edit, anchor) {
 
 function renderBlocks() {
   const p = curPage(), edit = S.mode === 'edit' && !pageLocked(p)
+  const live = !PEEK && !pageLocked(p) // Main page surface (view mode included): todo checkboxes tick here; previews/peek pass no live flag
   const mo = moBlocksBefore(ui.blocks) // Motion: positions before drawing
   mediaStash(ui.blocks)
   ui.blocks.textContent = ''
   if (edit && !p.blocks.length) p.blocks.push(newBlock('p'))
-  renderRange(ui.blocks, p.blocks, 0, p.blocks.length, 0, edit)
+  renderRange(ui.blocks, p.blocks, 0, p.blocks.length, 0, edit, live)
   decorateGroups()
   paintBlockSel()
   hideGutter()
@@ -139,7 +140,7 @@ function renderBlocks() {
 }
 /** Draw blocks[i, end) inside box. base: the indentation corresponding to this box's far left (non-zero inside multi-column columns).
  *  Draw synced-block content at the same depth as its head block (like Notion, surrounding text/lines align. In the model it is the head's child). */
-function renderRange(box, blocks, i, end, base, edit) {
+function renderRange(box, blocks, i, end, base, edit, live = false) {
   let hideBelow = -1 // Indentation of a closed toggle. Deeper blocks are hidden.
   let syncAt = -1 // Indentation of the open synced head block
   const counters = []
@@ -150,12 +151,12 @@ function renderRange(box, blocks, i, end, base, edit) {
     if (hideBelow >= 0) { if (ind > hideBelow) { i++; continue } hideBelow = -1 }
     counters.length = vis + 1
     counters[vis] = b.type === 'number' ? (counters[vis] || 0) + 1 : 0
-    const el = renderBlock(b, counters[vis], edit, vis)
+    const el = renderBlock(b, counters[vis], edit, vis, live)
     box.append(el)
     const def = BLOCK_DEFS[b.type]
     if (def && def.container) { // Blocks that lay out their own children (multi-column)
       const stop = Math.min(end, subtreeEnd(blocks, i))
-      def.renderKids(b, el, blocks, i + 1, stop, edit)
+      def.renderKids(b, el, blocks, i + 1, stop, edit, live)
       i = stop
       continue
     }
@@ -196,7 +197,7 @@ function resolveSrc(src) {
   return src
 }
 
-function renderBlock(b, num, edit, vis) {
+function renderBlock(b, num, edit, vis, live = false) {
   const ind = vis == null ? drawIndentOf(b) : vis
   const el = h('div', { class: 'blk', dataset: { id: b.id, type: b.type }, style: `--indent:${ind}` })
   if (b.color) {
@@ -220,9 +221,15 @@ function renderBlock(b, num, edit, vis) {
     case 'number':
       el.append(h('div', { class: 'marker' }, numLabel(num || 1, ind)), text(b.html, b.id, PH.number)); break
     case 'todo': {
-      const cb = h('input', { type: 'checkbox', disabled: !edit, 'aria-label': tt('Done') })
+      const tick = edit || live // View mode on the main page still ticks (no mode switch for a tap); locked/preview renders pass neither flag
+      const cb = h('input', { type: 'checkbox', disabled: !tick, 'aria-label': tt('Done') })
       cb.checked = !!b.checked
-      cb.addEventListener('change', () => commit(() => { if (cb.checked) b.checked = true; else delete b.checked }))
+      cb.addEventListener('change', () => {
+        if (!tick || pageLocked()) { cb.checked = !!b.checked; return }
+        const wasFocus = document.activeElement === cb
+        commit(() => { if (cb.checked) b.checked = true; else delete b.checked })
+        if (wasFocus) document.querySelector(`.blk[data-id="${CSS.escape(b.id)}"] > .marker input`)?.focus({ preventScroll: true })
+      })
       el.append(h('div', { class: 'marker' }, cb), text(b.html, b.id, PH.todo))
       const badge = todoRemindBadge(b, edit); if (badge) el.append(badge)
       if (b.checked) el.classList.add('done')

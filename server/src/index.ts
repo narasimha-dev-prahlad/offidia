@@ -476,7 +476,7 @@ function emitDocRev(docId: string, rev: number) {
   if (!subs?.size) return;
   const msg = sseEnc.encode(`event: rev\ndata: ${JSON.stringify({ rev })}\n\n`);
   for (const c of [...subs]) { try { c.enqueue(msg); } catch { subs.delete(c); } }
-  if (!subs.size) docSubscribers.delete(docId);
+  if (!subs.size && docSubscribers.get(docId) === subs) docSubscribers.delete(docId);
 }
 
 async function assembleDoc(docId: string) {
@@ -702,6 +702,8 @@ const app = new Elysia()
     await ChatModel.deleteMany({ docId: params.id }).lean();
     await DraftModel.findByIdAndDelete(params.id).lean();
     await PrefModel.findByIdAndDelete(params.id).lean();
+    const docSubs = docSubscribers.get(params.id);
+    if (docSubs) { for (const c of docSubs) { try { c.close(); } catch { /* closed */ } } docSubs.clear(); docSubscribers.delete(params.id); }
     return { ok: true };
   })
   .post('/api/docs/:id/import', async ({ params, body }: any) => importDocument(params.id, body.doc), {
@@ -732,7 +734,8 @@ const app = new Elysia()
       if (alive) clearTimeout(alive);
       hb = alive = null;
       if (ctl) subs.delete(ctl);
-      if (!subs.size) docSubscribers.delete(params.id);
+      ctl = null;
+      if (!subs.size && docSubscribers.get(params.id) === subs) docSubscribers.delete(params.id);
     };
     const stream = new ReadableStream<Uint8Array>({
       start(c) {

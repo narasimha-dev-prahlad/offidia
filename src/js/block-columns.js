@@ -61,7 +61,7 @@ defineBlock('columns', {
   container: true,
   render(b, el) { el.append(h('div', { class: 'cols' })) },
   /** Per column: box+draw blocks inside     */
-  renderKids(b, el, blocks, i, end, edit) {
+  renderKids(b, el, blocks, i, end, edit, live = false) {
     const wrap = el.firstChild
     while (i < end) {
       const c = blocks[i], stop = Math.min(end, subtreeEnd(blocks, i))
@@ -69,7 +69,7 @@ defineBlock('columns', {
         if (wrap.children.length) wrap.append(h('div', { class: 'col-rz', 'data-norubber': '', title: edit ? tt('Drag to resize columns') : null, onpointerdown: edit ? onColResize : null }))
         const box = h('div', { class: 'col', dataset: { col: c.id }, style: `flex:${c.w || 1} 1 0` })
         wrap.append(box)
-        renderRange(box, blocks, i + 1, stop, indentOf(c) + 1, edit)
+        renderRange(box, blocks, i + 1, stop, indentOf(c) + 1, edit, live)
       }
       i = stop
     }

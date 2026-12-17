@@ -130,16 +130,16 @@ changeHooks.unshift(() => {
   }
 })
 function syncRepaint(p, head) {
-  const r = kidRange(p.blocks, head), edit = S.mode === 'edit' && !pageLocked(p)
+  const r = kidRange(p.blocks, head), edit = S.mode === 'edit' && !pageLocked(p), live = !PEEK && !pageLocked(p)
   for (let i = r[0]; i < r[1]; i++) {
     const b = p.blocks[i], row = rowEl(b.id), def = BLOCK_DEFS[b.type]
     if (!row) continue
-    const fresh = renderBlock(b, 1, edit)
+    const fresh = renderBlock(b, 1, edit, undefined, live)
     const m0 = row.querySelector(':scope > .marker'), m1 = fresh.querySelector(':scope > .marker')
     if (b.type === 'number' && m0 && m1) m1.textContent = m0.textContent
     if (def && def.container) { // Columns: redraw lines inside too all at once
       const stop = Math.min(r[1], subtreeEnd(p.blocks, i))
-      def.renderKids(b, fresh, p.blocks, i + 1, stop, edit)
+      def.renderKids(b, fresh, p.blocks, i + 1, stop, edit, live)
       i = stop - 1
     }
     row.replaceWith(fresh)

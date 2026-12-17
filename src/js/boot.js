@@ -12,7 +12,7 @@ function initServiceWorkerAndPush() {
     if (cachedToken && typeof mongoApi === 'function' && typeof Notification !== 'undefined' && Notification.permission === 'granted') mongoApi('/api/push/register', { method: 'PUT', json: { token: cachedToken, platform: 'web', utcOffsetMin: -new Date().getTimezoneOffset() } }).catch(() => {})
   } catch {}
   try {
-    if (location.protocol.startsWith('http') && 'serviceWorker' in navigator) {
+    if (!MONGO.noServer && location.protocol.startsWith('http') && 'serviceWorker' in navigator) { // No SW registration on plain static/WebDAV hosts that do not serve /sw.js (404 console noise)
       const reg = () => { navigator.serviceWorker.register('/sw.js').catch(() => {}) }
       if (typeof requestIdleCallback === 'function') requestIdleCallback(reg, { timeout: 4000 })
       else setTimeout(reg, 2000)
@@ -57,16 +57,16 @@ async function boot(mobile) {
       await mongoProbe().catch(() => false)
       if (AUTH.mode === 'firebase' && !(await authReadyUser().catch(() => null))) { location.replace('/login' + location.hash); return }
     }
-    const serverDoc = await mongoBootDoc(embedded).catch(() => null) // Awaits the sign-in gate; the splash (src/index.html) stays until a document is ready
+    const serverDoc = (MONGO_BASE || AUTH.mode || MONGO.on) ? await mongoBootDoc(embedded).catch(() => null) : null // Probe already failed at this origin (no Mongo server here): skip the second probe round. Otherwise awaits the sign-in gate; the splash (src/index.html) stays until a document is ready
     if (serverDoc) S.doc = serverDoc
     else if (AUTH.mode === 'loopback') S.doc = embedded // Local test/dev server without auth env: embedded document is the fixture
     else {
-      const cached = (await authReadyUser().catch(() => null)) ? mongoOfflineDoc() : null
+      const cached = ((MONGO_BASE || AUTH.mode === 'firebase') && (await authReadyUser().catch(() => null))) ? mongoOfflineDoc() : null
       if (cached) { S.doc = cached.doc; MONGO.docId = cached.docId; mongoDownBanner() } // Offline with a signed-in session: last cached notebook, edits queue as drafts and sync when the server returns
-      else {
+      else if (MONGO_BASE || AUTH.mode === 'firebase') {
         if (AUTH.mode === 'firebase' && !document.querySelector('.auth-gate') && !sessionStorage.getItem('offidia:boot-gate-reload')) void authGateIfNeeded().then(() => { sessionStorage.setItem('offidia:boot-gate-reload', '1'); location.reload() }).catch(() => {})
         return // Signed out or offline without cache: keep the splash/gate only. mongoArmRetry reloads into this boot once the server answers.
-      }
+      } else { S.doc = embedded; MONGO.down = false; MONGO.auth = false; MONGO.failMsg = ''; MONGO.noServer = true } // No Mongo server at this origin (plain HTTP static/WebDAV hosting): standalone document flow below, unpolluted by the failed probe
     }
   } else S.doc = embedded
   cloudHome = S.doc.docId // Key by which this HTML file finds cloud file to connect to

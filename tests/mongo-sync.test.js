@@ -78,9 +78,11 @@ const apiStatus = async (p, opt) => { const r = await fetch(base + p, opt); retu
   const B = await mkPage()
   await openMongo(B)
   ok(await until(async () => (await B.doc()).pages.some((p) => JSON.stringify(p).includes('MONGO-MARK-1'))), 'sync: second device loads the saved page')
+  // A edits locally first (dirty, unflushed): SSE/poll reload defers while dirty, so A's late flush stays the stale writer
+  await A.x(`(() => { const p = pageById('${homeId}'); p.blocks.unshift({ id: 'b-mongoA', type: 'p', html: 'MONGO-MARK-A' }); touched() })()`)
   await B.x(`(async () => { await window.offidia.setMode('edit'); const p = pageById('${homeId}'); p.blocks.unshift({ id: 'b-mongoB', type: 'p', html: 'MONGO-MARK-B' }); touched(); await flush() })()`)
   ok(await until(async () => (await apiText('/api/docs/' + encodeURIComponent(docId))).includes('MONGO-MARK-B')), 'conflict: second device save reaches MongoDB')
-  await A.x(`(async () => { const p = pageById('${homeId}'); p.blocks.unshift({ id: 'b-mongoA', type: 'p', html: 'MONGO-MARK-A' }); touched(); await flush() })()`)
+  await A.x('flush()')
   ok(await until(async () => { const d = await api('/api/docs/' + encodeURIComponent(docId)); return d && JSON.stringify(d.doc).includes('MONGO-MARK-A') }), 'conflict: stale tab write applied after snapshot')
   const vmeta = await api(`/api/docs/${encodeURIComponent(docId)}/versions?meta=1`)
   const conflict = (vmeta.versions || []).find((v) => v.kind === 'conflict')

@@ -112,7 +112,7 @@ async function embedRemoteImages(urls, missing = 0) {
 function refreshRow(b) {
   const row = rowEl(b.id)
   if (!row) return
-  const fresh = renderBlock(b, 0, S.mode === 'edit' && !pageLocked(), parseFloat(row.style.getPropertyValue('--indent')) || 0)
+  const fresh = renderBlock(b, 0, S.mode === 'edit' && !pageLocked(), parseFloat(row.style.getPropertyValue('--indent')) || 0, !PEEK && !pageLocked())
   fresh.classList.toggle('bsel', row.classList.contains('bsel'))
   row.replaceWith(fresh)
 }
