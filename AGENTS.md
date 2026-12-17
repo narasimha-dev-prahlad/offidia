@@ -16,6 +16,8 @@ NODE_PATH=~/offidia-pw/node_modules node tools/test.mjs   # headless Chromium te
 
 Server auth modes (env template `server/.env.example`, live file `~/.config/offidia/server.env`): production = `FIREBASE_PROJECT_ID` + `ALLOWED_EMAILS` (Google sign-in; server verifies ID tokens per request); debug = `OFFIDIA_DEMO_MODE=1` admin/admin demo login on loopback/0.0.0.0 only; loopback with neither set = no auth (tests).
 
+Render live (2026-12-17): `https://offidia.onrender.com` — Docker Web Service (`Dockerfile` root: Node `OFFIDIA_FAST=1` frontend build stage copies only `tools/+src/+pwa/`, Bun runtime on `$PORT`, `HOST=0.0.0.0`); `render.yaml` blueprint carries non-secret env, `MONGODB_URI` is `sync:false` (Atlas, set in Render dashboard only — never commit it; Atlas Network Access needs `0.0.0.0/0`). Missing-env defaults in `server/src/index.ts` (`??`, explicit `''` stays loopback for tests) boot firebase mode when a manual service lacks env. Boot logs redacted `mongo target: <host>` line for env diagnosis. Pending: Firebase authorized domain for `*.onrender.com`; built-in AI key not baked into image.
+
 ## Assembly rules — `src/`
 
 - `src/index.html` = skeleton + the format comment at the top (document every new doc field there too).
