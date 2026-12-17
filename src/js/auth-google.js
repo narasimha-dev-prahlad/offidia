@@ -81,11 +81,11 @@ async function googleSignIn() {
 }
 async function googleSignOut() {
   const p = nativeAuth()
-  if (p) await p.signOut()
+  if (p) { await p.signOut(); const r = await p.getCurrentUser().catch(() => null); if (r && r.email) throw new Error('Google sign-out failed') }
   else { const m = await fbAuthMods(); await m.signOut(m.auth); if (m.auth.currentUser) throw new Error('Google sign-out failed') }
   if (typeof mongoSseStop === 'function') mongoSseStop()
   AUTH.user = null; AUTH.email = ''
-  try { if (typeof MONGO !== 'undefined' && MONGO.docId) lsSet('offidia:cache:' + MONGO.docId, null); lsSet('offidia:cache:last', null) } catch { /* Ignore */ }
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith('offidia:cache:') || k.startsWith('offidia:draft:') || k.startsWith('offidia:ai-chats:')) localStorage.removeItem(k) } catch { /* Ignore */ } // No notebook content of the signed-out account may survive on this device
 }
 /** Ask the server whether the current Google account is allowed. False = 403 (account signed out, blocked email remembered). Other errors throw. */
 async function authVerifyAllowed() {
@@ -98,7 +98,7 @@ async function authVerifyAllowed() {
     AUTH.notAllowed = false
     if (e && e.status === 403) {
       AUTH.notAllowed = true; AUTH.notAllowedEmail = AUTH.email || blockedEmail(); setBlockedEmail(AUTH.notAllowedEmail)
-      await googleSignOut()
+      await googleSignOut().catch(() => {}) // Blocked outcome stands even if sign-out itself fails; the gate (and boot cache guard) key on blockedEmail
       return false
     }
     throw e
@@ -110,7 +110,7 @@ async function authGateIfNeeded() {
     const u = await authReadyUser()
     if (u) {
       const em = ((u && u.email) || '').toLowerCase()
-      if (em && blockedEmail() && em === blockedEmail().toLowerCase()) { AUTH.notAllowedEmail = em; await googleSignOut() }
+      if (em && blockedEmail() && em === blockedEmail().toLowerCase()) { AUTH.notAllowedEmail = em; await googleSignOut().catch(() => {}) }
       else if (await authVerifyAllowed().catch(() => true)) return true
     }
   }

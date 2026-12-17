@@ -43,6 +43,7 @@ const aiSaveUi = () => lsSet(AI_UI_KEY, { mode: AC.mode, w: Math.round(AC.w) })
 function aiChatToggle() { if (AC.open) aiChatClose(); else aiChatOpen() }
 function aiChatOpen() {
   if (!AC.fab) aiChatInit()
+  if (innerWidth <= 900) AC.mode = 'side' // Phone: always opens full screen; floating does not persist
   if (!AC.el) aiBuildPanel()
   if (!AC.open) { AC.open = true; aiMount() }
   aiRender()

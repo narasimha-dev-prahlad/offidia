@@ -50,7 +50,7 @@ async function boot(mobile) {
   if (!broken && served) {
     if (!MONGO_BASE && /\/login\/?$/.test(location.pathname)) { // /login page: sign-in first (gate over the splash, no shell), then on to the app
       await mongoProbe().catch(() => false)
-      if (AUTH.mode === 'firebase') await authGateIfNeeded().catch(() => {})
+      if (AUTH.mode === 'firebase') { try { await authGateIfNeeded() } catch { return } if (!(await authReadyUser().catch(() => null))) return } // Gate failed or still pending: stay on /login, never bounce to / signed-out
       location.replace('/' + location.hash); return
     }
     if (!MONGO_BASE) { // Web app root: probe + session check before anything renders; signed out goes to /login on the black splash, never to the embedded document
@@ -58,10 +58,12 @@ async function boot(mobile) {
       if (AUTH.mode === 'firebase' && !(await authReadyUser().catch(() => null))) { location.replace('/login' + location.hash); return }
     }
     const serverDoc = (MONGO_BASE || AUTH.mode || MONGO.on) ? await mongoBootDoc(embedded).catch(() => null) : null // Probe already failed at this origin (no Mongo server here): skip the second probe round. Otherwise awaits the sign-in gate; the splash (src/index.html) stays until a document is ready
-    if (serverDoc) S.doc = serverDoc
+    if (serverDoc) { S.doc = serverDoc; sessionStorage.removeItem('offidia:boot-gate-reload') }
     else if (AUTH.mode === 'loopback') S.doc = embedded // Local test/dev server without auth env: embedded document is the fixture
     else {
-      const cached = ((MONGO_BASE || AUTH.mode === 'firebase') && (await authReadyUser().catch(() => null))) ? mongoOfflineDoc() : null
+      let cached = null
+      const cachedDoc = mongoOfflineDoc() // Checked first: no Firebase import on plain static/WebDAV origins that never had a cache
+      if (cachedDoc && (await authReadyUser().catch(() => null))) { const em = (AUTH.email || '').toLowerCase(); if (!AUTH.notAllowed && !(em && blockedEmail() && em === blockedEmail().toLowerCase())) cached = cachedDoc } // Blocked accounts never open the cache, even when sign-out failed
       if (cached) { S.doc = cached.doc; MONGO.docId = cached.docId; mongoDownBanner() } // Offline with a signed-in session: last cached notebook, edits queue as drafts and sync when the server returns
       else if (MONGO_BASE || AUTH.mode === 'firebase') {
         if (AUTH.mode === 'firebase' && !document.querySelector('.auth-gate') && !sessionStorage.getItem('offidia:boot-gate-reload')) void authGateIfNeeded().then(() => { sessionStorage.setItem('offidia:boot-gate-reload', '1'); location.reload() }).catch(() => {})

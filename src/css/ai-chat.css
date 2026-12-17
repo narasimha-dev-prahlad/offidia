@@ -161,5 +161,7 @@ body.ai-open .ai-fab{display:none}
   .ai-panel.ai-side{animation:mo-slide .38s var(--ease-drawer) backwards}
   .ai-fab{transition:color .15s var(--ease-out),scale .15s var(--ease-out)}
 }
+/* Phone: both shapes fill the screen (no sidebar strip), safe areas only */
+@media (max-width:900px){.ai-panel.ai-side,.ai-panel.ai-float{position:fixed;inset:0;z-index:44;width:auto;max-width:none;height:auto;border-left:0;border-radius:0;box-shadow:none;animation:none}}
 @media (prefers-reduced-motion:reduce){.ai-panel{animation:mo-fade .15s ease-out backwards}.ai-dots i{animation:none;opacity:.6}.ai-spin{animation-duration:2.4s}}
 @media print{.ai-fab,.ai-panel{display:none!important}}
