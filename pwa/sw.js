@@ -2,9 +2,9 @@
 // Offidia PWA + FCM service worker (single SW at origin root).
 const VERSION = 'offidia-pwa-v1'
 const INDEX_CACHE = 'index-cache'
-importScripts('https://www.gstatic.com/firebasejs/12.0.0/firebase-app-compat.js')
-importScripts('https://www.gstatic.com/firebasejs/12.0.0/firebase-messaging-compat.js')
 try {
+  importScripts('https://www.gstatic.com/firebasejs/12.0.0/firebase-app-compat.js')
+  importScripts('https://www.gstatic.com/firebasejs/12.0.0/firebase-messaging-compat.js')
   firebase.initializeApp({
     apiKey: 'AIzaSyAOGMu7Xw2kARIn5btKdiuvXzK0f1ZKgLs',
     authDomain: 'offidia-notes.firebaseapp.com',
@@ -36,7 +36,7 @@ self.addEventListener('fetch', (e) => {
     e.respondWith((async () => {
       try {
         const res = await fetch(req)
-        if (res.ok) { const c = await caches.open(INDEX_CACHE); await c.put('/', res.clone()) }
+        if (res.ok && (url.pathname === '/' || url.pathname === '/index.html' || url.pathname === '/offidia.html')) { const c = await caches.open(INDEX_CACHE); await c.put('/', res.clone()) }
         return res
       } catch {
         const c = await caches.open(INDEX_CACHE)
@@ -51,6 +51,7 @@ self.addEventListener('fetch', (e) => {
     const cache = await caches.open(VERSION)
     const cached = await cache.match(req)
     const fetched = fetch(req).then((res) => { if (res.ok) cache.put(req, res.clone()).catch(() => {}); return res }).catch(() => cached)
+    e.waitUntil(fetched.then(() => {}))
     return cached || fetched
   })())
 })

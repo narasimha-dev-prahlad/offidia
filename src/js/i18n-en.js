@@ -2265,6 +2265,7 @@ I18N.en = {
 
   // sync-mongo.js
   'Mongo server unreachable · temporary browser storage only': 'Mongo server unreachable · temporary browser storage only',
+  'Not connected to MongoDB — you are offline. Showing the local copy; notebooks on the server are unavailable until the connection returns.': 'Not connected to MongoDB — you are offline. Showing the local copy; notebooks on the server are unavailable until the connection returns.',
   'This Google account is not allowed': 'This Google account is not allowed',
   'You have unsaved changes. Press Ctrl+S to save.': 'You have unsaved changes. Press Ctrl+S to save.',
   'The draft is kept on the server': 'The draft is kept on the server',

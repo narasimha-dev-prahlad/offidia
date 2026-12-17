@@ -43,6 +43,7 @@ window.offidiaMobile = (() => {
       const rules = (renderer.appTriggers() || []).map((r) => ({ pkg: r.pkg, txt: r.txt || r.text || '', pageId: r.pageId, title: r.pageTitle || '', notBefore: r.notBefore || 0 }))
       await n.setRules({ rules, enabled: rules.length > 0 }).catch(() => {})
       if (rules.length) await n.startMonitor().catch(() => {})
+      else await n.stopMonitor?.().catch(() => {})
     } catch {}
   }
   let localListening = false

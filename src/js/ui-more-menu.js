@@ -47,7 +47,7 @@ function blocksToMarkdown(list) {
       case 'h3': line = '### ' + t; break
       case 'bullet': case 'toggle': line = pad + '- ' + mdLineEsc(t, true); list = true; break
       case 'number': line = pad + '1. ' + mdLineEsc(t, true); list = true; break
-      case 'todo': line = pad + `- [${b.checked ? 'x' : ' '}] ` + t + (b.remind ? ` 📅 ${b.remind.date}` : ''); list = true; break
+      case 'todo': line = pad + `- [${b.checked ? 'x' : ' '}] ` + t + (b.remind ? ` 📅 ${cleanRemind(b.remind)?.date || cleanRemind(b.remind)?.trigger?.pkg || ''}` : ''); list = true; break
       case 'quote': line = pad + '> ' + t; break
       case 'callout': line = pad + `> ${iconText(b.icon, '💡')} ` + t; break
       case 'code': line = '```' + (b.lang || '') + '\n' + (b.text || '') + '\n```' + (b.caption ? '\n\n' + inlineMd(b.caption) : ''); break
@@ -59,7 +59,7 @@ function blocksToMarkdown(list) {
       case 'database': { const d = blockDb(b); line = d ? (d.title ? `**${d.title}**\n\n` : '') + dbToMarkdown(d, Array.isArray(b.views) ? b.id : '') : ''; break }
       default: { const def = BLOCK_DEFS[b.type]; line = def ? (def.md ? def.md(b, pad, all) : null) : pad + mdLineEsc(t) }
     }
-    if (line != null && b.type !== 'todo' && b.remind) line += ` 📅 ${b.remind.date}` // Any-block reminder date (todo adds its own above)
+    if (line != null && b.type !== 'todo' && b.remind) line += ` 📅 ${cleanRemind(b.remind)?.date || cleanRemind(b.remind)?.trigger?.pkg || ''}` // Any-block reminder date (todo adds its own above)
     if (line == null) continue
     out.push((out.length && !(list && prevList) ? '\n' : '') + line)
     prevList = list
@@ -81,7 +81,7 @@ function blocksToHtml(list) {
   }
   for (const b of list) {
     const ind = Math.max(0, indentOf(b) - base), html = b.html || ''
-    const rmC = cleanRemind(b.remind), rmSuffix = rmC ? `<time data-date="${rmC.date}"${rmC.rm !== '0' ? ` data-remind="${rmC.rm}"` : ''}${rmC.txt ? ` data-txt="${escapeHtml(rmC.txt)}"` : ''}${rmC.speak === false ? ' data-speak="0"' : ''}>${rmC.date}</time>` : '' // Any-block reminder chip (clipboard HTML)
+    const rmC = cleanRemind(b.remind), rmSuffix = rmC ? (rmC.date ? `<time data-date="${rmC.date}"${rmC.trigger ? ` data-trigger="${escapeHtml(rmC.trigger.pkg)}"` : ''}${rmC.rm !== '0' ? ` data-remind="${rmC.rm}"` : ''}${rmC.txt ? ` data-txt="${escapeHtml(rmC.txt)}"` : ''}${rmC.speak === false ? ' data-speak="0"' : ''}>${rmC.date}</time>` : `<time data-trigger="${escapeHtml(rmC.trigger.pkg)}"${rmC.txt ? ` data-txt="${escapeHtml(rmC.txt)}"` : ''}>${escapeHtml(rmC.trigger.pkg)}</time>`) : '' // Any-block reminder chip (clipboard HTML)
     const tag = b.type === 'number' ? 'ol' : LIST_TYPES.has(b.type) ? 'ul' : ''
     if (tag) {
       closeTo(ind, tag)

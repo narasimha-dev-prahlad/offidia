@@ -355,20 +355,23 @@ function aiDictToggle() {
   const P = AC.p, inp = P.input
   const s0 = inp.selectionStart == null ? inp.value.length : inp.selectionStart
   const s1 = inp.selectionEnd == null ? inp.value.length : inp.selectionEnd
-  const dict = { prefix: inp.value.slice(0, s0), suffix: inp.value.slice(s1) }
+  const dict = { prefix: inp.value.slice(0, s0), suffix: inp.value.slice(s1), lastPainted: inp.value }
   const paint = (t) => {
+    if (inp.value !== dict.lastPainted) { const a = inp.selectionStart == null ? inp.value.length : inp.selectionStart, bi = inp.selectionEnd == null ? a : inp.selectionEnd; dict.prefix = inp.value.slice(0, a); dict.suffix = inp.value.slice(bi) } // user typed during dictation: re-anchor, never wipe
     inp.value = dict.prefix + t + dict.suffix
+    dict.lastPainted = inp.value
     const pos = dict.prefix.length + t.length
     try { inp.setSelectionRange(pos, pos) } catch { /* detached/not focusable */ }
     aiAutosize(); aiPaintSend()
   }
+  let syncDone = false
   dict.stop = metaAsrStart({
     onPartial: (t) => { if (AC.open) paint(t) },
-    onFinal: (t) => { const was = AC.dict === dict; aiDictEnd(); if (was && AC.open) { paint(t || ''); inp.focus() } },
-    onError: (m) => { const was = AC.dict === dict; aiDictEnd(); if (was && m) toast(m) },
+    onFinal: (t) => { syncDone = true; const was = AC.dict === dict || !AC.dict; aiDictEnd(); if (was) { paint(t || ''); if (AC.open) inp.focus() } },
+    onError: (m) => { syncDone = true; const was = AC.dict === dict || !AC.dict; aiDictEnd(); if (was && m) toast(m) },
   })
   AC.dict = dict
-  aiPaintMic(true)
+  if (syncDone) { AC.dict = null; aiPaintMic(false) } else aiPaintMic(true)
 }
 const aiPerm = () => (AC.chat && AI_PERMS.includes(AC.chat.perm) ? AC.chat.perm : AC.perm)
 function aiPaintPerm() {

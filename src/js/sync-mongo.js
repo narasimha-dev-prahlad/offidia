@@ -34,6 +34,12 @@ const DEFAULT_DOC_KEY = 'offidia:default-doc' // The notebook that opens on a no
 const MONGO_BASE = window.offidiaMobile ? 'https://offidia.advancequiz.cloud' : '' // App origin is not the server origin; desktop stays same-origin
 
 function mongoFailText() { return MONGO.failMsg || tt('Mongo server unreachable · temporary browser storage only') }
+/** Server-down at boot must say so plainly (banner + status), never fall back to file/WebDAV connect prompts on a Mongo origin. */
+function mongoDownBanner() {
+  if (!ui.banner || !MONGO.down || MONGO.failMsg || ui.banner.dataset.kind === 'mongo-down') return
+  showBanner('mongo-down', [h('span', null, svgIcon('triangle-alert')), h('span', { class: 'grow' }, tt('Not connected to MongoDB — you are offline. Showing the local copy; notebooks on the server are unavailable until the connection returns.'))])
+}
+function mongoUpBannerClear() { if (ui.banner && ui.banner.dataset.kind === 'mongo-down') hideBanner() }
 function mongoErr(status, message) {
   const e = new Error(message || 'MongoDB server error')
   e.status = status
@@ -72,12 +78,13 @@ async function mongoProbe(attempt = 0) {
     const h = await mongoFetch('/api/health', {}, MONGO_BASE ? 6000 : 1200)
     if (!h || !h.ok) throw new Error('MongoDB server unhealthy')
     MONGO.on = true; MONGO.down = false; MONGO.failMsg = ''
+    mongoUpBannerClear()
     MONGO.auth = !!h.auth
     AUTH.mode = h.mode || (h.auth ? 'firebase' : 'loopback')
     return true
   } catch {
     if (attempt < 1) { await new Promise((r) => setTimeout(r, 1000)); return mongoProbe(attempt + 1) } // Cold tunnel · waking radio can eat the first probe; one retry before giving up
-    MONGO.down = true; mongoArmRetry(); return false
+    MONGO.down = true; MONGO.auth = true; mongoArmRetry(); mongoDownBanner(); return false
   }
 }
 let mongoRetryArmed = false
@@ -435,7 +442,7 @@ async function mongoBootDoc(embedded, retried403 = false) {
       return mongoBootDoc(embedded, true)
     }
     MONGO.failMsg = err && err.status === 403 ? tt('This Google account is not allowed') : ''
-    MONGO.down = true; MONGO.on = false
+    MONGO.down = true; MONGO.on = false; MONGO.auth = true; mongoDownBanner()
     return null
   }
 }

@@ -19,8 +19,15 @@ function bindEvents() {
   ui.page.addEventListener('dblclick', (e) => {
     if (S.mode === 'edit') return
     if (lsGet('offidia:edit-dblclick', false) !== true) return
-    if (e.target.closest?.('img,pre,a,input,textarea,select,button,.gutter')) return
-    enterEdit()
+    if (e.target.closest?.('img,a,input,textarea,select,button,.gutter')) return
+    const blk = e.target.closest?.('.blk[data-id]')
+    Promise.resolve(enterEdit()).then(() => {
+      if (!blk) return
+      const el = document.querySelector(`.blk[data-id="${blk.dataset.id}"] .txt, .blk[data-id="${blk.dataset.id}"] textarea`)
+      if (!el) return
+      try { el.focus() } catch { return }
+      try { const r = document.createRange(); r.selectNodeContents(el); r.collapse(false); const s = window.getSelection(); s.removeAllRanges(); s.addRange(r) } catch { /* textarea focus suffices */ }
+    }).catch(() => {})
   })
   ui.page.addEventListener('dragstart', (e) => { if (S.mode === 'edit' && e.target.nodeType === 1 && e.target.closest('img')) e.preventDefault() }) // Blocks move by their handle
   ui.page.addEventListener('beforeinput', (e) => {

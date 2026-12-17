@@ -16,9 +16,11 @@ function openSettingsPop(anchor) {
     const ev = window.__pwaInstallEvent
     if (!ev) return
     ev.prompt()
-    try { await ev.userChoice } catch { /* prompt outcome unavailable */ }
+    let outcome = ''
+    try { outcome = (await ev.userChoice)?.outcome || '' } catch { /* prompt outcome unavailable */ }
     window.__pwaInstallEvent = null
     installBtn.disabled = true
+    installState.textContent = outcome === 'accepted' ? tt('Installed') : tt('Install not available in this browser')
   } }, tt('Install app'))
   const nativePlug = (() => { try { return window.Capacitor?.Plugins?.OffidiaNative || null } catch { return null } })()
   const nativeStatus = h('span', { class: 'x-note' })
@@ -52,5 +54,6 @@ function openSettingsPop(anchor) {
     h('div', { class: 'set-sec' }, tt('App')),
     h('div', { class: 'x-row' }, installBtn, installState),
     ...nativeRows)
+  setTimeout(() => { if (window.__pwaInstallEvent && !matchMedia('(display-mode: standalone)').matches) { installBtn.disabled = false; installState.textContent = '' } }, 800) // prompt may arrive while panel open
   modal({ title: tt('Settings'), body, actions: [{ label: tt('Close'), value: true, primary: true }] })
 }

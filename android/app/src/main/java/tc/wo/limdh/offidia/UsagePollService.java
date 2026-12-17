@@ -123,17 +123,16 @@ public class UsagePollService extends Service {
             if (latest == null || latest.isEmpty()) return;
             boolean sessionChanged = !latest.equals(currentForeground);
             currentForeground = latest;
-            JSONObject match = null;
+            java.util.List<JSONObject> matches = new java.util.ArrayList<>();
             for (int i = 0; i < rules.length(); i++) {
                 JSONObject r = rules.optJSONObject(i);
-                if (r != null && latest.equals(r.optString("pkg"))) { match = r; break; }
+                if (r != null && latest.equals(r.optString("pkg"))) matches.add(r);
             }
             boolean own = latest.equals(getPackageName());
-            if (sessionChanged && (own || match == null)) firedFor = "";
-            if (match == null || own || latest.equals(firedFor)) return;
-            if (now < match.optLong("notBefore", 0)) return;
+            if (sessionChanged && (own || matches.isEmpty())) firedFor = "";
+            if (matches.isEmpty() || own || latest.equals(firedFor)) return;
             firedFor = latest;
-            fire(match);
+            for (JSONObject m : matches) if (now >= m.optLong("notBefore", 0)) fire(m);
         } catch (Exception ignored) {
             // Poll loop must survive bad prefs/rules/events.
         }
@@ -149,7 +148,7 @@ public class UsagePollService extends Service {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
             intent.putExtra("pageId", rule.optString("pageId", ""));
             int piFlags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_IMMUTABLE : 0);
-            PendingIntent pi = PendingIntent.getActivity(this, pkg.hashCode(), intent, piFlags);
+            PendingIntent pi = PendingIntent.getActivity(this, (pkg + "|" + rule.optString("pageId", "")).hashCode(), intent, piFlags);
             Notification n = new NotificationCompat.Builder(this, CHANNEL)
                 .setSmallIcon(smallIcon())
                 .setContentTitle(title)
@@ -159,7 +158,7 @@ public class UsagePollService extends Service {
                 .setAutoCancel(true)
                 .build();
             NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-            if (nm != null) nm.notify(pkg.hashCode(), n);
+            if (nm != null) nm.notify((pkg + "|" + rule.optString("pageId", "")).hashCode(), n);
         } catch (Exception ignored) { }
     }
 

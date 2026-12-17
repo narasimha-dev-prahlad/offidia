@@ -67,6 +67,7 @@ async function boot(mobile) {
   expandAncestors(S.pageId)
   setHash(S.pageId, true)
   renderAll()
+  mongoDownBanner() // Probe may have failed before the shell existed: show the offline banner now
   document.getElementById('splash')?.remove() // First paint done: drop the splash screen (src/index.html)
   initServiceWorkerAndPush()
   if (lateBoot) void lateBoot.then((sd) => {

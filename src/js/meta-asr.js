@@ -71,9 +71,9 @@ function metaToInt16(samples) {
  */
 function metaAsrStart({ onPartial, onFinal, onError } = {}) {
   let ws = null, stream = null, ctx = null, src = null, sp = null, gain = null
-  let acked = false, queue = [], maxQueue = 12, done = false, endSent = false, stopped = false
+  let acked = false, queue = [], maxQueue = 12, done = false, endSent = false, stopped = false, endTimer = null
   let lastPartial = null
-  const finish = (fn, arg) => { if (done) return; done = true; if (fn) fn(arg) }
+  const finish = (fn, arg) => { if (done) return; done = true; if (endTimer) { clearTimeout(endTimer); endTimer = null } if (fn) fn(arg) }
   const cleanupAudio = () => {
     try { if (sp) sp.disconnect() } catch { /* already gone */ }
     try { if (src) src.disconnect() } catch { /* already gone */ }
@@ -100,7 +100,7 @@ function metaAsrStart({ onPartial, onFinal, onError } = {}) {
     }
     if (m.type === 'transcript') {
       const t = m.transcript || ''
-      if (m.final) finish(onFinal, t)
+      if (m.final) { cleanupAudio(); finish(onFinal, t) } // server closes after final; do not close here (onclose would race finish with lastPartial)
       else { lastPartial = t; if (onPartial) onPartial(t) }
     } else if (m.type === 'error') fail(m.message || 'Voice transcription error')
   }
@@ -117,7 +117,7 @@ function metaAsrStart({ onPartial, onFinal, onError } = {}) {
     cleanupAudio()
     if (!ws) return
     try {
-      if (ws.readyState === 1) { ws.send(JSON.stringify({ type: 'endStream' })); endSent = true }
+      if (ws.readyState === 1) { ws.send(JSON.stringify({ type: 'endStream' })); endSent = true; endTimer = setTimeout(() => { if (!done) { cleanupAudio(); try { ws.close() } catch { /* gone */ } finish(onFinal, lastPartial || '') } }, 8000) }
       else { try { ws.close() } catch { /* already gone */ } if (!done) finish(onFinal, lastPartial || '') }
     } catch { finish(onFinal, lastPartial || '') }
   }

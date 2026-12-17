@@ -260,8 +260,11 @@ function extractRemindersFromPageData(data: any, docId: string): PushRem[] {
         let m: RegExpExecArray | null;
         while ((m = re.exec(s))) {
           if (/data-trigger=/.test(m[0])) continue;
+          const rmAttr = /data-remind="([^"]*)"/.exec(m[0]);
+          if (!rmAttr) continue; // client only reminds chips carrying data-remind
+          if (rmAttr[1] && !(rmAttr[1] in RM_MIN)) continue;
           if (!parseRemindDate(m[1])) continue;
-          const rm = /data-remind="([^"]*)"/.exec(m[0])?.[1] || '0';
+          const rm = rmAttr[1] || '0';
           const txt = (/data-txt="([^"]*)"/.exec(m[0])?.[1] || '').slice(0, 200);
           const date = m[1];
           push({ key: `chip:${pageId}:${date}:${rm}:${txt}`, date, rm, txt: txt || title, title, pageId, blockId });
@@ -292,7 +295,7 @@ async function tickPushReminders() {
       const isArchived = (data: any): boolean => {
         let cur = data, guard = 0;
         while (isObj(cur) && guard++ < 10000) {
-          if (cur.archived === true) return true;
+          if (cur.archived === true || cur.tplEdit) return true; // tplEdit working copies excluded like client tplEditIds
           const parent = typeof cur.parent === 'string' ? cur.parent : typeof cur.parentId === 'string' ? cur.parentId : null;
           if (!parent || !byId.has(parent)) return false;
           cur = byId.get(parent);
@@ -316,7 +319,7 @@ async function tickPushReminders() {
         if (!p) continue;
         const atMs = Date.UTC(p.y, p.mo - 1, p.d, p.h ?? 9, p.mi ?? 0) - offset * 60000 - (RM_MIN[r.rm] ?? 0) * 60000;
         if (!(now - 600000 <= atMs && atMs <= now)) continue;
-        const claimId = sha256Str(`${owner}|${r.docId}|${r.key}|${atMs}|${r.txt || ''}`);
+        const claimId = sha256Str(`${owner}|${r.docId}|${r.key}|${atMs}|${r.txt || ''}|${sha256Str(String(tok.token))}`);
         try { await PushSent.create({ _id: claimId, createdAt: new Date() }); } catch { continue; }
         sends++;
         const res = await sendPush(String(tok.token), { title: r.title || 'Offidia', body: r.txt || r.title || 'Reminder', data: { pageId: r.pageId, blockId: r.blockId, docId: r.docId, key: r.key } });
@@ -886,7 +889,7 @@ const app = new Elysia()
     const existing: any = await PushToken.findById(tokenId).lean();
     const utcOffsetMin = body.utcOffsetMin !== undefined ? Math.max(-840, Math.min(840, Math.round(Number(body.utcOffsetMin)))) : (typeof existing?.utcOffsetMin === 'number' ? existing.utcOffsetMin : 0);
     const platform = typeof body.platform === 'string' ? body.platform : (typeof existing?.platform === 'string' ? existing.platform : '');
-    await PushToken.findByIdAndUpdate(tokenId, { $set: { token: String(body.token), owner, utcOffsetMin, platform, updatedAt: new Date() } }, { upsert: true }).lean();
+    await PushToken.findByIdAndUpdate(tokenId, { $set: { token: String(body.token), utcOffsetMin, platform, updatedAt: new Date() }, $setOnInsert: { owner } }, { upsert: true }).lean();
     return { ok: true, owner, utcOffsetMin };
   }, { body: t.Object({ token: t.String({ minLength: 1 }), utcOffsetMin: t.Optional(t.Number({ minimum: -840, maximum: 840 })), platform: t.Optional(t.String()) }) })
   .delete('/api/push/register', async ({ request, body }: any) => {
