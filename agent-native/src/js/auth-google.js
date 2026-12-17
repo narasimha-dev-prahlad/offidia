@@ -105,6 +105,7 @@ async function authVerifyAllowed() {
 }
 /** Hard gate before the first authenticated call: MODE firebase waits for an allowed Google user, demo waits for admin/admin. Timers never open it. */
 async function authGateIfNeeded() {
+  if (AUTH.mode === 'firebase' && !(await authReadyUser())) return true // Agent build: no session yet — boot/edit proceed locally; the API still rejects unauthenticated calls. A signed-in but blocked/unsigned user still hits the gate below.
   if (AUTH.mode === 'demo') { if (lsGet(DEMO_KEY, false)) return true }
   else if (AUTH.mode === 'firebase') {
     const u = await authReadyUser()

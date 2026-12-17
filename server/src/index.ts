@@ -14,6 +14,7 @@ const DEMO_MODE = process.env.OFFIDIA_DEMO_MODE === '1' || process.env.OFFIDIA_D
 const AUTH_MODE = ALLOWED_EMAILS.size && FIREBASE_PROJECT_ID ? 'firebase' : (ALLOWED_EMAILS.size || FIREBASE_PROJECT_ID) ? 'partial' : DEMO_MODE ? 'demo' : 'loopback';
 const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/offidia';
 const HTML_PATH = process.env.OFFIDIA_HTML_PATH || new URL('../../offidia.html', import.meta.url).pathname;
+const AGENT_HTML_PATH = new URL('../../agent-native/www/index.html', import.meta.url).pathname; // Agent-native frontend build; served on this origin so Firebase auth (authorized domain) works
 const PAGE_MAX_BYTES = 15 * 1024 * 1024;
 const ASSET_MAX_BYTES = 64 * 1024 * 1024;
 const HASH_RE = /^[0-9a-f]{64}$/;
@@ -426,6 +427,8 @@ const app = new Elysia()
   .get('/api/health', () => ({ ok: true, auth: AUTH_MODE === 'firebase', mode: AUTH_MODE, service: 'offidia' }))
   .get('/', () => Bun.file(HTML_PATH))
   .get('/offidia.html', () => Bun.file(HTML_PATH))
+  .get('/agent-native', () => Bun.file(AGENT_HTML_PATH))
+  .get('/agent-native/', () => Bun.file(AGENT_HTML_PATH))
   .get('/mobile/ota.json', () => Bun.file(new URL('../../mobile/www/ota.json', import.meta.url).pathname))
   .get('/mobile/ota.html', () => Bun.file(new URL('../../mobile/www/ota.html', import.meta.url).pathname))
   .get('/api/docs', async () => {

@@ -15,7 +15,7 @@ async function enterEdit() {
   if (F.handle) { setMode('edit'); return }
   if (MONGO.on) { setMode('edit'); return }
   if (window.offidiaMobile) { if (await mongoRetryBoot()) setMode('edit'); else { setMode('edit'); toast(mongoFailText(), 5000) } return } // App is Mongo-only: never fall through to file/WebDAV connect
-  if (MONGO.auth && /^https?:$/.test(location.protocol)) { if (await mongoRetryBoot()) setMode('edit'); else if (!dirty()) toast(mongoFailText(), 5000); return }
+  if (MONGO.auth && /^https?:$/.test(location.protocol)) { if (await mongoRetryBoot()) setMode('edit'); else { setMode('edit'); toast(mongoFailText(), 5000) } return } // Agent build: signed-out editing stays local in this browser (server sync resumes after sign-in) instead of refusing to edit
   if (cloudLink()) { // File connected to cloud
     if (cloudDraftPending()) { toast(tt('Restore or discard the draft above to reconnect to the cloud'), 5000); setMode('edit'); return }
     if (cloudResuming) { // Already connecting (pressed [Connect] in banner or auto-connect): wait for it. Even if connect fails, continue editing with autosave copy
