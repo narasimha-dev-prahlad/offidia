@@ -109,7 +109,7 @@ function aiJsonBlocks(list, ctx) {
     const base = newBlock(type)
     if (type === 'synced' && raw.sync) delete base.orig // sync: copy (from orig); else new orig   
     const nb = normalizeBlock({ ...base, ...raw, type }, uid('b'))
-    if (b.remind != null && !nb.remind) throw aiErr(`blocks[${i}]: "remind" needs a valid date ("date": "YYYY-MM-DD[THH:MM]").`)
+    if (b.remind != null && !nb.remind) throw aiErr(`blocks[${i}]: "remind" needs a valid date ("date": "YYYY-MM-DD[THH:MM]", or a relative phrase like "in 5 minutes").`)
     aiBlockRefs(nb, `blocks[${i}]`)
     return nb
   })
@@ -181,7 +181,7 @@ const aiIcon = (v) => { const s = str(v).trim(); return s && s.length <= 16 && /
 const AI_BLOCKS_DOC = 'Blocks as JSON, for what Markdown cannot express. A page is a flat list: nesting is "indent" (0–8; children follow their parent with a deeper indent). '
   + 'Text blocks p, h1, h2, h3, bullet, number, todo ("checked"), toggle ("open"), quote, callout ("icon": emoji) hold "html": inline HTML with <b> <i> <u> <s> <code> <mark> <br>, <a href="…">, '
   + 'colored text <span data-color="red"> or background <span data-color="red_bg"> (gray, brown, orange, yellow, green, blue, purple, pink, red), a page mention <a href="#p/PAGE_ID" data-page="PAGE_ID">title</a>, '
-  + 'inline math <span data-tex="x^2">x^2</span>, a date <time data-date="2026-12-20">. Any block takes "color" (the same names, or NAME_bg for a background), and any block may carry a reminder "remind": {"date": "YYYY-MM-DD" or "YYYY-MM-DDTHH:MM", "rm": "0"|"5m"|"10m"|"15m"|"30m"|"1h"|"2h"|"1d"|"2d", "txt"?: "what the reminder says", "speak"?: false, "loud"?: false (quiet: no repeating heads-up notification)}. Headings take "toggle": true to fold their children. '
+  + 'inline math <span data-tex="x^2">x^2</span>, a date <time data-date="2026-12-20">. Any block takes "color" (the same names, or NAME_bg for a background), and any block may carry a reminder "remind": {"date": "YYYY-MM-DD" or "YYYY-MM-DDTHH:MM" or a relative phrase like "in 5 minutes" (counted from the local time in the system message and resolved by the app), "rm": "0"|"5m"|"10m"|"15m"|"30m"|"1h"|"2h"|"1d"|"2d", "txt"?: "what the reminder says", "speak"?: false, "loud"?: false (quiet: no repeating heads-up notification)}. Headings take "toggle": true to fold their children. '
   + 'Others: code {text, lang, caption?, wrap?}; divider; equation {tex}; table {rows: [[cell html…]…], hrow?: header row, hcol?: header column, bg?: cell colors}; image {src, caption, width?, align?: center|right}; '
   + 'bookmark|embed {url, caption}; video|audio|file|pdf {src, name, caption}; page {page: PAGE_ID} (link to a page); database {db: DATABASE_ID} (shows a database; add "views": [...] for its own linked views); '
   + 'columns (a row of 2–5 columns): a columns block, then for each column a column block (indent +1, optional "w" width ratio) followed by its content (indent +2); '
@@ -292,7 +292,7 @@ const AI_TOOLS = [
       if (parent && parent.db) throw aiErr('Creating database rows is not supported yet; choose a normal note as parent_id.')
       if (parent && parent.tpl) throw aiErr('Cannot create notes inside a template.')
       const blocks = aiContent(a, ctx, { need: false })
-      const rm = cleanRemind(a.remind); if (a.remind && !rm) throw aiErr('remind.date must be YYYY-MM-DD or YYYY-MM-DDTHH:MM.')
+      const rm = cleanRemind(a.remind); if (a.remind && !rm) throw aiErr('remind.date must be YYYY-MM-DD or YYYY-MM-DDTHH:MM, or a relative phrase like "in 5 minutes".')
       return {
         title: tt('Create note'), target: `“${aiClip(title || tt('Untitled'), 60)}” · ` + (parent ? tt('under {page}', { page: aiQuote(parent) }) : tt('top level', null, 'place')), blocks,
         apply() {
@@ -404,7 +404,7 @@ const AI_TOOLS = [
         }
         for (const [key, v] of Object.entries(set)) { if (v === null) delete next[key]; else next[key] = v }
         const nb = normalizeBlock(next, cur.id)
-        if ('remind' in set && set.remind !== null && !nb.remind) throw aiErr(`changes[${k}]: "remind" needs a valid date ("date": "YYYY-MM-DD[THH:MM]").`)
+        if ('remind' in set && set.remind !== null && !nb.remind) throw aiErr(`changes[${k}]: "remind" needs a valid date ("date": "YYYY-MM-DD[THH:MM]", or a relative phrase like "in 5 minutes").`)
         aiBlockRefs(nb, `changes[${k}]`, 'views' in set || 'actions' in set)
         aiTame([nb], ctx)
         return { id, old: cur, nb, shift: indentOf(nb) - indentOf(cur), keys: [...(type !== cur.type ? ['type'] : []), ...Object.keys(set)] }
@@ -448,14 +448,10 @@ const AI_TOOLS = [
       if (bid && !b) throw aiErr(`No block ${bid} on note "${titleOf(p)}". Read the note again to get current block ids.`)
       if (a.date === undefined) throw aiErr('date is required: YYYY-MM-DD[THH:MM], or null to clear.')
       if (a.rm != null && !['0', '5m', '10m', '15m', '30m', '1h', '2h', '1d', '2d'].includes(str(a.rm))) throw aiErr('rm must be one of 0, 5m, 10m, 15m, 30m, 1h, 2h, 1d, 2d.')
-      // Relative date: resolve against the real clock here, never trust the model's arithmetic
-      const rel = a.date != null && !validDateAttr(a.date) ? parseRemindText(str(a.date), new Date()) : null
-      const dateV = rel ? rel.date : a.date
-      const txtV = a.txt != null ? a.txt : (rel && rel.txt) || undefined
       const tPkg = a.trigger_pkg == null ? '' : str(a.trigger_pkg).trim()
       if (a.trigger_pkg != null && a.trigger_pkg !== '' && !(tPkg.length >= 1 && tPkg.length <= 128 && /^[A-Za-z0-9_.-]+$/.test(tPkg))) throw aiErr('trigger_pkg must be an Android package name like com.example.app (letters, digits, _ . -, 1-128 chars).')
       const trig = tPkg ? { pkg: tPkg, when: 'open' } : undefined
-      const v = a.date === null ? (trig ? cleanRemind({ trigger: trig, rm: a.rm || '0', txt: txtV, speak: a.speak === false ? false : undefined, loud: a.loud === false ? false : undefined }) : null) : cleanRemind({ date: dateV, rm: a.rm || '0', txt: txtV, speak: a.speak === false ? false : undefined, loud: a.loud === false ? false : undefined, ...(trig ? { trigger: trig } : {}) })
+      const v = a.date === null ? (trig ? cleanRemind({ trigger: trig, rm: a.rm || '0', txt: a.txt, speak: a.speak === false ? false : undefined, loud: a.loud === false ? false : undefined }) : null) : cleanRemind({ date: a.date, rm: a.rm || '0', txt: a.txt, speak: a.speak === false ? false : undefined, loud: a.loud === false ? false : undefined, ...(trig ? { trigger: trig } : {}) })
       if ((a.date !== null || trig) && !v) throw aiErr('date must be YYYY-MM-DD or YYYY-MM-DDTHH:MM, or a relative phrase like "in 5 minutes".')
       const target = bid ? `${aiQuote(p)} · “${aiClip(blockPlain(b).trim() || b.type, 32)}”` : aiQuote(p)
       const note = v ? `🔔 ${v.date ? v.date + ' (' + v.rm + ')' : 'on app open'}${v.trigger ? ' · ' + v.trigger.pkg : ''}${v.txt ? ' · ' + v.txt : ''}` : tt('Clear reminder')

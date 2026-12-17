@@ -13,13 +13,21 @@ function cleanRemind(v) {
   if (!isObj(v)) return null
   const pkg = isObj(v.trigger) ? (validPkg(v.trigger.pkg) || '') : ''
   const trigger = pkg && v.trigger.when === 'open' ? { pkg, when: 'open' } : null
-  const date = validDateAttr(v.date)
+  let date = validDateAttr(v.date), relTxt = '', relRm = null
+  // Every caller lands here (AI blocks included), so resolve loose dates once: a relative phrase ("in 5 minutes",
+  // "৫ মিনিট পর") against the real clock, and an ISO with seconds/zone ("…T22:17:00", "…Z") to local wall clock.
+  // Models emit both; rejecting them failed the whole insert_blocks call.
+  if (!date && typeof v.date === 'string' && v.date.trim()) {
+    const raw = v.date.trim()
+    if (/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d/.test(raw)) { const d = new Date(raw); if (!isNaN(d)) date = validDateAttr(`${ymd(d)}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`) }
+    if (!date && typeof parseRemindText === 'function') { const rel = parseRemindText(raw); if (rel) { date = rel.date; relTxt = rel.txt || ''; relRm = rel.rm } }
+  }
   if (!date && !trigger) return null
   const rm = str(v.rm)
   const out = {} // Hour/day units are also allowed for dateless dates (based on 09:00 that day). Do not rely on mention-date constants (initialization order)
   if (date) out.date = date
-  out.rm = ['0', '5m', '10m', '15m', '30m', '1h', '2h', '1d', '2d', '1w'].includes(rm) ? rm : '0'
-  const txt = str(v.txt).trim().slice(0, 200); if (txt) out.txt = txt
+  out.rm = ['0', '5m', '10m', '15m', '30m', '1h', '2h', '1d', '2d', '1w'].includes(rm) ? rm : (['0', '5m', '10m', '15m', '30m', '1h', '2h', '1d', '2d', '1w'].includes(relRm) ? relRm : '0')
+  const txt = (str(v.txt).trim() || relTxt).slice(0, 200); if (txt) out.txt = txt
   if (v.speak === false) out.speak = false
   if (v.loud === false) out.loud = false
   if (trigger) out.trigger = trigger

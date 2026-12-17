@@ -154,6 +154,15 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-todo-remind', ti
     const relAi = await iev("(() => AI_TOOLS.find((x) => x.name === 'set_reminder').prep({ page_id: 'p1', block_id: 'b1', date: 'in 5 minutes', txt: 'Check' }).apply())()")
     const relMin = relAi ? Math.round((new Date(relAi.reminder.date) - Date.now()) / 60000) : NaN
     ok(relAi && relAi.reminder && /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(relAi.reminder.date) && relMin >= 3 && relMin <= 6, 'AI set_reminder: relative date = now + 5 min', relAi && relAi.reminder)
+    // Block remind dates go through cleanRemind too: a relative phrase or an ISO with seconds must not fail the whole insert
+    const crRel = await iev("cleanRemind({ date: 'in 5 minutes', rm: '0' })")
+    ok(crRel && /^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d$/.test(crRel.date) && Math.abs(Math.round((new Date(crRel.date) - Date.now()) / 60000) - 5) <= 1, 'cleanRemind: relative date resolved', crRel)
+    ok(await iev("cleanRemind({ date: '2027-01-01T09:30:00', rm: '0' })?.date") === '2027-01-01T09:30', 'cleanRemind: ISO seconds accepted')
+    const blkRel = await iev("(() => AI_TOOLS.find((x) => x.name === 'insert_blocks').prep({ page_id: 'p1', blocks: [{ type: 'todo', html: 'x', remind: { date: 'in 1 minute', rm: '0' } }] }).apply())()")
+    const bb = blkRel && (await pg('p1')).blocks.find((b) => b.id === blkRel.block_ids[0])
+    ok(bb && bb.remind && /^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d$/.test(bb.remind.date), 'AI insert_blocks: block remind relative date accepted', bb && bb.remind)
+    const updRel = await iev("(() => { const t = AI_TOOLS.find((x) => x.name === 'update_blocks').prep({ page_id: 'p1', changes: [{ block_id: 'b1', set: { remind: { date: '2027-01-01T09:30:45', rm: '1h' } } }] }).apply(); return pageById('p1').blocks.find((b) => b.id === 'b1').remind })()")
+    ok(updRel && updRel.date === '2027-01-01T09:30' && updRel.rm === '1h', 'AI update_blocks: remind ISO seconds accepted', updRel)
     const prN = await iev("parseRemindText('no date here')")
     ok(prN === null, 'parser: no date gives null', prN)
     const cr = await iev("cleanRemind({ date: '2027-01-01', rm: '0', txt: '  Call John ', speak: false })")
