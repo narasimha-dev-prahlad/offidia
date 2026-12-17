@@ -23,8 +23,21 @@ import android.os.IBinder;
 import android.os.Process;
 import android.provider.Settings;
 import androidx.core.app.NotificationCompat;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -51,6 +64,7 @@ public class UsagePollService extends Service {
         }
     };
     private String currentForeground = "";
+    private volatile long lastFetchAt = 0;
 
     private int smallIcon() {
         int icon = 0;
@@ -120,6 +134,7 @@ public class UsagePollService extends Service {
     private void poll() {
         try {
             SharedPreferences prefs = getSharedPreferences(OffidiaNative.PREFS, Context.MODE_PRIVATE);
+            maybeFetch(prefs);
             if (!prefs.getBoolean("enabled", false)) return;
             if (!usageGranted()) return;
             JSONArray rules = new JSONArray(prefs.getString("rules_json", "[]"));
@@ -155,6 +170,174 @@ public class UsagePollService extends Service {
         } catch (Exception ignored) {
             // Poll loop must survive bad prefs/rules/events.
         }
+    }
+
+    /** Background rules refresh without opening Offidia: fetch the doc (Bearer token set by JS via setSyncInfo), re-derive app-open rules, replace stored rules only when the fingerprint set changes. Any failure keeps the previous rules. Runs on the poller thread, throttled to 60s. */
+    private void maybeFetch(SharedPreferences prefs) {
+        long now = System.currentTimeMillis();
+        if (now - lastFetchAt < 60000) return;
+        lastFetchAt = now;
+        String base = prefs.getString("sync_base", "");
+        String docId = prefs.getString("sync_doc", "");
+        String token = prefs.getString("sync_token", "");
+        if (base.isEmpty() || docId.isEmpty() || token.isEmpty()) return;
+        HttpURLConnection con = null;
+        try {
+            con = (HttpURLConnection) new URL(base + "/api/docs/" + docId).openConnection();
+            con.setConnectTimeout(8000);
+            con.setReadTimeout(8000);
+            con.setRequestMethod("GET");
+            con.setRequestProperty("Authorization", "Bearer " + token);
+            if (con.getResponseCode() != 200) return;
+            InputStream in = con.getInputStream();
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n, total = 0;
+            while ((n = in.read(buf)) > 0) { total += n; if (total > 20 * 1024 * 1024) return; bos.write(buf, 0, n); }
+            JSONObject doc = new JSONObject(bos.toString("UTF-8")).optJSONObject("doc");
+            if (doc == null) return;
+            JSONArray fresh = extractRules(doc);
+            Set<String> oldFps = new HashSet<>();
+            JSONArray old = new JSONArray(prefs.getString("rules_json", "[]"));
+            for (int i = 0; i < old.length(); i++) { JSONObject o = old.optJSONObject(i); if (o != null) oldFps.add(fpOf(o)); }
+            Set<String> newFps = new HashSet<>();
+            for (int i = 0; i < fresh.length(); i++) newFps.add(fpOf(fresh.optJSONObject(i)));
+            if (oldFps.equals(newFps)) return;
+            prefs.edit().putString("rules_json", fresh.toString()).putBoolean("enabled", fresh.length() > 0).apply();
+        } catch (Exception ignored) {
+            // Offline, expired token, or parse failure: keep previous rules.
+        } finally {
+            if (con != null) con.disconnect();
+        }
+    }
+
+    private static String clip60(String s) {
+        String t = s == null ? "" : s.replaceAll("\\s+", " ").trim();
+        return t.length() > 60 ? t.substring(0, 60) + "\u2026" : t;
+    }
+
+    private static String stripHtml(String s) {
+        if (s == null) return "";
+        return s.replaceAll("<[^>]+>", " ").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'");
+    }
+
+    private static long remindAtMs(String iso, String rm) {
+        try {
+            String dt = iso.contains("T") ? iso : iso + "T09:00";
+            SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm", Locale.US);
+            f.setLenient(false);
+            long mins;
+            switch (rm) {
+                case "5m": mins = 5; break;
+                case "10m": mins = 10; break;
+                case "15m": mins = 15; break;
+                case "30m": mins = 30; break;
+                case "1h": mins = 60; break;
+                case "2h": mins = 120; break;
+                case "1d": mins = 1440; break;
+                case "2d": mins = 2880; break;
+                case "1w": mins = 10080; break;
+                default: mins = 0; break;
+            }
+            Date d = f.parse(dt);
+            return d == null ? 0 : d.getTime() - mins * 60000L;
+        } catch (Exception e) { return 0; }
+    }
+
+    private static void addRule(JSONArray out, JSONObject rm, String pageId, String blockId, String title, String htmlText) throws Exception {
+        if (rm == null) return;
+        JSONObject trig = rm.optJSONObject("trigger");
+        if (trig == null || !"open".equals(trig.optString("when", ""))) return;
+        String pkg = trig.optString("pkg", "");
+        if (pkg.isEmpty()) return;
+        String txt = rm.optString("txt", "");
+        String text = clip60(!txt.isEmpty() ? txt : htmlText);
+        String date = rm.optString("date", "");
+        long notBefore = date.isEmpty() ? 0 : remindAtMs(date, rm.optString("rm", "0"));
+        String key = (blockId == null || blockId.isEmpty()) ? "page:" + pageId + "|trig:" + pkg : "block:" + blockId + "|trig:" + pkg;
+        JSONObject r = new JSONObject();
+        r.put("pkg", pkg);
+        r.put("txt", txt);
+        r.put("text", text);
+        r.put("pageId", pageId);
+        r.put("blockId", blockId == null ? "" : blockId);
+        r.put("key", key);
+        r.put("title", title);
+        r.put("notBefore", notBefore);
+        r.put("fp", key + "|" + (!txt.isEmpty() ? txt : text) + "|" + notBefore);
+        out.put(r);
+    }
+
+    private static void addChipRules(JSONArray out, String pageId, String blockId, String title, String html) throws Exception {
+        if (html == null || !html.contains("data-trigger")) return;
+        Matcher m = Pattern.compile("<time[^>]*data-trigger=\"([^\"]+)\"[^>]*>").matcher(html);
+        Pattern pDate = Pattern.compile("data-date=\"([^\"]+)\"");
+        Pattern pTxt = Pattern.compile("data-txt=\"([^\"]+)\"");
+        Pattern pRm = Pattern.compile("data-remind=\"([^\"]+)\"");
+        while (m.find()) {
+            String tag = m.group(0), pkg = m.group(1);
+            Matcher md = pDate.matcher(tag);
+            if (!md.find()) continue;
+            String iso = md.group(1);
+            Matcher mt = pTxt.matcher(tag);
+            String txt = mt.find() ? mt.group(1) : "";
+            Matcher mr = pRm.matcher(tag);
+            String rm = mr.find() ? mr.group(1) : "0";
+            long notBefore = remindAtMs(iso, rm);
+            String text = clip60(!txt.isEmpty() ? stripHtml(txt) : stripHtml(html));
+            String strippedTxt = stripHtml(txt);
+            String key = "chip:" + pageId + "|" + iso + "|trig:" + pkg;
+            JSONObject r = new JSONObject();
+            r.put("pkg", pkg);
+            r.put("txt", strippedTxt);
+            r.put("text", text);
+            r.put("pageId", pageId);
+            r.put("blockId", blockId);
+            r.put("key", key);
+            r.put("title", title);
+            r.put("notBefore", notBefore);
+            r.put("fp", key + "|" + (!strippedTxt.isEmpty() ? strippedTxt : text) + "|" + notBefore);
+            out.put(r);
+        }
+    }
+
+    private static JSONArray extractRules(JSONObject doc) throws Exception {
+        JSONArray out = new JSONArray();
+        JSONArray pages = doc.optJSONArray("pages");
+        if (pages == null) return out;
+        Set<String> arch = new HashSet<>();
+        for (int i = 0; i < pages.length(); i++) { JSONObject p = pages.optJSONObject(i); if (p != null && p.optBoolean("archived", false)) arch.add(p.optString("id", "")); }
+        boolean changed = true;
+        while (changed) {
+            changed = false;
+            for (int i = 0; i < pages.length(); i++) {
+                JSONObject p = pages.optJSONObject(i);
+                if (p == null) continue;
+                String id = p.optString("id", "");
+                if (!arch.contains(id) && arch.contains(p.optString("parent", ""))) { arch.add(id); changed = true; }
+            }
+        }
+        for (int i = 0; i < pages.length(); i++) {
+            JSONObject p = pages.optJSONObject(i);
+            if (p == null || p.optBoolean("tpl", false)) continue;
+            String pid = p.optString("id", "");
+            if (arch.contains(pid)) continue;
+            String title = p.optString("title", "");
+            addRule(out, p.optJSONObject("remind"), pid, "", title, "");
+            JSONArray blocks = p.optJSONArray("blocks");
+            if (blocks == null) continue;
+            for (int j = 0; j < blocks.length(); j++) {
+                JSONObject b = blocks.optJSONObject(j);
+                if (b == null) continue;
+                if ("todo".equals(b.optString("type", "")) && b.optBoolean("checked", false)) continue;
+                String bid = b.optString("id", "");
+                String html = b.optString("html", "");
+                addRule(out, b.optJSONObject("remind"), pid, bid, title, stripHtml(html));
+                addChipRules(out, pid, bid, title, html);
+                addChipRules(out, pid, bid, title, b.optString("caption", ""));
+            }
+        }
+        return out;
     }
 
     private void fire(JSONObject rule, String fp) {

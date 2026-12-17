@@ -36,7 +36,7 @@ function openSettingsPop(anchor) {
         if (typeof mongoApi !== 'function') { toast(tt('Send test notification unavailable')); return }
         try { const r = await mongoApi('/api/push/test', { method: 'POST', json: {} }); const okRes = r && r.enabled !== false && Array.isArray(r.results) && r.results.length > 0 && r.results.every((x) => x.ok); toast(okRes ? tt('Test notification sent') : tt('Test notification failed')) }
         catch (e) { toast((e && e.message) || tt('Test notification failed')) }
-      } }, tt('Send test notification')))] : []
+      } }, tt('Send test notification'))))] : []
   if (nativePlug && typeof nativePlug.status === 'function') nativePlug.status().then((s) => {
     nativeStatus.textContent = [tt('Usage access') + ': ' + (s.usageAccess ? '✓' : '—'), tt('Exact alarms') + ': ' + (s.exactAlarm ? '✓' : '—'), tt('Battery') + ': ' + (s.batteryIgnored ? '✓' : '—'), tt('Monitor') + ': ' + (s.serviceRunning ? '✓' : '—')].join(' · ')
   }).catch(() => {})
@@ -48,6 +48,7 @@ function openSettingsPop(anchor) {
     sec('sparkles', tt('Features'), h('label', { class: 'x-row set-row' }, tt('Double-click to edit'), dbl)),
     sec('mic', tt('Voice'), voiceKey, h('p', { class: 'x-note set-note' }, tt('Stored only on this device.'))),
     sec('download', tt('App'), h('div', { class: 'x-row set-install-row' }, installBtn, installState)),
+    sec('database', tt('Storage'), h('div', { class: 'set-status' }, tt('Storage: approx. 9 GB used of 10 GB')), h('div', { class: 'storage-bar', 'aria-hidden': 'true' }, h('span', null))),
     ...nativeRows)
   setTimeout(() => { if (window.__pwaInstallEvent && !matchMedia('(display-mode: standalone)').matches) { installBtn.disabled = false; installState.textContent = '' } }, 800) // prompt may arrive while panel open
   modal({ title: tt('Settings'), body, actions: [{ label: tt('Close'), value: true, primary: true }], onOpen: ({ el }) => el.querySelector('.modal')?.classList.add('set-modal') })

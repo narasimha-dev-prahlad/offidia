@@ -2043,12 +2043,14 @@ I18N.en = {
   'Snoozed': 'Snoozed',
   'On app open': 'On app open',
   'Add a reminder or to-do…': 'Add a reminder or to-do…',
+  'Add a reminder or to-do': 'Add a reminder or to-do',
   'App package (optional)': 'App package (optional)',
   'After {when}': 'After {when}',
   'Snoozed until {when}': 'Snoozed until {when}',
   'Allow Usage access or app-open reminders will not fire.': 'Allow Usage access or app-open reminders will not fire.',
   'Reminder added': 'Reminder added',
-  'Battery': 'Battery',
+  'Storage': 'Storage',
+  'Storage: approx. 9 GB used of 10 GB': 'Storage: approx. 9 GB used of 10 GB',
   'App not installed on this phone: {pkg}': 'App not installed on this phone: {pkg}',
 
   // todo-remind.js

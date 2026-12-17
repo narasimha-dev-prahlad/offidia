@@ -6,6 +6,7 @@ import { GridFSBucket, ObjectId } from 'mongodb';
 import { constants, createHash, createSign, verify as cryptoVerify, X509Certificate, type KeyObject } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
+import { r2Enabled, r2Bucket, r2Has, r2Put, r2Get } from './r2.ts';
 
 const PORT = Number(process.env.PORT || 8787);
 const HOST = process.env.HOST || '127.0.0.1';
@@ -42,6 +43,7 @@ await mongoose.connect(MONGODB_URI, { maxPoolSize: 5, minPoolSize: 0, serverSele
 const db = mongoose.connection.db;
 if (!db) throw new Error('MongoDB connection has no db handle');
 const bucket = new GridFSBucket(db, { bucketName: 'assets' });
+console.log(`asset store: ${r2Enabled ? `r2 bucket ${r2Bucket} (GridFS read fallback)` : 'gridfs only'}`);
 
 const { Schema } = mongoose;
 const docSchema = new Schema({
@@ -397,13 +399,26 @@ async function gridfsPut(hash: string, buf: Buffer): Promise<void> {
     ws.end(buf);
   });
 }
+// New blobs go to R2; GridFS stays the read fallback for everything stored before R2 existed.
+// A failed R2 write falls back to GridFS, so an upload is never lost to a storage outage.
+async function assetHas(hash: string): Promise<boolean> {
+  if (r2Enabled && (await r2Has(hash).catch(() => false))) return true;
+  return gridfsHas(hash);
+}
+async function assetPut(hash: string, buf: Buffer, mime: string): Promise<void> {
+  if (r2Enabled) {
+    try { await r2Put(hash, buf, mime); return; }
+    catch (e) { console.error('r2 put failed, falling back to GridFS:', String(e).slice(0, 300)); }
+  }
+  await gridfsPut(hash, buf);
+}
 async function uploadDataUrl(dataUrl: string): Promise<{ hash: string; mime: string } | null> {
   const comma = dataUrl.indexOf(',');
   if (!dataUrl.startsWith('data:') || comma < 0) return null;
   const mime = dataUrl.slice(5, comma).split(';')[0] || 'application/octet-stream';
   const buf = Buffer.from(dataUrl.slice(comma + 1), 'base64');
   const hash = sha256(buf);
-  await gridfsPut(hash, buf);
+  await assetPut(hash, buf, mime);
   await AssetMeta.findByIdAndUpdate(hash, { $set: { mime, size: buf.length } }, { upsert: true }).lean();
   return { hash, mime };
 }
@@ -795,7 +810,7 @@ const app = new Elysia()
     if (JSON.stringify(page).length > PAGE_MAX_BYTES) fail(413, 'TOO_LARGE', 'Page too large');
     const hashes: string[] = Array.isArray(body.assetHashes) ? body.assetHashes.filter((h: unknown) => typeof h === 'string' && HASH_RE.test(h)) : [];
     for (const h of hashes) {
-      if (!(await AssetMeta.exists({ _id: h })) || !(await gridfsHas(h))) fail(400, 'ASSET_MISSING', `Asset ${h} has not been uploaded`);
+      if (!(await AssetMeta.exists({ _id: h })) || !(await assetHas(h))) fail(400, 'ASSET_MISSING', `Asset ${h} has not been uploaded`);
     }
     const state = ['live', 'trash', 'template'].includes(body.state) ? body.state : 'live';
     const base = body.basePageRev ?? 0;
@@ -871,53 +886,55 @@ const app = new Elysia()
   .put('/api/assets/:hash', async ({ params, query, request }: any) => {
     if (!HASH_RE.test(params.hash)) fail(400, 'VALIDATION_ERROR', 'hash must be sha256 hex');
     const mime = typeof query.mime === 'string' && query.mime.length <= 100 ? query.mime : 'application/octet-stream';
-    if (await gridfsHas(params.hash)) {
+    if (await assetHas(params.hash)) {
       for await (const _chunk of request.body) { /* drain: bytes already stored */ }
       await AssetMeta.findByIdAndUpdate(params.hash, { $set: { mime } }, { upsert: true }).lean();
       return { ok: true, hash: params.hash, exists: true };
     }
-    const ws: any = bucket.openUploadStream(params.hash, { contentType: 'application/octet-stream' });
     const hasher = createHash('sha256');
+    const chunks: Buffer[] = [];
     let size = 0;
-    try {
-      for await (const chunk of request.body) {
-        const buf = Buffer.from(chunk as Uint8Array);
-        size += buf.length;
-        if (size > ASSET_MAX_BYTES) fail(413, 'TOO_LARGE', 'Asset too large');
-        hasher.update(buf);
-        if (!ws.write(buf)) await new Promise<void>((r) => ws.once('drain', r));
-      }
-      await new Promise<void>((resolve, reject) => { ws.on('error', reject); ws.on('finish', resolve); ws.end(); });
-    } catch (e) {
-      await bucket.delete(ws.id).catch(() => {});
-      throw e;
+    for await (const chunk of request.body) {
+      const buf = Buffer.from(chunk as Uint8Array);
+      size += buf.length;
+      if (size > ASSET_MAX_BYTES) fail(413, 'TOO_LARGE', 'Asset too large');
+      hasher.update(buf);
+      chunks.push(buf);
     }
-    if (hasher.digest('hex') !== params.hash) {
-      await bucket.delete(ws.id).catch(() => {});
-      fail(400, 'VALIDATION_ERROR', 'Asset bytes do not match hash');
-    }
+    if (hasher.digest('hex') !== params.hash) fail(400, 'VALIDATION_ERROR', 'Asset bytes do not match hash');
+    await assetPut(params.hash, Buffer.concat(chunks), mime);
     await AssetMeta.findByIdAndUpdate(params.hash, { $set: { mime, size } }, { upsert: true }).lean();
     return { ok: true, hash: params.hash, size };
   })
-  .get('/api/assets/:hash', async ({ params, set }: any) => {
+  .get('/api/assets/:hash', async ({ params, set, request }: any) => {
     if (!HASH_RE.test(params.hash)) fail(400, 'VALIDATION_ERROR', 'hash must be sha256 hex');
     const meta: any = await AssetMeta.findById(params.hash).lean();
-    if (!meta || !(await gridfsHas(params.hash))) fail(404, 'NOT_FOUND', 'Asset not found');
-    let stream: any;
-    try {
-      stream = bucket.openDownloadStreamByName(params.hash);
-    } catch {
-      fail(404, 'NOT_FOUND', 'Asset not found');
-    }
+    if (!meta) fail(404, 'NOT_FOUND', 'Asset not found');
     const mime = String(meta.mime || '');
     const inlineType = /^(image\/(png|jpe?g|gif|webp|avif)|video\/[a-z0-9.+-]+|audio\/[a-z0-9.+-]+|application\/pdf)$/i.test(mime) ? mime : null;
-    set.headers = {
+    const headers: Record<string, string> = {
       'content-type': inlineType || 'application/octet-stream',
       'x-content-type-options': 'nosniff',
       'content-security-policy': 'sandbox',
       'cache-control': 'private, max-age=31536000, immutable',
       ...(inlineType ? {} : { 'content-disposition': `attachment; filename="${params.hash}"` }),
     };
+    if (r2Enabled) {
+      const r2res = await r2Get(params.hash, request.headers.get('range') || undefined).catch(() => null);
+      if (r2res && r2res.status !== 404) {
+        for (const h of ['content-length', 'content-range', 'accept-ranges']) { const v = r2res.headers.get(h); if (v) headers[h] = v; }
+        if (r2res.status === 206) headers['accept-ranges'] = headers['accept-ranges'] || 'bytes';
+        return new Response(r2res.body, { status: r2res.status, headers });
+      }
+    }
+    if (!(await gridfsHas(params.hash))) fail(404, 'NOT_FOUND', 'Asset not found');
+    let stream: any;
+    try {
+      stream = bucket.openDownloadStreamByName(params.hash);
+    } catch {
+      fail(404, 'NOT_FOUND', 'Asset not found');
+    }
+    set.headers = headers;
     return new Response(stream as any);
   })
   .get('/api/prefs/:scope', async ({ params }: any) => {

@@ -107,6 +107,25 @@ public class OffidiaNative extends Plugin {
         }
     }
 
+    /** Background rules refresh info from JS (viewer.js): server base + doc id + fresh ID token. Stored in app-private prefs; token expires ~1h and is refreshed on next app open. */
+    @PluginMethod
+    public void setSyncInfo(PluginCall call) {
+        try {
+            String base = call.getString("base", "");
+            String docId = call.getString("docId", "");
+            String token = call.getString("token", "");
+            if (base == null || base.isEmpty() || docId == null || docId.isEmpty() || token == null || token.isEmpty()) { call.resolve(); return; }
+            prefs().edit()
+                .putString("sync_base", base)
+                .putString("sync_doc", docId)
+                .putString("sync_token", token)
+                .apply();
+            call.resolve();
+        } catch (Exception e) {
+            call.reject(shortMsg(e));
+        }
+    }
+
     @PluginMethod
     public void consumeDone(PluginCall call) {
         String raw = prefs().getString("pending_done", "[]");

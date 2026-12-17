@@ -28,6 +28,9 @@ void window.offidiaMobile.start({
   onReminderAction: (key, action) => { try { remindAction(key, action) } catch {} },
   onNativeDone: (list) => { try { applyNativeRemindState(list) } catch {} },
   onTriggerRejected: (pkgs) => { try { toast(tt('App not installed on this phone: {pkg}', { pkg: pkgs.join(', ') })) } catch {} },
+  authToken: () => authIdToken(false),
+  syncBase: () => MONGO_BASE,
+  syncDocId: () => (S.doc && S.doc.docId) || MONGO.docId || '',
 })
 `)
   .replace(/\}\)\(\);\s*<\/script>\s*<\/body>/, '});\n</script>\n</body>')

@@ -45,6 +45,7 @@ window.offidiaMobile = (() => {
       const sr = await n.setRules({ rules, enabled: rules.length > 0 }).catch(() => null)
       const rej = (sr && sr.rejected) || []
       if (rej.length && renderer?.onTriggerRejected) renderer.onTriggerRejected(rej)
+      try { const token = renderer?.authToken ? await renderer.authToken() : null; if (token && renderer?.syncDocId?.()) await n.setSyncInfo({ base: renderer.syncBase?.() || '', docId: renderer.syncDocId(), token }).catch(() => {}) } catch {}
       if (rules.length) await n.startMonitor().catch(() => {})
       else await n.stopMonitor?.().catch(() => {})
     } catch {}

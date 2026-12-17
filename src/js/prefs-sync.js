@@ -28,14 +28,21 @@ function prefsEnqueue(key, value) {
   const scope = key === DEFAULT_DOC_KEY ? 'global' : key.includes(':' + MONGO.docId) ? MONGO.docId : 'global'
   ;(PREFS.pending[scope] = PREFS.pending[scope] || {})[key] = value == null ? null : prefsStrip(key, value)
   clearTimeout(PREFS.timer)
-  PREFS.timer = setTimeout(() => {
-    const pending = PREFS.pending
-    PREFS.pending = {}
-    for (const [scopeName, patch] of Object.entries(pending)) {
-      mongoApi('/api/prefs/' + encodeURIComponent(scopeName), { method: 'PUT', json: { patch } }).catch(() => {})
-    }
-  }, 700)
+  PREFS.timer = setTimeout(prefsFlush, 700)
 }
+function prefsFlush() {
+  const pending = PREFS.pending
+  PREFS.pending = {}
+  for (const [scopeName, patch] of Object.entries(pending)) {
+    mongoApi('/api/prefs/' + encodeURIComponent(scopeName), { method: 'PUT', json: { patch } }).catch(() => {
+      // Offline or server down: re-queue unsent prefs and retry so snooze/seen state syncs when back online
+      PREFS.pending[scopeName] = { ...patch, ...(PREFS.pending[scopeName] || {}) }
+      clearTimeout(PREFS.timer)
+      PREFS.timer = setTimeout(prefsFlush, 15000)
+    })
+  }
+}
+addEventListener('online', () => { clearTimeout(PREFS.timer); PREFS.timer = setTimeout(prefsFlush, 300) })
 async function prefsSeed(docId) {
   PREFS.seeding = true
   try {
