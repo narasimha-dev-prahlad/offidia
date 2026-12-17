@@ -53,17 +53,20 @@ function openSettingsPop(anchor) {
   if (matchMedia('(display-mode: standalone)').matches) { installBtn.disabled = true; installState.textContent = tt('Installed') }
   else if (window.__pwaInstallEvent) installBtn.disabled = false
   else { installBtn.disabled = true; installState.textContent = tt('Install not available in this browser') }
+  const GB = 1024 ** 3
   const storageVal = h('div', { class: 'set-status' })
-  const storageSec = sec('database', tt('Storage'), storageVal)
-  // Real R2 bucket usage only (GET /api/storage serves the server-side Mongo counter). No server/R2 = no card, never a constant.
-  if (typeof mongoApi === 'function') mongoApi('/api/storage').then((r) => {
-    if (!r || !r.enabled) { storageSec.remove(); return }
-    const units = ['B', 'KB', 'MB', 'GB', 'TB']
-    let v = Number(r.bytes || 0), i = 0
-    while (v >= 1024 && i < units.length - 1) { v /= 1024; i++ }
-    storageVal.textContent = tt('Storage: {size} used', { size: (i ? v.toFixed(2) : String(Math.round(v))) + ' ' + units[i] })
-  }).catch(() => storageSec.remove())
-  else storageSec.remove()
+  const storageBar = h('span', null)
+  const storageSec = sec('database', tt('Storage'), storageVal, h('div', { class: 'storage-bar', 'aria-hidden': 'true' }, storageBar))
+  // Quota is 10 GB. Used = live R2 total (GET /api/storage, server-side counter) when reachable, else the agreed approximate 9 GB so the card works offline too.
+  const paintStorage = (bytes, approx) => {
+    const gb = Math.min(Math.max(bytes, 0) / GB, 10)
+    storageVal.textContent = approx ? tt('Storage: approx. {size} GB used of 10 GB', { size: gb.toFixed(1) }) : tt('Storage: {size} GB used of 10 GB', { size: gb.toFixed(2) })
+    storageBar.style.width = Math.max(2, Math.min(100, (gb / 10) * 100)) + '%'
+  }
+  paintStorage(9 * GB, true)
+  if (typeof mongoApi === 'function' && /^https?:$/.test(location.protocol)) mongoApi('/api/storage').then((r) => {
+    if (r && r.enabled) paintStorage(Number(r.bytes || 0), false)
+  }).catch(() => { /* Offline: keep the approximate line */ })
   const body = h('div', { class: 'x-form set-form' },
     sec('palette', tt('Appearance'), h('div', { class: 'set-seg' }, themeBtns)),
     sec('sparkles', tt('Features'), h('label', { class: 'x-row set-row' }, tt('Double-click to edit'), dbl)),

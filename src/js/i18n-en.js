@@ -93,8 +93,10 @@ I18N.en = {
   'Renamed {n} members': { one: 'Renamed {n} member', other: 'Renamed {n} members' },
 
   // settings-panel.js
+  'Stored encrypted on the server, tied to your sign-in.': null,
   'Voice transcription key': 'Voice transcription key',
-  'Meta ASR key (this device only)': 'Meta ASR key (this device only)',
+  'Meta ASR key (saved to your account)': null,
+  'Could not save voice key': null,
   'Installed': 'Installed',
   'Install not available in this browser': 'Install not available in this browser',
   'Install app': 'Install app',
@@ -113,7 +115,6 @@ I18N.en = {
   'Features': 'Features',
   'Double-click to edit': 'Double-click to edit',
   'Voice': 'Voice',
-  'Stored only on this device.': 'Stored only on this device.',
   'App': 'App',
   'Settings': 'Settings',
   'Close': 'Close',
