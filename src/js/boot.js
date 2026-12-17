@@ -9,7 +9,8 @@ function initServiceWorkerAndPush() {
       if (typeof mongoApi === 'function') mongoApi('/api/push/register', { method: 'PUT', json: { token, platform, utcOffsetMin: -new Date().getTimezoneOffset() } }).catch(() => {})
     })
     const cachedToken = (typeof fcmToken === 'function' && fcmToken()) || null
-    if (cachedToken && typeof mongoApi === 'function' && typeof Notification !== 'undefined' && Notification.permission === 'granted') mongoApi('/api/push/register', { method: 'PUT', json: { token: cachedToken, platform: 'web', utcOffsetMin: -new Date().getTimezoneOffset() } }).catch(() => {})
+    // Full init (not just re-register): wires the foreground onMessage handler every load. Without it Chrome routes pushes to the open page, which silently drops them.
+    if (cachedToken && typeof Notification !== 'undefined' && Notification.permission === 'granted' && typeof fcmInit === 'function') void fcmInit().catch(() => {})
   } catch {}
   try {
     if (!MONGO.noServer && location.protocol.startsWith('http') && 'serviceWorker' in navigator) { // No SW registration on plain static/WebDAV hosts that do not serve /sw.js (404 console noise)
