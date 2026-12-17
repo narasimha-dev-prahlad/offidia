@@ -19,7 +19,7 @@ function buildShell() {
   ui.sideScroll = h('div', { class: 'side-scroll' })
   ui.favBtn = h('button', { class: 'tb-btn fav-btn', onclick: () => toggleFav(S.pageId) }, svgIcon('star'))
   ui.remindBadge = h('span', { class: 'remind-count', hidden: true, 'aria-hidden': 'true' })
-  ui.remindBtn = h('button', { class: 'tb-btn remind-btn bell-btn', type: 'button', title: tt('Inbox'), 'aria-haspopup': 'menu',
+  ui.remindBtn = h('button', { class: 'tb-btn remind-btn bell-btn', type: 'button', title: tt('Inbox'), 'aria-haspopup': 'dialog',
     onclick: (e) => openReminderList(e.currentTarget) }, svgIcon('bell'), ui.remindBadge)
   ui.sidebar = h('aside', { class: 'sidebar' },
     h('div', { class: 'side-header' },

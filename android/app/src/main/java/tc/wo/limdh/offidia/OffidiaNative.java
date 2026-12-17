@@ -9,6 +9,7 @@ import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.os.Build;
+import android.os.PowerManager;
 import android.os.Process;
 import android.provider.Settings;
 import androidx.core.content.ContextCompat;
@@ -20,8 +21,12 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import org.json.JSONArray;
+import org.json.JSONObject;
 
 @CapacitorPlugin(name = "OffidiaNative")
 public class OffidiaNative extends Plugin {
@@ -67,14 +72,62 @@ public class OffidiaNative extends Plugin {
         try {
             JSONArray rules = call.getArray("rules");
             boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", false));
-            prefs().edit()
-                .putString("rules_json", rules == null ? "[]" : rules.toString())
-                .putBoolean("enabled", enabled)
+            JSONArray accepted = new JSONArray();
+            JSONArray rejected = new JSONArray();
+            Set<String> fps = new HashSet<>();
+            if (rules != null) for (int i = 0; i < rules.length(); i++) {
+                JSONObject r = rules.optJSONObject(i);
+                if (r == null) continue;
+                String pkg = r.optString("pkg", "");
+                boolean installed;
+                try { getContext().getPackageManager().getPackageInfo(pkg, 0); installed = true; } catch (Exception e) { installed = false; }
+                if (installed) {
+                    accepted.put(r);
+                    String fp = r.optString("fp", "");
+                    if (!fp.isEmpty()) fps.add(fp);
+                } else rejected.put(pkg);
+            }
+            SharedPreferences.Editor ed = prefs().edit();
+            for (Map.Entry<String, ?> en : prefs().getAll().entrySet()) {
+                String k = en.getKey();
+                if (k.startsWith("done_") || k.startsWith("snooze_") || k.startsWith("last_")) {
+                    if (!fps.contains(k.substring(k.indexOf('_') + 1))) ed.remove(k);
+                }
+            }
+            ed.putString("rules_json", accepted.toString())
+                .putBoolean("enabled", enabled && accepted.length() > 0)
                 .apply();
-            call.resolve();
+            JSObject res = new JSObject();
+            JSArray rej = new JSArray();
+            for (int i = 0; i < rejected.length(); i++) rej.put(rejected.optString(i));
+            res.put("rejected", rej);
+            call.resolve(res);
         } catch (Exception e) {
             call.reject(shortMsg(e));
         }
+    }
+
+    @PluginMethod
+    public void consumeDone(PluginCall call) {
+        String raw = prefs().getString("pending_done", "[]");
+        prefs().edit().remove("pending_done").apply();
+        JSArray out = new JSArray();
+        try {
+            JSONArray arr = new JSONArray(raw);
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject a = arr.optJSONObject(i);
+                if (a == null) continue;
+                JSObject o = new JSObject();
+                o.put("key", a.optString("key", ""));
+                o.put("fp", a.optString("fp", ""));
+                o.put("action", a.optString("action", ""));
+                o.put("until", a.optLong("until", 0));
+                out.put(o);
+            }
+        } catch (Exception ignored) { }
+        JSObject r = new JSObject();
+        r.put("actions", out);
+        call.resolve(r);
     }
 
     @PluginMethod
@@ -127,6 +180,9 @@ public class OffidiaNative extends Plugin {
             exact = false;
         }
         out.put("exactAlarm", exact);
+        boolean battIgnored = false;
+        try { PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE); battIgnored = pm != null && pm.isIgnoringBatteryOptimizations(ctx.getPackageName()); } catch (Exception ignored) { }
+        out.put("batteryIgnored", battIgnored);
         out.put("serviceRunning", UsagePollService.running);
         call.resolve(out);
     }

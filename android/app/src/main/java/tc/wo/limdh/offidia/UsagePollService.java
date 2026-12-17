@@ -21,6 +21,7 @@ import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.IBinder;
 import android.os.Process;
+import android.provider.Settings;
 import androidx.core.app.NotificationCompat;
 import java.util.ArrayList;
 import java.util.List;
@@ -30,7 +31,15 @@ import org.json.JSONObject;
 public class UsagePollService extends Service {
     static volatile boolean running = false;
     private static final String CHANNEL = "offidia_triggers";
+    private static final String CHANNEL_HIGH = "offidia_triggers_loud";
+    private static final long REPEAT_MS = 600000L;
     private static final int FGS_ID = 7411;
+
+    static String fpOf(JSONObject r) {
+        String fp = r.optString("fp", "");
+        if (!fp.isEmpty()) return fp;
+        return r.optString("pkg", "") + "|" + r.optString("pageId", "") + "|" + r.optString("txt", "");
+    }
 
     private Handler handler;
     private HandlerThread thread;
@@ -41,7 +50,6 @@ public class UsagePollService extends Service {
             if (handler != null) handler.postDelayed(this, 5000);
         }
     };
-    private String firedFor = "";
     private String currentForeground = "";
 
     private int smallIcon() {
@@ -66,7 +74,13 @@ public class UsagePollService extends Service {
         super.onCreate();
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-            if (nm != null) nm.createNotificationChannel(new NotificationChannel(CHANNEL, "App reminders", NotificationManager.IMPORTANCE_LOW));
+            if (nm != null) {
+                nm.createNotificationChannel(new NotificationChannel(CHANNEL, "App reminders", NotificationManager.IMPORTANCE_LOW));
+                NotificationChannel high = new NotificationChannel(CHANNEL_HIGH, "App reminders (loud)", NotificationManager.IMPORTANCE_HIGH);
+                high.setSound(Settings.System.DEFAULT_NOTIFICATION_URI, null);
+                high.enableVibration(true);
+                nm.createNotificationChannel(high);
+            }
         }
         Notification notif = new NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(smallIcon())
@@ -121,7 +135,6 @@ public class UsagePollService extends Service {
                 if (ev.getEventType() == UsageEvents.Event.ACTIVITY_RESUMED) latest = ev.getPackageName();
             }
             if (latest == null || latest.isEmpty()) return;
-            boolean sessionChanged = !latest.equals(currentForeground);
             currentForeground = latest;
             java.util.List<JSONObject> matches = new java.util.ArrayList<>();
             for (int i = 0; i < rules.length(); i++) {
@@ -129,16 +142,22 @@ public class UsagePollService extends Service {
                 if (r != null && latest.equals(r.optString("pkg"))) matches.add(r);
             }
             boolean own = latest.equals(getPackageName());
-            if (sessionChanged && (own || matches.isEmpty())) firedFor = "";
-            if (matches.isEmpty() || own || latest.equals(firedFor)) return;
-            firedFor = latest;
-            for (JSONObject m : matches) if (now >= m.optLong("notBefore", 0)) fire(m);
+            if (matches.isEmpty() || own) return;
+            for (JSONObject m : matches) {
+                String fp = fpOf(m);
+                if (prefs.getBoolean("done_" + fp, false)) continue;
+                if (prefs.getLong("snooze_" + fp, 0) > now) continue;
+                if (now - prefs.getLong("last_" + fp, 0) < REPEAT_MS) continue;
+                if (now < m.optLong("notBefore", 0)) continue;
+                prefs.edit().putLong("last_" + fp, now).apply();
+                fire(m, fp);
+            }
         } catch (Exception ignored) {
             // Poll loop must survive bad prefs/rules/events.
         }
     }
 
-    private void fire(JSONObject rule) {
+    private void fire(JSONObject rule, String fp) {
         try {
             String pkg = rule.optString("pkg");
             String title = rule.optString("title", "");
@@ -149,17 +168,36 @@ public class UsagePollService extends Service {
             intent.putExtra("pageId", rule.optString("pageId", ""));
             int piFlags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_IMMUTABLE : 0);
             PendingIntent pi = PendingIntent.getActivity(this, (pkg + "|" + rule.optString("pageId", "")).hashCode(), intent, piFlags);
-            Notification n = new NotificationCompat.Builder(this, CHANNEL)
+            PendingIntent donePi = actionPi(fp, "done", rule);
+            PendingIntent snoozePi = actionPi(fp, "snooze", rule);
+            Notification n = new NotificationCompat.Builder(this, CHANNEL_HIGH)
                 .setSmallIcon(smallIcon())
                 .setContentTitle(title)
                 .setContentText(txt)
                 .setStyle(new NotificationCompat.BigPictureStyle().bigPicture(drawTextBitmap(title, txt)).setSummaryText(txt))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(Notification.CATEGORY_REMINDER)
+                .setDefaults(Notification.DEFAULT_SOUND | Notification.DEFAULT_VIBRATE)
                 .setContentIntent(pi)
+                .addAction(0, "Done", donePi)
+                .addAction(0, "Snooze", snoozePi)
                 .setAutoCancel(true)
                 .build();
             NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-            if (nm != null) nm.notify((pkg + "|" + rule.optString("pageId", "")).hashCode(), n);
+            if (nm != null) nm.notify(fp.hashCode(), n);
         } catch (Exception ignored) { }
+    }
+
+    private PendingIntent actionPi(String fp, String action, JSONObject rule) {
+        int piFlags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_IMMUTABLE : 0);
+        Intent i = new Intent(this, RemindActionReceiver.class);
+        i.setAction("tc.wo.limdh.offidia." + action.toUpperCase() + "." + fp);
+        i.putExtra("action", action);
+        i.putExtra("fp", fp);
+        i.putExtra("key", rule.optString("key", ""));
+        i.putExtra("pkg", rule.optString("pkg", ""));
+        i.putExtra("pageId", rule.optString("pageId", ""));
+        return PendingIntent.getBroadcast(this, fp.hashCode(), i, piFlags);
     }
 
     private static List<String> wrapChars(String text, int maxChars) {

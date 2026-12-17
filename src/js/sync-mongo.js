@@ -68,7 +68,7 @@ async function mongoFetch(path, opt = {}, timeoutMs = 10000, retried = false) {
     if (!res.ok) {
       let msg = 'HTTP ' + res.status, revField = null, codeField = ''
       try { const j = await res.json(); if (j && j.error && j.error.message) msg = j.error.message; revField = j.rev ?? null; codeField = (j.error && j.error.code) || '' } catch { /* Ignore */ }
-      if (codeField === 'EMAIL_NOT_ALLOWED' && !AUTH.notAllowed) { AUTH.notAllowed = true; AUTH.notAllowedEmail = AUTH.email || ''; setBlockedEmail(AUTH.notAllowedEmail); void googleSignOut().catch(() => {}).finally(() => location.reload()); toast(tt('This Google account is not allowed'), 4000) // Reload into the gate: the rendered document must not stay editable for a blocked account }
+      if (codeField === 'EMAIL_NOT_ALLOWED' && !AUTH.notAllowed) { AUTH.notAllowed = true; AUTH.notAllowedEmail = AUTH.email || ''; setBlockedEmail(AUTH.notAllowedEmail); void googleSignOut().catch(() => {}).finally(() => location.reload()); toast(tt('This Google account is not allowed'), 4000) } // Reload into the gate: the rendered document must not stay editable for a blocked account
       const err = mongoErr(res.status, msg); err.rev = revField; err.code = codeField; throw err
     }
     if (opt.raw) return res

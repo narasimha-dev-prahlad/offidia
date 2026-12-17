@@ -81,7 +81,7 @@ function blocksToHtml(list) {
   }
   for (const b of list) {
     const ind = Math.max(0, indentOf(b) - base), html = b.html || ''
-    const rmC = cleanRemind(b.remind), rmSuffix = rmC ? (rmC.date ? `<time data-date="${rmC.date}"${rmC.trigger ? ` data-trigger="${escapeHtml(rmC.trigger.pkg)}"` : ''}${rmC.rm !== '0' ? ` data-remind="${rmC.rm}"` : ''}${rmC.txt ? ` data-txt="${escapeHtml(rmC.txt)}"` : ''}${rmC.speak === false ? ' data-speak="0"' : ''}>${rmC.date}</time>` : `<time data-trigger="${escapeHtml(rmC.trigger.pkg)}"${rmC.txt ? ` data-txt="${escapeHtml(rmC.txt)}"` : ''}>${escapeHtml(rmC.trigger.pkg)}</time>`) : '' // Any-block reminder chip (clipboard HTML)
+    const rmC = cleanRemind(b.remind), rmSuffix = rmC ? (rmC.date ? `<time data-date="${rmC.date}"${rmC.trigger ? ` data-trigger="${escapeHtml(rmC.trigger.pkg)}"` : ''}${rmC.rm !== '0' ? ` data-remind="${rmC.rm}"` : ''}${rmC.txt ? ` data-txt="${escapeHtml(rmC.txt)}"` : ''}${rmC.speak === false ? ' data-speak="0"' : ''}${rmC.loud === false ? ' data-loud="0"' : ''}>${rmC.date}</time>` : `<time data-trigger="${escapeHtml(rmC.trigger.pkg)}"${rmC.txt ? ` data-txt="${escapeHtml(rmC.txt)}"` : ''}${rmC.loud === false ? ' data-loud="0"' : ''}>${escapeHtml(rmC.trigger.pkg)}</time>`) : '' // Any-block reminder chip (clipboard HTML)
     const tag = b.type === 'number' ? 'ol' : LIST_TYPES.has(b.type) ? 'ul' : ''
     if (tag) {
       closeTo(ind, tag)

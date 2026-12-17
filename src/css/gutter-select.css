@@ -46,7 +46,7 @@ body.sel-dragging .page,body.sel-dragging .page *,body.block-dragging .page,body
 .blk[data-type=todo].done .txt{text-decoration:line-through;color:var(--faint)}
 .blk[data-type=todo].done .txt time[data-date]{color:var(--faint)}
 .blk[data-type=todo].done .txt time[data-date]::after{content:none}
-.blk[data-type=toggle] .marker{cursor:pointer;border-radius:4px;font-size:12px;padding-top:6px;color:var(--fg);transition:transform .12s}
+.blk[data-type=toggle]>.marker{cursor:pointer;border-radius:4px;font-size:12px;width:24px;height:24px;min-width:24px;margin-top:2px;display:grid;place-items:center;padding-top:0;box-sizing:border-box;color:var(--fg);transition:transform .12s}
 .blk[data-type=toggle] .marker:hover{background:var(--hover)}
 .blk[data-type=toggle].open .marker{transform:rotate(90deg)}
 .blk[data-type=code] .body{flex:1;min-width:0;position:relative;background:var(--code-bg);border-radius:6px;margin:4px 0}

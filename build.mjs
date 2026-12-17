@@ -23,8 +23,11 @@ void window.offidiaMobile.start({
   openPage: (id) => { if (!S.doc) location.hash = '#p/' + encodeURIComponent(id); else if (pageById(id)) go(id) },
   onBack: () => appBack(),
   exitFlush: () => appExitFlush(),
-  reminders: () => collectReminders().map((r) => ({ ...r, pageTitle: (typeof pageById === 'function' && pageById(r.pageId)?.title) || tt('Untitled') })),
-  appTriggers: () => collectAppTriggers().map((r) => ({ ...r, pageTitle: (pageById(r.pageId) || {}).title || '' })),
+  reminders: () => collectReminders().map((r) => { const u = remindSnoozedUntil(r.key); return { ...r, at: u > 0 ? Math.max(r.at, u) : r.at, pageTitle: (typeof pageById === 'function' && pageById(r.pageId)?.title) || tt('Untitled') } }).filter((r) => remindSnoozedUntil(r.key) !== -1),
+  appTriggers: () => collectAppTriggers().map((r) => ({ ...r, pageTitle: (pageById(r.pageId) || {}).title || '', fp: r.key + '|' + (r.txt || r.text || '') + '|' + (r.notBefore || 0) })),
+  onReminderAction: (key, action) => { try { remindAction(key, action) } catch {} },
+  onNativeDone: (list) => { try { applyNativeRemindState(list) } catch {} },
+  onTriggerRejected: (pkgs) => { try { toast(tt('App not installed on this phone: {pkg}', { pkg: pkgs.join(', ') })) } catch {} },
 })
 `)
   .replace(/\}\)\(\);\s*<\/script>\s*<\/body>/, '});\n</script>\n</body>')

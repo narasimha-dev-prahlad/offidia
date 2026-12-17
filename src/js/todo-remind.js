@@ -3,11 +3,16 @@
 // Same shape as the date chip (mention-date.js) { date: 'YYYY-MM-DD[THH:MM]', rm: '0'|'1h'|… } —
 // so the existing reminder collection (collectReminders), banner, sidebar inbox, and browser notifications pick it up unchanged.
 // A checked to-do is done, so it is excluded from reminders (likewise for existing chip reminders).
-/** Validate: keep {date, rm} plus optional txt (≤200 chars), speak:false and trigger {pkg, when:'open'} (app-open reminder, FR-20; date then optional = not-before gate). A bad date gives null unless a valid trigger is present; a bad interval becomes '0'; an invalid trigger is dropped silently. Absent speak = follow the app setting (remind-speech.js). */
+/** Strict Android package: letter-start segments joined by dots (com.example.app). Returns the trimmed name or null. */
+function validPkg(s) {
+  const v = str(s).trim()
+  return v.length >= 3 && v.length <= 128 && /^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/.test(v) ? v : null
+}
+/** Validate: keep {date, rm} plus optional txt (≤200 chars), speak:false, loud:false and trigger {pkg, when:'open'} (app-open reminder, FR-20; date then optional = not-before gate). A bad date gives null unless a valid trigger is present; a bad interval becomes '0'; an invalid trigger is dropped silently. Absent speak = follow the app setting (remind-speech.js); absent loud = loud heads-up repeat (mention-date.js). */
 function cleanRemind(v) {
   if (!isObj(v)) return null
-  const pkg = isObj(v.trigger) ? str(v.trigger.pkg).trim() : ''
-  const trigger = pkg.length >= 1 && pkg.length <= 128 && /^[A-Za-z0-9_.-]+$/.test(pkg) && v.trigger.when === 'open' ? { pkg, when: 'open' } : null
+  const pkg = isObj(v.trigger) ? (validPkg(v.trigger.pkg) || '') : ''
+  const trigger = pkg && v.trigger.when === 'open' ? { pkg, when: 'open' } : null
   const date = validDateAttr(v.date)
   if (!date && !trigger) return null
   const rm = str(v.rm)
@@ -16,6 +21,7 @@ function cleanRemind(v) {
   out.rm = ['0', '5m', '10m', '15m', '30m', '1h', '2h', '1d', '2d', '1w'].includes(rm) ? rm : '0'
   const txt = str(v.txt).trim().slice(0, 200); if (txt) out.txt = txt
   if (v.speak === false) out.speak = false
+  if (v.loud === false) out.loud = false
   if (trigger) out.trigger = trigger
   return out
 }
@@ -29,6 +35,7 @@ function openRemindPop(anchor, cur, apply) {
   let label = (cur && cur.txt) || ''
   let trigPkg = (cur && cur.trigger && cur.trigger.pkg) || ''
   let speak = !cur || cur.speak !== false
+  let loud = !cur || cur.loud !== false
   let sttLang = lsGet(RM_STT_LANG_KEY, 'bn-IN') || 'bn-IN'
   let previewEl = null, labelInp = null, trigInp = null, rec = null
   const stopRec = () => { if (rec) { const r = rec; rec = null; try { r.stop() } catch { /* already stopped */ } } }
@@ -44,20 +51,28 @@ function openRemindPop(anchor, cur, apply) {
   }
   const save = () => {
     const p = parseRemindText(dayText)
-    const tp = ((trigInp && trigInp.value) || '').trim()
-    const trig = tp && tp.length <= 128 && /^[A-Za-z0-9_.-]+$/.test(tp) ? { pkg: tp, when: 'open' } : null
+    const tpv = validPkg(((trigInp && trigInp.value) || '').trim())
+    const trig = tpv ? { pkg: tpv, when: 'open' } : null
     const txt = ((labelInp && labelInp.value) || label || '').trim() || (p && p.txt) || ''
-    if (!p) {
-      if (!trig) { toast(tt('Could not read that date')); return }
-      const v0 = cleanRemind({ trigger: trig, txt: txt || undefined, speak: speak ? undefined : false })
-      if (!v0) { toast(tt('Could not read that date')); return }
-      stopRec(); closePop(); apply(v0); return
+    const finish = () => {
+      if (!p) {
+        if (!trig) { toast(tt('Could not read that date')); return }
+        const v0 = cleanRemind({ trigger: trig, txt: txt || undefined, speak: speak ? undefined : false, loud: loud ? undefined : false })
+        if (!v0) { toast(tt('Could not read that date')); return }
+        stopRec(); closePop(); apply(v0); return
+      }
+      const date = resolveDate(p)
+      if (p.rm && !rmTouched) rm = p.rm
+      const v = cleanRemind({ date, rm, txt: txt || undefined, speak: speak ? undefined : false, loud: loud ? undefined : false, ...(trig ? { trigger: trig } : {}) })
+      if (!v) { toast(tt('Could not read that date')); return }
+      stopRec(); closePop(); apply(v)
     }
-    const date = resolveDate(p)
-    if (p.rm && !rmTouched) rm = p.rm
-    const v = cleanRemind({ date, rm, txt: txt || undefined, speak: speak ? undefined : false, ...(trig ? { trigger: trig } : {}) })
-    if (!v) { toast(tt('Could not read that date')); return }
-    stopRec(); closePop(); apply(v)
+    if (((trigInp && trigInp.value) || '').trim() && !trig) { toast(tt('App package must look like com.example.app')); return }
+    try {
+      const np = window.Capacitor?.Plugins?.OffidiaNative
+      if (trig && np && typeof np.listApps === 'function') { np.listApps().then((r) => { const apps = (r && r.apps) || []; if (apps.length && !apps.some((a) => a.pkg === trig.pkg)) { toast(tt('App not found on this phone')); return } finish() }).catch(() => finish()); return }
+    } catch { /* native app list unavailable */ }
+    finish()
   }
   openPop(anchor, () => {
     const dateInp = h('input', { class: 'remind-date', value: dayText, placeholder: tt('e.g. 2026-12-25 · 12/25 · Dec 25 · tomorrow 15:00'), spellcheck: 'false', 'aria-label': tt('Date') })
@@ -88,6 +103,9 @@ function openRemindPop(anchor, cur, apply) {
     const spk = h('input', { type: 'checkbox' })
     spk.checked = speak
     spk.addEventListener('change', () => { speak = spk.checked })
+    const ld = h('input', { type: 'checkbox' })
+    ld.checked = loud
+    ld.addEventListener('change', () => { loud = ld.checked })
     const gspk = h('input', { type: 'checkbox' })
     gspk.checked = remindSpeakOn()
     gspk.addEventListener('change', () => { lsSet(RM_SPEAK_KEY, gspk.checked ? null : false) })
@@ -114,6 +132,7 @@ function openRemindPop(anchor, cur, apply) {
       h('label', { class: 'row' }, h('span', { class: 'lb' }, ico(tt('🔔 Reminder'))),
         popSel(hasTime ? REMIND_TIME : REMIND_DAY, rm, (v) => { rm = v; rmTouched = true; preview() })),
       h('label', { class: 'row' }, spk, ' ' + tt('Speak when due')),
+      h('label', { class: 'row' }, ld, ' ' + tt('Loud notification')),
       h('label', { class: 'row' }, gspk, ' ' + tt('Always speak reminders')),
       h('div', { class: 'acts' },
         popBtn(tt('Apply'), save, 'primary'),

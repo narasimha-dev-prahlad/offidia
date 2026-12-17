@@ -2,6 +2,7 @@
 .todo-remind-badge{align-self:center;margin-left:8px;border:1px solid var(--line);background:none;color:var(--muted);border-radius:999px;padding:1px 8px;font:inherit;font-size:12px;white-space:nowrap;cursor:pointer;min-height:24px}
 .todo-remind-badge:hover{color:var(--fg);background:var(--hover)}
 .todo-remind-badge.due{color:var(--danger);border-color:var(--danger)}
+.remindpop .remind-date{background:var(--side);border:1px solid var(--line);border-radius:6px;padding:5px 8px}
 .dbpop.remindpop{min-width:268px}
 .remind-pop .remind-date{width:100%;font:inherit;color:var(--fg);background:var(--side);border:1px solid var(--line);border-radius:6px;padding:5px 8px;margin:2px 0 6px}
 .remind-pop .remind-time{width:76px;font:inherit;color:var(--fg);background:var(--side);border:1px solid var(--line);border-radius:6px;padding:3px 6px;margin-left:auto}
@@ -13,3 +14,8 @@
 .remind-pop .pb.rm-mic{padding:2px 10px}
 .remind-pop .pb.rm-mic.recording{color:var(--danger);border-color:var(--danger)}
 .dpop .dc-txt{width:100%;font:inherit;color:var(--fg);background:var(--side);border:1px solid var(--line);border-radius:6px;padding:5px 8px;margin:2px 0 6px}
+/* Reminders section panel (openReminderList in mention-date.js) */
+.remind-warn{display:flex;align-items:center;gap:8px;padding:8px 14px;color:var(--danger);font-size:13px}
+.remind-row .xb{flex:none}
+.remind-add-pkg{width:170px;flex:none}
+@media (max-width:560px){.remind-add-pkg{width:120px}.remind-row{flex-wrap:wrap}}

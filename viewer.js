@@ -18,7 +18,7 @@ window.offidiaMobile = (() => {
     if (pushReady.done || !PushNotifications) return
     pushReady.done = true
     try {
-      if (PushNotifications.createChannel) await PushNotifications.createChannel({ id: 'reminders', name: 'Reminders', description: 'Reminder notifications', importance: 5, sound: 'default', visibility: 1 })
+      if (PushNotifications.createChannel) await PushNotifications.createChannel({ id: 'reminders', name: 'Reminders', description: 'Reminder notifications', importance: 5, sound: 'default', vibration: true, visibility: 1 })
       const perm = await PushNotifications.requestPermissions()
       if (perm && perm.receive !== 'granted') return
       await PushNotifications.addListener('registration', ({ value }) => {
@@ -38,10 +38,13 @@ window.offidiaMobile = (() => {
     const n = native()
     if (!n) return
     try { const lr = await n.consumeLaunchPageId?.(); const pid = lr?.pageId; if (pid) { if (renderer?.openPage) renderer.openPage(pid); else location.hash = '#p/' + encodeURIComponent(pid) } } catch {}
+    try { const cd = await n.consumeDone?.(); const acts = (cd && (cd.actions || cd.done)) || []; if (acts.length && renderer?.onNativeDone) renderer.onNativeDone(acts) } catch {}
     if (!renderer?.appTriggers) return
     try {
-      const rules = (renderer.appTriggers() || []).map((r) => ({ pkg: r.pkg, txt: r.txt || r.text || '', pageId: r.pageId, title: r.pageTitle || '', notBefore: r.notBefore || 0 }))
-      await n.setRules({ rules, enabled: rules.length > 0 }).catch(() => {})
+      const rules = (renderer.appTriggers() || []).map((r) => ({ pkg: r.pkg, txt: r.txt || r.text || '', pageId: r.pageId, blockId: r.blockId || null, key: r.key || '', fp: r.fp || ((r.key || '') + '|' + (r.txt || r.text || '') + '|' + (r.notBefore || 0)), title: r.pageTitle || '', notBefore: r.notBefore || 0 }))
+      const sr = await n.setRules({ rules, enabled: rules.length > 0 }).catch(() => null)
+      const rej = (sr && sr.rejected) || []
+      if (rej.length && renderer?.onTriggerRejected) renderer.onTriggerRejected(rej)
       if (rules.length) await n.startMonitor().catch(() => {})
       else await n.stopMonitor?.().catch(() => {})
     } catch {}
@@ -52,8 +55,14 @@ window.offidiaMobile = (() => {
     try {
       if (!localListening) {
         localListening = true
-        await LocalNotifications.addListener('localNotificationActionPerformed', (e) => {
-          const pageId = e?.notification?.extra?.pageId
+        try { await LocalNotifications.registerActionTypes({ types: [{ id: 'remind-actions', actions: [{ id: 'done', title: 'Done' }, { id: 'snooze', title: 'Snooze' }] }] }) } catch {}
+        await LocalNotifications.addListener('localNotificationActionPerformed', async (e) => {
+          const key = e?.notification?.extra?.key, actionId = e?.actionId, pageId = e?.notification?.extra?.pageId
+          if (key && (actionId === 'done' || actionId === 'snooze')) {
+            try { renderer?.onReminderAction?.(key, actionId) } catch {}
+            try { const pend = await LocalNotifications.getPending(); const mine = (pend?.notifications || []).filter((n) => n.extra?.key === key); if (mine.length) await LocalNotifications.cancel({ notifications: mine.map((n) => ({ id: n.id })) }) } catch {}
+            void rescheduleLocal(); return
+          }
           if (pageId) { if (renderer?.openPage) renderer.openPage(pageId); else location.hash = '#p/' + encodeURIComponent(pageId) }
         })
       }
@@ -65,15 +74,20 @@ window.offidiaMobile = (() => {
       const pending = await LocalNotifications.getPending()
       if (pending?.notifications?.length) await LocalNotifications.cancel({ notifications: pending.notifications.map((n) => ({ id: n.id })) })
       const now = Date.now()
-      const list = (renderer.reminders() || []).filter((r) => r && Number.isFinite(r.at) && r.at > now - 60000).slice(0, 64)
+      const list = (renderer.reminders() || []).filter((r) => r && Number.isFinite(r.at) && r.at > now - 60000 && r.loud !== false)
       if (!list.length) return
-      await LocalNotifications.schedule({ notifications: list.map((r) => ({
-        id: hashId(r.key),
+      // Loud repeat while unconfirmed: fire at due time, then again every 10 minutes (Done/Snooze actions cancel the pending series)
+      const expanded = []
+      for (const r of list) { const base = Math.max(r.at, now + 1000); for (let occ = 0; occ < 3; occ++) expanded.push({ ...r, schedAt: base + occ * 600000, occ }) }
+      expanded.sort((a, b) => a.schedAt - b.schedAt)
+      await LocalNotifications.schedule({ notifications: expanded.slice(0, 64).map((r) => ({
+        id: hashId(r.key + '#' + r.occ),
         title: '🔔 ' + (r.pageTitle || 'Offidia'),
         body: r.text || '',
         channelId: 'reminders',
+        actionTypeId: 'remind-actions',
         extra: { key: r.key, pageId: r.pageId || null, blockId: r.blockId || null },
-        schedule: { at: new Date(Math.max(r.at, now + 1000)), allowWhileIdle: true },
+        schedule: { at: new Date(r.schedAt), allowWhileIdle: true },
       })) })
     } catch {}
   }

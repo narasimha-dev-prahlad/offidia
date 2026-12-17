@@ -181,7 +181,7 @@ const aiIcon = (v) => { const s = str(v).trim(); return s && s.length <= 16 && /
 const AI_BLOCKS_DOC = 'Blocks as JSON, for what Markdown cannot express. A page is a flat list: nesting is "indent" (0–8; children follow their parent with a deeper indent). '
   + 'Text blocks p, h1, h2, h3, bullet, number, todo ("checked"), toggle ("open"), quote, callout ("icon": emoji) hold "html": inline HTML with <b> <i> <u> <s> <code> <mark> <br>, <a href="…">, '
   + 'colored text <span data-color="red"> or background <span data-color="red_bg"> (gray, brown, orange, yellow, green, blue, purple, pink, red), a page mention <a href="#p/PAGE_ID" data-page="PAGE_ID">title</a>, '
-  + 'inline math <span data-tex="x^2">x^2</span>, a date <time data-date="2026-12-20">. Any block takes "color" (the same names, or NAME_bg for a background), and any block may carry a reminder "remind": {"date": "YYYY-MM-DD" or "YYYY-MM-DDTHH:MM", "rm": "0"|"5m"|"10m"|"15m"|"30m"|"1h"|"2h"|"1d"|"2d", "txt"?: "what the reminder says", "speak"?: false}. Headings take "toggle": true to fold their children. '
+  + 'inline math <span data-tex="x^2">x^2</span>, a date <time data-date="2026-12-20">. Any block takes "color" (the same names, or NAME_bg for a background), and any block may carry a reminder "remind": {"date": "YYYY-MM-DD" or "YYYY-MM-DDTHH:MM", "rm": "0"|"5m"|"10m"|"15m"|"30m"|"1h"|"2h"|"1d"|"2d", "txt"?: "what the reminder says", "speak"?: false, "loud"?: false (quiet: no repeating heads-up notification)}. Headings take "toggle": true to fold their children. '
   + 'Others: code {text, lang, caption?, wrap?}; divider; equation {tex}; table {rows: [[cell html…]…], hrow?: header row, hcol?: header column, bg?: cell colors}; image {src, caption, width?, align?: center|right}; '
   + 'bookmark|embed {url, caption}; video|audio|file|pdf {src, name, caption}; page {page: PAGE_ID} (link to a page); database {db: DATABASE_ID} (shows a database; add "views": [...] for its own linked views); '
   + 'columns (a row of 2–5 columns): a columns block, then for each column a column block (indent +1, optional "w" width ratio) followed by its content (indent +2); '
@@ -284,7 +284,7 @@ const AI_TOOLS = [
       title: { type: 'string' },
       ...AI_CONTENT_REF,
       parent_id: { type: 'string', description: 'Create it as a sub-note of this note.' },
-      remind: { type: 'object', description: 'Optional whole-note reminder {"date": "YYYY-MM-DD" or "YYYY-MM-DDTHH:MM", "rm": "0"|"5m"|"10m"|"15m"|"30m"|"1h"|"2h"|"1d"|"2d", "txt"?, "speak"?}.', properties: { date: { type: 'string' }, rm: { type: 'string' }, txt: { type: 'string' }, speak: { type: 'boolean' } } },
+      remind: { type: 'object', description: 'Optional whole-note reminder {"date": "YYYY-MM-DD" or "YYYY-MM-DDTHH:MM", "rm": "0"|"5m"|"10m"|"15m"|"30m"|"1h"|"2h"|"1d"|"2d", "txt"?, "speak"?: false, "loud"?: false}.', properties: { date: { type: 'string' }, rm: { type: 'string' }, txt: { type: 'string' }, speak: { type: 'boolean' }, loud: { type: 'boolean' } } },
       icon: { type: 'string', description: 'Optional single emoji.' } } },
     prep(a, ctx) {
       const title = str(a.title).trim().slice(0, 300)
@@ -431,7 +431,7 @@ const AI_TOOLS = [
   },
   {
     name: 'set_reminder', label: tt('Set reminder'), icon: 'bell', write: true,
-    description: 'Set or clear a reminder. Without block_id it sets the whole-note reminder of page_id (a note or a to-do note). With block_id it sets that block\'s reminder (any block). Convert the user\'s words in any language ("tomorrow 9am", Bengali/Gujarati sentences) into the ISO date yourself, and put what to remind about in "txt". date format YYYY-MM-DD or YYYY-MM-DDTHH:MM; rm is how long before: 0, 5m, 10m, 15m, 30m, 1h, 2h, 1d, 2d (default 0 = at the date/time). Give date: null to clear (or null + trigger_pkg for a trigger-only app-open reminder). Optional trigger_pkg = Android package (e.g. com.zomato.android): the reminder fires when that app is opened instead of at the date (date then is only a not-before gate); never invent a package the user did not name — ask them to pick one. A checked to-do never reminds.',
+    description: 'Set or clear a reminder. Without block_id it sets the whole-note reminder of page_id (a note or a to-do note). With block_id it sets that block\'s reminder (any block). Convert the user\'s words in any language ("tomorrow 9am", Bengali/Gujarati sentences) into the ISO date yourself, and put what to remind about in "txt". date format YYYY-MM-DD or YYYY-MM-DDTHH:MM; rm is how long before: 0, 5m, 10m, 15m, 30m, 1h, 2h, 1d, 2d (default 0 = at the date/time). Give date: null to clear (or null + trigger_pkg for a trigger-only app-open reminder). Optional trigger_pkg = Android package (e.g. com.zomato.android): the reminder fires when that app is opened instead of at the date (date then is only a not-before gate); never invent a package the user did not name — ask them to pick one. Reminders are loud by default: a heads-up notification repeats every 10 minutes until the user presses Done or Snooze; set "loud": false only when the user wants a quiet reminder. A checked to-do never reminds.',
     parameters: { type: 'object', required: ['page_id'], properties: {
       page_id: { type: 'string' },
       block_id: { type: 'string', description: 'Any block on that note. Omit for a whole-note reminder.' },
@@ -439,7 +439,8 @@ const AI_TOOLS = [
       rm: { type: 'string', description: 'Offset key: 0, 5m, 10m, 15m, 30m, 1h, 2h, 1d or 2d. Default 0.' },
       txt: { type: 'string', description: 'What the reminder says when due, e.g. "Call John".' },
       trigger_pkg: { type: 'string', description: 'Android package for an app-open reminder, e.g. com.zomato.android. Omit for a timed reminder. Never invent one the user did not name.' },
-      speak: { type: 'boolean', description: 'Speak aloud when due. Omit for the app setting; false = never speak.' } } },
+      speak: { type: 'boolean', description: 'Speak aloud when due. Omit for the app setting; false = never speak.' },
+      loud: { type: 'boolean', description: 'Loud heads-up notification repeating until Done/Snooze. Omit for loud (default); false = quiet.' } } },
     prep(a) {
       const p = aiEditablePage(a.page_id)
       const bid = str(a.block_id)
@@ -450,7 +451,7 @@ const AI_TOOLS = [
       const tPkg = a.trigger_pkg == null ? '' : str(a.trigger_pkg).trim()
       if (a.trigger_pkg != null && a.trigger_pkg !== '' && !(tPkg.length >= 1 && tPkg.length <= 128 && /^[A-Za-z0-9_.-]+$/.test(tPkg))) throw aiErr('trigger_pkg must be an Android package name like com.example.app (letters, digits, _ . -, 1-128 chars).')
       const trig = tPkg ? { pkg: tPkg, when: 'open' } : undefined
-      const v = a.date === null ? (trig ? cleanRemind({ trigger: trig, rm: a.rm || '0', txt: a.txt, speak: a.speak === false ? false : undefined }) : null) : cleanRemind({ date: a.date, rm: a.rm || '0', txt: a.txt, speak: a.speak === false ? false : undefined, ...(trig ? { trigger: trig } : {}) })
+      const v = a.date === null ? (trig ? cleanRemind({ trigger: trig, rm: a.rm || '0', txt: a.txt, speak: a.speak === false ? false : undefined, loud: a.loud === false ? false : undefined }) : null) : cleanRemind({ date: a.date, rm: a.rm || '0', txt: a.txt, speak: a.speak === false ? false : undefined, loud: a.loud === false ? false : undefined, ...(trig ? { trigger: trig } : {}) })
       if ((a.date !== null || trig) && !v) throw aiErr('date must be YYYY-MM-DD or YYYY-MM-DDTHH:MM.')
       const target = bid ? `${aiQuote(p)} · “${aiClip(blockPlain(b).trim() || b.type, 32)}”` : aiQuote(p)
       const note = v ? `🔔 ${v.date ? v.date + ' (' + v.rm + ')' : 'on app open'}${v.trigger ? ' · ' + v.trigger.pkg : ''}${v.txt ? ' · ' + v.txt : ''}` : tt('Clear reminder')
