@@ -279,18 +279,20 @@ const remindSnoozeKey = () => 'offidia:remind-snooze:' + S.doc.docId // {key: un
 function remindSnoozedUntil(key) { const m = lsGet(remindSnoozeKey(), {}) || {}; const v = m[key]; return Number.isFinite(v) ? v : 0 }
 function remindSnoozed(key, now = Date.now()) { const u = remindSnoozedUntil(key); return u === -1 || u > now }
 function setRemindSnooze(map) { lsSet(remindSnoozeKey(), Object.keys(map).length ? map : null) }
+const remindBaseKey = (k) => String(k || '').replace(/\|due$/, '') // Native timed keys carry a |due suffix
 function snoozeReminders(keys, ms = 600000) {
   if (!keys.length) return
   const until = Date.now() + ms
-  const sm = lsGet(remindSnoozeKey(), {}) || {}; keys.forEach((k) => { sm[k] = until }); setRemindSnooze(sm)
-  const seen = lsGet(remindSeenKey(), {}) || {}; keys.forEach((k) => delete seen[k]); lsSet(remindSeenKey(), Object.keys(seen).length ? seen : null)
-  const spoken = lsGet(remindSpokenKey(), {}) || {}; keys.forEach((k) => delete spoken[k]); lsSet(remindSpokenKey(), Object.keys(spoken).length ? spoken : null)
-  keys.forEach((k) => delete RM.alertAt[k])
+  const ks = keys.map(remindBaseKey)
+  const sm = lsGet(remindSnoozeKey(), {}) || {}; ks.forEach((k) => { sm[k] = until }); setRemindSnooze(sm)
+  const seen = lsGet(remindSeenKey(), {}) || {}; ks.forEach((k) => delete seen[k]); lsSet(remindSeenKey(), Object.keys(seen).length ? seen : null)
+  const spoken = lsGet(remindSpokenKey(), {}) || {}; ks.forEach((k) => delete spoken[k]); lsSet(remindSpokenKey(), Object.keys(spoken).length ? spoken : null)
+  ks.forEach((k) => delete RM.alertAt[k])
   if (typeof stopSpeaking === 'function') stopSpeaking()
   RM.sig = ''; checkReminders(); renderTree()
 }
 function findRemindItem(key) {
-  const k = String(key || '').replace(/\|due$/, '') // Native timed notifications suffix their key with |due
+  const k = remindBaseKey(key) // Native timed notifications suffix their key with |due
   return RM.all.find((r) => r.key === k || r.key === key) || collectAppTriggers().find((r) => r.key === k || r.key === key) || null
 }
 function doneRemindItem(r) {
@@ -312,9 +314,9 @@ function applyNativeRemindState(list) {
   let changed = false
   for (const a of list || []) {
     if (!a || !a.key) continue
-    const key = String(a.key || '').replace(/\|due$/, '')
+    const key = remindBaseKey(a.key)
     if (a.action === 'done') { const r = findRemindItem(key); if (r) { doneRemindItem(r); changed = true } else { const sm = lsGet(remindSnoozeKey(), {}) || {}; sm[key] = -1; setRemindSnooze(sm); changed = true } }
-    else if (a.action === 'snooze') { const sm = lsGet(remindSnoozeKey(), {}) || {}; sm[key] = Number.isFinite(a.until) ? a.until : Date.now() + 600000; setRemindSnooze(sm); changed = true }
+    else if (a.action === 'snooze') { const until = Number.isFinite(a.until) && a.until > 0 ? a.until : 0; snoozeReminders([key], until ? Math.max(60000, until - Date.now()) : 600000); changed = true }
   }
   if (changed) { RM.sig = ''; checkReminders() }
 }
@@ -429,6 +431,7 @@ function checkReminders() {
   const alive = new Set([...RM.all.map((r) => r.key), ...RM.trig.map((r) => r.key)])
   for (const k of Object.keys(seen)) if (!alive.has(k)) { delete seen[k]; changed = true }
   if (changed) lsSet(remindSeenKey(), Object.keys(seen).length ? seen : null)
+  for (const k of Object.keys(RM.alertAt)) if (!alive.has(k)) delete RM.alertAt[k]
   const smNow = lsGet(remindSnoozeKey(), {}) || {}; let smChanged = false
   for (const k of Object.keys(smNow)) if (!alive.has(k)) { delete smNow[k]; smChanged = true }
   if (smChanged) setRemindSnooze(smNow)
@@ -516,7 +519,7 @@ function openReminderList(anchor) {
     const d = remindersPanelData()
     const rows = [
       ...section(tt('Due'), d.due.map((r) => rowFor(r, 'timed'))),
-      ...section(tt('Snoozed'), d.snoozed.map((r) => rowFor(r, 'trig'))),
+      ...section(tt('Snoozed'), d.snoozed.map((r) => rowFor(r, r.pkg ? 'trig' : 'timed'))),
       ...section(tt('Upcoming'), d.upcoming.map((r) => rowFor(r, 'timed'))),
       ...section(tt('On app open'), d.triggers.map((r) => rowFor(r, 'trig'))),
     ]

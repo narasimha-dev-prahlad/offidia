@@ -77,10 +77,11 @@ window.offidiaMobile = (() => {
       const now = Date.now()
       const list = (renderer.reminders() || []).filter((r) => r && Number.isFinite(r.at) && r.at > now - 60000 && r.loud !== false)
       if (!list.length) return
-      // Loud repeat while unconfirmed: fire at due time, then again every 10 minutes (Done/Snooze actions cancel the pending series)
+      // Loud repeat while unconfirmed: fixed anchors at due, +10m, +20m (never re-anchored to now, so a reschedule cannot turn into a per-minute loop). Missed anchors stay missed; the in-app banner and the native background fetch cover those.
       const expanded = []
-      for (const r of list) { const base = Math.max(r.at, now + 1000); for (let occ = 0; occ < 3; occ++) expanded.push({ ...r, schedAt: base + occ * 600000, occ }) }
+      for (const r of list) for (let occ = 0; occ < 3; occ++) { const schedAt = r.at + occ * 600000; if (schedAt > now - 60000) expanded.push({ ...r, schedAt, occ }) }
       expanded.sort((a, b) => a.schedAt - b.schedAt)
+      if (!expanded.length) return
       await LocalNotifications.schedule({ notifications: expanded.slice(0, 64).map((r) => ({
         id: hashId(r.key + '#' + r.occ),
         title: '🔔 ' + (r.pageTitle || 'Offidia'),

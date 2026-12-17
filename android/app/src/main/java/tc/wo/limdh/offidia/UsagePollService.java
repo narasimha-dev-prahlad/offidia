@@ -49,6 +49,7 @@ public class UsagePollService extends Service {
     private static final int FGS_ID = 7411;
 
     static String fpOf(JSONObject r) {
+        if (r == null) return "";
         String fp = r.optString("fp", "");
         if (!fp.isEmpty()) return fp;
         return r.optString("pkg", "") + "|" + r.optString("pageId", "") + "|" + r.optString("txt", "");
@@ -63,7 +64,6 @@ public class UsagePollService extends Service {
             if (handler != null) handler.postDelayed(this, 5000);
         }
     };
-    private String currentForeground = "";
     private volatile long lastFetchAt = 0;
 
     private int smallIcon() {
@@ -150,7 +150,6 @@ public class UsagePollService extends Service {
                 if (ev.getEventType() == UsageEvents.Event.ACTIVITY_RESUMED) latest = ev.getPackageName();
             }
             if (latest == null || latest.isEmpty()) return;
-            currentForeground = latest;
             java.util.List<JSONObject> matches = new java.util.ArrayList<>();
             for (int i = 0; i < rules.length(); i++) {
                 JSONObject r = rules.optJSONObject(i);
@@ -164,8 +163,8 @@ public class UsagePollService extends Service {
                 if (prefs.getLong("snooze_" + fp, 0) > now) continue;
                 if (now - prefs.getLong("last_" + fp, 0) < REPEAT_MS) continue;
                 if (now < m.optLong("notBefore", 0)) continue;
+                if (!fire(m, fp)) continue; // Only remember a fire that actually reached the notification manager
                 prefs.edit().putLong("last_" + fp, now).apply();
-                fire(m, fp);
             }
         } catch (Exception ignored) {
             // Poll loop must survive bad prefs/rules/events.
@@ -188,7 +187,9 @@ public class UsagePollService extends Service {
             con.setReadTimeout(8000);
             con.setRequestMethod("GET");
             con.setRequestProperty("Authorization", "Bearer " + token);
-            if (con.getResponseCode() != 200) return;
+            int code = con.getResponseCode();
+            if (code == 401 || code == 403) { prefs.edit().remove("sync_token").apply(); return; } // Expired token: stop retrying until the app re-sends one
+            if (code != 200) return;
             InputStream in = con.getInputStream();
             ByteArrayOutputStream bos = new ByteArrayOutputStream();
             byte[] buf = new byte[8192];
@@ -237,8 +238,12 @@ public class UsagePollService extends Service {
                     addDue(due, keep, announced, b.optJSONObject("remind"), pid, bid, title, stripHtml(b.optString("html", "")), now);
                 }
             }
-            prefs.edit().putString("announced", new JSONArray(keep).toString()).apply();
-            for (JSONObject r : due) fireTimed(r);
+            List<String> sent = new ArrayList<>();
+            for (JSONObject r : due) if (fireTimed(r)) sent.add(r.optString("fp", ""));
+            Set<String> bounded = new HashSet<>();
+            for (String k : keep) if (bounded.size() < 300) bounded.add(k);
+            for (JSONObject r : due) if (!sent.contains(r.optString("fp", ""))) bounded.remove(r.optString("fp", ""));
+            prefs.edit().putString("announced", new JSONArray(bounded).toString()).apply();
         } catch (Exception ignored) {
             // Never break the poll loop over a notification.
         }
@@ -253,6 +258,10 @@ public class UsagePollService extends Service {
         String key = (bid.isEmpty() ? "page:" + pid : bid) + "|" + iso + "|" + rm.optString("rm", "0") + "|due";
         keep.add(key);
         if (announced.contains(key)) return;
+        // Respect Done/Snooze pressed on an earlier notification for this reminder
+        String base = key.substring(0, key.length() - 4);
+        SharedPreferences p = getSharedPreferences(OffidiaNative.PREFS, Context.MODE_PRIVATE);
+        if (p.getBoolean("done_" + base, false) || p.getLong("snooze_" + base, 0) > now) return;
         JSONObject r = new JSONObject();
         String txt = rm.optString("txt", "");
         r.put("key", key);
@@ -263,7 +272,7 @@ public class UsagePollService extends Service {
         due.add(r);
     }
 
-    private void fireTimed(JSONObject r) {
+    private boolean fireTimed(JSONObject r) {
         try {
             Intent intent = new Intent(this, MainActivity.class);
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
@@ -283,8 +292,10 @@ public class UsagePollService extends Service {
                 .setAutoCancel(true)
                 .build();
             NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-            if (nm != null) nm.notify(r.optString("fp", "").hashCode(), n);
-        } catch (Exception ignored) { }
+            if (nm == null || !nm.areNotificationsEnabled()) return false; // Denied permission: do not mark as announced
+            nm.notify(r.optString("fp", "").hashCode(), n);
+            return true;
+        } catch (Exception ignored) { return false; }
     }
 
     private static String clip60(String s) {
@@ -416,7 +427,7 @@ public class UsagePollService extends Service {
         return out;
     }
 
-    private void fire(JSONObject rule, String fp) {
+    private boolean fire(JSONObject rule, String fp) {
         try {
             String pkg = rule.optString("pkg");
             String title = rule.optString("title", "");
@@ -443,8 +454,10 @@ public class UsagePollService extends Service {
                 .setAutoCancel(true)
                 .build();
             NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-            if (nm != null) nm.notify(fp.hashCode(), n);
-        } catch (Exception ignored) { }
+            if (nm == null || !nm.areNotificationsEnabled()) return false; // Denied permission: do not record a fire
+            nm.notify(fp.hashCode(), n);
+            return true;
+        } catch (Exception ignored) { return false; }
     }
 
     private PendingIntent actionPi(String fp, String action, JSONObject rule) {

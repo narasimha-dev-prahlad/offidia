@@ -401,14 +401,14 @@ async function gridfsPut(hash: string, buf: Buffer): Promise<void> {
 }
 // New blobs go to R2; GridFS stays the read fallback for everything stored before R2 existed.
 // A failed R2 write falls back to GridFS, so an upload is never lost to a storage outage.
-async function assetHas(hash: string): Promise<boolean> {
+// true = stored, false = absent, null = R2 inconclusive and not in GridFS (caller decides from AssetMeta).
+// The upload route must treat null as "store it"; the page-save check may accept it, since AssetMeta already proved the upload.
+async function assetHas(hash: string): Promise<boolean | null> {
   if (!r2Enabled) return gridfsHas(hash);
-  let r2: boolean | null = null; // null = R2 unreachable or refused the credentials
-  try { r2 = await r2Has(hash); } catch { /* transient R2 failure */ }
+  const r2 = await r2Has(hash).catch(() => null);
   if (r2 === true) return true;
   if (await gridfsHas(hash)) return true;
-  if (r2 === null) return true; // AssetMeta already proved the upload; never reject a save for a flaky R2
-  return false;
+  return r2 === null ? null : false;
 }
 async function assetPut(hash: string, buf: Buffer, mime: string): Promise<void> {
   if (r2Enabled) {
@@ -815,7 +815,8 @@ const app = new Elysia()
     if (JSON.stringify(page).length > PAGE_MAX_BYTES) fail(413, 'TOO_LARGE', 'Page too large');
     const hashes: string[] = Array.isArray(body.assetHashes) ? body.assetHashes.filter((h: unknown) => typeof h === 'string' && HASH_RE.test(h)) : [];
     for (const h of hashes) {
-      if (!(await AssetMeta.exists({ _id: h })) || !(await assetHas(h))) fail(400, 'ASSET_MISSING', `Asset ${h} has not been uploaded`);
+      if (!(await AssetMeta.exists({ _id: h }))) fail(400, 'ASSET_MISSING', `Asset ${h} has not been uploaded`);
+      if ((await assetHas(h)) === false) fail(400, 'ASSET_MISSING', `Asset ${h} has not been uploaded`); // null (R2 flaky) keeps the save alive
     }
     const state = ['live', 'trash', 'template'].includes(body.state) ? body.state : 'live';
     const base = body.basePageRev ?? 0;
@@ -892,7 +893,7 @@ const app = new Elysia()
     if (!HASH_RE.test(params.hash)) fail(400, 'VALIDATION_ERROR', 'hash must be sha256 hex');
     const mime = typeof query.mime === 'string' && query.mime.length <= 100 ? query.mime : 'application/octet-stream';
     if (Number(request.headers.get('content-length') || 0) > ASSET_MAX_BYTES) fail(413, 'TOO_LARGE', 'Asset too large'); // no doomed 64 MB buffering
-    if (await assetHas(params.hash)) {
+    if ((await assetHas(params.hash)) === true) { // only real presence short-circuits; an unreachable R2 must still store the bytes
       let drained = 0;
       for await (const chunk of request.body) { // drain: bytes already stored; capped so a re-PUT cannot stream forever
         drained += (chunk as Uint8Array).length;
@@ -937,6 +938,7 @@ const app = new Elysia()
         if (r2res.status === 206) headers['accept-ranges'] = headers['accept-ranges'] || 'bytes';
         return new Response(r2res.body, { status: r2res.status, headers });
       }
+      if (r2res) { try { await r2res.body?.cancel() } catch { /* body already gone */ } } // drop the rejected R2 body instead of holding the socket
     }
     if (!(await gridfsHas(params.hash))) fail(404, 'NOT_FOUND', 'Asset not found');
     let stream: any;

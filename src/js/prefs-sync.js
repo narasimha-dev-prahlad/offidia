@@ -34,11 +34,13 @@ function prefsFlush() {
   const pending = PREFS.pending
   PREFS.pending = {}
   for (const [scopeName, patch] of Object.entries(pending)) {
-    mongoApi('/api/prefs/' + encodeURIComponent(scopeName), { method: 'PUT', json: { patch } }).catch(() => {
-      // Offline or server down: re-queue unsent prefs and retry so snooze/seen state syncs when back online
+    mongoApi('/api/prefs/' + encodeURIComponent(scopeName), { method: 'PUT', json: { patch } }).then(() => { PREFS.retry = 0 }).catch((e) => {
+      // Offline or server down: re-queue unsent prefs so snooze/seen state syncs later, with capped backoff. Auth errors cannot fix themselves, so drop them.
+      if (e && (e.status === 401 || e.status === 403)) return
       PREFS.pending[scopeName] = { ...patch, ...(PREFS.pending[scopeName] || {}) }
+      PREFS.retry = Math.min((PREFS.retry || 0) + 1, 5)
       clearTimeout(PREFS.timer)
-      PREFS.timer = setTimeout(prefsFlush, 15000)
+      PREFS.timer = setTimeout(prefsFlush, Math.min(15000 * Math.pow(2, PREFS.retry - 1), 300000))
     })
   }
 }

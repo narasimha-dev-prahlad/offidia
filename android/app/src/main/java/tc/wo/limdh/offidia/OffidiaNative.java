@@ -90,8 +90,10 @@ public class OffidiaNative extends Plugin {
             SharedPreferences.Editor ed = prefs().edit();
             for (Map.Entry<String, ?> en : prefs().getAll().entrySet()) {
                 String k = en.getKey();
+                // Keep done/snooze state for app-open rules and for timed ones (they carry a |due suffix, never in fingerprint set)
                 if (k.startsWith("done_") || k.startsWith("snooze_") || k.startsWith("last_")) {
-                    if (!fps.contains(k.substring(k.indexOf('_') + 1))) ed.remove(k);
+                    String target = k.substring(k.indexOf('_') + 1);
+                    if (!fps.contains(target) && !target.endsWith("|due")) ed.remove(k);
                 }
             }
             ed.putString("rules_json", accepted.toString())
@@ -128,8 +130,8 @@ public class OffidiaNative extends Plugin {
 
     @PluginMethod
     public void consumeDone(PluginCall call) {
-        String raw = prefs().getString("pending_done", "[]");
-        prefs().edit().remove("pending_done").apply();
+        String raw;
+        synchronized (RemindActionReceiver.class) { raw = prefs().getString("pending_done", "[]"); prefs().edit().remove("pending_done").commit(); }
         JSArray out = new JSArray();
         try {
             JSONArray arr = new JSONArray(raw);

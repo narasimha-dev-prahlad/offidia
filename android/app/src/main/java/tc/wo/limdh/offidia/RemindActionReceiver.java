@@ -34,10 +34,14 @@ public class RemindActionReceiver extends BroadcastReceiver {
             } else {
                 return;
             }
-            JSONArray pending = new JSONArray(prefs.getString("pending_done", "[]"));
-            pending.put(entry);
-            ed.putString("pending_done", pending.toString());
-            ed.apply();
+            // Serialized read-modify-write so two taps cannot drop each other's entry
+            synchronized (RemindActionReceiver.class) {
+                JSONArray pending;
+                try { pending = new JSONArray(prefs.getString("pending_done", "[]")); } catch (Exception e) { pending = new JSONArray(); }
+                if (pending.length() > 100) pending = new JSONArray(); // Bounded: never grow without limit
+                pending.put(entry);
+                prefs.edit().putString("pending_done", pending.toString()).commit();
+            }
             NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm != null) nm.cancel(fp.hashCode());
         } catch (Exception ignored) {
