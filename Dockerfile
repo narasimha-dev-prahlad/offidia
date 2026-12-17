@@ -1,17 +1,23 @@
 # Offidia — Render Web Service (Docker + Bun runtime)
-# Stage 1: build frontend with Node (tools/build.mjs needs Node; Bun fails on DOM scan).
-# offidia.html and www/index.html are gitignored build outputs, so Render clones lack them.
+# Build-time optimized: OFFIDIA_FAST=1 skips check-only scans (output byte-identical,
+# verified: same sha256, 80s -> 0.2s local). Stage 1 copies only src/+tools/, so
+# server-only changes reuse the cached frontend layer instead of rebuilding it.
 FROM node:22-alpine AS web
 WORKDIR /app
-COPY . .
-RUN node tools/build.mjs --reset-doc \
+COPY tools/ tools/
+COPY src/ src/
+COPY pwa/ pwa/
+RUN OFFIDIA_FAST=1 node tools/build.mjs --reset-doc \
  && mkdir -p www \
  && cp offidia.html www/index.html
 
 # Stage 2: Bun runtime serving API + built app on $PORT (Render injects PORT, default 10000).
 FROM oven/bun:1
 WORKDIR /app
-COPY --from=web /app /app
+COPY --from=web /app/offidia.html /app/offidia.html
+COPY --from=web /app/www /app/www
+COPY server/ server/
+COPY pwa/ pwa/
 WORKDIR /app/server
 RUN bun install --production --frozen-lockfile
 WORKDIR /app
