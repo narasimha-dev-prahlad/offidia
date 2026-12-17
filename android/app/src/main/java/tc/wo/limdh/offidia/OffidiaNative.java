@@ -26,6 +26,20 @@ import org.json.JSONArray;
 @CapacitorPlugin(name = "OffidiaNative")
 public class OffidiaNative extends Plugin {
     static final String PREFS = "offidia_native_rules";
+    static volatile String launchPageId = null;
+
+    static void noteLaunch(String pageId) {
+        if (pageId != null && !pageId.isEmpty()) launchPageId = pageId;
+    }
+
+    @PluginMethod
+    public void consumeLaunchPageId(PluginCall call) {
+        String v = launchPageId;
+        launchPageId = null;
+        JSObject r = new JSObject();
+        r.put("pageId", v == null ? "" : v);
+        call.resolve(r);
+    }
 
     static boolean usageGranted(Context ctx) {
         try {

@@ -19,5 +19,5 @@ function docIconNode(icon) {
 function logoIconNode() {
   return h('img', { class: 'icon-img', src: logoFaviconUrl(), alt: '', draggable: 'false', referrerpolicy: 'no-referrer' })
 }
-// Skeleton tab-icon slot (<link rel="icon">) gets the logo. If a page icon or doc icon exists, updateFavicon swaps it per case; if neither, fall back to this logo.
+// Skeleton tab-icon slot (<link rel="icon">) gets the constant letter-N app icon (appIconUrl). updateFavicon keeps it constant on every page.
 { const link = document.querySelector('link[rel="icon"]'); if (link) link.setAttribute('href', appIconUrl()) }

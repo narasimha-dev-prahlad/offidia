@@ -8,6 +8,8 @@ function initServiceWorkerAndPush() {
       const platform = e?.detail?.platform || 'web'
       if (typeof mongoApi === 'function') mongoApi('/api/push/register', { method: 'PUT', json: { token, platform, utcOffsetMin: -new Date().getTimezoneOffset() } }).catch(() => {})
     })
+    const cachedToken = (typeof fcmToken === 'function' && fcmToken()) || null
+    if (cachedToken && typeof mongoApi === 'function' && typeof Notification !== 'undefined' && Notification.permission === 'granted') mongoApi('/api/push/register', { method: 'PUT', json: { token: cachedToken, platform: 'web', utcOffsetMin: -new Date().getTimezoneOffset() } }).catch(() => {})
   } catch {}
   try {
     if (location.protocol.startsWith('http') && 'serviceWorker' in navigator) {

@@ -36,7 +36,9 @@ window.offidiaMobile = (() => {
   const native = () => { try { return window.Capacitor?.Plugins?.OffidiaNative || null } catch { return null } }
   async function syncTriggers() {
     const n = native()
-    if (!n || !renderer?.appTriggers) return
+    if (!n) return
+    try { const lr = await n.consumeLaunchPageId?.(); const pid = lr?.pageId; if (pid) { if (renderer?.openPage) renderer.openPage(pid); else location.hash = '#p/' + encodeURIComponent(pid) } } catch {}
+    if (!renderer?.appTriggers) return
     try {
       const rules = (renderer.appTriggers() || []).map((r) => ({ pkg: r.pkg, txt: r.txt || r.text || '', pageId: r.pageId, title: r.pageTitle || '', notBefore: r.notBefore || 0 }))
       await n.setRules({ rules, enabled: rules.length > 0 }).catch(() => {})

@@ -14,3 +14,9 @@ palette_usage.json
 /android/local.properties
 /android/keystore.properties
 *.jks
+
+/sw.js
+/manifest.webmanifest
+/icon-192.png
+/icon-512.png
+/icon-maskable-512.png

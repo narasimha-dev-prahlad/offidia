@@ -1,10 +1,10 @@
 // ---- Meta ASR dictation (wss://api.meta.ai/v1/asr/realtime) ------------------------------------
 // PUSH_TO_TALK + CUMULATIVE partials: handshake first text frame, audio only after ack
 // (frame with sessionId, no type), stop via {"type":"endStream"} then final:true commits.
-// Key: localStorage offidia:meta-asr-key overrides build placeholder __OFFIDIA_META_ASR_KEY__
-// (tools/assemble.mjs fills it from OFFIDIA_META_ASR_KEY env; placeholder literal = no key).
+// Key: localStorage offidia:meta-asr-key overrides the build-filled placeholder below
+// (tools/assemble.mjs fills it from OFFIDIA_META_ASR_KEY env; literal placeholder = no key).
 const META_ASR_KEY = '__OFFIDIA_META_ASR_KEY__'
-const META_ASR_BUILD_KEY = META_ASR_KEY === '__OFFIDIA_META_ASR_KEY__' ? '' : META_ASR_KEY
+const META_ASR_BUILD_KEY = META_ASR_KEY === '__OFFIDIA_META_ASR_' + 'KEY__' ? '' : META_ASR_KEY
 /** Stored string pref/key: JSON-encoded (lsSet) or raw localStorage value. '' when absent. */
 function metaAsrStored(key) {
   try {
@@ -138,7 +138,7 @@ function metaAsrStart({ onPartial, onFinal, onError } = {}) {
     const ACtor = window.AudioContext || window.webkitAudioContext
     ctx = new ACtor()
     if (ctx.resume) { try { void ctx.resume() } catch { /* shows as silence */ } }
-    maxQueue = Math.max(1, Math.round(ctx.sampleRate / 4096))
+    maxQueue = Math.max(1, Math.round(ctx.sampleRate / 4096) * 5) // ~5s pre-ack buffer, slow handshake keeps first words
     src = ctx.createMediaStreamSource(s)
     sp = ctx.createScriptProcessor(4096, 1, 1)
     gain = ctx.createGain()

@@ -245,8 +245,15 @@ else {
   if (!fs.existsSync(pwaDir)) die('pwa/ assets missing (manifest.webmanifest, sw.js, icon-*.png).')
   const outDir = path.dirname(opt.out)
   fs.mkdirSync(outDir, { recursive: true })
-  for (const f of ['manifest.webmanifest', 'sw.js', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png']) {
-    const s = path.join(pwaDir, f)
-    if (fs.existsSync(s)) fs.copyFileSync(s, path.join(outDir, f))
+  if (path.resolve(outDir) === root) { /* desktop single-file in repo root: assets would pollute root, skip */ }
+  else {
+    let stamp = 0; for (const byte of out) stamp = (stamp * 31 + byte) >>> 0
+    for (const f of ['manifest.webmanifest', 'sw.js', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png']) {
+      const s = path.join(pwaDir, f)
+      if (!fs.existsSync(s)) continue
+      const dest = path.join(outDir, f)
+      if (f === 'sw.js') fs.writeFileSync(dest, fs.readFileSync(s, 'utf8').replace(/const VERSION = '[^']*'/, `const VERSION = 'offidia-pwa-${stamp.toString(36)}'`))
+      else fs.copyFileSync(s, dest)
+    }
   }
 }

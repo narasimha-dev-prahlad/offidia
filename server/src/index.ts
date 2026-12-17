@@ -316,7 +316,7 @@ async function tickPushReminders() {
         if (!p) continue;
         const atMs = Date.UTC(p.y, p.mo - 1, p.d, p.h ?? 9, p.mi ?? 0) - offset * 60000 - (RM_MIN[r.rm] ?? 0) * 60000;
         if (!(now - 600000 <= atMs && atMs <= now)) continue;
-        const claimId = sha256Str(`${owner}|${r.docId}|${r.key}|${atMs}`);
+        const claimId = sha256Str(`${owner}|${r.docId}|${r.key}|${atMs}|${r.txt || ''}`);
         try { await PushSent.create({ _id: claimId, createdAt: new Date() }); } catch { continue; }
         sends++;
         const res = await sendPush(String(tok.token), { title: r.title || 'Offidia', body: r.txt || r.title || 'Reminder', data: { pageId: r.pageId, blockId: r.blockId, docId: r.docId, key: r.key } });
@@ -648,7 +648,7 @@ const app = new Elysia()
   .get('/agent-native', () => Bun.file(WEB_HTML_PATH))
   .get('/agent-native/', () => Bun.file(WEB_HTML_PATH))
   .get('/manifest.webmanifest', () => new Response(Bun.file(new URL('../../pwa/manifest.webmanifest', import.meta.url)), { headers: { 'content-type': 'application/manifest+json', 'cache-control': 'public, max-age=3600' } }))
-  .get('/sw.js', () => new Response(Bun.file(new URL('../../pwa/sw.js', import.meta.url)), { headers: { 'content-type': 'text/javascript', 'cache-control': 'no-cache' } }))
+  .get('/sw.js', async () => { const f = Bun.file(new URL('../../pwa/sw.js', import.meta.url)); const txt = (await f.text()).replace(/const VERSION = '[^']*'/, `const VERSION = 'offidia-pwa-${f.size}-${Math.floor(f.lastModified / 1000)}'`); return new Response(txt, { headers: { 'content-type': 'text/javascript', 'cache-control': 'no-cache' } }); })
   .get('/icon-192.png', () => new Response(Bun.file(new URL('../../pwa/icon-192.png', import.meta.url)), { headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400, immutable' } }))
   .get('/icon-512.png', () => new Response(Bun.file(new URL('../../pwa/icon-512.png', import.meta.url)), { headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400, immutable' } }))
   .get('/icon-maskable-512.png', () => new Response(Bun.file(new URL('../../pwa/icon-maskable-512.png', import.meta.url)), { headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400, immutable' } }))

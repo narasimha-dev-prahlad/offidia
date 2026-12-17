@@ -31,7 +31,7 @@ function openSettingsPop(anchor) {
       h('button', { type: 'button', onclick: () => { try { window.Capacitor?.Plugins?.LocalNotifications?.changeExactNotificationSetting?.()?.catch?.(() => {}) } catch {} } }, tt('Exact alarms')),
       h('button', { type: 'button', onclick: async () => {
         if (typeof mongoApi !== 'function') { toast(tt('Send test notification unavailable')); return }
-        try { const r = await mongoApi('/api/push/test', { method: 'POST', json: {} }); toast((r && (r.id || r.message)) || tt('Test notification sent')) }
+        try { const r = await mongoApi('/api/push/test', { method: 'POST', json: {} }); const okRes = r && r.enabled !== false && Array.isArray(r.results) && r.results.length > 0 && r.results.every((x) => x.ok); toast(okRes ? tt('Test notification sent') : tt('Test notification failed')) }
         catch (e) { toast((e && e.message) || tt('Test notification failed')) }
       } }, tt('Send test notification'))),
   ] : []
