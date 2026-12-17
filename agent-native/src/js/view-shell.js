@@ -360,7 +360,7 @@ function renderWsIcon() {
   el.setAttribute('aria-label', el.title || tt('Workspace icon'))
   if (el.dataset.icon === icon && el.firstChild) return // Same icon: do not rebuild the image
   el.dataset.icon = icon
-  el.replaceChildren(icon ? iconNode(icon) : svgIcon('smile-plus'))
+  el.replaceChildren(icon ? docIconNode(icon) : svgIcon('smile-plus'))
 }
 function pickDocIcon(anchor) {
   if (S.mode !== 'edit') return

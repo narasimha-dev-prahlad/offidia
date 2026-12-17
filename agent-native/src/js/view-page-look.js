@@ -64,7 +64,6 @@ function setPageLook(id, key, val) {
 // Icons: emoji use Twemoji images (emojiNode — literal text if not in the pack), images use <img>, 'icon:name:color' is a Lucide line icon (page-icons.js)
 const isIconImg = (s) => /^(asset:|data:image\/|https?:)/i.test(str(s))
 function iconNode(icon) {
-  if (icon === DOC_ICON_DEFAULT) return logoIconNode() // Default doc icon value renders as the app logo artwork
   if (isPageIcon(icon)) return pageIconNode(icon)
   if (!isIconImg(icon)) return emojiNode(icon)
   const src = safeSrc(resolveSrc(icon))
@@ -113,7 +112,7 @@ function updateFavicon(p) {
   let href = favBase
   const icon = (p && p.icon) || str(S.doc.icon)
   if (isPageIcon(icon)) href = pageIconUrl(icon, pageIconHex(icon, matchMedia('(prefers-color-scheme: dark)').matches)) || favBase // If not yet decompressed, retry once decompression finishes
-  else if (icon && icon !== DOC_ICON_DEFAULT) {
+  else if (icon && ((p && p.icon) || icon !== DOC_ICON_DEFAULT)) {
     href = isIconImg(icon) ? safeSrc(resolveSrc(icon)) || favBase
       : emojiSrc(icon) || 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y=".9em" font-size="90">${escapeHtml(icon)}</text></svg>`)
   }

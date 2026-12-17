@@ -179,7 +179,7 @@ function docStrip(anchor) {
   const kids = [
     h('button', { class: 'nb-strip-main', type: 'button', title: MONGO.on ? tt('Notebook list…') : null, 'aria-label': S.doc.title || tt('Untitled'),
       onclick: () => { if (MONGO.on) void openNotebookModal() } },
-      h('span', { class: 'nb-strip-icon' }, iconNode(str(S.doc.icon) || DOC_ICON_DEFAULT)),
+      h('span', { class: 'nb-strip-icon' }, docIconNode(str(S.doc.icon) || DOC_ICON_DEFAULT)),
       h('span', { class: 'nb-strip-text' }, h('span', { class: 'nb-strip-name' }, S.doc.title || tt('Untitled')),
         h('small', null, MONGO.on ? tt('Current notebook') : tt('Document')))),
     sbtn('pencil', tt('Rename'), () => void beginDocRename()),
@@ -204,7 +204,7 @@ async function openNotebookModal() {
 function notebookCard(nb, close) {
   const cur = nb.docId === S.doc.docId
   const rawIcon = cur ? str(S.doc.icon) : str(nb.icon)
-  const iconEl = !cur && rawIcon.startsWith('asset:') ? iconNode(DOC_ICON_DEFAULT) : iconNode(rawIcon || DOC_ICON_DEFAULT)
+  const iconEl = !cur && rawIcon.startsWith('asset:') ? docIconNode(DOC_ICON_DEFAULT) : docIconNode(rawIcon || DOC_ICON_DEFAULT)
   const meta = [tt('{n} pages', { n: nb.pageCount || 0 }), nb.modified ? new Date(nb.modified).toLocaleDateString(UI_LOCALE) : ''].filter(Boolean).join(' · ')
   const switchTo = () => { close(); if (!cur) void mongoSwitchDoc(nb.docId) }
   const card = h('div', { class: 'nb-card' + (cur ? ' sel' : ''), dataset: { docId: nb.docId }, tabindex: '0', role: 'button',
