@@ -1,8 +1,8 @@
 // ---- Meta ASR dictation (wss://api.meta.ai/v1/asr/realtime) ------------------------------------
 // PUSH_TO_TALK + CUMULATIVE partials: handshake first text frame, audio only after ack
 // (frame with sessionId, no type), stop via {"type":"endStream"} then final:true commits.
-// Key: localStorage offidia:meta-asr-key overrides the build-filled placeholder below
-// (tools/assemble.mjs fills it from OFFIDIA_META_ASR_KEY env; literal placeholder = no key).
+// Key: server-stored encrypted per Google account (/api/settings/voice-key), memory-only in page;
+// build-filled placeholder below (tools/assemble.mjs from OFFIDIA_META_ASR_KEY env) is fallback, literal placeholder = no key.
 const META_ASR_KEY = '__OFFIDIA_META_ASR_KEY__'
 const META_ASR_BUILD_KEY = META_ASR_KEY === '__OFFIDIA_META_ASR_' + 'KEY__' ? '' : META_ASR_KEY
 /** Stored string pref/key: JSON-encoded (lsSet) or raw localStorage value. '' when absent. */
@@ -14,7 +14,26 @@ function metaAsrStored(key) {
     return raw
   } catch { return '' }
 }
-function metaAsrKey() { return (metaAsrStored('offidia:meta-asr-key') || META_ASR_BUILD_KEY).trim() }
+// Memo only: never localStorage/sessionStorage. Legacy localStorage copy migrates to server once, then erased.
+let META_MEMO_KEY = ''
+let metaKeyPromise = null
+function metaAsrKey() { return (META_MEMO_KEY || META_ASR_BUILD_KEY).trim() }
+function metaAsrSetKey(v) { META_MEMO_KEY = String(v || '').trim() }
+function metaAsrLoadKey() {
+  if (metaKeyPromise) return metaKeyPromise
+  metaKeyPromise = (async () => {
+    const legacy = metaAsrStored('offidia:meta-asr-key')
+    let serverKey = '', serverOk = false, migrated = false
+    if (typeof mongoApi === 'function' && MONGO.on) {
+      try { const r = await mongoApi('/api/settings/voice-key'); if (r && r.enabled) { serverOk = true; serverKey = String(r.key || '') } } catch { /* offline: memo/build fallback */ }
+    }
+    if (serverKey) META_MEMO_KEY = serverKey
+    else if (legacy && serverOk) { try { await mongoApi('/api/settings/voice-key', { method: 'PUT', json: { key: legacy } }); META_MEMO_KEY = legacy; migrated = true } catch { /* upload failed: keep erased=false below */ } }
+    if (legacy && (serverKey || migrated)) { try { localStorage.removeItem('offidia:meta-asr-key') } catch { /* private mode */ } }
+    return metaAsrKey()
+  })()
+  return metaKeyPromise
+}
 function isMetaAsrKeyless() { return !metaAsrKey() }
 /** languageBias from offidia:stt-lang pref (default bn-IN). */
 function metaAsrLanguageBias(lang) {

@@ -480,6 +480,7 @@ async function mongoBootDoc(embedded, retried403 = false) {
       assembled = await mongoApi(`/api/docs/${encodeURIComponent(MONGO.docId)}`)
     }
     await prefsSeed(MONGO.docId)
+    void metaAsrLoadKey() // voice key into memory only (server, per account)
     const loaded = await mongoFinishLoad(assembled, MONGO.docId)
     if (!loaded) return null
     const { normalized, afterDraft } = loaded

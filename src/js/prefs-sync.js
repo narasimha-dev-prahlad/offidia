@@ -10,7 +10,7 @@ const PREFS_EXCLUDE = [
   (k) => k.startsWith('offidia:cache:'), // Offline notebook cache: this device only, like drafts
   (k) => k === 'offidia:fcm-token', // Per-device push registration, mirrors to prefs by default
   (k) => k === 'offidia:last-doc', // The notebook last opened in this browser: differs per device
-  (k) => k === 'offidia:meta-asr-key', // Voice key stays on this device only
+  (k) => k === 'offidia:meta-asr-key', // Voice key is a server-owned secret (encrypted per account), never a pref
 ]
 const prefsSyncable = (k) => !PREFS_EXCLUDE.some((f) => f(k))
 function prefsStrip(key, v) {

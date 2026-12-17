@@ -8,8 +8,6 @@
 const AI_KEY = 'offidia:ai-providers'
 const AI_PROVIDERS = {
   commandcode: { name: 'CommandCode', base: 'https://api.commandcode.ai/provider/v1', keyUrl: 'https://commandcode.ai', keyHint: 'user_…' },
-  ollama: { name: 'Ollama', base: 'http://localhost:11434/v1', noKey: true },
-  lmstudio: { name: 'LM Studio', base: 'http://localhost:1234/v1', noKey: true },
 }
 // Build (assemble.mjs) fills only in deployment. Placeholder unchanged = build without default key.
 const AI_BUILTIN_CC_KEY = '__OFFIDIA_CC_KEY__'

@@ -8,10 +8,20 @@ function openSettingsPop(anchor) {
   const dbl = h('input', { type: 'checkbox', dataset: { setting: 'edit-dblclick' },
     checked: lsGet('offidia:edit-dblclick', false) === true ? true : null,
     onchange: (e) => lsSet('offidia:edit-dblclick', e.target.checked ? true : null) })
+  const voiceNote = h('p', { class: 'x-note set-note' }, tt('Stored encrypted on the server, tied to your sign-in.'))
+  let voiceDirty = false
   const voiceKey = h('input', { class: 'set-key', type: 'password', dataset: { setting: 'meta-asr-key' },
-    'aria-label': tt('Voice transcription key'), placeholder: tt('Meta ASR key (this device only)'),
-    value: lsGet('offidia:meta-asr-key', ''),
-    onchange: (e) => { const v = e.target.value.trim(); lsSet('offidia:meta-asr-key', v || null) } })
+    'aria-label': tt('Voice transcription key'), placeholder: tt('Meta ASR key (saved to your account)'),
+    value: metaAsrKey(),
+    oninput: () => { voiceDirty = true },
+    onchange: async (e) => {
+      const v = e.target.value.trim()
+      metaAsrSetKey(v) // memory only; never localStorage
+      if (typeof mongoApi !== 'function' || !MONGO.on) return // file mode: session memo only, no server to save to
+      try { await mongoApi('/api/settings/voice-key', { method: 'PUT', json: { key: v } }) }
+      catch { toast(tt('Could not save voice key')) }
+    } })
+  void metaAsrLoadKey().then(() => { if (!voiceDirty && !voiceKey.value) voiceKey.value = metaAsrKey() }).catch(() => {})
   const installState = h('span', { class: 'x-note' })
   const installBtn = h('button', { class: 'set-install', type: 'button', dataset: { setting: 'install' }, onclick: async () => {
     const ev = window.__pwaInstallEvent
@@ -45,7 +55,7 @@ function openSettingsPop(anchor) {
   else { installBtn.disabled = true; installState.textContent = tt('Install not available in this browser') }
   const storageVal = h('div', { class: 'set-status' })
   const storageSec = sec('database', tt('Storage'), storageVal)
-  // Real R2 bucket usage only (GET /api/storage sums object sizes server-side). No server/R2 = no card, never a constant.
+  // Real R2 bucket usage only (GET /api/storage serves the server-side Mongo counter). No server/R2 = no card, never a constant.
   if (typeof mongoApi === 'function') mongoApi('/api/storage').then((r) => {
     if (!r || !r.enabled) { storageSec.remove(); return }
     const units = ['B', 'KB', 'MB', 'GB', 'TB']
@@ -57,7 +67,7 @@ function openSettingsPop(anchor) {
   const body = h('div', { class: 'x-form set-form' },
     sec('palette', tt('Appearance'), h('div', { class: 'set-seg' }, themeBtns)),
     sec('sparkles', tt('Features'), h('label', { class: 'x-row set-row' }, tt('Double-click to edit'), dbl)),
-    sec('mic', tt('Voice'), voiceKey, h('p', { class: 'x-note set-note' }, tt('Stored only on this device.'))),
+    sec('mic', tt('Voice'), voiceKey, voiceNote),
     sec('download', tt('App'), h('div', { class: 'x-row set-install-row' }, installBtn, installState)),
     storageSec,
     ...nativeRows)

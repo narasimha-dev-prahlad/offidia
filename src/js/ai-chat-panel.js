@@ -349,8 +349,9 @@ function aiPaintMic(on) {
   b.style.color = on ? 'var(--accent)' : ''
 }
 function aiDictEnd() { AC.dict = null; aiPaintMic(false) }
-function aiDictToggle() {
+async function aiDictToggle() {
   if (AC.dict) { AC.dict.stop(); return } // endStream sent; final/error restores button + commits text
+  await metaAsrLoadKey() // account key from server (memory only), cached after first load
   if (isMetaAsrKeyless()) { toast(tt('Voice key not set. Add it in Settings.')); return }
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast(tt('Could not start the microphone')); return }
   const P = AC.p, inp = P.input

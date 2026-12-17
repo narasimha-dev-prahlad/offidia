@@ -34,7 +34,8 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-settings', title
     // Voice key: local only, excluded from prefs sync
     await page.fill('.set-form input[data-setting="meta-asr-key"]', 'test-voice-key-123')
     await page.evaluate(() => document.querySelector('.set-form input[data-setting="meta-asr-key"]').dispatchEvent(new Event('change', { bubbles: true })))
-    ok(await ev(() => JSON.parse(localStorage.getItem('offidia:meta-asr-key')) === 'test-voice-key-123'), 'voice key stored in localStorage')
+    ok(await iev("metaAsrKey()") === 'test-voice-key-123', 'voice key held in memory')
+    ok(await ev(() => localStorage.getItem('offidia:meta-asr-key') === null), 'voice key NOT in localStorage')
     ok(await iev("prefsSyncable('offidia:meta-asr-key')") === false, 'voice key excluded from prefs sync')
     // Double-click toggle default off: close and dblclick does nothing
     await page.keyboard.press('Escape'); await w(200)

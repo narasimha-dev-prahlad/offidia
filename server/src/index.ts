@@ -3,7 +3,7 @@
 import { Elysia, t } from 'elysia';
 import mongoose from 'mongoose';
 import { GridFSBucket, ObjectId } from 'mongodb';
-import { constants, createHash, createSign, verify as cryptoVerify, X509Certificate, type KeyObject } from 'node:crypto';
+import { constants, createCipheriv, createDecipheriv, createHash, createSign, randomBytes, verify as cryptoVerify, X509Certificate, type KeyObject } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { r2Enabled, r2Bucket, r2Has, r2Put, r2Get, r2ListUsage } from './r2.ts';
@@ -24,6 +24,7 @@ const HASH_RE = /^[0-9a-f]{64}$/;
 const FCM_SA_PATH_RAW = process.env.FCM_SERVICE_ACCOUNT_PATH || '~/.config/offidia/firebase-service-account.json';
 const FCM_SERVICE_ACCOUNT_PATH = FCM_SA_PATH_RAW === '~' ? homedir() : FCM_SA_PATH_RAW.startsWith('~/') ? homedir() + FCM_SA_PATH_RAW.slice(1) : FCM_SA_PATH_RAW;
 const FCM_PROJECT_ID_ENV = process.env.FCM_PROJECT_ID || '';
+const SECRET_ENV = process.env.OFFIDIA_SECRET_KEY || '';
 
 if (AUTH_MODE === 'partial') {
   console.error('Refusing to start: FIREBASE_PROJECT_ID and ALLOWED_EMAILS must be set together.');
@@ -34,6 +35,7 @@ if (AUTH_MODE === 'loopback' && !LOOPBACK) {
   process.exit(2);
 }
 if (AUTH_MODE === 'loopback') console.warn('No auth configured: loopback only. Set FIREBASE_PROJECT_ID and ALLOWED_EMAILS before exposing this server.');
+if (AUTH_MODE === 'firebase' && !SECRET_ENV) console.warn('voice key server storage disabled: set OFFIDIA_SECRET_KEY (long random string) in server env');
 
 // Redacted boot log: host only, never credentials — tells apart "env missing" (127.0.0.1) from Atlas auth/network failures.
 let mongoHost = 'unparseable';
@@ -122,6 +124,20 @@ const pushSentSchema = new Schema({
   _id: { type: String, required: true },
   createdAt: { type: Date, default: Date.now },
 });
+// Cached R2 bucket usage (one doc, _id 'r2'): incremented on every stored object, reconciled by a full list at most hourly.
+// Keeps /api/storage a pure Mongo read — repeated R2 ListObjects calls cost API operations for no reason.
+const storageUsageSchema = new Schema({
+  _id: { type: String, required: true },
+  bytes: { type: Number, default: 0 },
+  objects: { type: Number, default: 0 },
+  updatedAt: { type: Date, default: Date.now },
+});
+// Per-account encrypted secrets (voice ASR key): AES-256-GCM ciphertext only, keyed to the signed-in owner.
+const userSecretSchema = new Schema({
+  _id: { type: String, required: true },
+  owner: { type: String, index: true },
+  cipher: { type: String, required: true },
+}, { timestamps: true });
 
 const DocumentModel = mongoose.models.Document || mongoose.model('Document', docSchema);
 const PageModel = mongoose.models.Page || mongoose.model('Page', pageSchema);
@@ -132,6 +148,8 @@ const DraftModel = mongoose.models.Draft || mongoose.model('Draft', draftSchema)
 const AssetMeta = mongoose.models.AssetMeta || mongoose.model('AssetMeta', assetMetaSchema);
 const PushToken = mongoose.models.PushToken || mongoose.model('PushToken', pushTokenSchema);
 const PushSent = mongoose.models.PushSent || mongoose.model('PushSent', pushSentSchema);
+const StorageUsage = mongoose.models.StorageUsage || mongoose.model('StorageUsage', storageUsageSchema);
+const UserSecret = mongoose.models.UserSecret || mongoose.model('UserSecret', userSecretSchema);
 
 class HttpError extends Error {
   constructor(public status: number, public code: string, message: string) { super(message); }
@@ -144,6 +162,11 @@ const sha256Str = (s: string) => sha256(Buffer.from(s));
 // Verified email stashed per-request in onRequest (firebase mode); loopback handlers fall back to 'local'.
 const ownerByRequest = new WeakMap<Request, string>();
 const pushOwner = (request: Request): string => ownerByRequest.get(request) || 'local';
+// Voice key at-rest encryption: key = sha256(OFFIDIA_SECRET_KEY); loopback dev fallback only, firebase mode refuses without env.
+const secretKeyBuf = (): Buffer | null => { const s = SECRET_ENV || (AUTH_MODE === 'firebase' ? '' : 'offidia-loopback-dev-secret'); return s ? createHash('sha256').update(s).digest() : null };
+const secretDocId = (owner: string) => sha256Str(owner + '|meta-asr-key');
+function secretEncrypt(owner: string, plaintext: string): string { const iv = randomBytes(12); const c = createCipheriv('aes-256-gcm', secretKeyBuf()!, iv); c.setAAD(Buffer.from(owner)); const data = Buffer.concat([c.update(plaintext, 'utf8'), c.final()]); return [iv, c.getAuthTag(), data].map((b) => b.toString('base64url')).join('.') }
+function secretDecrypt(owner: string, stored: string): string { try { const [ivB, tagB, dataB] = stored.split('.').map((s) => Buffer.from(s, 'base64url')); const d = createDecipheriv('aes-256-gcm', secretKeyBuf()!, ivB); d.setAAD(Buffer.from(owner)); d.setAuthTag(tagB); return Buffer.concat([d.update(dataB), d.final()]).toString('utf8') } catch { return '' } }
 
 // ---- FCM HTTP v1 sender (manual JWT; no dependency) ----
 let fcmSA: any = null;
@@ -410,9 +433,26 @@ async function assetHas(hash: string): Promise<boolean | null> {
   if (await gridfsHas(hash)) return true;
   return r2 === null ? null : false;
 }
+const USAGE_TTL_MS = 60 * 60 * 1000;
+async function storageUsage(): Promise<{ bytes: number; objects: number }> {
+  const doc: any = await StorageUsage.findById('r2').lean();
+  if (doc && Date.now() - new Date(doc.updatedAt).getTime() < USAGE_TTL_MS) return { bytes: doc.bytes || 0, objects: doc.objects || 0 };
+  try {
+    const u = await r2ListUsage();
+    await StorageUsage.findByIdAndUpdate('r2', { $set: { bytes: u.bytes, objects: u.objects, updatedAt: new Date() } }, { upsert: true }).lean();
+    return u;
+  } catch (e) {
+    if (doc) return { bytes: doc.bytes || 0, objects: doc.objects || 0 }; // stale counter beats a blank card
+    throw e;
+  }
+}
+if (r2Enabled) StorageUsage.findById('r2').lean().then((d) => { if (!d) return storageUsage(); }).catch((e) => console.error('storage usage seed failed:', String(e).slice(0, 200)));
 async function assetPut(hash: string, buf: Buffer, mime: string): Promise<void> {
   if (r2Enabled) {
-    try { await r2Put(hash, buf, mime); return; }
+    try {
+      if (await r2Put(hash, buf, mime)) await StorageUsage.findByIdAndUpdate('r2', { $inc: { bytes: buf.length, objects: 1 }, $set: { updatedAt: new Date() } }, { upsert: true }).lean().catch(() => {});
+      return;
+    }
     catch (e) { console.error('r2 put failed, falling back to GridFS:', String(e).slice(0, 300)); }
   }
   await gridfsPut(hash, buf);
@@ -883,9 +923,9 @@ const app = new Elysia()
     await VersionModel.deleteMany(filter).lean();
     return { ok: true };
   })
-  .get('/api/storage', async () => { // real R2 bucket usage for the Settings card; no constants
+  .get('/api/storage', async () => { // cached Mongo counter (see StorageUsage); R2 is listed only on cold start or hourly reconcile
     if (!r2Enabled) return { enabled: false, bytes: 0, objects: 0 };
-    try { const u = await r2ListUsage(); return { enabled: true, bucket: r2Bucket, bytes: u.bytes, objects: u.objects }; }
+    try { const u = await storageUsage(); return { enabled: true, bucket: r2Bucket, bytes: u.bytes, objects: u.objects }; }
     catch (e) { console.error('r2 list failed:', String(e).slice(0, 300)); fail(502, 'STORAGE_UNAVAILABLE', 'Storage usage unavailable'); }
   })
   .post('/api/assets/check', async ({ body }: any) => {
@@ -964,7 +1004,7 @@ const app = new Elysia()
     const cur: any = await PrefModel.findById(params.scope).lean();
     const data = { ...(cur?.data || {}) };
     for (const [k, v] of Object.entries(patch)) {
-      if (k === 'offidia:notion' || k === 'offidia:demo-login' || k === 'offidia:fcm-token' || k.startsWith('offidia:cloud-')) continue;
+      if (k === 'offidia:notion' || k === 'offidia:demo-login' || k === 'offidia:fcm-token' || k === 'offidia:meta-asr-key' || k.startsWith('offidia:cloud-')) continue;
       if (v == null) { delete data[k]; continue }
       if (k === 'offidia:ai-providers' && isObj(v)) {
         const clean: Record<string, unknown> = {};
@@ -983,6 +1023,22 @@ const app = new Elysia()
     }
     return { rev };
   }, { body: t.Object({ patch: t.Object({}, { additionalProperties: true }) }) })
+  .get('/api/settings/voice-key', async ({ request, set }: any) => {
+    set.headers = { 'cache-control': 'no-store' };
+    if (!secretKeyBuf()) { set.status = 503; return { enabled: false }; }
+    const owner = pushOwner(request);
+    const doc: any = await UserSecret.findById(secretDocId(owner)).lean();
+    return { enabled: true, key: doc?.cipher ? secretDecrypt(owner, doc.cipher) : '' };
+  })
+  .put('/api/settings/voice-key', async ({ request, body, set }: any) => {
+    set.headers = { 'cache-control': 'no-store' };
+    if (!secretKeyBuf()) { set.status = 503; return { enabled: false }; }
+    const owner = pushOwner(request);
+    const key = String(body.key || '').trim();
+    if (!key) await UserSecret.deleteOne({ _id: secretDocId(owner) }).lean();
+    else await UserSecret.findByIdAndUpdate(secretDocId(owner), { $set: { owner, cipher: secretEncrypt(owner, key) } }, { upsert: true }).lean();
+    return { ok: true };
+  }, { body: t.Object({ key: t.String({ maxLength: 512 }) }) })
   .put('/api/push/register', async ({ request, body }: any) => {
     const owner = pushOwner(request);
     const tokenId = sha256Str(String(body.token));

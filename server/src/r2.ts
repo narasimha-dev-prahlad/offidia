@@ -56,10 +56,12 @@ export async function r2Has(key: string): Promise<boolean> {
   throw new Error(`r2 head failed: HTTP ${res.status}`);
 }
 
-export async function r2Put(key: string, buf: Buffer, mime: string): Promise<void> {
-  if (await r2Has(key).catch(() => false)) return;
+// Resolves true only when a new object was stored (false = already present): callers maintain the usage counter from this.
+export async function r2Put(key: string, buf: Buffer, mime: string): Promise<boolean> {
+  if (await r2Has(key).catch(() => false)) return false;
   const res = await r2Request('PUT', key, { body: buf, contentType: mime || 'application/octet-stream', timeoutMs: 300000 });
   if (!res.ok) throw new Error(`r2 put failed: HTTP ${res.status} ${(await res.text().catch(() => '')).slice(0, 200)}`);
+  return true;
 }
 
 // Abort applies until the response headers arrive; the body keeps streaming, so large media is not cut off.
