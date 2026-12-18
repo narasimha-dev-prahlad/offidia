@@ -344,6 +344,49 @@ const apiStatus = async (p, opt) => { const r = await fetch(base + p, opt); retu
   eq('probe: retries once after a failed health check', await B.x(`(async () => { let n = 0; const orig = window.fetch; window.fetch = (u, o) => { if (String(u).includes('/api/health') && ++n === 1) return Promise.reject(new TypeError('Failed to fetch')); return orig(u, o) }; try { const r = await mongoProbe(); return [r, n, MONGO.on] } finally { window.fetch = orig } })()`), [true, 2, true])
   eq('probe: two retries then down', await B.x(`(async () => { let n = 0; const orig = window.fetch; window.fetch = (u, o) => { if (String(u).includes('/api/health')) { n++; return Promise.reject(new TypeError('Failed to fetch')) } return orig(u, o) }; try { return [await mongoProbe(), n, MONGO.down] } finally { window.fetch = orig } })()`), [false, 3, true])
 
+  // ---- 8b. Trash state persistence: state-only moves must PUT (page hash includes state), reload must not resurrect; server assembly repairs orphan meta entries ----
+  const brokenId = 'test-broken-' + process.pid
+  const impB = await jpost(`/api/docs/${encodeURIComponent(brokenId)}/import`, { doc: { format: 'offidia/notes', version: 1, docId: brokenId, title: 'Broken', home: 'p-broken-home', modified: new Date().toISOString(), pages: [
+    { id: 'p-broken-home', title: 'Home', blocks: [{ id: 'bbh', type: 'p', html: 'home' }] },
+    { id: 'p-broken-victim', title: 'Victim', parent: 'p-broken-home', blocks: [{ id: 'bbv', type: 'p', html: 'BROKEN-MARK' }] },
+    { id: 'p-broken-child', title: 'Child', parent: 'p-broken-victim', blocks: [{ id: 'bbc', type: 'p', html: 'child' }] }] } })
+  ok(impB.status === 200, 'broken: doc imported', impB)
+  const baseB = await api(`/api/docs/${encodeURIComponent(brokenId)}`)
+  const curB = baseB.doc
+  const putB = await jpost(`/api/docs/${encodeURIComponent(brokenId)}/meta`, { baseRev: baseB.rev, meta: { title: curB.title, icon: curB.icon, home: curB.home, modified: curB.modified, trashDays: curB.trashDays, people: curB.people, emojis: curB.emojis, trashEntries: [{ id: 't-broken-reg', root: 'p-broken-victim', at: new Date().toISOString(), from: 'p-broken-home', pos: 0 }], templatesEntries: [], assetsManifest: baseB.assetsManifest } }, 'PUT')
+  ok(putB.status === 200, 'broken: meta-only trash claim PUT ok', putB)
+  const gotB = (await api(`/api/docs/${encodeURIComponent(brokenId)}`)).doc
+  const brokEntry = (gotB.trash || []).find((e) => e.id === 't-broken-reg')
+  ok(!gotB.pages.some((p) => p.id === 'p-broken-victim' || p.id === 'p-broken-child'), 'broken GET: victim+child not live (assembly claims subtree)')
+  ok(!!brokEntry && brokEntry.pages[0]?.id === 'p-broken-victim' && brokEntry.pages.some((p) => p.id === 'p-broken-child'), 'broken GET: victim root-first in trash entry with child', brokEntry && brokEntry.pages.map((p) => p.id))
+  const gotB2 = (await api(`/api/docs/${encodeURIComponent(brokenId)}`)).doc
+  ok(!gotB2.pages.some((p) => p.id === 'p-broken-victim') && (gotB2.trash || []).some((e) => e.id === 't-broken-reg' && e.pages.some((p) => p.id === 'p-broken-victim')), 'broken GET again: repair persisted, still trashed')
+  ok((await apiStatus(`/api/docs/${encodeURIComponent(brokenId)}`, { method: 'DELETE' })).status === 200, 'broken: cleanup delete')
+
+  const trashDocId = 'test-trash-' + process.pid
+  const impT = await jpost(`/api/docs/${encodeURIComponent(trashDocId)}/import`, { doc: { format: 'offidia/notes', version: 1, docId: trashDocId, title: 'Trash Regression', home: 'p-trash-home', modified: new Date().toISOString(), pages: [
+    { id: 'p-trash-home', title: 'Home', blocks: [{ id: 'bth', type: 'p', html: 'home' }] },
+    { id: 'p-trash-victim', title: 'Victim', parent: 'p-trash-home', blocks: [{ id: 'btv', type: 'p', html: 'TRASH-REG-MARK' }] },
+    { id: 'p-trash-child', title: 'Child', parent: 'p-trash-victim', blocks: [{ id: 'btc', type: 'p', html: 'child' }] }] } })
+  ok(impT.status === 200, 'trashreg: doc imported', impT)
+  ok(await A.x(`mongoSwitchDoc('${trashDocId}')`), 'trashreg: switched')
+  await A.x(`window.offidia.setMode('edit')`)
+  const entryId = await A.x(`window.offidia.trash.add('p-trash-victim')`)
+  ok(!!entryId, 'trashreg: trash.add returned entry id', entryId)
+  await A.x('flush()')
+  ok(await until(async () => !(await A.status()).dirty), 'trashreg: clean after flush')
+  ok(await until(async () => { const d = (await api(`/api/docs/${encodeURIComponent(trashDocId)}`)).doc; return d && !d.pages.some((p) => p.id === 'p-trash-victim') && (d.trash || []).some((e) => e.id === entryId && e.pages[0]?.id === 'p-trash-victim' && e.pages.some((p) => p.id === 'p-trash-child')) }), 'trashreg: subtree persisted as trash in Mongo')
+  await openMongo(A)
+  ok(!(await A.doc()).pages.some((p) => p.id === 'p-trash-victim'), 'trashreg reload: victim not live')
+  ok(await A.x(`offidia.isTrashed('p-trash-victim') && offidia.isTrashed('p-trash-child')`), 'trashreg reload: victim+child trashed')
+  await A.x(`window.offidia.setMode('edit')`)
+  ok(await A.x(`window.offidia.trash.restore('${entryId}')`), 'trashreg: restore returns true')
+  await A.x('flush()')
+  ok(await until(async () => { const d = (await api(`/api/docs/${encodeURIComponent(trashDocId)}`)).doc; return d && d.pages.some((p) => p.id === 'p-trash-victim') && !(d.trash || []).some((e) => e.root === 'p-trash-victim') }), 'trashreg: restore persisted live in Mongo')
+  await openMongo(A)
+  ok((await A.doc()).pages.some((p) => p.id === 'p-trash-victim' && p.parent === 'p-trash-home') && !(await A.x(`offidia.isTrashed('p-trash-victim')`)), 'trashreg reload: victim live at original parent, not trashed')
+  ok(await A.x(`mongoSwitchDoc('${docId}')`), 'trashreg: switched back')
+
   // ---- 9. meta-rev ETag + SSE push: unchanged rev answers 304, a persisted write pushes a rev event ----
   const mr1 = await fetch(base + `/api/docs/${encodeURIComponent(docId)}/meta-rev`)
   ok(mr1.status === 200 && (mr1.headers.get('etag') || '').length > 2, 'meta-rev: ETag header present', mr1.headers.get('etag'))

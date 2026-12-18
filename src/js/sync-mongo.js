@@ -108,7 +108,7 @@ function mongoArmRetry() {
   setInterval(retry, 20000) // Render free spin-up outlasts a single boot probe; keep retrying while down until the instance wakes
 }
 
-const mongoPageHash = (p) => JSON.stringify(p)
+const mongoPageHash = (c) => JSON.stringify([c.page, c.state, c.trashId]) // State included: trash/restore/template moves change no page data, so a page-only hash would skip the PUT and the server would resurrect the page
 function mongoCollectPages(doc) {
   const stripped = syncStripped(doc)
   const out = []
@@ -128,7 +128,7 @@ const mongoMetaHash = (doc) => JSON.stringify(mongoMetaOf(doc))
 function mongoStripDocMeta(doc) { if (doc && Array.isArray(doc.history)) doc.history = doc.history.filter((s) => s.page !== '__doc__') }
 function mongoBaselineOf(assembled, doc) {
   const pageHash = {}
-  for (const c of mongoCollectPages(doc)) pageHash[c.page.id] = mongoPageHash(c.page)
+  for (const c of mongoCollectPages(doc)) pageHash[c.page.id] = mongoPageHash(c)
   return { docRev: assembled.rev || 0, pageRev: { ...(assembled.pageRevs || {}) }, manifest: { ...(assembled.assetsManifest || {}) }, pageHash, metaHash: mongoMetaHash(doc) }
 }
 function mongoApplyBaselines(b) {
@@ -217,7 +217,7 @@ async function mongoSaveDoc() {
   }
   for (const c of collected) {
     const pid = c.page.id
-    const hash = mongoPageHash(c.page)
+    const hash = mongoPageHash(c)
     if (MONGO.pageHash[pid] === hash) continue
     if (epoch !== MONGO.epoch) throw new Error('notebook switching')
     const refs = new Set()

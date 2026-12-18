@@ -545,23 +545,59 @@ async function assembleDoc(docId: string) {
   const pages = await PageModel.find({ docId }).sort({ pos: 1, _id: 1 }).lean();
   const pageRevs: Record<string, number> = {};
   for (const p of pages) pageRevs[p.pageId] = p.pageRev;
-  const live = pages.filter((p: any) => p.state === 'live').map((p: any) => p.data);
-  const byTrash = new Map<string, unknown[]>();
-  for (const p of pages) {
-    if (p.state === 'trash' && p.trashId) {
-      const arr = byTrash.get(p.trashId) || [];
-      arr.push(p.data);
-      byTrash.set(p.trashId, arr);
+  // Reconcile state drift from the old client page-hash skip bug (state-only changes were never PUT):
+  // a meta trash/template entry claims its root subtree even if records are still live; trash/template
+  // records whose entry no longer exists go back to live. Persisted (without pageRev bump — metadata
+  // repair, assembled clients rebuild baselines from this output) so purging an entry cannot resurrect pages.
+  const trashMeta: any[] = doc.trashEntries || [];
+  const tplMeta: any[] = doc.templatesEntries || [];
+  const trashIds = new Set(trashMeta.map((e: any) => e.id));
+  const tplIds = new Set(tplMeta.map((e: any) => e.id));
+  const kids = new Map<string, string[]>();
+  for (const p of pages as any[]) { const par = p.data?.parent; if (par) kids.set(par, [...(kids.get(par) || []), p.pageId]); }
+  const claimed = new Map<string, string>(); // pageId -> meta entry id
+  const claimedState = new Map<string, string>(); // pageId -> 'trash' | 'template'
+  const claimSubtrees = (entries: any[], state: string) => {
+    for (const e of entries) {
+      if (!e.root) continue;
+      const stack = [e.root], seen = new Set<string>();
+      while (stack.length) {
+        const id = stack.pop() as string;
+        if (seen.has(id)) continue;
+        seen.add(id);
+        if (!claimed.has(id)) { claimed.set(id, e.id); claimedState.set(id, state); }
+        for (const k of kids.get(id) || []) stack.push(k);
+      }
     }
+  };
+  claimSubtrees(trashMeta, 'trash');
+  claimSubtrees(tplMeta, 'template');
+  const targetOf = (p: any): { state: string; trashId: string | null } => {
+    if (claimed.has(p.pageId)) return { state: claimedState.get(p.pageId) as string, trashId: claimed.get(p.pageId) as string };
+    if (p.state === 'trash' && trashIds.has(p.trashId)) return { state: 'trash', trashId: p.trashId };
+    if (p.state === 'template' && tplIds.has(p.trashId)) return { state: 'template', trashId: p.trashId };
+    return { state: 'live', trashId: null };
+  };
+  const live: unknown[] = [];
+  const entryPages = new Map<string, any[]>(); // `${state}|${trashId}` -> records in pages order
+  const persist = new Map<string, string[]>(); // `${state}|${trashId}` -> pageIds whose stored state differs
+  for (const p of pages as any[]) {
+    const t = targetOf(p);
+    if (t.state === 'live') live.push(p.data);
+    else { const k = `${t.state}|${t.trashId}`; entryPages.set(k, [...(entryPages.get(k) || []), p]); }
+    if (p.state !== t.state || (p.trashId || null) !== t.trashId) { const k = `${t.state}|${t.trashId}`; persist.set(k, [...(persist.get(k) || []), p.pageId]); }
   }
-  const byTpl = new Map<string, unknown[]>();
-  for (const p of pages) {
-    if (p.state === 'template' && p.trashId) {
-      const arr = byTpl.get(p.trashId) || [];
-      arr.push(p.data);
-      byTpl.set(p.trashId, arr);
-    }
-  }
+  try {
+    for (const [k, ids] of persist) { const [state, trashId] = k.split('|'); await PageModel.updateMany({ docId, pageId: { $in: ids } }, { $set: { state, trashId: trashId || null } }); }
+  } catch { /* Repair retries on the next assembly */ }
+  const entryList = (meta: any[], state: string) => meta.map((e: any) => {
+    const recs = entryPages.get(`${state}|${e.id}`) || [];
+    const rootRec = recs.find((r: any) => r.pageId === e.root);
+    const ordered = rootRec ? [rootRec, ...recs.filter((r: any) => r !== rootRec)] : recs;
+    return { e, ps: ordered.map((r: any) => r.data) };
+  }).filter(({ ps }: any) => ps.length).map(({ e, ps }: any) => ({ ...e, pages: ps }));
+  const trashEntries = entryList(trashMeta, 'trash');
+  const tplEntries = entryList(tplMeta, 'template');
   const versions = await VersionModel.find({ docId }).sort({ at: 1, createdAt: 1 }).lean();
   const out: Record<string, unknown> = {
     format: doc.format || 'offidia/notes',
@@ -577,9 +613,7 @@ async function assembleDoc(docId: string) {
   if (doc.people?.length) out.people = doc.people;
   if (doc.emojis?.length) out.emojis = doc.emojis;
   if (doc.trashDays != null) out.trashDays = doc.trashDays;
-  const trashEntries = (doc.trashEntries || []).map((e: any) => ({ ...e, pages: byTrash.get(e.id) || [] }));
   if (trashEntries.length) out.trash = trashEntries;
-  const tplEntries = (doc.templatesEntries || []).map((e: any) => ({ ...e, pages: byTpl.get(e.id) || [] }));
   if (tplEntries.length) out.templates = tplEntries;
   if (versions.length) out.history = versions.map(histStub);
   return { rev: doc.rev, pageRevs, doc: out, assetsManifest: doc.assetsManifest || {} };
