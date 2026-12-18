@@ -18,6 +18,9 @@ const AI_HISTORY = 40 // Number of past messages sent together (current question
 const AI_NOPARALLEL = new Set() // provider:model excluded after parallel_tool_calls rejected (this tab only)
 const aiChatsKey = () => 'offidia:ai-chats:' + S.doc.docId
 const aiModelOf = (p) => (p && (p.model || AI_DEFAULT_MODEL[p.id])) || ''
+/** Display name only, no provider: deepseek/deepseek-v4.1-flash (or old "Provider · model") → DeepSeek V4.1 Flash */
+const aiModelLabel = (model) => str(model).split('·').pop().trim().replace(/^[^/]*\//, '').split(/[-_\s]+/).filter(Boolean)
+  .map((w) => { const x = w.toLowerCase(); return { deepseek: 'DeepSeek', gpt: 'GPT' }[x] || x[0].toUpperCase() + x.slice(1) }).join(' ')
 
 // ---- History ----
 function aiLoadChats() {

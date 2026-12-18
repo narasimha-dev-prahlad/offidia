@@ -52,7 +52,7 @@ const KEY = 'sk-test-openai-1234567890abcd'
   await page.fill('.ai-prov[data-provider="openai"] .ai-key', KEY)
   await page.click('.modal .acts button.primary')
   await page.waitForSelector('.modal.ai-modal', { state: 'detached' })
-  ok((await n('.ai-nokey')) === 0 && /OpenAI · gpt-5-mini/.test(await page.locator('.ai-model-btn').textContent()), 'after setup: notice gone, default model shown', await page.locator('.ai-model-btn').textContent())
+  ok((await n('.ai-nokey')) === 0 && /GPT 5 Mini/.test(await page.locator('.ai-model-btn').textContent()), 'after setup: notice gone, default model shown', await page.locator('.ai-model-btn').textContent())
 
   // ---- Context chip ----
   eq('context: current page chip', await page.evaluate(() => [...document.querySelectorAll('.ai-chip.cur .ai-pt')].map((e) => e.textContent)), ['Getting started'])
@@ -76,7 +76,7 @@ const KEY = 'sk-test-openai-1234567890abcd'
   ok(md.links.some(([t, href, tg]) => href === 'https://example.com' && tg === '_blank') && !md.links.some(([, href]) => /^javascript:/i.test(href || '')), 'render: safe links open in a new tab, javascript: dropped', md.links)
   eq('user bubble shows the question', await page.locator('.ai-u .ai-bubble').first().textContent(), 'Summarize this note.')
   ok(/Getting started/.test(await page.locator('.ai-u .ai-uctx').first().textContent()), 'user message shows its context page')
-  ok(/OpenAI · gpt-5-mini/.test(await page.locator('.ai-a .ai-who').first().textContent()), 'answer shows provider · model')
+  ok(/GPT 5 Mini/.test(await page.locator('.ai-a .ai-who').first().textContent()), 'answer shows model name only')
   eq('title: first question', await page.locator('.ai-title span').textContent(), 'Summarize this note.')
   const saved = await chats()
   ok(saved && saved.length === 1 && saved[0].messages.length === 2 && saved[0].messages[1].content.includes('First'), 'history: chat saved per document in localStorage', saved)

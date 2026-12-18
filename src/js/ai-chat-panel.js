@@ -98,7 +98,7 @@ function aiBuildPanel() {
   P.list.addEventListener('scroll', () => { AC.pinned = P.list.scrollHeight - P.list.scrollTop - P.list.clientHeight < 40 }, { passive: true })
   P.chips = h('div', { class: 'ai-chips' })
   P.input = h('textarea', { class: 'ai-input', rows: '1', spellcheck: 'false', 'aria-label': tt('Message to AI'), placeholder: AI_PLACEHOLDER })
-  P.model = h('button', { type: 'button', class: 'ai-model-btn', title: tt('Provider · model'), onclick: (e) => aiModelMenu(e.currentTarget) })
+  P.model = h('button', { type: 'button', class: 'ai-model-btn', title: tt('Model'), onclick: (e) => aiModelMenu(e.currentTarget) })
   P.perm = h('button', { type: 'button', class: 'ai-perm-btn', onclick: (e) => aiPermMenu(e.currentTarget) })
   P.mic = h('button', { type: 'button', class: 'ai-ib ai-mic', 'aria-label': tt('Dictate'), 'aria-pressed': 'false', onclick: aiDictToggle }, svgIcon('mic'))
   P.send = h('button', { type: 'button', class: 'ai-send', onclick: () => (AC.busy && !aiFeedbackReady() ? aiStop() : aiSend(P.input.value)) })
@@ -211,8 +211,8 @@ function aiHelloEl() {
       h('button', { type: 'button', class: 'ai-pill', onclick: aiOpenSettings }, svgIcon('key-round'), tt('AI provider settings'))),
     // Warn early if model cannot use tools (answers questions only)
     p && aiNoToolsNow(p) ? h('div', { class: 'ai-nokey ai-notools' },
-      h('p', null, aiNoToolsNow(p) === 'nochat' ? tt("The current model ({model}) isn't a chat model. Choose another model in settings.", { model: aiModelOf(p) })
-        : tt("The current model ({model}) can't use tools, so it only answers questions and can't read or change notes. To hand it tasks, switch to a model that uses tools.", { model: aiModelOf(p) })),
+      h('p', null, aiNoToolsNow(p) === 'nochat' ? tt("The current model ({model}) isn't a chat model. Choose another model in settings.", { model: aiModelLabel(aiModelOf(p)) })
+        : tt("The current model ({model}) can't use tools, so it only answers questions and can't read or change notes. To hand it tasks, switch to a model that uses tools.", { model: aiModelLabel(aiModelOf(p)) })),
       h('button', { type: 'button', class: 'ai-pill', onclick: aiOpenSettings }, svgIcon('settings'), tt('Change model'))) : null,
     h('div', { class: 'ai-sugs' }, list))
 }
@@ -223,7 +223,7 @@ function aiUserEl(m) {
 /** Answer to one question: per step (assistant message), text · tool step lines; action buttons at end */
 function aiTurnEl(items, results, last) {
   const busy = !!AC.busy && last && AC.busy.chat === AC.chat
-  const el = h('div', { class: 'ai-a' + (busy ? ' busy' : '') }, h('div', { class: 'ai-who' }, svgIcon('sparkles'), h('span', null, items[0].model || 'AI')))
+  const el = h('div', { class: 'ai-a' + (busy ? ' busy' : '') }, h('div', { class: 'ai-who' }, svgIcon('sparkles'), h('span', null, aiModelLabel(items[0].model) || 'AI')))
   for (const m of items) {
     const live = busy && AC.busy.msg === m && AC.busy.phase === 'stream'
     if (m.content || live) {
@@ -315,15 +315,17 @@ function aiPaintChips() {
 }
 function aiPaintModel() {
   const p = aiProvider(), s = p && aiToolSupport(p.id, aiModelOf(p)), bad = aiNoToolsNow(p)
-  // Show chosen provider (CommandCode if none chosen) and model even without key — click goes to settings
+  // Show chosen model (default if none chosen) even without key — click goes to settings
   const st = aiSettings(), did = AI_IDS.includes(st.active) ? st.active : 'commandcode', dmodel = st[did].model || AI_DEFAULT_MODEL[did]
   // Do not repaint if unchanged: also called on focusin, and swapping pressed text would swallow click
   const sig = p ? `${p.id}|${aiModelOf(p)}|${s.tools}|${s.from}` : `|${did}|${dmodel}`
   if (AC.p.model.dataset.sig === sig && AC.p.model.firstChild) return
   AC.p.model.dataset.sig = sig
-  AC.p.model.replaceChildren(svgIcon(bad ? 'ban' : 'sparkles'), h('span', null, p ? `${p.name} · ${aiModelOf(p)}` : `${AI_PROVIDERS[did].name} · ${dmodel}`), svgIcon('chevron-down'))
+  const mlabel = aiModelLabel(p ? aiModelOf(p) : dmodel)
+  AC.p.model.replaceChildren(svgIcon(bad ? 'ban' : 'sparkles'), h('span', null, mlabel), svgIcon('chevron-down'))
   AC.p.model.classList.toggle('no-tools', !!bad)
-  AC.p.model.title = tt('Provider · model') + (s ? ' · ' + AI_TOOLS_UI[s.tools].text : '')
+  AC.p.model.title = mlabel + (s ? ' · ' + AI_TOOLS_UI[s.tools].text : '')
+  AC.p.model.setAttribute('aria-label', AC.p.model.title)
 }
 /** Asking with input text: send=deny+relay    */
 const aiFeedbackReady = () => !!(AC.busy && AC.busy.wait && AC.p.input && AC.p.input.value.trim())
@@ -382,6 +384,7 @@ function aiPaintPerm() {
   const u = AI_PERM_UI[aiPerm()]
   P.perm.replaceChildren(svgIcon(u.icon), h('span', null, u.label), svgIcon('chevron-down'))
   P.perm.title = tt('Edit permission') + ' · ' + u.hint
+  P.perm.setAttribute('aria-label', P.perm.title)
   P.perm.dataset.perm = aiPerm()
 }
 function aiPaintInsert() {
@@ -432,7 +435,7 @@ async function aiRun(p, pages) {
       const perm = AI_PERMS.includes(chat.perm) ? chat.perm : 'auto'
       const tools = aiNoToolsNow(p) ? null : aiToolSpecs(perm) // Not sent to no-tool models
       const history = aiApiMessages(chat.messages, { reasoning: p.id })
-      const msg = { role: 'assistant', content: '', at: nowIso(), model: `${p.name} · ${model}` }
+      const msg = { role: 'assistant', content: '', at: nowIso(), model: aiModelLabel(model) }
       chat.messages.push(msg)
       busy.msg = msg; busy.phase = 'stream'
       if (AC.chat === chat) aiRender()
@@ -602,12 +605,12 @@ function aiHistoryMenu(anchor) {
 }
 function aiModelMenu(anchor) {
   const s = aiSettings(), cur = aiProvider()
-  const items = [{ section: tt('Provider · model') }]
+  const items = [{ section: tt('Model') }]
   for (const id of AI_IDS) {
     const p = aiProvider(id)
     const model = p ? aiModelOf(p) : (s[id].model || AI_DEFAULT_MODEL[id])
     const t = aiToolSupport(id, model).tools
-    items.push({ label: `${p ? p.name : AI_PROVIDERS[id].name} · ${model}`, hint: (p ? (s[id].model ? tt('Your model') : tt('Default model')) : tt('No key')) + ' · ' + AI_TOOLS_UI[t].short, icon: t === 'no' || t === 'nochat' ? 'ban' : 'sparkles', checked: cur ? cur.id === id : (s.active || 'commandcode') === id,
+    items.push({ label: aiModelLabel(model), hint: (p ? (s[id].model ? tt('Your model') : tt('Default model')) : tt('No key')) + ' · ' + AI_TOOLS_UI[t].short, icon: t === 'no' || t === 'nochat' ? 'ban' : 'sparkles', checked: cur ? cur.id === id : (s.active || 'commandcode') === id,
       action: () => { aiSaveSettings({ ...s, active: id }); aiPaintModel(); if (p) { if (!AC.chat || !AC.chat.messages.length) aiRender() } else aiOpenSettings() } })
   }
   items.push({ section: tt('Settings') }, { label: tt('Model & key settings…'), icon: 'key-round', action: aiOpenSettings })

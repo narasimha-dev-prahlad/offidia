@@ -946,7 +946,7 @@ I18N.en = {
   'Dock to the right': 'Dock to the right',
   'Recent chats': 'Recent chats',
   'Message to AI': 'Message to AI',
-  'Provider · model': 'Provider · model',
+  'Model': null,
   'Dictate': 'Dictate',
   'Drag to resize': 'Drag to resize',
   'AI chat': 'AI chat',

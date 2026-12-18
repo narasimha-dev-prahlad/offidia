@@ -119,7 +119,7 @@ const OR_KEY = 'sk-or-v1-test-openrouter-wxyz'
   await page.keyboard.press('Control+j')
   await page.waitForSelector('.ai-panel')
   ok(await page.locator('.ai-model-btn.no-tools').count() === 1 && /ToolCannot use it/.test(await page.getAttribute('.ai-model-btn', 'title')), 'panel: model button marked')
-  ok(/acme\/no-tools.*ToolBecause I cannot use it/.test(await page.locator('.ai-notools').textContent()), 'panel: empty chat warns before asking', await page.locator('.ai-hello').textContent())
+  ok(/No Tools.*can't use tools/.test(await page.locator('.ai-notools').textContent()), 'panel: empty chat warns before asking', await page.locator('.ai-hello').textContent())
   const idle = () => page.waitForFunction(() => !document.querySelector('.ai-a.busy'))
   const send = async (t) => { await page.fill('.ai-input', t); await page.press('.ai-input', 'Enter'); await idle() }
   n0 = chats.length
@@ -130,10 +130,10 @@ const OR_KEY = 'sk-or-v1-test-openrouter-wxyz'
   ok(await page.locator('.ai-a:last-child .ai-note').count() === 0, 'panel: note shown once per chat')
   await page.click('.ai-model-btn'); await page.waitForSelector('.menu.ai-menu')
   const hints = await page.evaluate(() => [...document.querySelectorAll('.menu.ai-menu .item')].map((e) => e.textContent))
-  ok(hints.some((t) => /OpenRouter · acme\/no-tools.*No tools/.test(t)) && hints.some((t) => /OpenAI · gpt-5-mini.*Uses tools/.test(t)), 'model menu: each provider shows tool support', hints)
+  ok(hints.some((t) => /No Tools.*No tools/.test(t)) && hints.some((t) => /GPT 5 Mini.*Uses tools/.test(t)), 'model menu: each model shows tool support', hints)
   await page.screenshot({ path: H.tmp('shot-models-panel.png') })
   // Switching to a tool-capable OpenAI model clears the warning and sends tools. If accepted, remember it as a tried result
-  await page.click('.menu.ai-menu .item:has-text("OpenAI · gpt-5-mini")')
+  await page.click('.menu.ai-menu .item:has-text("GPT 5 Mini")')
   ok(await page.locator('.ai-model-btn.no-tools').count() === 0, 'switch: warning gone')
   n0 = chats.length
   await send('Summarize it')
