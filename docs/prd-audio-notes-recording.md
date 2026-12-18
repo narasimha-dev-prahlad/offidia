@@ -4,7 +4,7 @@
 
 - Owner: user request (2026-12-18), decisions locked in planning turn.
 - Status: approved plan from planning turn; this PRD is the build contract.
-- Revision log: r1 2026-12-18 — initial, from locked choices: topbar ⋯ only, Android native service in v1, insert at cursor in edit mode, transcript as separate text block below audio.
+- Revision log: r1 2026-12-18 — initial, from locked choices: topbar ⋯ only, Android native service in v1, insert at cursor in edit mode, transcript as separate text block below audio. r2 2026-12-18 — approved improvements: P0 result integrity (hash only after 2xx, saving state, peek/ack, upload retry), browser resilience (Wake Lock, IndexedDB recovery, download fallback, timer start), native notification Pause/Resume/Discard + permission settings path, filename with page title. Transcript paste/import deferred by user.
 
 ## 2. Problem and intent
 
@@ -32,6 +32,9 @@ Existing stack only: concatenated `src/` app (`src/js/block-media.js:8` audio bl
 - FR-6: Storage: browser blob embedded via `S.doc.assets` key `file-<cyrb53>` (same as `fileToMedia`, `src/js/block-media.js:118`), R2 upload on save via `mongoEnsureAssets`. Android service uploads directly `PUT /api/assets/<sha256>?mime=audio/mp4` with stored Bearer token (+401 Firebase refresh, pattern `UsagePollService.java:177`); JS self-maps manifest `hash→hash` before save (required, `src/js/sync-mongo.js:28`). Upload failure → JS embeds via base64 bridge read.
 - FR-7: Download: audio block shows download link; asset blob URL in app/browser (`assetBlobUrl`, `src/js/block-media.js:143`), direct href for remote.
 - FR-8: Errors: mic denied/unavailable → toast, no block, tracks stopped, no orphan native file. Cancel discards (native file deleted, pending cleared). Browser recording over `MEDIA_MAX` 100 MiB refused with toast. Upload failure never loses the only copy silently: native file kept until JS embed reads it.
+- FR-9: Native result integrity: `hash` only after HTTP 2xx PUT. Stop writes `state:"saving"` pending (with path) before upload thread. JS peeks (`peekAudioRecord`), acks (`ackAudioRecord`, id-matched) after successful insert; recordings carry prefs-only `id` (UUID). Stranded files (path, no hash) retry upload on foreground/poll (`retryAudioRecord`); >32 MiB never goes through bridge base64.
+- FR-10: Browser resilience: screen Wake Lock held while recording (reacquired on visibility), released on every exit. Chunks journal to IndexedDB (`offidia-audio-record`) as they arrive; stray session after reload offers recovery (insert or download, then clear). Embed failure downloads the blob instead of dropping it. Timer starts at capture start, not permission prompt.
+- FR-11: Native controls + naming: notification Pause/Resume (chronometer pauses) and Discard actions. Mic permission denied → browser fallback; if browser capture also fails, toast action opens app settings (`openAppSettings`). Filename = page title (snapshot at start, sanitized) + timestamp + extension, both paths.
 
 ## 7. Quality bar
 
@@ -43,7 +46,7 @@ States: idle (no modal), recording (timer, red-dot status), paused (browser), sa
 
 ## 9. Data and contracts
 
-No new doc fields: audio block `{src,name,size,caption}` unchanged (`src/js/block-media.js:45`), transcript is a normal `p` block. New native prefs keys in `offidia_native_rules`: `pending_recording` JSON `{hash?,path,mime,size,name,pageId,anchorId,error?}`. New plugin methods on existing `OffidiaNative`: `startAudioRecord`, `stopAudioRecord`, `cancelAudioRecord`, `consumeAudioRecord`, `readAudioFile`. JS access `window.Capacitor?.Plugins?.OffidiaNative` with `typeof` guard (house pattern, `src/js/todo-remind.js:38`). Android: `FOREGROUND_SERVICE_MICROPHONE` permission, service `foregroundServiceType="microphone"`.
+No new doc fields: audio block `{src,name,size,caption}` unchanged (`src/js/block-media.js:45`), transcript is a normal `p` block. Native prefs `pending_recording` JSON `{id,state?,hash?,path,mime,size,name,pageId,anchorId,error?}` (`id` prefs-only, never in doc). Plugin methods on existing `OffidiaNative`: `startAudioRecord` (+`nameBase`), `stopAudioRecord`, `cancelAudioRecord`, `consumeAudioRecord`, `peekAudioRecord`, `ackAudioRecord`, `retryAudioRecord`, `readAudioFile`. JS access `window.Capacitor?.Plugins?.OffidiaNative` with `typeof` guard (house pattern, `src/js/todo-remind.js:38`). Android: `FOREGROUND_SERVICE_MICROPHONE` permission, service `foregroundServiceType="microphone"`.
 
 ## 10. Integrations
 
@@ -70,6 +73,8 @@ Must: FR-1..FR-8. Should: pause/resume browser (included, cheap). Could: live le
 | FR-4, FR-6 native | Gradle compile; device pass pending (screen-off record, notification Stop) — unverified until device run |
 | FR-6 browser | Existing asset pipeline; build check + regression tests |
 | FR-7 | Render code path + headless DOM check for download link |
+| FR-9 | Code: hash set only in uploaded branch. Device: offline stop still inserts via path. |
+| FR-10 | Headless: WakeLock stub counts, journal-then-reload recovery, embed-fail download spy |
 
 Commands: `node tools/build.mjs --keep-doc`, `NODE_PATH=~/offidia-pw/node_modules node tools/test.mjs audio-record`, Gradle `:app:assembleDebug` with JDK 21.
 
@@ -88,3 +93,4 @@ None blocking. Defaults taken: view-mode insert anchor = caret captured at menu 
 3. `block-media.js` render: download link in audio branch.
 4. Android: new `AudioRecordService.java`, methods on `OffidiaNative.java`, manifest service + permission.
 5. `tests/audio-record.test.js` stubbed-media tests. `node tools/i18n.mjs --sync` after new `tt` strings.
+6. r2: hash-after-2xx + saving state in `AudioRecordService`; peek/ack/retry in `OffidiaNative`; WakeLock + IndexedDB journal + download fallback in `audio-record.js`; notification Pause/Resume/Discard; filename page title + timestamp.

@@ -215,12 +215,13 @@ public class OffidiaNative extends Plugin {
             if (ContextCompat.checkSelfPermission(getContext(), android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                 JSObject r = new JSObject(); r.put("ok", false); r.put("error", "Microphone permission not granted"); call.resolve(r); return;
             }
-            if (AudioRecordService.running) {
+            if (AudioRecordService.running || AudioRecordService.starting) {
                 JSObject r = new JSObject(); r.put("ok", false); r.put("error", "Already recording"); call.resolve(r); return;
             }
             Intent i = new Intent(getContext(), AudioRecordService.class);
             i.putExtra("pageId", call.getString("pageId", ""));
             i.putExtra("anchorId", call.getString("anchorId", ""));
+            i.putExtra("nameBase", call.getString("nameBase", ""));
             ContextCompat.startForegroundService(getContext(), i);
             JSObject r = new JSObject(); r.put("ok", true); call.resolve(r);
         } catch (Exception e) {
@@ -253,14 +254,11 @@ public class OffidiaNative extends Plugin {
         }
     }
 
-    /** Atomically take the finished-recording result (notification stop, in-app stop, or leftover from a dead process). Empty object when none. */
-    @PluginMethod
-    public void consumeAudioRecord(PluginCall call) {
-        String raw;
-        synchronized (RemindActionReceiver.class) { raw = prefs().getString("pending_recording", ""); prefs().edit().remove("pending_recording").commit(); }
-        JSObject r = new JSObject();
+    private static void putAudioResult(JSObject r, String raw) {
         try {
             JSONObject o = new JSONObject(raw);
+            r.put("id", o.optString("id", ""));
+            r.put("state", o.optString("state", ""));
             r.put("hash", o.optString("hash", ""));
             r.put("path", o.optString("path", ""));
             r.put("mime", o.optString("mime", ""));
@@ -270,7 +268,53 @@ public class OffidiaNative extends Plugin {
             r.put("error", o.optString("error", ""));
             r.put("size", o.optLong("size", 0));
         } catch (Exception ignored) { }
+    }
+
+    /** Atomically take the finished-recording result (notification stop, in-app stop, or leftover from a dead process). Empty object when none. */
+    @PluginMethod
+    public void consumeAudioRecord(PluginCall call) {
+        String raw;
+        synchronized (RemindActionReceiver.class) { raw = prefs().getString("pending_recording", ""); prefs().edit().remove("pending_recording").commit(); }
+        JSObject r = new JSObject();
+        putAudioResult(r, raw);
         call.resolve(r);
+    }
+
+    /** Like consumeAudioRecord but leaves the result in prefs: JS acks after successful insert, so a crash mid-handle cannot lose it. */
+    @PluginMethod
+    public void peekAudioRecord(PluginCall call) {
+        String raw;
+        synchronized (RemindActionReceiver.class) { raw = prefs().getString("pending_recording", ""); }
+        JSObject r = new JSObject();
+        putAudioResult(r, raw);
+        call.resolve(r);
+    }
+
+    /** Clear the pending recording after JS inserted it. Clears only the matching recording id (legacy results without id always clear). */
+    @PluginMethod
+    public void ackAudioRecord(PluginCall call) {
+        try {
+            String want = call.getString("id", "");
+            synchronized (RemindActionReceiver.class) {
+                String have = "";
+                try { have = new JSONObject(prefs().getString("pending_recording", "")).optString("id", ""); } catch (Exception ignored) { }
+                if (have.isEmpty() || have.equals(want)) prefs().edit().remove("pending_recording").commit();
+            }
+            call.resolve();
+        } catch (Exception e) {
+            call.reject(shortMsg(e));
+        }
+    }
+
+    /** Retry the R2 upload for a stranded on-device recording (offline or too large for the bridge embed). */
+    @PluginMethod
+    public void retryAudioRecord(PluginCall call) {
+        try {
+            AudioRecordService.retryPendingUpload(getContext());
+            call.resolve();
+        } catch (Exception e) {
+            call.reject(shortMsg(e));
+        }
     }
 
     @PluginMethod
