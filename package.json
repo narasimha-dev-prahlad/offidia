@@ -1,6 +1,6 @@
 {
   "name": "offidia",
-  "version": "1",
+  "version": "2",
   "private": true,
   "scripts": {
     "build": "node build.mjs",
