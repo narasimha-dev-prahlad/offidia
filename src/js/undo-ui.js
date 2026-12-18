@@ -1,7 +1,7 @@
-// ---- Undo/Redo surfaces: topbar buttons, floating bar, three-dot menu --------------------
+// ---- Undo/Redo surfaces: topbar buttons and three-dot menu --------------------
 // Labels are diff-derived from the snapshot being undone/redone (explicit commit labels win).
 // UI refresh rides changeHooks debounced: typing runs must not parse the doc on every keystroke.
-const UNDO_BAR = { el: null, undoBtn: null, redoBtn: null, labelEl: null, timer: 0, queued: false }
+const UNDO_BAR = { timer: 0, queued: false }
 function undoClip(s) { const t = htmlToText(s || '').replace(/\s+/g, ' ').trim(); return t.length > 24 ? t.slice(0, 24) + '…' : t }
 /** Describe the step from pages `from` to pages `to` (first meaningful difference). */
 function undoDescribeStep(from, to) {
@@ -39,28 +39,11 @@ function undoSnapLabel(snap, dir) {
   if (dir === 'undo' && (snap.title || '') !== (S.doc.title || '')) return tt('Rename notebook')
   return undoDescribeStep(fromPages, toPages)
 }
-function undoBarEl() {
-  if (UNDO_BAR.el || !ui.main) return UNDO_BAR.el
-  const bar = h('div', { class: 'undo-bar', hidden: true },
-    (UNDO_BAR.undoBtn = h('button', { class: 'undo-bar-btn', type: 'button', 'aria-label': tt('Undo'), onclick: () => undo() }, svgIcon('undo-2'))),
-    (UNDO_BAR.labelEl = h('span', { class: 'undo-bar-label' })),
-    (UNDO_BAR.redoBtn = h('button', { class: 'undo-bar-btn', type: 'button', 'aria-label': tt('Redo'), onclick: () => redo() }, svgIcon('redo-2'))))
-  ui.main.append(bar)
-  UNDO_BAR.el = bar
-  return bar
-}
 function undoUiUpdate() {
   const topU = S.undo[S.undo.length - 1], topR = S.redo[S.redo.length - 1]
   const setBtn = (btn, snap, dir, word) => { if (!btn) return; btn.disabled = !snap; const t = snap ? tt('{w}: {what}', { w: word, what: undoSnapLabel(snap, dir) }) : word; btn.title = t; btn.setAttribute('aria-label', t) }
   setBtn(ui.undoBtn, topU, 'undo', tt('Undo'))
   setBtn(ui.redoBtn, topR, 'redo', tt('Redo'))
-  const bar = undoBarEl()
-  if (bar) {
-    bar.hidden = (!topU && !topR) || !!S.run || !!document.querySelector('.modal-back, .menu, .dbpop') // Typing, open dialog/menu/popover: never cover what is being edited or clicked
-    if (UNDO_BAR.labelEl) UNDO_BAR.labelEl.textContent = topU ? undoSnapLabel(topU, 'undo') : topR ? undoSnapLabel(topR, 'redo') : ''
-    setBtn(UNDO_BAR.undoBtn, topU, 'undo', tt('Undo'))
-    setBtn(UNDO_BAR.redoBtn, topR, 'redo', tt('Redo'))
-  }
 }
 function queueUndoUi() {
   if (UNDO_BAR.queued) return
@@ -69,7 +52,6 @@ function queueUndoUi() {
   UNDO_BAR.timer = setTimeout(() => { UNDO_BAR.queued = false; undoUiUpdate() }, 250)
 }
 changeHooks.push(queueUndoUi)
-if (typeof MutationObserver === 'function' && document.body) new MutationObserver(queueUndoUi).observe(document.body, { childList: true }) // Menus/popovers/dialogs mount on body: bar hides/shows with them
 function undoMenuItems() {
   const u = S.undo[S.undo.length - 1], r = S.redo[S.redo.length - 1]
   return [
