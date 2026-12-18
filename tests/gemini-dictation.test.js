@@ -91,6 +91,9 @@ function initStubs() {
   eq('server mode model is batch model', mono0.o.json.model, 'gemini-transcribe-1')
   ok(atob(mono0.o.json.data).startsWith('RIFF'), 'server mode payload is a WAV file')
   ok(mono0.o.json.durationSec > 0, 'server mode carries durationSec', mono0.o.json.durationSec)
+  await app('window.__g.stop()') // double-stop: idempotent, no second transcribe call
+  await page.waitForTimeout(200)
+  eq('double-stop makes no second server call', (await app('window.__monoCalls')).length, 1)
 
   // Stop with no recorded audio: final '' and no transcribe call
   const callsBeforeEmpty = (await app('window.__monoCalls')).length
@@ -113,11 +116,11 @@ function initStubs() {
   await app(`lsSet('offidia:gemini-mode', 'browser')`)
   await app(`(() => {
     window.__keyFetches = 0
-    mongoApi = async (u) => { if (String(u).includes('/api/asr/gemini-key')) { window.__keyFetches++; return { key: 'temp-browser-key' } } return {} }
+    window.__geminiKeyFetch = async (u) => { if (String(u).includes('/api/asr/gemini-key')) { window.__keyFetches++; return { key: 'temp-browser-key' } } return {} }
     window.__geminiFetch = async (url, o) => { window.__fetchCalls.push({ url: String(url), o }); return window.__nextResp() }
     window.__nextResp = () => findingsSse()
     return 'ok'
-  })()`).catch(() => {})
+  })()`)
   await page.evaluate(() => { window.findingsSse = () => new Response('data: ' + JSON.stringify({ candidates: [{ content: { parts: [{ text: 'hello ' }] } }] }) + '\n\ndata: ' + JSON.stringify({ candidates: [{ content: { parts: [{ text: 'browser' }] } }] }) + '\n\n', { headers: { 'Content-Type': 'text/event-stream' } }) })
   await app(`window.__nextResp = () => window.findingsSse()`)
   await recordStart('gemini-transcribe-1')
@@ -143,6 +146,14 @@ function initStubs() {
   const advCalls = await app('window.__fetchCalls')
   eq('429 advances to second batch model', advCalls.length, 2)
   ok(advCalls[1].url.includes('gemini-3.5-transcribe:streamGenerateContent'), 'advance target is 3.5 batch model', advCalls[1].url.slice(0, 160))
+
+  // Browser mode: 400 never advances (refused body), terminal error after one call
+  await app(`(() => { window.__nextResp = () => new Response('bad request', { status: 400 }); window.__fetchCalls = []; return 'ok' })()`)
+  await recordStart('gemini-transcribe-1')
+  await app('window.__g.stop()')
+  await page.waitForFunction(() => !!window.__g.error)
+  eq('browser 400 terminal error', await app('window.__g.error'), 'gemini: http-400')
+  eq('browser 400 makes exactly one call', (await app('window.__fetchCalls')).length, 1)
 
   // UI: panel mic in server mode paints on start, final text commits at caret, never auto-sends
   await app(`lsSet('offidia:gemini-mode', null)`)

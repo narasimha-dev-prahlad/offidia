@@ -68,10 +68,11 @@ async function geminiTranscribeData({ data, mimeType, durationSec, model } = {})
   const chain = geminiBatchChain(model || geminiTranscribePref(), durationSec)
   const mime = mimeType || 'audio/webm'
   if (geminiModePref() === 'browser') {
-    if (typeof mongoApi !== 'function') throw new Error('Connect to server to transcribe audio')
+    const keyFetch = window.__geminiKeyFetch || (typeof mongoApi === 'function' ? mongoApi : null)
+    if (!keyFetch) throw new Error('Connect to server to transcribe audio')
     let tempKey = ''
     try {
-      const r = await mongoApi('/api/asr/gemini-key')
+      const r = await keyFetch('/api/asr/gemini-key')
       tempKey = String((r && r.key) || '')
       if (!tempKey) throw new Error('Gemini API key not set. Add it in Settings.')
       const doFetch = window.__geminiFetch || fetch
@@ -80,6 +81,7 @@ async function geminiTranscribeData({ data, mimeType, durationSec, model } = {})
         let resp
         try {
           resp = await doFetch('https://generativelanguage.googleapis.com/v1beta/models/' + m + ':streamGenerateContent?alt=sse&key=' + encodeURIComponent(tempKey), {
+            ...(typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? { signal: AbortSignal.timeout(120000) } : {}), // mirror server-mode 120s cap
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({

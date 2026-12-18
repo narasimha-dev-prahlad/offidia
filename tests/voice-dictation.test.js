@@ -111,13 +111,21 @@ function initStubs() {
   await page.evaluate(() => window.__fakeWS.deliver({ type: 'transcript', transcript: 'again!', final: true }))
   await page.waitForFunction(() => window.__ev('!AC.dict'))
 
-  // Offline/file mode: no server ticket → plain toast, no socket (both engines)
+  // Offline/file mode: Gemini records locally (no socket), stop surfaces the offline error toast
   await app(`lsSet('offidia:transcribe-model', 'gemini-transcribe-live-1')`)
   await page.evaluate(() => { window.__asrTicket = null; window.__fakeWSs = []; window.__fakeWS = null })
+  const spsBeforeOffline = await app('window.__fakeSPS.length')
   await page.click('.ai-mic')
   await page.waitForTimeout(250)
   eq('offline Gemini creates no socket', await app('window.__fakeWSs.length'), 0)
-  eq('offline Gemini toast', await page.textContent('.toast'), await app("tt('Connect to server to use voice dictation')"))
+  eq('offline Gemini mic paints recording', await page.getAttribute('.ai-mic', 'aria-pressed'), 'true')
+  await page.waitForFunction((n) => window.__fakeSPS.length > n, spsBeforeOffline)
+  await fireAudio()
+  await page.waitForTimeout(400) // past 300ms double-tap guard
+  await page.click('.ai-mic') // stop: batch transcribe attempt surfaces offline error
+  await page.waitForSelector('.toast')
+  eq('offline Gemini stop toast', await page.textContent('.toast'), 'Connect to server to transcribe audio')
+  await page.waitForFunction(() => window.__ev('!AC.dict'))
   await app(`lsSet('offidia:transcribe-model', null)`)
   await page.click('.ai-mic')
   await page.waitForTimeout(250)

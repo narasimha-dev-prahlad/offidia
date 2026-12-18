@@ -89,15 +89,36 @@ async function routeOpenAI(page, handler) {
   })
 }
 
-/** CommandCode is plain Chat Completions: pass the request through in Chat shape (handler sees _api: 'chat'). */
+/** CommandCode is plain Chat Completions: pass the request through in Chat shape (handler sees _api: 'chat').
+ *  App calls own-server proxy /api/ai/cc/chat/completions; on file:// harness pages a relative fetch
+ *  never reaches page.route, so also wrap window.fetch and bridge to the same handler. */
 async function routeCommandCode(page, handler) {
-  await page.route('**/api/ai/cc/chat/completions', async (route) => { // app calls own-server CC proxy now (file:// harness: glob matches)
+  const handle = async (route) => {
     const req = route.request()
     if (req.method() !== 'POST') return handler(route)
     const body = JSON.parse(req.postData() || '{}')
     const fake = { method: () => req.method(), headers: () => req.headers(), url: () => req.url(), postData: () => JSON.stringify({ ...body, _api: 'chat' }) }
     return handler({ request: () => fake, fulfill: (o) => route.fulfill(o), abort: (e) => route.abort(e) })
+  }
+  await page.exposeFunction('__ccStubHandle', async (req) => {
+    let captured = null
+    const fakeRoute = { request: () => ({ method: () => req.method, headers: () => req.headers || {}, url: () => req.url, postData: () => req.body }), fulfill: (o) => { captured = { status: o.status || 200, headers: o.headers || {}, body: o.body || '' } }, abort: () => { captured = { abort: true } } }
+    await handle(fakeRoute)
+    return captured || { status: 200, headers: {}, body: '' }
   })
+  await page.evaluate(() => {
+    const orig = window.fetch.bind(window)
+    window.fetch = async (u, o) => {
+      const url = typeof u === 'string' ? u : (u && u.url) || ''
+      if (!url.includes('/api/ai/cc/chat/completions')) return orig(u, o)
+      const method = (o && o.method) || 'GET'
+      if (method === 'OPTIONS') return new Response(null, { status: 204 })
+      const r = await new Promise((res, rej) => { let settled = false; const onAbort = () => { if (!settled) { settled = true; rej(new DOMException('Aborted', 'AbortError')) } }; if (o && o.signal) { if (o.signal.aborted) return onAbort(); o.signal.addEventListener('abort', onAbort, { once: true }) } window.__ccStubHandle({ url, method, body: (o && o.body) || '', headers: (o && o.headers) || {} }).then((v) => { if (!settled) { settled = true; res(v) } }, rej) })
+      if (r && r.abort) throw new TypeError('Failed to fetch')
+      return new Response(r.body, { status: r.status, headers: r.headers })
+    }
+  })
+  await page.route('**/api/ai/cc/chat/completions', handle)
 }
 
 module.exports = { routeOpenAI, routeCommandCode, toChat, toResponses }

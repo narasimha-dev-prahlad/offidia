@@ -11,7 +11,7 @@ const H = require('./lib/harness'), { ok, eq } = H
   const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type', 'access-control-allow-methods': 'GET, POST, OPTIONS' }
   const data = (o) => `data: ${JSON.stringify(o)}\n\n`
   let seq = 0
-  await page.route('**/api/ai/cc/chat/completions', async (route) => { // own-server CC proxy path
+  const handleCC = async (route) => {
     const req = route.request()
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors })
     const body = JSON.parse(req.postData() || '{}')
@@ -29,7 +29,11 @@ const H = require('./lib/harness'), { ok, eq } = H
     })
     sse += data({ choices: [{ index: 0, delta: {}, finish_reason: calls.length ? 'tool_calls' : 'stop' }] }) + 'data: [DONE]\n\n'
     return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'text/event-stream' }, body: sse })
-  })
+  }
+  // file:// harness: relative proxy fetch never reaches page.route — bridge window.fetch to same handler
+  await page.exposeFunction('__ccStubHandleP', async (req) => { let cap = null; await handleCC({ request: () => ({ method: () => req.method, url: () => req.url, postData: () => req.body }), fulfill: (o) => { cap = o }, abort: () => { cap = { abort: true } } }); return cap || { status: 200, headers: {}, body: '' } })
+  await page.evaluate(() => { const orig = window.fetch.bind(window); window.fetch = async (u, o) => { const url = typeof u === 'string' ? u : (u && u.url) || ''; if (!url.includes('/api/ai/cc/chat/completions')) return orig(u, o); const method = (o && o.method) || 'GET'; if (method === 'OPTIONS') return new Response(null, { status: 204 }); const r = await new Promise((res, rej) => { let settled = false; const onAbort = () => { if (!settled) { settled = true; rej(new DOMException('Aborted', 'AbortError')) } }; if (o && o.signal) { if (o.signal.aborted) return onAbort(); o.signal.addEventListener('abort', onAbort, { once: true }) } window.__ccStubHandleP({ url, method, body: (o && o.body) || '' }).then((v) => { if (!settled) { settled = true; res(v) } }, rej) }); if (r && r.abort) throw new TypeError('Failed to fetch'); return new Response(r.body, { status: r.status, headers: r.headers }) } })
+  await page.route('**/api/ai/cc/chat/completions', handleCC)
   const idle = () => page.waitForFunction(() => !document.querySelector('.ai-a.busy'))
   const send = async (text) => { await page.fill('.ai-input', text); await page.press('.ai-input', 'Enter') }
   const toolMsgs = (body) => body.messages.filter((m) => m.role === 'tool').map((m) => ({ id: m.tool_call_id, r: JSON.parse(m.content) }))
