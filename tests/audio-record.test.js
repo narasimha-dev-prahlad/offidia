@@ -126,11 +126,25 @@ function initStubs() {
   ok(await page.evaluate(() => window.__tracks.every((t) => t.stopped)), 'mic tracks stopped on stop')
   ok(await page.evaluate(() => window.__wl.rel >= 1), 'wake lock released on stop')
 
-  // FR-7 + custom player: download pill, play button, 56-bar seekable waveform
-  ok((await page.evaluate(() => document.querySelector('.md-audio-dl')?.textContent || '')).includes('Download'), 'download button on audio block')
+  // FR-7 + custom player: ⋯ overflow menu (skip/speed/download), play button, 56-bar seekable waveform; Transcribe always visible on the row
+  ok((await page.evaluate(() => document.querySelector('.md-audio-dl')?.textContent || '')).includes('Download'), 'download anchor retained on audio block')
   eq('waveform bars rendered', await page.evaluate(() => document.querySelectorAll('.md-audio')[document.querySelectorAll('.md-audio').length - 1].querySelectorAll('.md-wave i').length), 56)
   ok(await page.evaluate(() => !!document.querySelector('.md-audio-play')), 'play button present')
-  ok(await page.evaluate(() => !!document.querySelector('.md-audio-speed')), 'speed button present')
+  ok(await page.locator('.md-audio-transcribe').last().isVisible(), 'transcribe visible without transcript')
+  eq('no skip/speed/replace buttons on row', await page.locator('.md-audio').last().locator('button', { hasText: /10s|Replace/ }).count(), 0)
+  await page.locator('.md-audio').last().locator('.md-audio-more').scrollIntoViewIfNeeded() // settle scroll first: scroller scroll closes menus (events.js)
+  await page.waitForTimeout(250)
+  await page.locator('.md-audio').last().locator('.md-audio-more').click()
+  await page.waitForSelector('.menu')
+  const menuItems = await page.locator('.menu .item').allInnerTexts()
+  eq('skip ±10s in audio menu', menuItems.filter((t) => t.includes('10s')).length, 2, menuItems)
+  ok(menuItems.some((t) => t.includes('Playback speed') && t.includes('1×')), 'speed in audio menu', menuItems)
+  ok(menuItems.some((t) => t.includes('Download')), 'download in audio menu', menuItems)
+  await page.locator('.menu .item', { hasText: 'Playback speed' }).click()
+  await page.waitForSelector('.menu')
+  ok((await page.locator('.menu .item').allInnerTexts()).some((t) => t.includes('1.25×')), 'speed cycles and menu reopens')
+  await page.keyboard.press('Escape')
+  ok(!(await page.$('.menu')), 'audio menu closes')
 
   // FR-12 Gemini transcription: stored on the audio block, rendered inside the player card
   await app(`MONGO.on = true`)

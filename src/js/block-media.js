@@ -504,22 +504,19 @@ function audioPlayerNode(b, asset, key, name, edit) {
     const curEl = h('span', { class: 'md-audio-cur' }, '0:00')
     const durEl = h('span', null, '0:00')
     const nameEl = h('span', { class: 'md-audio-name' }, `${meta.icon} ${name}`)
-    const embedBtn = edit && !asset && isRemote(b.src) ? h('button', { class: 'md-audio-btn', onclick: () => embedRemoteMedia(b.id) }, tt('Embed in file')) : null
-    const replaceBtn = edit && !asset ? h('button', { class: 'md-audio-btn', onclick: () => pickMediaFile('audio', (f) => setMediaFile(b.id, f)) }, tt('Replace')) : null
-    const skipBack = h('button', { class: 'md-audio-btn', 'aria-label': tt('Back 10 seconds') }, '−10s')
-    const skipFwd = h('button', { class: 'md-audio-btn', 'aria-label': tt('Forward 10 seconds') }, '+10s')
-    const speedBtn = h('button', { class: 'md-audio-btn md-audio-speed', 'aria-label': tt('Playback speed') }, '1×')
-    const dl = h('a', { class: 'md-audio-dl' }, '⬇ ' + tt('Download'))
+    const dl = h('a', { class: 'md-audio-dl' }, '⬇ ' + tt('Download')) // hidden: ⋯ menu triggers its click
     const tsText = h('div', { class: 'md-audio-ts-text' })
     const transcribeBtn = h('button', { class: 'md-audio-btn md-audio-transcribe' }, tt('Transcribe with Gemini'))
     const editTsBtn = h('button', { class: 'md-audio-btn' }, tt('Edit'))
+    const moreBtn = h('button', { class: 'tb-btn md-audio-more', title: tt('More'), 'aria-label': tt('More'), 'aria-haspopup': 'menu' }, svgIcon('ellipsis'))
     const tsBox = h('div', { class: 'md-audio-ts' },
-      h('div', { class: 'md-audio-ts-head' }, h('span', { class: 'md-audio-ts-title' }, tt('Transcript')), transcribeBtn, editTsBtn),
+      h('div', { class: 'md-audio-ts-head' }, h('span', { class: 'md-audio-ts-title' }, tt('Transcript')), editTsBtn),
       tsText)
     const card = h('div', { class: 'md-audio' },
       h('div', { class: 'md-audio-main' }, playBtn, wave, h('div', { class: 'md-audio-time' }, curEl, ' / ', durEl)),
-      h('div', { class: 'md-audio-row' }, nameEl, h('span', { class: 'md-audio-spacer' }), replaceBtn, embedBtn, skipBack, speedBtn, skipFwd, dl),
+      h('div', { class: 'md-audio-row' }, nameEl, h('span', { class: 'md-audio-spacer' }), transcribeBtn, moreBtn),
       tsBox,
+      dl,
       audio)
     const paintHeights = (heights) => bars.forEach((el, i) => { el.style.height = (heights ? heights[i] : 30) + '%' })
     const paintProgress = () => {
@@ -566,11 +563,25 @@ function audioPlayerNode(b, asset, key, name, edit) {
       else return
       paintProgress()
     })
-    skipBack.addEventListener('click', () => { if (isFinite(audio.duration)) { audio.currentTime = Math.max(0, audio.currentTime - 10); paintProgress() } })
-    skipFwd.addEventListener('click', () => { if (isFinite(audio.duration)) { audio.currentTime = Math.min(audio.duration, audio.currentTime + 10); paintProgress() } })
+    const doSkipBack = () => { if (isFinite(audio.duration)) { audio.currentTime = Math.max(0, audio.currentTime - 10); paintProgress() } }
+    const doSkipFwd = () => { if (isFinite(audio.duration)) { audio.currentTime = Math.min(audio.duration, audio.currentTime + 10); paintProgress() } }
     const rates = [1, 1.25, 1.5, 2, 0.75]
     let rateIdx = 0
-    speedBtn.addEventListener('click', () => { rateIdx = (rateIdx + 1) % rates.length; audio.playbackRate = rates[rateIdx]; speedBtn.textContent = rates[rateIdx] + '×' })
+    const cycleSpeed = () => { rateIdx = (rateIdx + 1) % rates.length; audio.playbackRate = rates[rateIdx] }
+    // ⋯ overflow: skip/speed/download live here; items read live state at open (keepNode may restore this card across modes)
+    function openAudioMenu() {
+      const liveEdit = S.mode === 'edit'
+      const items = [
+        { label: '−10s', action: doSkipBack },
+        { label: tt('Playback speed') + ' ' + rates[rateIdx] + '×', action: () => { cycleSpeed(); const m = openAudioMenu(); if (m) setActive(1) } },
+        { label: '+10s', action: doSkipFwd },
+        { label: '⬇ ' + tt('Download'), action: async () => { if (asset) { const u = await assetBlobUrl(key, ''); if (!u) return; dl.setAttribute('href', u) } dl.click() } },
+        liveEdit && !asset && { label: tt('Replace'), action: () => pickMediaFile('audio', (f) => setMediaFile(b.id, f)) },
+        liveEdit && !asset && isRemote(b.src) && { label: tt('Embed in file'), action: () => embedRemoteMedia(b.id) },
+      ].filter(Boolean)
+      return openMenu(moreBtn.getBoundingClientRect(), items, { keyboard: true })
+    }
+    moreBtn.addEventListener('click', () => openAudioMenu())
     let tsBusy = false
     const refreshTs = () => {
       const has = !!b.transcript
