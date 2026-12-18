@@ -103,7 +103,8 @@ const fetchFn = (url, o) => {
   calls.push(url + '|' + decodeURIComponent(key))
   if (calls.length < 3) return Promise.resolve(new Response('quota', { status: 429 }))
   // Real endpoint answers :streamGenerateContent?alt=sse — one JSON chunk per data: line
-  const sse = 'data: ' + JSON.stringify({ candidates: [{ content: { parts: [{ text: 'ok ' }] } }] }) + '\n\ndata: ' + JSON.stringify({ candidates: [{ content: { parts: [{ text: 'text' }] } }] }) + '\n\n'
+  const NL = String.fromCharCode(10) + String.fromCharCode(10) // avoid literal newlines inside the generated TS string
+  const sse = 'data: ' + JSON.stringify({ candidates: [{ content: { parts: [{ text: 'ok ' }] } }] }) + NL + 'data: ' + JSON.stringify({ candidates: [{ content: { parts: [{ text: 'text' }] } }] }) + NL
   return Promise.resolve(new Response(sse, { headers: { 'Content-Type': 'text/event-stream' } }))
 }
 const text = await transcribeWithGemini({ keys: ['k1', 'k2'], pref: 'gemini-transcribe-1', durationSec: 10, data: 'AA', mimeType: 'audio/webm', fetchFn })

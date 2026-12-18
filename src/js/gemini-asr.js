@@ -190,7 +190,9 @@ function geminiAsrStart({ model, onPartial, onFinal, onError, sessionMs } = {}) 
       finish(onFinal, lastCumulative || committed || '')
     }
   }
-  if (!TRANSCRIBE_LIVE_MODELS.includes(model)) { fail('Gemini API key not set. Add it in Settings.'); return stop }
+  const liveModel = geminiLiveSibling(model) // batch value maps to its Live sibling; meta/unknown has none
+  if (!liveModel) { fail('Gemini API key not set. Add it in Settings.'); return stop }
+  model = liveModel
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { fail('Could not start the microphone'); return stop }
   connect()
   navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }).then((s) => {

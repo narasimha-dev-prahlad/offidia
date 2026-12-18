@@ -352,6 +352,7 @@ function aiPaintMic(on) {
 }
 function aiDictEnd() { AC.dict = null; aiPaintMic(false) }
 async function aiDictToggle() {
+  if (AC.dict && AC.dictAt && Date.now() - AC.dictAt < 300) return // accidental double-tap right after start (start is synchronous now): never start+stop in one gesture
   if (AC.dict) { AC.dict.stop(); return } // endStream sent; final/error restores button + commits text
   if (AC.dictStarting) return // second click while key load/start in flight: no-op
   AC.dictStarting = true
@@ -384,7 +385,7 @@ async function aiDictToggle() {
       onFinal: (t) => { syncDone = true; const was = AC.dict === dict || !AC.dict; aiDictEnd(); if (was) { paint(t || ''); if (AC.open) inp.focus() } },
       onError: (m) => { syncDone = true; const was = AC.dict === dict || !AC.dict; aiDictEnd(); if (was && m) toast(m, 6000) },
     })
-    AC.dict = dict
+    AC.dict = dict; AC.dictAt = Date.now()
     if (syncDone) { AC.dict = null; aiPaintMic(false) } else aiPaintMic(true)
   } finally { AC.dictStarting = false }
 }

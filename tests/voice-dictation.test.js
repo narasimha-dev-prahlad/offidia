@@ -102,7 +102,7 @@ function initStubs() {
   // Double-click during async key load/start is a no-op (FR-14, Meta path)
   await app(`lsSet('offidia:transcribe-model', null)`)
   await page.evaluate(() => { const i = document.querySelector('.ai-input'); i.value = 'Again '; i.focus(); i.setSelectionRange(6, 6); window.__fakeWSs = []; window.__fakeWS = null })
-  await page.evaluate(() => { const m = document.querySelector('.ai-mic'); m.click(); m.click() })
+  await page.evaluate(() => { const m = document.querySelector('.ai-mic'); m.click(); m.click() }) // second click inside 300ms guard: no start+stop
   await page.waitForFunction(() => window.__fakeWSs.length >= 1)
   await page.waitForTimeout(150)
   eq('double-click creates one Meta socket', await app('window.__fakeWSs.length'), 1)
