@@ -57,6 +57,7 @@ ai-providers.js
 ai-chat.js
 ai-agent.js
 meta-asr.js
+gemini-asr.js
 ai-chat-panel.js
 block-image.js
 block-image-tools.js

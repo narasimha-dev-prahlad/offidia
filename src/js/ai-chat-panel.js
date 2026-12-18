@@ -353,29 +353,44 @@ function aiPaintMic(on) {
 function aiDictEnd() { AC.dict = null; aiPaintMic(false) }
 async function aiDictToggle() {
   if (AC.dict) { AC.dict.stop(); return } // endStream sent; final/error restores button + commits text
-  await metaAsrLoadKey() // account key from server (memory only), cached after first load
-  if (isMetaAsrKeyless()) { toast(tt('Voice key not set. Add it in Settings.')); return }
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast(tt('Could not start the microphone')); return }
-  const P = AC.p, inp = P.input
-  const s0 = inp.selectionStart == null ? inp.value.length : inp.selectionStart
-  const s1 = inp.selectionEnd == null ? inp.value.length : inp.selectionEnd
-  const dict = { prefix: inp.value.slice(0, s0), suffix: inp.value.slice(s1), lastPainted: inp.value }
-  const paint = (t) => {
-    if (inp.value !== dict.lastPainted) { const a = inp.selectionStart == null ? inp.value.length : inp.selectionStart, bi = inp.selectionEnd == null ? a : inp.selectionEnd; dict.prefix = inp.value.slice(0, a); dict.suffix = inp.value.slice(bi) } // user typed during dictation: re-anchor, never wipe
-    inp.value = dict.prefix + t + dict.suffix
-    dict.lastPainted = inp.value
-    const pos = dict.prefix.length + t.length
-    try { inp.setSelectionRange(pos, pos) } catch { /* detached/not focusable */ }
-    aiAutosize(); aiPaintSend()
-  }
-  let syncDone = false
-  dict.stop = metaAsrStart({
-    onPartial: (t) => { if (AC.open) paint(t) },
-    onFinal: (t) => { syncDone = true; const was = AC.dict === dict || !AC.dict; aiDictEnd(); if (was) { paint(t || ''); if (AC.open) inp.focus() } },
-    onError: (m) => { syncDone = true; const was = AC.dict === dict || !AC.dict; aiDictEnd(); if (was && m) toast(m) },
-  })
-  AC.dict = dict
-  if (syncDone) { AC.dict = null; aiPaintMic(false) } else aiPaintMic(true)
+  if (AC.dictStarting) return // second click while key load/start in flight: no-op
+  AC.dictStarting = true
+  try {
+    const pref = geminiTranscribePref()
+    let startEngine = null
+    if (pref === 'meta') {
+      await metaAsrLoadKey() // account key from server (memory only), cached after first load
+      if (isMetaAsrKeyless()) { toast(tt('Voice key not set. Add it in Settings.')); return }
+      startEngine = (cbs) => metaAsrStart(cbs)
+    } else {
+      const keys = typeof geminiEnsureKeys === 'function' ? await geminiEnsureKeys() : []
+      if (!keys.length) { toast(tt('Gemini API key not set. Add it in Settings.')); return }
+      const liveModel = geminiLiveSibling(pref) // batch-selected mic uses its Live sibling
+      if (!liveModel) { toast(tt('Gemini API key not set. Add it in Settings.')); return }
+      startEngine = (cbs) => geminiAsrStart({ model: liveModel, keys, ...cbs })
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast(tt('Could not start the microphone')); return }
+    const P = AC.p, inp = P.input
+    const s0 = inp.selectionStart == null ? inp.value.length : inp.selectionStart
+    const s1 = inp.selectionEnd == null ? inp.value.length : inp.selectionEnd
+    const dict = { prefix: inp.value.slice(0, s0), suffix: inp.value.slice(s1), lastPainted: inp.value }
+    const paint = (t) => {
+      if (inp.value !== dict.lastPainted) { const a = inp.selectionStart == null ? inp.value.length : inp.selectionStart, bi = inp.selectionEnd == null ? a : inp.selectionEnd; dict.prefix = inp.value.slice(0, a); dict.suffix = inp.value.slice(bi) } // user typed during dictation: re-anchor, never wipe
+      inp.value = dict.prefix + t + dict.suffix
+      dict.lastPainted = inp.value
+      const pos = dict.prefix.length + t.length
+      try { inp.setSelectionRange(pos, pos) } catch { /* detached/not focusable */ }
+      aiAutosize(); aiPaintSend()
+    }
+    let syncDone = false
+    dict.stop = startEngine({
+      onPartial: (t) => { if (AC.open) paint(t) },
+      onFinal: (t) => { syncDone = true; const was = AC.dict === dict || !AC.dict; aiDictEnd(); if (was) { paint(t || ''); if (AC.open) inp.focus() } },
+      onError: (m) => { syncDone = true; const was = AC.dict === dict || !AC.dict; aiDictEnd(); if (was && m) toast(m) },
+    })
+    AC.dict = dict
+    if (syncDone) { AC.dict = null; aiPaintMic(false) } else aiPaintMic(true)
+  } finally { AC.dictStarting = false }
 }
 const aiPerm = () => (AC.chat && AI_PERMS.includes(AC.chat.perm) ? AC.chat.perm : AC.perm)
 function aiPaintPerm() {

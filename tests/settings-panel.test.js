@@ -1,6 +1,6 @@
 // Settings panel (FR-9..FR-11): gear in sidebar footer opens modal, theme segment,
 // double-click-to-edit toggle (default off), voice key local-only, constant app favicon.
-const H = require('./lib/harness'), { ok } = H
+const H = require('./lib/harness'), { ok, eq } = H
 const DOC = { format: 'offidia/notes', version: 1, docId: 'test-settings', title: 'T', home: 'p1', pages: [
   { id: 'p1', title: 'One', icon: '', parent: null, blocks: [{ id: 'b1', type: 'p', html: 'hello settings' }] },
   { id: 'p2', title: 'Two', icon: '🚀', parent: null, blocks: [{ id: 'b2', type: 'p', html: 'second page' }] },
@@ -47,6 +47,29 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-settings', title
     await page.click('.ws-actions button[aria-label="Settings"]')
     await page.waitForSelector('.set-form')
     ok(await ev(() => { const i = document.querySelector('.set-form input[data-setting="meta-asr-key"]'); return i && i.value === '' && i.type === 'password' }) && await iev("metaAsrKey()") === 'test-voice-key-123', 'reopen: field empty (key cleared from DOM), memo holds key')
+    // Transcription model select: values/labels, Gemini options disabled without key, persist + syncable
+    const modelOpts = await ev(() => [...document.querySelectorAll('.set-form select[data-setting="transcription-model"] option')].map((o) => ({ v: o.value, t: o.textContent, d: o.disabled })))
+    eq('transcription model values', modelOpts.map((o) => o.v), ['meta', 'gemini-transcribe-1', 'gemini-3.5-transcribe', 'gemini-transcribe-live-1', 'gemini-3.5-transcribe-live'])
+    eq('transcription meta label', modelOpts[0].t, await iev("tt('Meta Muse (default)')"))
+    ok(modelOpts.slice(1).every((o) => o.d), 'Gemini options disabled without saved key', modelOpts)
+    ok(!modelOpts[0].d, 'meta option always enabled')
+    eq('transcription select aria-label', await ev(() => document.querySelector('.set-form select[data-setting="transcription-model"]').getAttribute('aria-label')), await iev("tt('Transcription model')"))
+    await ev(() => { const i = document.querySelector('.set-form input[data-setting="gemini-key-0"]'); i.value = 'test-gemini-key-1'; i.dispatchEvent(new Event('change', { bubbles: true })) })
+    await w(400)
+    ok(await ev(() => [...document.querySelectorAll('.set-form select[data-setting="transcription-model"] option')].every((o) => !o.disabled)), 'key saved enables Gemini options')
+    await page.selectOption('.set-form select[data-setting="transcription-model"]', 'gemini-3.5-transcribe'); await w(150)
+    ok(await iev("lsGet('offidia:transcribe-model', 'meta')") === 'gemini-3.5-transcribe', 'transcription model persisted')
+    ok(JSON.parse(await ev(() => localStorage.getItem('offidia:transcribe-model'))) === 'gemini-3.5-transcribe', 'transcription model in localStorage')
+    ok(await iev("prefsSyncable('offidia:transcribe-model')") === true, 'transcription model syncable (not excluded)')
+    // Invalid stored value behaves as meta on reopen
+    await page.keyboard.press('Escape'); await w(200)
+    await iev("lsSet('offidia:transcribe-model', 'bogus-value')")
+    await page.click('.ws-actions button[aria-label="Settings"]')
+    await page.waitForSelector('.set-form select[data-setting="transcription-model"]')
+    eq('invalid stored model shows meta', await ev(() => document.querySelector('.set-form select[data-setting="transcription-model"]').value), 'meta')
+    ok(await iev("geminiTranscribePref()") === 'meta', 'allowlist getter defaults invalid to meta')
+    await page.selectOption('.set-form select[data-setting="transcription-model"]', 'meta'); await w(150)
+    eq('meta choice clears pref', await ev(() => localStorage.getItem('offidia:transcribe-model')), null)
     await page.check('.set-form input[data-setting="edit-dblclick"]'); await w(150)
     ok(await ev(() => JSON.parse(localStorage.getItem('offidia:edit-dblclick')) === true), 'toggle on stores true')
     await page.keyboard.press('Escape'); await w(200)

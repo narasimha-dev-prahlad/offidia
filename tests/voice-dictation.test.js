@@ -8,10 +8,13 @@ function initStubs() {
   } catch {}
   window.__fakeSPS = []
   window.__fakeWS = null
+  window.__fakeWSs = []
   class FakeWS {
     constructor(url) {
       this.url = url; this.sent = []; this.readyState = 1
       window.__fakeWS = this
+      window.__fakeWSs = window.__fakeWSs || []
+      window.__fakeWSs.push(this)
       setTimeout(() => { if (this.onopen) this.onopen() }, 0)
     }
     send(d) { this.sent.push(d) }
@@ -46,7 +49,8 @@ function initStubs() {
     if (sp && sp.onaudioprocess) sp.onaudioprocess({ inputBuffer: { getChannelData: () => new Float32Array(4096).fill(0.5) } })
   })
 
-  // Pure helpers (app scope)
+  // Pure helpers (app scope). Key contract is memory-only now: seed memo directly.
+  await app(`metaAsrSetKey('test-key')`)
   const pure = await app(`(() => {
     const down = metaDownsample(new Float32Array(4800).fill(1), 48000, 24000)
     return {
@@ -109,9 +113,31 @@ function initStubs() {
   eq('mic aria-pressed off after final', await page.getAttribute('.ai-mic', 'aria-pressed'), 'false')
   ok(await app('!AC.dict'), 'dict state cleared after final')
 
+  // Double-click during async key load/start is a no-op (FR-14, Meta path)
+  await app(`lsSet('offidia:transcribe-model', null)`)
+  await page.evaluate(() => { const i = document.querySelector('.ai-input'); i.value = 'Again '; i.focus(); i.setSelectionRange(6, 6); window.__fakeWSs = []; window.__fakeWS = null })
+  await page.evaluate(() => { const m = document.querySelector('.ai-mic'); m.click(); m.click() })
+  await page.waitForFunction(() => window.__fakeWSs.length >= 1)
+  await page.waitForTimeout(150)
+  eq('double-click creates one Meta socket', await app('window.__fakeWSs.length'), 1)
+  await page.click('.ai-mic')
+  await page.evaluate(() => window.__fakeWS.deliver({ type: 'transcript', transcript: 'again!', final: true }))
+  await page.waitForFunction(() => window.__ev('!AC.dict'))
+
+  // Keyless Gemini pref: Gemini toast verbatim, no Meta fallthrough, no socket (FR-9)
+  await app(`geminiSaveKeys([])`)
+  await app(`lsSet('offidia:transcribe-model', 'gemini-transcribe-live-1')`)
+  await page.evaluate(() => { window.__fakeWSs = []; window.__fakeWS = null })
+  await page.click('.ai-mic')
+  await page.waitForTimeout(200)
+  eq('keyless Gemini creates no Meta socket', await app('window.__fakeWSs.length'), 0)
+  eq('keyless Gemini toast exact', await page.textContent('.toast'), await app("tt('Gemini API key not set. Add it in Settings.')"))
+  await app(`lsSet('offidia:transcribe-model', null)`)
+
   // Keyless: remove key → isMetaAsrKeyless true, mic click toasts, no new socket
   const wsBefore = await app('1')
   await page.evaluate(() => { localStorage.removeItem('offidia:meta-asr-key'); window.__fakeWS = null })
+  await app(`metaAsrSetKey('')`)
   ok(await app('isMetaAsrKeyless()'), 'key removed → keyless')
   await page.click('.ai-mic')
   await page.waitForTimeout(150)

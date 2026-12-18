@@ -33,7 +33,20 @@ function openSettingsPop(anchor) {
     } })
   void metaAsrLoadKey() // preload memo for dictation; field stays empty, key never written back into DOM
   const geminiState = h('span', { class: 'x-note' })
-  const geminiPaint = () => { const n = (typeof geminiKeys === 'function' ? geminiKeys() : []).length; geminiState.textContent = n ? tt('{n} Gemini key(s) saved to your account', { n }) : tt('No Gemini key saved yet — paste one to enable transcription') }
+  const transcribeModel = h('select', { class: 'set-key', dataset: { setting: 'transcription-model' }, 'aria-label': tt('Transcription model'),
+    onchange: (e) => lsSet('offidia:transcribe-model', e.target.value === 'meta' ? null : e.target.value) },
+    h('option', { value: 'meta' }, tt('Meta Muse (default)')),
+    h('option', { value: 'gemini-transcribe-1' }, tt('Gemini Transcribe 1')),
+    h('option', { value: 'gemini-3.5-transcribe' }, tt('Gemini 3.5 Transcribe')),
+    h('option', { value: 'gemini-transcribe-live-1' }, tt('Gemini Transcribe Live 1')),
+    h('option', { value: 'gemini-3.5-transcribe-live' }, tt('Gemini 3.5 Transcribe Live')))
+  transcribeModel.value = typeof geminiTranscribePref === 'function' ? geminiTranscribePref() : 'meta'
+  const transcribeHint = h('p', { class: 'x-note set-note' }, tt('Batch models use their Live sibling for microphone dictation. Live models use their batch sibling for audio transcription.'))
+  const geminiPaint = () => {
+    const n = (typeof geminiKeys === 'function' ? geminiKeys() : []).length
+    geminiState.textContent = n ? tt('{n} Gemini key(s) saved to your account', { n }) : tt('No Gemini key saved yet — paste one to enable transcription')
+    for (const o of transcribeModel.options) if (o.value !== 'meta') o.disabled = !n // Gemini models need a saved key
+  }
   const geminiInputs = [0, 1].map((i) => h('input', { class: 'set-key', type: 'password', dataset: { setting: 'gemini-key-' + i },
     'aria-label': tt('Gemini API key {n}', { n: i + 1 }), placeholder: tt('Gemini API key {n} (saved to your account)', { n: i + 1 }),
     onpaste: () => setTimeout(() => { geminiInputs[i].value = geminiInputs[i].value.trim(); geminiInputs[i].dispatchEvent(new Event('change', { bubbles: true })) }, 30),
@@ -137,7 +150,7 @@ function openSettingsPop(anchor) {
     sec('palette', tt('Appearance'), h('div', { class: 'set-seg' }, themeBtns)),
     sec('sparkles', tt('Features'), h('label', { class: 'x-row set-row' }, tt('Double-click to edit'), dbl), h('label', { class: 'x-row set-row' }, tt('Single text'), st), h('label', { class: 'x-row set-row' }, tt('Disable single text everywhere'), stLock)),
     sec('mic', tt('Voice'), voiceKey, voiceNote),
-    sec('file-text', tt('Transcription (Gemini)'), geminiInputs[0], geminiInputs[1], geminiState),
+    sec('file-text', tt('Transcription (Gemini)'), geminiInputs[0], geminiInputs[1], transcribeModel, transcribeHint, geminiState),
     sec('download', tt('App'), h('div', { class: 'x-row set-install-row' }, installBtn, installState)),
     sec('download', tt('Import'), h('p', { class: 'x-note' }, tt('Markdown · Notion (zip · API) · Word · Evernote · offidia document')), importBtn),
     ...pushSec,

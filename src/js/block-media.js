@@ -443,7 +443,6 @@ function mediaFileCard(b, name) {
 // ---- Gemini transcription for audio blocks ---------------------------------------
 // Key lives in browser localStorage only (same trust level as AI provider keys), never in the document.
 const GEMINI_KEY_LS = 'offidia:gemini-key'
-const GEMINI_TRANSCRIBE_MODEL = 'gemini-2.5-flash'
 const GEMINI_MAX_BYTES = 12 * 1024 * 1024 // inline base64 budget; larger files: download + transcribe elsewhere
 let mdGeminiKeys = null // Memory-fastest cache (Settings and the player both write here); server copy is the durable one
 function geminiLocalKeys() {
@@ -476,32 +475,39 @@ async function geminiSaveKeys(keys) {
   }
   return keys
 }
-async function geminiTranscribe(blob) {
+async function geminiTranscribe(blob, duration) {
   const keys = await geminiEnsureKeys()
   if (!keys.length) throw new Error('no-key')
   const b64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(r.error); r.readAsDataURL(blob) })
+  const models = geminiBatchChain(geminiTranscribePref(), duration) // resolved batch model, then other class; 3.5 skipped >3600 s
   let lastErr = 'failed'
-  for (const key of keys) {
-    const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_TRANSCRIBE_MODEL}:generateContent`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-      body: JSON.stringify({
-        contents: [{ parts: [
-          { inlineData: { mimeType: blob.type || 'audio/webm', data: b64 } },
-          { text: 'Transcribe this audio verbatim in the language spoken. Output only the transcript text: no timestamps, no commentary, no translation. Preserve paragraphs.' },
-        ] }],
-        generationConfig: { temperature: 0 },
-      }),
-    })
-    if (resp.ok) {
-      const j = await resp.json().catch(() => null)
-      const text = (((j && j.candidates && j.candidates[0] && j.candidates[0].content) || {}).parts || []).map((p) => p.text || '').join('').trim()
-      if (text) return text
-      lastErr = 'empty'
-      continue
+  for (let ki = 0; ki < keys.length; ki++) {
+    for (const model of models) {
+      const label = model + ' key ' + (ki + 1)
+      let resp = null
+      try {
+        resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': keys[ki] },
+          body: JSON.stringify({
+            contents: [{ parts: [
+              { inlineData: { mimeType: blob.type || 'audio/webm', data: b64 } },
+              { text: 'Transcribe this audio verbatim in the language spoken. Output only the transcript text: no timestamps, no commentary, no translation. Preserve paragraphs.' },
+            ] }],
+            generationConfig: { temperature: 0, audioTranscriptionConfig: { mode: 'VERBATIM' } },
+          }),
+        })
+      } catch { lastErr = label + ': network'; continue } // fetch rejection advances the chain (FR-12)
+      if (resp.ok) {
+        const j = await resp.json().catch(() => null)
+        const text = (((j && j.candidates && j.candidates[0] && j.candidates[0].content) || {}).parts || []).map((p) => p.text || '').join('').trim()
+        if (text) return text
+        lastErr = label + ': empty'
+        continue
+      }
+      lastErr = label + ': http-' + resp.status
+      if (resp.status !== 429 && resp.status !== 403) throw new Error(lastErr) // Never advance on 400/other 4xx
     }
-    lastErr = 'http-' + resp.status
-    if (resp.status !== 429 && resp.status !== 403) break // Quota/auth on this key only: try the second key
   }
   throw new Error(lastErr)
 }
@@ -618,10 +624,10 @@ function audioPlayerNode(b, asset, key, name, edit) {
         const blob = url ? await (await fetch(url)).blob() : null
         if (!blob) throw new Error('fetch')
         if (blob.size > GEMINI_MAX_BYTES) { toast(tt('Audio too large to transcribe here. Download it and transcribe elsewhere.')); tsText.textContent = b.transcript || ''; return }
-        const text = await geminiTranscribe(blob)
+        const text = await geminiTranscribe(blob, isFinite(audio.duration) ? audio.duration : undefined)
         commit(() => { b.transcript = text })
         toast(tt('Transcript added'))
-      } catch { toast(tt('Transcription failed')); tsText.textContent = b.transcript || '' }
+      } catch (e) { toast(tt('Transcription failed: {reason}', { reason: String((e && e.message) || 'failed').slice(0, 160) })); tsText.textContent = b.transcript || '' }
       finally { tsBusy = false; transcribeBtn.disabled = false; refreshTs() }
     }
     transcribeBtn.addEventListener('click', () => void runTranscribe())
