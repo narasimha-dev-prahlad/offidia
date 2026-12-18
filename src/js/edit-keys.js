@@ -56,7 +56,7 @@ function onKeydown(e) {
     if (e.key === 'Enter' && (b.type === 'todo' || isToggle(b))) {
       e.preventDefault()
       if (isToggle(b)) toggleOpen(b.id)
-      else commit(() => { if (b.checked) delete b.checked; else b.checked = true }, { focus: [b.id, caretOffset(el)] })
+      else commit(() => { if (b.checked) delete b.checked; else b.checked = true }, { focus: [b.id, caretOffset(el)], label: b.checked ? tt('Untick to-do') : tt('Tick to-do') })
       return
     }
     if (b.type !== 'code') {

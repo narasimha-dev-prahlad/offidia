@@ -44,7 +44,11 @@ function trashPage(id) {
 /** Move several DB rows to the trash (one entry per row — so each can be restored separately). One commit. */
 function trashRows(ids) {
   const entries = []
-  dbCommit(() => { for (const id of ids) { const e = trashPages(id); if (e) entries.push(e) } })
+  const keep = []
+  for (const id of ids) { const p = pageById(id), db = p && dbPageOf(p.parent); if (db && dbLocked(db.id)) continue; keep.push(id) } // Rows of a locked database stay: bulk trash obeys the lock
+  if (keep.length !== ids.length) toast(tt('This database is locked. Unlock it to change views and properties.'))
+  if (!keep.length) return entries
+  dbCommit(() => { for (const id of keep) { const e = trashPages(id); if (e) entries.push(e) } })
   trashToast(entries)
   return entries
 }

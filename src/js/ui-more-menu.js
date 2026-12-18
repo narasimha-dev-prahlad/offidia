@@ -115,6 +115,7 @@ function openMoreMenu(anchor) {
   const live = cur && !tplEditIds().has(cur.id) // Template-edit working copies: no archive/trash here (sidebar never reaches them)
   openMenu(anchor.getBoundingClientRect(), [
     statusMenuItem(anchor),
+    ...undoMenuItems(),
     ...pageToolItems(curPage(), S.mode === 'edit' && !pageLocked(curPage()), anchor),
     ...pageLookItems(anchor),
     { section: tt('Note', null, 'menu') },

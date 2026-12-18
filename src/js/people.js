@@ -231,6 +231,11 @@ function remapPersonRefs(q, umap, personProps) {
   if (isObj(q.editor) && typeof q.editor.id === 'string') q.editor = { ...q.editor, id: m(q.editor.id) }
   if (isObj(q.props) && personProps && personProps.length) { q.props = { ...q.props }; for (const pid of personProps) if (Array.isArray(q.props[pid])) q.props[pid] = q.props[pid].map(m) }
   if (Array.isArray(q.comments)) q.comments = q.comments.map((t) => (isObj(t) && Array.isArray(t.items) && t.items.some((c) => isObj(c) && umap.has(c.by)) ? { ...t, items: t.items.map((c) => (isObj(c) && umap.has(c.by) ? { ...c, by: m(c.by) } : c)) } : t))
+  if (isObj(q.db) && Array.isArray(q.db.views)) { // Person-typed filter values in views keep old member ids on merge
+    const personPropIds = new Set((q.db.props || []).filter((x) => PERSON_TYPES.has(x.type)).map((x) => x.id))
+    const walkF = (f) => { if (!isObj(f)) return; if (personPropIds.has(f.prop) && typeof f.value === 'string') f.value = m(f.value); if (Array.isArray(f.items)) f.items.forEach(walkF); if (isObj(f.and)) walkF(f.and) }
+    q.db.views = q.db.views.map((v) => { if (!isObj(v)) return v; const nv = { ...v }; let filters = v.filters; if (Array.isArray(filters)) { filters = JSON.parse(JSON.stringify(filters)); filters.forEach(walkF) } else if (isObj(filters)) { filters = JSON.parse(JSON.stringify(filters)); walkF(filters) } nv.filters = filters; return nv })
+  }
   return q
 }
 

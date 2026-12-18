@@ -57,8 +57,8 @@ export async function r2Has(key: string): Promise<boolean> {
 }
 
 // Resolves true only when a new object was stored (false = already present): callers maintain the usage counter from this.
-export async function r2Put(key: string, buf: Buffer, mime: string): Promise<boolean> {
-  if (await r2Has(key).catch(() => false)) return false;
+export async function r2Put(key: string, buf: Buffer, mime: string, opts?: { skipHeadCheck?: boolean }): Promise<boolean> {
+  if (!opts?.skipHeadCheck && await r2Has(key).catch(() => false)) return false; // Callers that already HEADed (content-addressed keys) skip the duplicate check; the usage counter then relies on their result
   const res = await r2Request('PUT', key, { body: buf, contentType: mime || 'application/octet-stream', timeoutMs: 300000 });
   if (!res.ok) throw new Error(`r2 put failed: HTTP ${res.status} ${(await res.text().catch(() => '')).slice(0, 200)}`);
   return true;

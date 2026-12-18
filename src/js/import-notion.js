@@ -491,7 +491,14 @@ async function notionFetchAsset1(C, url, key0, kind, label, quiet) {
         const res = await fetch(url, { signal: ctl.signal, credentials: 'omit', referrerPolicy: 'no-referrer' })
         if (!res.ok) throw new Error('HTTP ' + res.status)
         const len = Number(res.headers.get('Content-Length'))
-        const b = len > NOTION_FILE_MAX ? null : await res.blob()
+        let b = null
+        if (len > NOTION_FILE_MAX) b = null
+        else if (res.body && res.body.getReader) { // No Content-Length: count bytes while streaming and abort past the cap instead of buffering everything first
+          const reader = res.body.getReader(), parts = []
+          let total = 0
+          for (;;) { const { done, value } = await reader.read(); if (done) break; total += value.length; if (total > NOTION_FILE_MAX) { ctl.abort(); break } parts.push(value) }
+          b = total > NOTION_FILE_MAX ? null : new Blob(parts)
+        } else b = await res.blob()
         C.live = true
         if (!b || b.size > NOTION_FILE_MAX) { msg = tt("{label} — left out because it's too large ({size}; the limit is {max})", { label, size: fmtBytes(b ? b.size : len), max: fmtBytes(NOTION_FILE_MAX) }); return null }
         return b

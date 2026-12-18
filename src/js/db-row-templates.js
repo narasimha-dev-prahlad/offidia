@@ -3,11 +3,13 @@
 // Edited with the ordinary row page editor. The default template is db.defaultTemplate (template page id) -- applied whenever a new row is created.
 const dbTemplates = (dbp) => S.doc.pages.filter((q) => q.parent === dbp.id && q.tpl)
 const rowBodyEmpty = (row) => !(row.blocks || []).length || (row.blocks.length === 1 && row.blocks[0].type === 'p' && !htmlToText(row.blocks[0].html))
-/** Clone blocks: fresh ids (including linked views' view ids) */
+/** Clone blocks: fresh ids (including linked views' view ids). Synced heads get a fresh bundle id per template copy, so a duplicated template never joins the original's live bundle. */
 function cloneRowBlocks(list) {
+  const smap = new Map()
   return JSON.parse(JSON.stringify(list || [])).map((b) => {
     b.id = uid('b')
     if (b.type === 'database' && Array.isArray(b.views)) for (const v of b.views) v.id = uid('v')
+    if (b.type === 'synced') { if (!smap.has(b.sync)) smap.set(b.sync, 's-' + uid('b')); b.sync = smap.get(b.sync); delete b.orig }
     return b
   })
 }

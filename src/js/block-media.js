@@ -36,9 +36,10 @@ function toHttpUrl(v, bare = true) {
 /** File block src: asset · http(s) · relative path. Other schemes (javascript:, data:, file: …) discarded. */
 function mediaSrc(v) {
   v = str(v).trim()
-  if (/^asset:/i.test(v)) return v
-  if (/^https?:\/\//i.test(v)) return httpUrl(v)
-  if (/^[a-z][\w+.-]*:/i.test(v) || v.startsWith('//') || /[<>"\n]/.test(v)) return ''
+  const s = schemeOf(v)
+  if (s === 'asset') return v
+  if (s === 'http' || s === 'https') return httpUrl(v)
+  if (s || v.startsWith('//') || /[<>"\n]/.test(v)) return ''
   return v
 }
 function mediaDefaults(b, type) {
@@ -56,7 +57,8 @@ function normalizeMedia(out, b) {
     if (t === 'bookmark') {
       out.title = str(b.title).slice(0, 500)
       out.desc = str(b.desc).slice(0, 2000)
-      out.thumb = /^(asset:|https?:\/\/)/i.test(str(b.thumb).trim()) ? str(b.thumb).trim() : ''
+      const th = str(b.thumb).trim()
+      out.thumb = schemeOf(th) === 'asset' ? th : httpUrl(th)
     }
   } else {
     out.src = mediaSrc(b.src)
@@ -460,7 +462,8 @@ function renderMediaFile(fig, b, edit) {
   } else if (t === 'pdf' && (asset || /\.pdf$/i.test(b.src.split(/[?#]/)[0])) && !(remote && navigator.onLine === false)) {
     // Built-in viewer: embedded files only via application/pdf blob:           
     const frame = h('div', { class: 'md-frame', style: `height:${b.height || 600}px` })
-    frame.append(keepNode(keepKey, () => { const f = h('iframe', { title: name, referrerpolicy: 'no-referrer' }); setSrc(f, 'application/pdf'); return f }))
+    const pdfSandbox = remote ? 'allow-same-origin allow-scripts allow-popups' : 'allow-same-origin' // Asset bytes are type-pinned blobs; remote/relative PDFs get no top-navigation or escape
+    frame.append(keepNode(keepKey, () => { const f = h('iframe', { title: name, sandbox: pdfSandbox, referrerpolicy: 'no-referrer' }); setSrc(f, 'application/pdf'); return f }))
     if (edit) frame.append(resizeHandle(b.id, frame))
     fig.append(frame, mediaFileCard(b, name))
   } else fig.append(mediaFileCard(b, name))

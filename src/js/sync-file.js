@@ -63,8 +63,7 @@ function renderStatus() {
   else ui.status.removeAttribute('aria-haspopup')
   ui.status.replaceChildren(...[h('span', { class: 'dot' }), h('span', null, text),
     F.handle && h('span', { style: 'color:var(--faint)' }, '· ' + handleLabel(F.handle))].filter(Boolean))
-  ui.status.dataset.statusText = ui.status.textContent.trim() // agent-native: dot-only topbar; full line lives here + title
-  ui.status.title = ui.status.dataset.statusText
+  ui.status.dataset.statusText = ui.status.textContent.trim() // agent-native: dot-only topbar; full line lives here, descriptive title above stays the hover/click hint
   ui.status.setAttribute('aria-label', ui.status.dataset.statusText)
 }
 function onStatusClick(anchorEl) {

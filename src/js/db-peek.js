@@ -6,6 +6,7 @@
 let PEEK = null // { rowId, hostId, dbId, viewId, mode: 'side' | 'center', split, el, hostSc, hostPage, bar }
 const PEEK_SEEN = new Map() // Row id -> context in which it was opened in a pane. When undo returns to that row, reopen it in a pane instead of the full page.
 const PEEK_W = 'offidia:peek-width'
+addEventListener('resize', () => { if (PEEK && PEEK.mode === 'side' && innerWidth <= 900) closePeek() }) // Side pane cannot squeeze under the phone layout on shrink: back to the host database
 /** Open a row. src: the clicked element (finds its view) or { dbId, viewId, focusTitle }. Follows the view's "page open" setting. */
 function openRow(rowId, src) {
   const row = pageById(rowId)
@@ -104,9 +105,11 @@ function mountPeek() {
     const x0 = e.clientX, w0 = P.el.offsetWidth, max = Math.max(360, P.split.offsetWidth - 200)
     let nw = w0
     const move = (ev) => { nw = Math.max(360, Math.min(max, w0 + x0 - ev.clientX)); P.el.style.setProperty('--peek-w', nw + 'px') }
-    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); document.body.classList.remove('db-resizing'); lsSet(PEEK_W, Math.round(nw)) }
+    const cleanup = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', cancel); document.body.classList.remove('db-resizing') }
+    const up = () => { cleanup(); lsSet(PEEK_W, Math.round(nw)) }
+    const cancel = () => { cleanup(); P.el.style.setProperty('--peek-w', w0 + 'px') } // Touch/stylus cancel: discard the drag, keep the old width
     document.body.classList.add('db-resizing')
-    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up)
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', cancel)
   })
 }
 /** Draw the page behind: briefly make the host the current page and reuse renderPage as-is. */

@@ -5,9 +5,11 @@ const SAFE_OPEN = /^(image\/(png|jpeg|gif|webp|avif|bmp)|application\/pdf|text\/
 function safeFileSrc(v) {
   v = str(v).trim()
   if (!v) return ''
-  if (/^asset:[\w.-]+$/.test(v) || /^(https?|file):/i.test(v)) return v
-  if (/^[a-z]:[\\/]/i.test(v)) return 'file:///' + v.replace(/\\/g, '/') // C:\…
-  if (/^[a-z][\w+.-]*:/i.test(v)) return '' // Block javascript:, data: ...
+  if (/^[a-z]:[\\/]/i.test(v)) return 'file:///' + v.replace(/\\/g, '/') // C:\… drive letter reads as a scheme: check it first
+  const s = schemeOf(v)
+  if (s === 'asset') return /^asset:[\w.-]+$/i.test(v) ? v : ''
+  if (s === 'http' || s === 'https' || s === 'file') return v
+  if (s) return '' // Block javascript:, data: ...
   return v // Relative path (file beside the HTML file)
 }
 function fileNameOf(src) {

@@ -89,6 +89,7 @@ function moreMenuExtra(anchor) {
     { label: tt('Theme'), icon: isDark() ? '🌙' : '☀', hint: THEME_LABEL[getTheme()] + ' · Ctrl+Shift+L', action: () => openThemeMenu(rect) },
     { label: tt('Keyboard shortcuts'), icon: '⌨', hint: 'Ctrl+Shift+/', action: openShortcutHelp },
     { label: tt('Language') + (UI_LANG === 'en' ? '' : ' · Language'), icon: 'languages', hint: UI_LANGS[UI_LANG], action: () => openUiLangMenu(rect) },
+    { label: tt('Date format'), icon: 'calendar', hint: uiRegionSample(UI_LOCALE), action: () => openUiRegionMenu(rect) },
     { label: tt('AI provider'), icon: 'key-round', hint: aiStatusHint(), action: openAiSettings },
     updMenuItem(), // Check for updates / Update to the new version…
   ].filter(Boolean)

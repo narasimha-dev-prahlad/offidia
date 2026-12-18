@@ -25,15 +25,40 @@ function dataUrlBytes(url) {
 }
 function exportOpts(o) {
   o = isObj(o) ? o : {}
-  const format = ['md', 'html', 'pdf'].includes(o.format) ? o.format : 'md'
-  return { format, scope: ['page', 'subtree', 'all'].includes(o.scope) ? o.scope : 'page', images: o.images !== false, csv: o.csv != null ? !!o.csv : format === 'md' }
+  const format = ['offidia', 'md', 'html', 'pdf'].includes(o.format) ? o.format : 'md'
+  return { format, scope: ['page', 'subtree', 'all'].includes(o.scope) ? o.scope : 'page', images: o.images !== false, csv: o.csv != null ? !!o.csv : format === 'md',
+    page: typeof o.page === 'string' && pageById(o.page) ? o.page : null, linked: !!o.linked }
 }
-function exportSet(scope) {
-  const cur = curPage()
-  const noTpl = (list) => list.filter((p) => !p.tpl || p === cur) // Row templates are not exported (only when the current page is a template)
+/** Root page for export: o.page (chosen in the page menu) if given, else the open page */
+const exportRoot = (o) => (o && o.page && pageById(o.page)) || curPage()
+/** Pages to export. With linked, pages those pages link to (exportLinked) follow (a full workspace already has them all). Archived pages stay out (the root itself still exports). */
+function exportSet(scope, cur = curPage(), linked = false) {
+  const noTpl = (list) => list.filter((p) => !p.tpl || p === cur) // Row templates are not exported (only when the root page is a template)
   const tplEd = tplEditIds() // Template-editing pages are excluded from a full export (only when that page is open for export)
-  const arch = archivedIds() // Archived pages are out of a full export (the open page itself still exports: page·subtree scopes below)
-  return scope === 'all' ? noTpl(S.doc.pages).filter((p) => (!tplEd.has(p.id) || tplEd.has(cur.id)) && (!arch.has(p.id) || p === cur)) : scope === 'subtree' ? noTpl([cur, ...pageDescendants(cur.id).filter((q) => !arch.has(q.id))]) : [cur]
+  const arch = archivedIds() // Archived pages are out of a full export (the root page itself still exports: page·subtree scopes below)
+  if (scope === 'all') return noTpl(S.doc.pages).filter((p) => (!tplEd.has(p.id) || tplEd.has(cur.id)) && (!arch.has(p.id) || p === cur))
+  const set = scope === 'subtree' ? noTpl([cur, ...pageDescendants(cur.id).filter((q) => !arch.has(q.id))]) : [cur]
+  return linked ? [...set, ...exportLinked(set)] : set
+}
+/** "Linked pages too": other pages the set points to via mentions (a[data-page]) and page-link blocks. One level only — pages those point to stay as text. Row templates, template-edit and archived pages excluded (unless already in set). Order = first mention; dialog preview and real export share this list. */
+function exportLinked(set) {
+  const have = new Set(set.map((p) => p.id)), tplEd = tplEditIds(), arch = archivedIds(), out = []
+  const add = (id) => {
+    const q = id ? pageById(id) : null
+    if (!q || have.has(q.id) || q.tpl || tplEd.has(q.id) || arch.has(q.id)) return
+    have.add(q.id)
+    out.push(q)
+  }
+  const d = INERT.createElement('div')
+  const scan = (html) => { // Handed to mapBlockHtml; returns the same text so blocks are unchanged
+    if (html.includes('data-page')) { d.innerHTML = html; for (const a of d.querySelectorAll('a[data-page]')) add(a.getAttribute('data-page')) }
+    return html
+  }
+  for (const p of set) for (const b of p.blocks || []) {
+    if (b.type === 'page') add(b.page)
+    mapBlockHtml(b, scan) // Text · captions · table cells (where exportRelink rewrites links)
+  }
+  return out
 }
 /** Mentions in text -> exportable links: a normal link when link(id) gives a URL, else title text only */
 function exportRelink(html, link) {
@@ -97,10 +122,10 @@ function exportMdBlocks(p, ctx) {
 function exportPageMd(p, ctx) {
   const head = '# ' + (p.title || tt('Untitled')) + '\n\n'
   if (p.db) return head + dbToMarkdown(p) + '\n'
-  if (p.folder) return head + folderKids(p).map((c) => { const href = ctx && ctx.link ? ctx.link(c.id) : null; const t = c.title || tt('Untitled'); return '- ' + (href ? `[${t}](${href})` : t) }).join('\n') + '\n'
+  if (p.folder) return head + folderKids(p).map((c) => { const href = ctx && ctx.link ? ctx.link(c.id) : null; const t = (c.title || tt('Untitled')).replace(/[\[\]]/g, '\\$&'); return '- ' + (href ? `[${t}](${href})` : t) }).join('\n') + '\n'
   const dbp = isRowPage(p) ? dbPageOf(p.parent) : null // Row properties as "name: value" lines, like Notion
   // File property: embedded files become files in the zip and are linked (name only when exporting without images)
-  const val = (q) => (q.type === 'files' ? fileList(p, q).map((f) => { const href = f.src.startsWith('asset:') ? (ctx && ctx.asset ? ctx.asset(f.src.slice(6), f.name) : null) : f.src; return href ? `[${f.name}](${href})` : f.name }).join(', ') : valText(p, q).replace(/\n/g, ' '))
+  const val = (q) => (q.type === 'files' ? fileList(p, q).map((f) => { const href = f.src.startsWith('asset:') ? (ctx && ctx.asset ? ctx.asset(f.src.slice(6), f.name) : null) : f.src; const nm = f.name.replace(/[\[\]]/g, '\\$&'); return href ? `[${nm}](${href})` : nm }).join(', ') : valText(p, q).replace(/\n/g, ' '))
   const props = dbp ? dbp.db.props.filter((q) => q.type !== 'title' && q.type !== 'button' && !isEmptyVal(p, q)).map((q) => `${q.name}: ${val(q)}`).join('\n') : ''
   mdRawTags = true
   try { return head + (props ? props + '\n\n' : '') + blocksToMarkdown(exportMdBlocks(p, ctx)) + '\n' } finally { mdRawTags = false }
@@ -167,7 +192,7 @@ ${COLOR_NAMES.map((c) => `.xdoc [data-color=${c}]{color:var(--t-${c})}.xdoc [dat
 /** One property value -> HTML. Files become links (embedded ones as data: URLs when "include images"), relations link to jointly exported rows. */
 function exportValHtml(r, p, ctx) {
   if (p.type === 'files') return fileList(r, p).map((f) => {
-    const own = f.src.startsWith('asset:'), href = own ? (ctx.images ? str(S.doc.assets[f.src.slice(6)]) : '') : /^https?:/i.test(f.src) || !/^[a-z][\w+.-]*:/i.test(f.src) ? f.src : ''
+    const own = f.src.startsWith('asset:'), sch = schemeOf(f.src), href = own ? (ctx.images ? str(S.doc.assets[f.src.slice(6)]) : '') : sch === 'http' || sch === 'https' || !sch ? f.src : ''
     const n = escapeHtml(f.name)
     return href ? `<a href="${escapeHtml(href)}"${own ? ` download="${n}"` : ''}>${n}</a>` : n
   }).join(', ')
@@ -218,7 +243,7 @@ function exportBlocksHtml(blocks, ctx) {
   const anchors = blocks.some((b) => b.type === 'toc') // With a table of contents, anchor headings with ids
   const col = (b, cls = '') => { const c = [cls, b.color ? 'block-color-' + nc(b.color) : ''].filter(Boolean).join(' '); return (b.color ? ` data-color="${b.color}"` : '') + (c ? ` class="${c}"` : '') }
   const kids = (n) => (n.kids.length ? `<div class="kids">${list(n.kids)}</div>` : '')
-  const rmChip = (rm) => { const c = cleanRemind(rm); if (!c) return ''; const trig = c.trigger ? ` data-trigger="${escapeHtml(c.trigger.pkg)}"` : ''; if (!c.date) return `<time${trig}${c.txt ? ` data-txt="${escapeHtml(c.txt)}"` : ''}${c.loud === false ? ' data-loud="0"' : ''}>${escapeHtml(c.trigger ? c.trigger.pkg : '')}</time>`; return `<time data-date="${c.date}"${trig}${c.rm !== '0' ? ` data-remind="${c.rm}"` : ''}${c.txt ? ` data-txt="${escapeHtml(c.txt)}"` : ''}${c.speak === false ? ' data-speak="0"' : ''}${c.loud === false ? ' data-loud="0"' : ''}>${c.date}</time>` }
+  const rmChip = (rm) => { const c = cleanRemind(rm); if (!c) return ''; const trig = c.trigger ? ` data-trigger="${escapeHtml(c.trigger.pkg)}"` : ''; if (!c.date) return `<time${trig}${c.txt ? ` data-txt="${escapeHtml(c.txt)}"` : ''}${c.loud === false ? ' data-loud="0"' : ''}>${escapeHtml(c.trigger ? c.trigger.pkg : '')}</time>`; return `<time data-date="${c.date}"${trig}${c.rm !== '0' ? ` data-remind="${c.rm}"` : ''}${c.repeat ? ` data-repeat="${c.repeat}"` : ''}${c.repeatUntil ? ` data-repeat-until="${c.repeatUntil}"` : ''}${c.txt ? ` data-txt="${escapeHtml(c.txt)}"` : ''}${c.speak === false ? ' data-speak="0"' : ''}${c.loud === false ? ' data-loud="0"' : ''}>${c.date}</time>` }
   const item = (n) => {
     const b = n.b, sub = n.kids.length ? list(n.kids) : ''
     if (b.type === 'todo') return `<li${col(b, b.checked ? 'done' : '')}><input type="checkbox" disabled${b.checked ? ' checked' : ''}><span>${inline(b.html)}</span>${rmChip(b.remind)}${sub}</li>`
@@ -314,9 +339,9 @@ function exportHtmlDoc(title, body) {
 }
 /** Files to export [{ name: 'folder/file', data: string | Uint8Array }] (Markdown . HTML) */
 function exportBuild(o) {
-  const cur = curPage(), set = exportSet(o.scope)
+  const root = exportRoot(o), set = exportSet(o.scope, root, o.linked)
   const csvOnly = new Set() // Exporting "this page" only: databases on this page get just CSV beside them
-  if (o.scope === 'page' && o.csv) for (const b of cur.blocks) { const d = b.type === 'database' ? dbPageOf(b.db) : null; if (d && !set.includes(d)) { set.push(d); csvOnly.add(d.id) } }
+  if (o.scope === 'page' && o.csv) for (const b of root.blocks) { const d = b.type === 'database' ? dbPageOf(b.db) : null; if (d && !set.includes(d)) { set.push(d); csvOnly.add(d.id) } }
   const ids = new Set(set.map((p) => p.id))
   const path = new Map(), stem = new Map(), taken = new Set()
   const place = (p, dir) => {
@@ -353,6 +378,48 @@ function exportBuild(o) {
   }
   return files
 }
+// Writing a new document takes the doc-split.js road: pristineShell shell, offidiaSubset cleanup — mentions/links to pages not included become text, sub-page rows drop, relations to a database not included keep the linked row's title text. Fresh docId, so it never mixes with this document's working copy. Trash and version history are not included.
+/** Pages to include: set + databases placed on those pages (and linked-view sources) with their rows · row templates · sub-pages. A row without its database becomes a stub (properties · views only) so its properties stay visible. -> { ids, stubs } */
+function exportDocIds(set) {
+  const ids = new Set(), dbs = new Set(), stubs = new Set(), todo = []
+  const add = (p) => { if (p && !ids.has(p.id)) { ids.add(p.id); todo.push(p) } }
+  const addDb = (id) => {
+    const d = dbPageOf(id)
+    if (!d || dbs.has(d.id)) return
+    dbs.add(d.id)
+    add(d)
+    for (const q of pageDescendants(d.id)) add(q)
+  }
+  for (const p of set) add(p)
+  while (todo.length) {
+    const p = todo.pop()
+    if (p.db) addDb(p.id)
+    for (const b of p.blocks || []) if (b.type === 'database') {
+      addDb(b.db)
+      if (Array.isArray(b.views)) for (const v of b.views) if (isObj(v) && v.db) addDb(v.db)
+    }
+  }
+  for (const id of ids) { const p = pageById(id); if (isRowPage(p) && !ids.has(p.parent)) stubs.add(p.parent) }
+  return { ids, stubs }
+}
+/** The document to export as an offidia file (cleaned document object). Title · first page = root page; full workspace keeps this document's (with page templates). */
+function exportDoc(o) {
+  const root = exportRoot(o), all = o.scope === 'all'
+  const { ids, stubs } = exportDocIds(exportSet(o.scope, root, o.linked))
+  for (const id of stubs) ids.add(id)
+  const pages = S.doc.pages.map((p) => (stubs.has(p.id) ? splitStubPage(p, 'up', null) : p)) // Names resolve even for pages not included (relation -> text)
+  const sub = offidiaSubset({ ...S.doc, docId: uuid(), title: all ? S.doc.title : root.title || tt('Untitled'), home: all ? S.doc.home : root.id, modified: nowIso(), pages },
+    ids, { emojis: true, templates: all }, { skipped: [] })
+  const icon = str(S.doc.icon), key = icon.startsWith('asset:') ? icon.slice(6) : '' // A drawn document icon is not counted by offidiaSubset
+  if (key && S.doc.assets[key]) sub.assets[key] = S.doc.assets[key]
+  return sub
+}
+/** -> { name: 'Title.html', out: docOut(text · Blob via docOutText · docOutData), doc } */
+function exportDocFile(o) {
+  const doc = exportDoc(o)
+  return { name: fileSafe(doc.title) + '.html', out: docOut(pristineShell(), doc), doc }
+}
+
 /** PDF: make a print copy and open the browser print window. The on-screen app is excluded from print and only the copy prints (subpages continue on new pages). */
 let printRoot = null
 function endPrint() {
@@ -365,7 +432,7 @@ function endPrint() {
 async function exportPdf(o) {
   endPrint()
   await pageIconsReady()
-  const set = exportSet(o.scope), ids = new Set(set.map((p) => p.id))
+  const root = exportRoot(o), set = exportSet(o.scope, root, o.linked), ids = new Set(set.map((p) => p.id))
   const ctx = { images: o.images, openAll: true, link: (id) => (ids.has(id) ? '#x-' + encodeURIComponent(id) : null) }
   printRoot = h('div', { class: 'xdoc print-root', 'data-transient': true, dataset: { title: document.title } })
   printRoot.innerHTML = `<style>${exportCss()}</style>` + set.map((p) => exportPageHtml(p, ctx)).join('')
@@ -373,7 +440,7 @@ async function exportPdf(o) {
   document.body.classList.add('x-printing')
   await Promise.all($$('img', printRoot).map((img) => img.decode().catch(() => {})))
   if (!printRoot) return
-  document.title = o.scope === 'all' ? S.doc.title : curPage().title || tt('Untitled') // Default file name for "Save as PDF"
+  document.title = o.scope === 'all' ? S.doc.title : root.title || tt('Untitled') // Default file name for "Save as PDF"
   window.addEventListener('afterprint', endPrint, { once: true })
   window.print()
 }
@@ -382,6 +449,12 @@ async function runExport(o) {
   o = exportOpts(o)
   try {
     if (o.format === 'pdf') { await exportPdf(o); return }
+    if (o.format === 'offidia') {
+      const f = exportDocFile(o)
+      saveText(f.name, await docOutData(f.out), 'text/html')
+      toast(tt('Exported as {name}', { name: f.name }))
+      return
+    }
     await pageIconsReady() // Writing a line icon's SVG text requires the bundle unpacked
     const files = exportBuild(o)
     if (files.length === 1) {
@@ -390,27 +463,58 @@ async function runExport(o) {
       toast(tt('Exported as {name}', { name: f.name.split('/').pop() }))
       return
     }
-    const name = fileSafe(o.scope === 'all' ? S.doc.title : curPage().title || tt('Untitled')) + '.zip'
+    const name = fileSafe(o.scope === 'all' ? S.doc.title : exportRoot(o).title || tt('Untitled')) + '.zip'
     saveText(name, await zipBuild(files), 'application/zip')
     toast(tt('Exported {n} files to {name}', { n: files.length, name }))
   } catch (err) { toast(tt('Couldn’t export: {error}', { error: err && err.message ? err.message : err }), 6000) }
 }
-function openExportDialog() {
-  const saved = lsGet(EXPORT_KEY, {}), cur = curPage()
+/** Export dialog. With pageId (sidebar page menu) that page is the root and only page/subtree scopes are offered. */
+function openExportDialog(pageId) {
+  const one = typeof pageId === 'string' && pageById(pageId) ? pageId : null
+  const saved = lsGet(EXPORT_KEY, {}), cur = one ? pageById(one) : curPage()
   const pick = (list, val) => { const s = h('select', null, list.map(([v, l]) => h('option', { value: v }, l))); s.value = list.some(([v]) => v === val) ? val : list[0][0]; return s }
-  const format = pick([['md', tt('Markdown & CSV')], ['html', tt('HTML (read-only)')], ['pdf', tt('PDF (print)')]], saved.format)
-  const scope = pick([['page', tt('This note — {title}', { title: cur.title || tt('Untitled') })], ['subtree', tt('Include sub-notes ({n} pages)', { n: pageDescendants(cur.id).length + 1 })], ['all', tt('Entire workspace ({n} pages)', { n: S.doc.pages.length })]], saved.scope)
+  const format = pick([['offidia', tt('Offidia document (one HTML file)')], ['md', tt('Markdown & CSV')], ['html', tt('HTML (read-only)')], ['pdf', tt('PDF (print)')]], saved.format)
+  const scope = pick([['page', tt('This note — {title}', { title: cur.title || tt('Untitled') })], ['subtree', tt('Include sub-notes ({n} pages)', { n: pageDescendants(cur.id).length + 1 })],
+    !one && ['all', tt('Entire workspace ({n} pages)', { n: S.doc.pages.length })]].filter(Boolean), saved.scope)
   const images = h('input', { type: 'checkbox' }), csv = h('input', { type: 'checkbox' })
   images.checked = saved.images !== false
+  // Linked pages too: when on, the pages that will follow are listed right below (recounted on scope change)
+  const linked = h('input', { type: 'checkbox' }), linkedHint = h('small', { class: 'x-hint' })
+  let wantLinked = !!saved.linked, linkedList = []
+  const linkedRow = h('label', { class: 'x-row x-linked-row' }, h('span', null, tt('Linked pages too'), linkedHint), linked)
+  const linkedBox = h('div', { class: 'x-linked' })
+  const syncLinked = () => {
+    const all = scope.value === 'all'
+    linkedList = all ? [] : exportLinked(exportSet(scope.value, cur))
+    linkedRow.hidden = all
+    linked.disabled = !linkedList.length
+    linked.checked = wantLinked && !!linkedList.length
+    linkedHint.textContent = linkedList.length ? tt('+{n} pages', { n: linkedList.length }) : tt('None')
+    linkedBox.hidden = all || !linked.checked
+    if (linkedBox.hidden) { linkedBox.textContent = ''; return }
+    linkedBox.replaceChildren(
+      h('div', { class: 'x-linked-list' }, linkedList.map((p) => {
+        const path = ancestors(p).map((q) => q.title || tt('Untitled')).join(' / ')
+        return h('div', { class: 'x-linked-item', dataset: { id: p.id } }, h('span', { class: 'ic' }, pageIcon(p)), h('span', { class: 'tt' }, p.title || tt('Untitled')), path ? h('small', null, path) : null)
+      })),
+      h('p', { class: 'x-note' }, tt('Pages linked by mentions and page links in the text are included one level deep. Pages they link to stay as text.')))
+  }
+  linked.addEventListener('change', () => { wantLinked = linked.checked; syncLinked() })
+  scope.addEventListener('change', syncLinked)
+  syncLinked()
   const csvOn = { md: saved.csvMd !== false, html: !!saved.csvHtml }
+  const imagesRow = h('label', { class: 'x-row' }, h('span', null, tt('Include images')), images)
   const csvRow = h('label', { class: 'x-row' }, h('span', null, tt('Databases as CSV')), csv)
   const note = h('p', { class: 'x-note' })
   const sync = () => {
-    csvRow.hidden = format.value === 'pdf'
-    csv.checked = !!csvOn[format.value]
-    note.textContent = format.value === 'md' ? tt('A single note downloads as one .md file. Multiple notes, or notes with images or CSV, download as a zip with the folder structure. Links between notes become relative paths.')
-      : format.value === 'html' ? tt('HTML with just the content and styles, no editor (images are embedded in the file). Multiple notes download as a zip. For a copy that includes the editor, use “Download a copy” in the document menu.')
-        : tt('Your browser’s print dialog will open. Choose “Save as PDF” as the destination. Sub-notes start on a new page, and collapsed toggles are printed expanded.')
+    const f = format.value
+    imagesRow.hidden = f === 'offidia' // An offidia document carries its images as-is
+    csvRow.hidden = f === 'pdf' || f === 'offidia'
+    csv.checked = !!csvOn[f]
+    note.textContent = f === 'offidia' ? tt('One Offidia file that opens exactly as this screen does. Only the chosen notes and the databases inside them are included, and the recipient can open and edit it in a browser. Links to notes not included stay as text.')
+      : f === 'md' ? tt('A single note downloads as one .md file. Multiple notes, or notes with images or CSV, download as a zip with the folder structure. Links between notes become relative paths.')
+        : f === 'html' ? tt('HTML with just the content and styles, no editor (images are embedded in the file). Multiple notes download as a zip. For one file that opens exactly like this, choose “Offidia document”.')
+          : tt('Your browser’s print dialog will open. Choose “Save as PDF” as the destination. Sub-notes start on a new page, and collapsed toggles are printed expanded.')
   }
   format.addEventListener('change', sync)
   csv.addEventListener('change', () => { csvOn[format.value] = csv.checked })
@@ -418,11 +522,11 @@ function openExportDialog() {
   const body = h('div', { class: 'x-form' },
     h('label', { class: 'x-row' }, h('span', null, tt('Format')), format),
     h('label', { class: 'x-row' }, h('span', null, tt('Range', null, 'scope')), scope),
-    h('label', { class: 'x-row' }, h('span', null, tt('Include images')), images),
-    csvRow, note)
+    linkedRow, linkedBox,
+    imagesRow, csvRow, note)
   modal({ title: tt('Export'), body, actions: [{ label: tt('Cancel') }, { label: tt('Export'), primary: true, run: () => {
-    lsSet(EXPORT_KEY, { format: format.value, scope: scope.value, images: images.checked, csvMd: csvOn.md, csvHtml: csvOn.html })
-    return { format: format.value, scope: scope.value, images: images.checked, csv: !!csvOn[format.value] }
+    lsSet(EXPORT_KEY, { format: format.value, scope: one && saved.scope === 'all' ? 'all' : scope.value, images: images.checked, csvMd: csvOn.md, csvHtml: csvOn.html, linked: wantLinked })
+    return { format: format.value, scope: scope.value, images: images.checked, csv: !!csvOn[format.value], page: cur.id, linked: scope.value !== 'all' && linked.checked }
   } }] }).then((o) => { if (o) runExport(o) })
 }
 

@@ -105,7 +105,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-w03b-2', title: 
   r = await ev(() => document.querySelector('.remind-btn').textContent); ok(/2/.test(r), 'second due reminder counted', r)
   await page.keyboard.press('Escape'); await w(50)
   await page.click('.remind-btn'); await w(120)
-  r = await ev(() => document.querySelector('.menu').textContent); ok(r.includes('Due') && r.includes('Upcoming') && r.includes('Mark all as seen'), 'reminder list', r)
+  r = await ev(() => document.querySelector('.xp').textContent); ok(r.includes('Due') && r.includes('Upcoming'), 'reminder panel lists due and upcoming', r)
   await page.keyboard.press('Escape'); await w(50)
   await page.click('.remind-banner button.primary'); await w(200)
   ok(await ev(() => document.querySelector('.remind-banner').hidden && !document.querySelector('.tnode.has-remind') && !document.querySelector('.remind-btn').hidden), 'ack hides banner, keeps sidebar entry (upcoming)')

@@ -31,7 +31,7 @@ function bindEvents() {
   })
   ui.page.addEventListener('dragstart', (e) => { if (S.mode === 'edit' && e.target.nodeType === 1 && e.target.closest('img')) e.preventDefault() }) // Blocks move by their handle
   ui.page.addEventListener('beforeinput', (e) => {
-    if (e.target.tagName === 'INPUT') return
+    if (e.target.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'submit', 'reset'].includes(e.target.type || '')) return
     hideGutter() // Typing: the gutter must never sit next to the caret while text is being entered
     if (e.inputType === 'historyUndo') { e.preventDefault(); undo() }
     else if (e.inputType === 'historyRedo') { e.preventDefault(); redo() }
@@ -83,7 +83,8 @@ function bindEvents() {
     if (mod && (k === 'p' || (k === 'k' && !e.defaultPrevented))) { e.preventDefault(); openSearch(); return }
     if (mod && e.key === '\\') { e.preventDefault(); toggleSidebar(); return }
     if (globalShortcut(e)) return
-    if (S.mode === 'edit' && mod && (k === 'z' || k === 'y') && e.target.tagName !== 'INPUT') {
+    const undoTgtOk = e.target.tagName !== 'INPUT' || ['checkbox', 'radio', 'button', 'submit', 'reset'].includes(e.target.type || '') // Checkbox/buttons take no text: undo must work after ticking a to-do
+    if ((S.mode === 'edit' || S.undo.length || S.redo.length) && mod && (k === 'z' || k === 'y') && undoTgtOk) {
       e.preventDefault()
       if (k === 'y' || e.shiftKey) redo(); else undo()
       return

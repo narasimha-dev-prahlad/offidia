@@ -196,7 +196,7 @@ function fillFromTemplate(tpl, pageId, blockId = null) {
       if (anchor && isRich(anchor.type) && !htmlToText(anchor.html)) p.blocks.splice(i, 1, ...list); else p.blocks.splice(i + 1, 0, ...list)
     } else {
       p.blocks = list
-      if (!p.title) p.title = root.title
+      if ((!p.title || p.title === tt('New note')) && root.title) p.title = root.title // Fresh pages carry the default title: a template fill replaces it
       if (!p.icon) p.icon = root.icon
       if (!asDb) for (const k of ['cover', 'coverPos', 'font', 'smallText', 'fullWidth']) if (root[k] != null && p[k] == null) p[k] = root[k]
     }

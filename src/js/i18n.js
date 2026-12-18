@@ -21,7 +21,22 @@ const UI_LANG = (() => {
   for (const l of prefs) { const base = l.split('-')[0]; if (UI_LANGS[base]) return base }
   return 'en'
 })()
-const UI_LOCALE = { ko: 'ko-KR', en: 'en-US', zh: 'zh-CN', ja: 'ja-JP' }[UI_LANG]
+// Regional format (date · number display): chosen value -> browser-region match for the UI language -> system locale -> default.
+const UI_REGION_KEY = 'offidia:region'
+const UI_REGIONS = { en: ['en-US', 'en-GB', 'en-AU', 'en-NZ', 'en-IE', 'en-CA', 'en-IN', 'en-ZA'] } // English-only build
+const uiLocaleOk = (l) => { try { return typeof l === 'string' && /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(l) && Intl.DateTimeFormat.supportedLocalesOf([l]).length > 0 } catch { return false } }
+const uiLocaleBase = (l) => String(l || '').split('-')[0].toLowerCase()
+const UI_REGION_AUTO = (() => {
+  const langs = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || '']
+  for (const l of langs) if (uiLocaleBase(l) === UI_LANG && String(l).includes('-') && uiLocaleOk(l)) return String(l)
+  try { const sys = Intl.DateTimeFormat().resolvedOptions().locale; if (uiLocaleBase(sys) === UI_LANG && sys.includes('-')) return sys } catch { /* No Intl */ }
+  return { en: 'en-US' }[UI_LANG] || 'en-US'
+})()
+const UI_LOCALE = (() => {
+  let saved = null
+  try { saved = JSON.parse(localStorage.getItem(UI_REGION_KEY) || 'null') } catch { /* Storage unavailable */ }
+  return saved && uiLocaleBase(saved) === UI_LANG && uiLocaleOk(saved) ? saved : UI_REGION_AUTO
+})()
 document.documentElement.lang = UI_LANG
 
 let uiPlural = null
@@ -70,8 +85,9 @@ const fmtYMD = (y, m, d) => uiFmt({ year: 'numeric', month: 'short', day: 'numer
 const fmtMonth = (m) => uiFmt({ month: 'short' }, 2000, m)
 /** 2026 */
 const fmtYear = (y) => String(y)
-/** 3:00 PM */
-const fmtHM = (hh, mm) => `${hh % 12 || 12}:${uiPad2(mm)} ${hh < 12 ? 'AM' : 'PM'}`
+const UI_H24 = (() => { try { const o = new Intl.DateTimeFormat(UI_LOCALE, { hour: 'numeric' }).resolvedOptions(); return o.hourCycle ? o.hourCycle === 'h23' || o.hourCycle === 'h24' : o.hour12 === false } catch { return false } })()
+/** 3:00 PM (24-hour regions: 15:00) */
+const fmtHM = (hh, mm) => UI_H24 ? `${uiPad2(hh)}:${uiPad2(mm)}` : `${hh % 12 || 12}:${uiPad2(mm)} ${hh < 12 ? 'AM' : 'PM'}`
 /** Weekday name. i: 0(Sun)~6(Sat). form: 'short' | 'long' */
 const UI_DOW = {
   en: { short: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], long: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] },
@@ -88,11 +104,15 @@ const cmpText = (a, b) => (uiCollator ? uiCollator.compare(String(a), String(b))
 /** Remember chosen language (null = follow browser setting), then reopen after saving. */
 async function setUiLang(lang) {
   const next = lang && UI_LANGS[lang] ? lang : null
+  await uiSettingReload(UI_LANG_KEY, next, tt('Changing the language reopens this window with this HTML file’s document. The unsaved new document will be lost. Press Ctrl+S to save it first.'))
+}
+/** Remember a boot-time display setting (language · region), save, then reopen. next = null clears to follow browser setting. */
+async function uiSettingReload(key, next, confirmBody) {
   // New document (document menu "New document") is not in this HTML file: reopening returns to this file's document, so ask first if unsaved
   if (S.detached && !F.handle && dirty() && !(await modal({ title: tt('Unsaved new document'),
-    body: tt('Changing the language reopens this window with this HTML file’s document. The unsaved new document will be lost. Press Ctrl+S to save it first.'),
+    body: confirmBody,
     actions: [{ label: tt('Cancel'), value: false }, { label: tt('Change without saving'), value: true, danger: true }] }))) return
-  lsSet(UI_LANG_KEY, next)
+  lsSet(key, next)
   try {
     endRun()
     if (F.handle && dirty()) await flush()
@@ -106,4 +126,22 @@ function openUiLangMenu(rect) {
   const item = (code, label) => ({ label: label + ((saved || null) === code ? '  ✓' : ''), action: () => { if ((saved || null) !== code) void setUiLang(code) } })
   openMenu(rect, [{ section: tt('Language') + (UI_LANG === 'en' ? '' : ' · Language') },
     item(null, tt('Use browser setting')), ...Object.keys(UI_LANGS).map((c) => item(c, UI_LANGS[c]))], { keyboard: true })
+}
+
+// ---- Regional format: three-dot menu -> Date format ----
+const UI_SAMPLE_DAY = new Date(2026, 11, 15, 15, 5)
+const uiRegionSample = (loc) => { try { return UI_SAMPLE_DAY.toLocaleDateString(loc) + ' · ' + UI_SAMPLE_DAY.toLocaleTimeString(loc, { hour: 'numeric', minute: '2-digit' }) } catch { return '' } }
+const uiRegionName = (loc) => { try { const r = loc.split('-')[1]; return (Intl.DisplayNames && r && new Intl.DisplayNames([UI_LOCALE], { type: 'region' }).of(r)) || loc } catch { return loc } }
+const uiRegionSaved = () => { const v = lsGet(UI_REGION_KEY, null); return v && uiLocaleBase(v) === UI_LANG && uiLocaleOk(v) ? v : null }
+async function setUiRegion(loc) {
+  const next = loc && uiLocaleBase(loc) === UI_LANG && uiLocaleOk(loc) ? loc : null
+  await uiSettingReload(UI_REGION_KEY, next, tt('Changing the date format reopens this window with this HTML file’s document. The unsaved new document will be lost. Press Ctrl+S to save it first.'))
+}
+function openUiRegionMenu(rect) {
+  const saved = uiRegionSaved()
+  const list = (UI_REGIONS[UI_LANG] || []).filter(uiLocaleOk)
+  if (!list.includes(UI_REGION_AUTO)) list.unshift(UI_REGION_AUTO)
+  const item = (code, label) => ({ label: label + (saved === code ? '  ✓' : ''), hint: uiRegionSample(code || UI_REGION_AUTO), action: () => { if (saved !== code) void setUiRegion(code) } })
+  openMenu(rect, [{ section: tt('Date format') },
+    item(null, tt('Use browser setting')), ...list.map((c) => item(c, uiRegionName(c)))], { keyboard: true })
 }

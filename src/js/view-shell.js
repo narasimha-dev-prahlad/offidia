@@ -31,6 +31,8 @@ function buildShell() {
         onclick: () => { aiChatToggle(); aiChatSync() } }, svgIcon('sparkles'))),
       h('button', { class: 'tb-btn side-lib', type: 'button', title: tt('Library'), 'aria-label': tt('Library'),
         onclick: () => openLibrary() }, svgIcon('library')),
+      h('button', { class: 'tb-btn side-tasks', type: 'button', title: tt('Tasks'), 'aria-label': tt('Tasks'),
+        onclick: () => openTasks() }, svgIcon('list-checks')),
       h('button', { class: 'tb-btn side-fav', type: 'button', title: tt('Favorites'), 'aria-label': tt('Favorites'),
         onclick: () => openLibrary('fav') }, svgIcon('star')),
       h('button', { class: 'tb-btn side-hmore', type: 'button', title: tt('Options'), 'aria-label': tt('Options'), 'aria-haspopup': 'menu', hidden: true,
@@ -62,6 +64,8 @@ function buildShell() {
       ui.status,
       ui.favBtn,
       ui.remindBtn,
+      (ui.undoBtn = h('button', { class: 'tb-btn undo-btn', type: 'button', title: tt('Undo'), 'aria-label': tt('Undo'), disabled: true, onclick: () => undo() }, svgIcon('undo-2'))),
+      (ui.redoBtn = h('button', { class: 'tb-btn redo-btn', type: 'button', title: tt('Redo'), 'aria-label': tt('Redo'), disabled: true, onclick: () => redo() }, svgIcon('redo-2'))),
       (ui.aiBtn = h('button', { class: 'tb-btn ai-top-btn', type: 'button', title: tt('Assistant'), 'aria-label': tt('Assistant'), 'aria-pressed': 'false', onclick: () => { aiChatToggle(); aiChatSync() } }, svgIcon('sparkles'))),
       h('button', { class: 'tb-btn', title: tt('More'), onclick: (e) => openMoreMenu(e.currentTarget) }, svgIcon('ellipsis')),
       ui.discardBtn,
@@ -220,7 +224,7 @@ function sideHeadFit() {
   const n = [...head.querySelectorAll('.tb-btn')].filter((b) => !b.classList.contains('side-hmore') && (getComputedStyle(b).display !== 'none' || b.hidden)).length
   const need = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + n * btnW + Math.max(0, n - 1) * gap
   const fits = head.clientWidth >= need
-  for (const s of ['.side-lib', '.side-fav']) head.querySelector(s).hidden = !fits
+  for (const s of ['.side-lib', '.side-fav', '.side-tasks']) head.querySelector(s).hidden = !fits
   head.querySelector('.side-hmore').hidden = fits
 }
 function sideHeadFitInit() {
@@ -230,6 +234,7 @@ function sideHeadFitInit() {
 function openSideHeadMore(btn) {
   openMenu(btn.getBoundingClientRect(), [
     { label: tt('Library'), icon: 'library', action: () => openLibrary() },
+    { label: tt('Tasks'), icon: 'list-checks', action: () => openTasks() },
     { label: tt('Favorites'), icon: 'star', action: () => openLibrary('fav') },
   ], { keyboard: true })
 }
@@ -278,8 +283,8 @@ function sideNarrowInit() {
     document.body.style.removeProperty('--side-ov')
     if (nowNarrow) {
       sidePeekHide(false)
-      const st = document.body.classList.contains('side-hidden') ? { offidiaNote: 1 } : { offidiaRoot: 1 }
-      try { history.replaceState(st, '', '#p/' + S.pageId) } catch {}
+      document.body.classList.add('side-hidden') // Crossing wide->narrow keeps the open note visible (boot landing still starts at the sidebar root)
+      try { history.replaceState({ offidiaNote: 1 }, '', '#p/' + S.pageId) } catch {}
     } else {
       document.body.classList.toggle('side-hidden', !!lsGet('offidia:side-hidden', false))
       try { history.replaceState(null, '', '#p/' + S.pageId) } catch {}

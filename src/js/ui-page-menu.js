@@ -73,6 +73,7 @@ function pageMenuExtra(id, anchor) {
     edit && { label: isFav(p) ? tt('Remove from favorites') : tt('Add to favorites'), icon: isFav(p) ? '★' : '☆', action: () => toggleFav(id) },
     { label: tt('Copy link'), icon: '🔗', action: () => copyText(pageUrl(id), tt('Copied link to note.')) },
     { label: tt('Open in new tab'), icon: '↗', action: () => window.open(pageUrl(id), '_blank', 'noopener') },
+    { label: tt('Export…'), icon: 'upload', action: () => openExportDialog(id) },
   ].filter(Boolean)
 }
 /** Rename in place: icon button + title input. Enter or outside click applies; Esc cancels. */

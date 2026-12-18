@@ -230,7 +230,7 @@ function renderBlock(b, num, edit, vis, live = false) {
       cb.addEventListener('change', () => {
         if (!tick || pageLocked()) { cb.checked = !!b.checked; return }
         const wasFocus = document.activeElement === cb
-        commit(() => { if (cb.checked) b.checked = true; else delete b.checked })
+        commit(() => { if (cb.checked) b.checked = true; else delete b.checked }, { label: cb.checked ? tt('Tick to-do') : tt('Untick to-do') })
         if (wasFocus) document.querySelector(`.blk[data-id="${CSS.escape(b.id)}"] > .marker input`)?.focus({ preventScroll: true })
       })
       el.append(h('div', { class: 'marker' }, cb), text(b.html, b.id, PH.todo))

@@ -260,48 +260,66 @@ function promptPop(rect, label, value, onDone) {
 
 function openDatePop(dbId, rowId, propId, anchor) {
   const ctx = () => { const dbp = dbPageOf(dbId), row = pageById(rowId), p = dbp && propById(dbp, propId); return dbp && row && p ? { dbp, row, p } : null }
-  const set = (v) => popCommit(() => { const x = ctx(); if (x) setPropVal(x.row, x.p, v || null) })
+  const cur = () => { const x = ctx(); return (x && dateRange(propVal(x.row, x.p))) || { start: '', end: '' } }
+  const head = () => { const x = ctx(), val = x && propVal(x.row, x.p); return h('div', { class: 'cur-date' }, dateRange(val) ? fmtDateRange(val) : h('span', { class: 'faint' }, tt('No date'))) }
+  // e: typed change in a field — do not rebuild the popover (the field would be lost), only swap the header line (ui-datetime.js dtTyped).
+  // Other popover handles read from the document (cur) or the fields, never from values captured at draw time.
+  const put = (s, end, e) => {
+    const fn = () => { const x = ctx(); if (x) setPropVal(x.row, x.p, s ? s + (end ? '/' + end : '') : null) }
+    if (!dtTyped(e)) return popCommit(fn)
+    dtTypedEdit(e.target, () => commit(fn))
+    const hd = pop && pop.el.querySelector('.cur-date')
+    if (hd) hd.replaceWith(head())
+  }
   openPop(anchor, () => {
-    const x = ctx()
-    if (!x) return null
+    if (!ctx()) return null
     // Value: 'YYYY-MM-DD' | 'YYYY-MM-DDTHH:mm' | 'start/end' (period). A time part applies to start and end together.
-    const r = dateRange(propVal(x.row, x.p)) || { start: '', end: '' }
-    const v = r.start, hasTime = v.includes('T'), hasEnd = !!r.end
-    const put = (s, e) => set(s ? s + (e ? '/' + e : '') : '')
+    const r = cur(), hasTime = r.start.includes('T'), hasEnd = !!r.end
     const now = new Date(), nowStr = () => dateStr(now, hasTime)
     // Date cell + (when a time part is included) time cell side by side (like Notion). Either change merges into 'YYYY-MM-DD[THH:mm]'.
     // Both expand with the app's calendar . time lists (ui-datetime.js) -- datetime-local crammed calendar and time into one browser window.
     const field = (val, cls, label, min, onSet) => {
       const d = h('input', { type: 'date', class: 'dq' + (cls ? ' ' + cls : ''), value: val.slice(0, 10), min: min ? min.slice(0, 10) : null, 'aria-label': label })
       const t = hasTime ? h('input', { type: 'time', class: 'dq-t', value: val.slice(11, 16) || '09:00', 'aria-label': tt('{label} time', { label }) }) : null
-      const fire = () => onSet(d.value ? d.value + (t ? 'T' + (t.value || '09:00') : '') : '')
+      const value = () => (d.value ? d.value + (t ? 'T' + (t.value || '09:00') : '') : '')
+      const fire = (e) => {
+        // Erasing a segment and retyping, or a year past five digits: wait until it is a date again (clearing is the button's job)
+        if (dtTyped(e) && (!DATE_RE.test(d.value) || (t && !t.value))) return
+        onSet(value(), e)
+      }
       d.addEventListener('change', fire)
       if (t) t.addEventListener('change', fire)
-      return t ? h('div', { class: 'dq-pair' }, d, t) : d
+      const show = (s) => { d.value = s.slice(0, 10); if (t) t.value = s.slice(11, 16) || '09:00' }
+      return { el: t ? h('div', { class: 'dq-pair' }, d, t) : d, d, value, show }
     }
-    const inp = field(v, '', tt('Start date'), null, (s) => put(s, r.end && s > r.end ? s : r.end))
-    const endInp = hasEnd ? field(r.end, 'dq2', tt('End date'), v, (e) => put(v, e)) : null
+    // Start/end read from the fields: while typing the end year ("0002" passes through), the document would swap start/end.
+    const start = field(r.start, '', tt('Start date'), null, (s, e) => {
+      const end = endF ? endF.value() : ''
+      if (endF) { endF.d.min = s.slice(0, 10); if (end && s > end) endF.show(s) } // End follows (visible even when not rebuilding)
+      put(s, end && s > end ? s : end, e)
+    })
+    const endF = hasEnd ? field(r.end, 'dq2', tt('End date'), r.start, (end, e) => put(start.value(), end, e)) : null
     const ckEnd = h('input', { type: 'checkbox' })
     ckEnd.checked = hasEnd
     ckEnd.addEventListener('change', () => { // End default: same day (one hour later when a time part exists)
-      const s = v || nowStr()
+      const s = cur().start || nowStr()
       put(s, ckEnd.checked ? (hasTime ? dateStr(new Date(fxParseLocal(s).getTime() + 36e5), true) : s) : '')
     })
     const ck = h('input', { type: 'checkbox' })
     ck.checked = hasTime
     ck.addEventListener('change', () => {
-      const s = v ? v.slice(0, 10) : ymd(now), e = r.end.slice(0, 10)
+      const c = cur(), s = c.start ? c.start.slice(0, 10) : ymd(now), e = c.end.slice(0, 10)
       put(ck.checked ? s + 'T09:00' : s, e ? (ck.checked ? e + (e === s ? 'T10:00' : 'T09:00') : e) : '')
     })
     return h('div', { class: 'dpop' },
-      h('div', { class: 'cur-date' }, v ? fmtDateRange(propVal(x.row, x.p)) : h('span', { class: 'faint' }, tt('No date'))),
-      inp,
-      endInp && h('div', { class: 'row to' }, h('span', { class: 'faint' }, svgIcon('arrow-right')), endInp),
+      head(),
+      start.el,
+      endF && h('div', { class: 'row to' }, h('span', { class: 'faint' }, svgIcon('arrow-right')), endF.el),
       h('label', { class: 'row' }, ckEnd, ' ' + tt('End date')),
       h('label', { class: 'row' }, ck, ' ' + tt('Include time')),
       h('div', { class: 'row' },
-        popBtn(tt('Today'), () => put(nowStr(), r.end && r.end >= nowStr() ? r.end : '')),
-        popBtn(tt('Clear'), () => set(''))))
+        popBtn(tt('Today'), () => { const end = cur().end; put(nowStr(), end && end >= nowStr() ? end : '') }),
+        popBtn(tt('Clear'), () => put(''))))
   }, { focus: '.dq' })
 }
 
@@ -394,7 +412,7 @@ function openPropMenu(dbId, propId, anchor, viewId) {
     const acts = h('div', { class: 'acts' })
     const action = (icon, label, onclick) => {
       const button = popBtn(label, onclick, 'property-action')
-      button.prepend(svgIcon(icon))
+      button.prepend(iconSlot(icon)) // Same .bi slot as every other popover button: one width, no 2px label shift
       return button
     }
     const view = viewId && !viewLocked(dbId, viewId) && viewOf(dbId, viewId) // A linked view of a locked page: no view-changing actions are offered
@@ -810,13 +828,13 @@ function viewsAfterConvert(dbp, p) {
 /** i = top-level index, or path into groups (filterAt) */
 function filterValueControl(dbId, viewId, i, p, f) {
   if (NO_VALUE_OPS.has(f.op)) return null
-  const setV = (val) => popCommit(() => { const v = viewOf(dbId, viewId), x = v && filterAt(v, i); if (x) x.value = val })
+  const setV = (val, e) => popCommitDt(e, () => { const v = viewOf(dbId, viewId), x = v && filterAt(v, i); if (x) x.value = val }) // e: typed date-field change (ui-datetime.js)
   const kind = opKind(p)
   if (kind === 'option' || kind === 'multi') return popSel([['', PERSON_TYPES.has(p.type) ? tt('— Person —') : tt('— Option —')], ...(p.type === 'status' ? Object.entries(STATUS_GROUPS).map(([g, name]) => ['g:' + g, tt('Group: {name}', { name })]) : []), ...propOpts(p).map((o) => [o.id, o.name || ' '])], f.value, setV)
   if (kind === 'date') {
     if (isRelDate(f.value)) return h('span', { class: 'row' }, h('span', { class: 'pill' }, DATE_REL[f.value][0]), popBtn('×', () => setV(''), 'x'))
     const d = h('input', { type: 'date', value: datePart(f.value) })
-    d.addEventListener('change', () => setV(d.value))
+    d.addEventListener('change', (e) => { if (!d.value || DATE_RE.test(d.value)) setV(d.value, e) }) // Year segment accepts up to six digits while typing
     // Relative dates (today . a week ago ...): resolved against today each time it filters
     const rel = popSel([['', tt('Relative…', null, 'date')], ...Object.entries(DATE_REL).map(([k, r]) => [k, r[0]])], '', (k) => { if (k) setV(k) })
     rel.classList.add('rel')

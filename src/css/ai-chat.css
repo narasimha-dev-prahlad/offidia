@@ -58,7 +58,7 @@ body.ai-open .ai-fab{display:none}
 .ai-md li{margin:2px 0}
 .ai-md blockquote{border-left:3px solid var(--fg);padding-left:12px}
 .ai-md aside{background:var(--callout);border-radius:6px;padding:8px 12px}
-.ai-md code{font-family:var(--mono);font-size:85%;background:var(--code-bg);color:#eb5757;border-radius:4px;padding:1px 4px}
+.ai-md code{font-family:var(--mono);font-size:85%;background:var(--code-bg);color:var(--inline-code-fg);border-radius:4px;padding:1px 4px}
 .ai-md pre{background:var(--code-bg);border-radius:8px;padding:10px 12px;overflow:auto}
 .ai-md pre code{background:none;color:inherit;padding:0;font-size:12.5px}
 .ai-md table{border-collapse:collapse;display:block;overflow:auto;max-width:100%}

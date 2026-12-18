@@ -55,8 +55,9 @@ function calcValue(p, rows, fn) {
       const ds = rows.map((r) => dateOf(r, p)).filter(Boolean).sort(), de = rows.map((r) => dateEndOf(r, p)).filter(Boolean).sort() // A period is start ~ end
       if (!ds.length) return ''
       if (fn !== 'date_range') return fmtDate(fn === 'earliest' ? ds[0] : de[de.length - 1])
-      const t = (d) => { const [y, m, dd] = d.split('-').map(Number); return Date.UTC(y, m - 1, dd) }
-      return tt('{n} days', { n: Math.round((t(de[de.length - 1]) - t(ds[0])) / 864e5) })
+      const t = (d) => { const [y, m, dd] = datePart(d).slice(0, 10).split('-').map(Number); return [y, m, dd].every(Number.isFinite) ? Date.UTC(y, m - 1, dd) : NaN }
+      const span = Math.round((t(de[de.length - 1]) - t(ds[0])) / 864e5)
+      return Number.isFinite(span) ? tt('{n} days', { n: Math.max(0, span) }) : ''
     }
     default: {
       const xs = rows.map((r) => numOf(r, p)).filter((x) => x !== null).sort((a, b) => a - b)

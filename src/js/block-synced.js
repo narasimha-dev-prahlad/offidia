@@ -118,6 +118,7 @@ function syncState(doc) {
   if (!st) { st = { canon: new Map(), known: new Set() }; SYNC_STATE.set(doc, st) }
   return st
 }
+function syncReset(doc) { SYNC_STATE.delete(doc) } // After undo restore: forget the remembered canon so restored contents are not overwritten by the pre-undo future
 // On every change (before save · redraw) sync bundles. For non-redrawing changes like typing, also fix other places on same page screen.
 changeHooks.unshift(() => {
   const r = syncEnforce(S.doc, syncState(S.doc))

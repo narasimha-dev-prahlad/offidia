@@ -1,5 +1,5 @@
 // ---- FCM push: receive notifications even when app is closed ---------------------------------------------------
-// Works when: opened over http(s) and repo-root firebase-messaging-sw.js served same-origin.
+// Works when: opened over http(s) and pwa/sw.js served same-origin at /sw.js.
 // Silently off over file (file://) or offline (existing date-chip notifications still work).
 // Token kept in this browser and read via window.offidia.pushToken() (server sender sends with this token).
 const FCM_SDK = 'https://www.gstatic.com/firebasejs/12.0.0'

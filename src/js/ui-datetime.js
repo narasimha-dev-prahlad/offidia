@@ -9,6 +9,9 @@ let dtSkip = false // pressed the open field again: only close
 const dtKind = (el) => (el instanceof HTMLInputElement && (el.type === 'date' || el.type === 'time') && !el.disabled && !el.readOnly && !el.classList.contains('native') ? el.type : null)
 const dtOpenFor = (inp) => !!(menu && ((dtMenu && dtMenu.m === menu && dtMenu.inp === inp) || (selMenu && selMenu.m === menu && selMenu.s === inp)))
 function dtInit() {
+  // Digits come via keypress, arrows/Backspace via keydown: note them so typed changes are recognized (dtTyped)
+  document.addEventListener('keydown', dtKeyNote, true)
+  document.addEventListener('keypress', dtKeyNote, true)
   // Chromium only: other browsers open their own window when the field is pressed, overlapping this one
   if (!(window.CSS && CSS.supports && CSS.supports('selector(::-webkit-calendar-picker-indicator)'))) return
   document.documentElement.classList.add('dt-app')
@@ -45,6 +48,26 @@ function dtSet(inp, v) {
   inp.dispatchEvent(new Event('input', { bubbles: true }))
   inp.dispatchEvent(new Event('change', { bubbles: true }))
 }
+
+// ---- Typing into a date/time field ----
+// The browser fires change for every typed segment (year "2026" arrives as several changes). Rebuilding the popover on each
+// recreates the field and loses focus/caret mid-typing. Typed changes therefore only update the value (and the header line),
+// and consecutive typing in one field collapses into a single undo step. Picker/calendar picks (dtSet, untrusted=false) rebuild as before.
+let dtRun = null // { inp, rev, top } last typed field, doc rev after it, its undo top
+let dtKey = null // { el, at } last date/time field keyed in, with event timeStamp
+/** Was this change typed into the field? Focus cannot tell (it is briefly empty between segments), so use the recent keypress in that field. */
+const dtTyped = (e) => !!(e && e.isTrusted && dtKey && dtKey.el === e.target && e.timeStamp - dtKey.at < 1000)
+const dtKeyNote = (e) => { if (dtKind(e.target)) dtKey = { el: e.target, at: e.timeStamp } }
+/** Run fn (one undo checkpoint); if the previous typed edit in this field is still the undo top's predecessor, merge into it. */
+function dtTypedEdit(inp, fn) {
+  const prev = dtRun && dtRun.inp === inp && dtRun.rev === S.rev ? dtRun.top : null
+  fn()
+  const u = S.undo
+  if (prev && u.length >= 2 && u[u.length - 2] === prev) u.pop()
+  dtRun = { inp, rev: S.rev, top: u[u.length - 1] }
+}
+/** Like popCommit, but a typed change (e) does not rebuild the popover. */
+const popCommitDt = (e, fn) => { if (dtTyped(e)) dtTypedEdit(e.target, () => commit(fn)); else popCommit(fn) }
 
 // ---- Time: 15-minute list (insert the current value in place if it is off-interval) ----
 function openTimeMenu(inp) {

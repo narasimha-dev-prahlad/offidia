@@ -24,6 +24,7 @@ Bun.serve({
     const serveFile = (f) => { const res = new Response(f); res.headers.set('Cache-Control', 'no-cache'); const ext = f.name.split('.').pop(); const types = { webmanifest: 'application/manifest+json', js: 'text/javascript', png: 'image/png' }; if (types[ext]) res.headers.set('Content-Type', types[ext]); return withCoop(res) } // Rebuilt www must reach browsers immediately (no heuristic cache)
     if (await file.exists()) return serveFile(file)
     if (pwaAssets.has(rel)) return new Response('Not found', { status: 404 }) // SPA fallback must not swallow PWA assets
+    if (rel.includes('.')) return new Response('Not found', { status: 404 }) // Missing dotted path is a missing file, not a page: hash routing has no dotted routes
     return serveFile(Bun.file(root + 'index.html'))
   },
 })

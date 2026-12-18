@@ -87,18 +87,20 @@ public class OffidiaNative extends Plugin {
                     if (!fp.isEmpty()) fps.add(fp);
                 } else rejected.put(pkg);
             }
-            SharedPreferences.Editor ed = prefs().edit();
-            for (Map.Entry<String, ?> en : prefs().getAll().entrySet()) {
-                String k = en.getKey();
-                // Keep done/snooze state for app-open rules and for timed ones (they carry a |due suffix, never in fingerprint set)
-                if (k.startsWith("done_") || k.startsWith("snooze_") || k.startsWith("last_")) {
-                    String target = k.substring(k.indexOf('_') + 1);
-                    if (!fps.contains(target) && !target.endsWith("|due")) ed.remove(k);
+            synchronized (RemindActionReceiver.class) { // Single writer with the poller (UsagePollService.maybeFetch): no clobber, durable commit
+                SharedPreferences.Editor ed = prefs().edit();
+                for (Map.Entry<String, ?> en : prefs().getAll().entrySet()) {
+                    String k = en.getKey();
+                    // Keep done/snooze state for app-open rules and for timed ones (they carry a |due suffix, never in fingerprint set)
+                    if (k.startsWith("done_") || k.startsWith("snooze_") || k.startsWith("last_")) {
+                        String target = k.substring(k.indexOf('_') + 1);
+                        if (!fps.contains(target) && !target.endsWith("|due")) ed.remove(k);
+                    }
                 }
+                ed.putString("rules_json", accepted.toString())
+                    .putBoolean("enabled", enabled && accepted.length() > 0)
+                    .commit();
             }
-            ed.putString("rules_json", accepted.toString())
-                .putBoolean("enabled", enabled && accepted.length() > 0)
-                .apply();
             JSObject res = new JSObject();
             JSArray rej = new JSArray();
             for (int i = 0; i < rejected.length(); i++) rej.put(rejected.optString(i));
@@ -206,6 +208,27 @@ public class OffidiaNative extends Plugin {
         out.put("batteryIgnored", battIgnored);
         out.put("serviceRunning", UsagePollService.running);
         call.resolve(out);
+    }
+
+    /** JS dismissed a reminder in-app: drop its native done_/snooze_ flags (key and fingerprint forms, |due/|todo suffixes) so the poller does not resurrect it. */
+    @PluginMethod
+    public void clearRemindState(PluginCall call) {
+        try {
+            JSArray keys = call.getArray("keys");
+            if (keys != null) synchronized (RemindActionReceiver.class) {
+                SharedPreferences.Editor ed = prefs().edit();
+                for (int i = 0; i < keys.length(); i++) {
+                    String k = keys.optString(i);
+                    if (k == null || k.isEmpty()) continue;
+                    String base = k.replaceAll("\\|(due|todo)$", "");
+                    ed.remove("done_" + k); ed.remove("snooze_" + k);
+                    ed.remove("done_" + base); ed.remove("snooze_" + base);
+                    ed.remove("done_" + base + "|due"); ed.remove("snooze_" + base + "|due");
+                }
+                ed.commit();
+            }
+            call.resolve();
+        } catch (Exception e) { call.reject(shortMsg(e)); }
     }
 
     /** Audio notes: start the microphone foreground service. Resolves {ok:false,error} instead of rejecting so JS can fall back to the browser recorder (which prompts for the mic itself). */
@@ -326,22 +349,25 @@ public class OffidiaNative extends Plugin {
             call.reject(shortMsg(e));
         }
     }
+
     @PluginMethod
     public void listApps(PluginCall call) {
         try {
             PackageManager pm = getContext().getPackageManager();
             Intent intent = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
             List<ResolveInfo> found = pm.queryIntentActivities(intent, 0);
-            List<JSObject> apps = new ArrayList<>();
+            java.util.LinkedHashMap<String, JSObject> byPkg = new java.util.LinkedHashMap<>(); // One row per package: multi-activity launchers must not eat the 300 cap with duplicates
             for (ResolveInfo ri : found) {
                 if (ri.activityInfo == null) continue;
                 String pkgName = ri.activityInfo.packageName;
+                if (byPkg.containsKey(pkgName)) continue;
                 JSObject o = new JSObject();
                 o.put("pkg", pkgName);
                 CharSequence label = ri.loadLabel(pm);
                 o.put("label", label == null ? pkgName : label.toString());
-                apps.add(o);
+                byPkg.put(pkgName, o);
             }
+            List<JSObject> apps = new ArrayList<>(byPkg.values());
             Collections.sort(apps, (a, b) -> String.valueOf(a.optString("label")).compareToIgnoreCase(String.valueOf(b.optString("label"))));
             JSArray out = new JSArray();
             for (int i = 0; i < apps.size() && i < 300; i++) out.put(apps.get(i));

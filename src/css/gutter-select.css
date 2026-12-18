@@ -20,7 +20,7 @@ body.sel-dragging .page,body.sel-dragging .page *,body.block-dragging .page,body
 .txt a{color:inherit;text-decoration:underline;text-decoration-color:var(--faint);text-underline-offset:2px}
 .txt a:hover{text-decoration-color:var(--fg)}
 .editing .txt a{cursor:text}
-.txt code{font-family:var(--mono);font-size:.85em;background:var(--code-bg);color:#eb5757;padding:.15em .35em;border-radius:4px}
+.txt code{font-family:var(--mono);font-size:.85em;background:var(--code-bg);color:var(--inline-code-fg);padding:.15em .35em;border-radius:4px}
 .txt mark{background:var(--mark);color:inherit;border-radius:2px;padding:0 1px}
 .blk[data-type=h1]{margin-top:1.6em}
 .blk[data-type=h2]{margin-top:1.3em}

@@ -47,6 +47,8 @@
 .property-main .property-settings,.dbpop :is(.status-option,.property-type-option){display:flex;align-items:center;gap:6px;width:100%;min-height:30px;color:var(--fg)}
 .property-main .property-action{display:flex;align-items:center;gap:7px}
 .property-main :is(.property-settings,.property-action)>svg{width:15px;height:15px;color:var(--muted);flex:none}
+.property-main .property-action .bi{display:inline-flex;flex:none;color:var(--muted);margin-right:0} /* flex gap replaces the .bi right margin: same text column as plain popBtn rows */
+.property-main .property-action .bi .icn{width:15px;height:15px}
 .property-settings[aria-expanded=true],.status-option[aria-expanded=true],.property-type-option[aria-pressed=true]{background:var(--hover)}
 .property-chevron{display:flex;align-items:center;margin-left:auto;color:var(--faint)}
 .property-chevron svg{width:13px;height:13px}

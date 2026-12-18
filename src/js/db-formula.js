@@ -115,11 +115,25 @@ function fxParse(src) {
 function fxRenameProp(expr, old, name) {
   let toks
   try { toks = fxTokens(str(expr)) } catch { return expr }
+  // A let/lets variable (or `current` inside a list operation) shadows a property of the same name, so bare occurrences of that name must not be rewritten to prop("...").
+  const shadowed = new Set()
+  try {
+    const collect = (n) => {
+      if (!Array.isArray(n)) return
+      if (n[0] === 'call') {
+        const low = n[1].toLowerCase()
+        if (low === 'let' || low === 'lets') for (let i = 0; i + 1 < n[2].length; i += 2) if (n[2][i][0] === 'name') shadowed.add(n[2][i][1])
+        if (['map', 'filter', 'find', 'some', 'every', 'sort'].includes(low)) shadowed.add('current')
+      }
+      for (const x of n) if (Array.isArray(x)) { if (typeof x[0] === 'string') collect(x); else x.forEach(collect) }
+    }
+    collect(fxParse(str(expr)))
+  } catch { /* unparseable: fall through with token rewriting as before */ }
   const lit = `"${name.replace(/(["\\])/g, '\\$1')}"`, edits = []
   toks.forEach((t, i) => {
     const prev = toks[i - 1], prev2 = toks[i - 2], next = toks[i + 1]
     if (t.t === 'str' && t.v === old && prev && prev.t === 'op' && prev.v === '(' && prev2 && prev2.t === 'id' && prev2.v.toLowerCase() === 'prop') edits.push([t.at, t.end, lit])
-    else if (t.t === 'id' && t.v === old && !(next && next.t === 'op' && next.v === '(') && !(prev && prev.t === 'op' && prev.v === '.')) edits.push([t.at, t.at + t.v.length, `prop(${lit})`])
+    else if (!shadowed.has(old) && t.t === 'id' && t.v === old && !(next && next.t === 'op' && next.v === '(') && !(prev && prev.t === 'op' && prev.v === '.')) edits.push([t.at, t.at + t.v.length, `prop(${lit})`])
   })
   for (const [a, b, text] of edits.reverse()) expr = expr.slice(0, a) + text + expr.slice(b)
   return expr
@@ -306,6 +320,8 @@ const FX = Object.assign(Object.create(null), {
   last: (a) => { const l = fxList(a[0]); return l.length ? l[l.length - 1] : null },
   at: (a) => { const l = fxList(a[0]), v = l[Math.trunc(fxNum(a[1]))]; return v === undefined ? null : v },
   unique: (a) => { const seen = new Set(); return fxList(a[0]).filter((x) => { const k = fxStr(x); if (seen.has(k)) return false; seen.add(k); return true }) },
+  flat: (a) => fxList(a[0]).flat(a[1] == null ? Infinity : Math.max(0, Math.trunc(fxNum(a[1])))),
+  includes: (a) => FX.contains(a),
   tonumber: (a) => { const v = a[0]; return typeof v === 'number' ? v : typeof v === 'boolean' ? (v ? 1 : 0) : v instanceof Date ? v.getTime() : parseNum(fxStr(v)) },
   abs: (a) => Math.abs(fxNum(a[0])), ceil: (a) => Math.ceil(fxNum(a[0])), floor: (a) => Math.floor(fxNum(a[0])),
   round: (a) => fxRound(fxNum(a[0]), a[1] == null ? 0 : fxNum(a[1])),
@@ -338,16 +354,19 @@ FX.start = FX.datestart; FX.end = FX.dateend
 // Help shown in the formula editor: [displayed shape, description]. Clicking inserts only up to "(" (the function name), so the translation must also start with the function name and "(".
 const FX_HELP = [
   [tt('prop("Name")'), tt('Property value')], [tt('if(condition, ifTrue, ifFalse)'), tt('Choose by condition')], [tt('ifs(condition1, value1, …, otherwise)'), tt('Multiple conditions')], ['and(a, b)', tt('All true (a and b)')], ['or(a, b)', tt('Any true (a or b)')], ['not(a)', tt('Negate')], [tt('empty(value)'), tt('Is empty')],
+  ['let(name, value, expression)', tt('Name a variable')], ['lets(name1, value1, …, expression)', tt('Name several variables')], ['map(list, expression)', tt('Transform each value (current)')], ['filter(list, expression)', tt('Keep matching values (current)')],
   ['concat(a, b, …)', tt('Join text')], [tt('format(value)'), tt('Convert to text')], [tt('length(text)'), tt('Character count')], [tt('contains(text, search)'), tt('Contains')], [tt('replace(text, find, replacement)'), tt('Replace first match')], [tt('replaceAll(text, find, replacement)'), tt('Replace all matches')],
   [tt('lower(text)'), tt('Lowercase')], [tt('upper(text)'), tt('Uppercase')], [tt('slice(text, start, end)'), tt('Extract part')], [tt('toNumber(value)'), tt('Convert to number')],
   [tt('round(number, digits)'), tt('Round')], [tt('floor(number)'), tt('Round down')], [tt('ceil(number)'), tt('Round up')], [tt('abs(number)'), tt('Absolute value')], ['min(a, b, …)', tt('Smallest number')], ['max(a, b, …)', tt('Largest number')], ['sum(a, b, …)', tt('Sum')], ['mean(a, b, …)', tt('Average')],
   ['now()', tt('Now')], ['today()', tt('Today')], [tt('dateAdd(date, number, "days")'), tt('Add to date')], [tt('dateSubtract(date, number, "days")'), tt('Subtract from date')], [tt('dateBetween(date1, date2, "days")'), tt('date1 − date2')],
   [tt('formatDate(date, "YYYY-MM-DD")'), tt('Format date as text')], [tt('dateStart(date)'), tt('Start of a date range')], [tt('dateEnd(date)'), tt('End of a date range')], [tt('year(date)'), tt('Year · month · date · day (weekday 0–6) · hour · minute')],
 ]
+const fxWithVar = (cx, name, value) => ({ ...cx, vars: Object.assign(Object.create(null), cx.vars, { [name]: value }) })
 function fxEval(n, cx) {
   switch (n[0]) {
     case 'lit': return n[1]
     case 'name': {
+      if (cx.vars && Object.hasOwn(cx.vars, n[1])) return cx.vars[n[1]]
       const p = cx.dbp.db.props.find((x) => x.name === n[1])
       if (p) return fxProp(cx, p)
       const low = n[1].toLowerCase()
@@ -364,6 +383,29 @@ function fxEval(n, cx) {
       if (low === 'ifs') { for (let i = 0; i + 1 < a.length; i += 2) if (fxBool(fxEval(a[i], cx))) return fxEval(a[i + 1], cx); return a.length % 2 ? fxEval(a[a.length - 1], cx) : null }
       if (low === 'and') { for (const x of a) if (!fxBool(fxEval(x, cx))) return false; return true }
       if (low === 'or') { for (const x of a) if (fxBool(fxEval(x, cx))) return true; return false }
+      // let(name, value, expression) / lets(name1, value1, …, expression): the name is a bare identifier,
+      // later lets values may use earlier names, and the variable shadows a property of the same name.
+      if (low === 'let' || low === 'lets') {
+        if (a.length < 3 || a.length % 2 === 0) fxFail(tt('Usage: let(name, value, expression)'))
+        let scope = cx
+        for (let i = 0; i + 1 < a.length; i += 2) {
+          if (a[i][0] !== 'name') fxFail(tt('Usage: let(name, value, expression)'))
+          scope = fxWithVar(scope, a[i][1], fxEval(a[i + 1], scope))
+        }
+        return fxEval(a[a.length - 1], scope)
+      }
+      // map/filter/find/some/every(list, expression) and sort(list[, keyExpression]): `current` binds per item.
+      if (['map', 'filter', 'find', 'some', 'every'].includes(low) || (low === 'sort' && a.length > 1)) {
+        if (a.length !== 2) fxFail(tt('“{name}” needs a list and an expression', { name: n[1] }))
+        const list = fxList(fxEval(a[0], cx)), run = (item) => fxEval(a[1], fxWithVar(cx, 'current', item))
+        if (low === 'map') return list.map(run)
+        if (low === 'filter') return list.filter((item) => fxBool(run(item)))
+        if (low === 'find') { const hit = list.find((item) => fxBool(run(item))); return hit === undefined ? null : hit }
+        if (low === 'some') return list.some((item) => fxBool(run(item)))
+        if (low === 'every') return list.every((item) => fxBool(run(item)))
+        return list.map((item, i) => [run(item), i, item]).sort((x, y) => fxCmp(x[0], y[0]) || x[1] - y[1]).map((x) => x[2])
+      }
+      if (low === 'sort') { if (a.length !== 1) fxFail(tt('“{name}” needs a list and an expression', { name: n[1] })); return fxList(fxEval(a[0], cx)).slice().sort(fxCmp) }
       if (!(low in FX)) fxFail(tt('Unknown function “{name}”', { name: n[1] }))
       return FX[low](a.map((x) => fxEval(x, cx)), cx)
     }
@@ -429,12 +471,30 @@ function formulaCheck(dbp, expr) {
   if (f.err) return { error: f.err }
   const names = new Set(dbp.db.props.map((p) => p.name))
   let bad = null
-  const walk = (n) => {
+  const walk = (n, vars = new Set()) => {
     if (!Array.isArray(n) || bad) return
-    if (n[0] === 'call' && n[1].toLowerCase() === 'prop' && n[2][0] && n[2][0][0] === 'lit' && !names.has(fxStr(n[2][0][1]))) bad = tt('No property named “{name}”', { name: fxStr(n[2][0][1]) })
-    else if (n[0] === 'call' && !(n[1].toLowerCase() in FX) && !['if', 'ifs', 'and', 'or'].includes(n[1].toLowerCase())) bad = tt('Unknown function “{name}”', { name: n[1] })
-    else if (n[0] === 'name' && !names.has(n[1]) && !(n[1].toLowerCase() in FX)) bad = tt('Unknown name “{name}”. Refer to properties as prop("Name").', { name: n[1] })
-    for (const x of n) if (Array.isArray(x)) { if (typeof x[0] === 'string') walk(x); else x.forEach(walk) }
+    if (n[0] === 'name') {
+      if (!vars.has(n[1]) && !names.has(n[1]) && !(n[1].toLowerCase() in FX)) bad = tt('Unknown name “{name}”. Refer to properties as prop("Name").', { name: n[1] })
+      return
+    }
+    if (n[0] !== 'call') { for (const x of n) if (Array.isArray(x)) walk(x, vars); return }
+    const low = n[1].toLowerCase(), a = n[2]
+    if (low === 'prop' && a[0] && a[0][0] === 'lit' && !names.has(fxStr(a[0][1]))) { bad = tt('No property named “{name}”', { name: fxStr(a[0][1]) }); return }
+    if (low === 'let' || low === 'lets') {
+      if (a.length < 3 || a.length % 2 === 0 || a.some((x, i) => i % 2 === 0 && i + 1 < a.length && x[0] !== 'name')) { bad = tt('Usage: let(name, value, expression)'); return }
+      const scope = new Set(vars)
+      for (let i = 0; i + 1 < a.length; i += 2) { walk(a[i + 1], scope); scope.add(a[i][1]) }
+      walk(a[a.length - 1], scope)
+      return
+    }
+    if (['map', 'filter', 'find', 'some', 'every', 'sort'].includes(low)) {
+      if (!a.length || a.length > 2) { bad = tt('“{name}” needs a list and an expression', { name: n[1] }); return }
+      walk(a[0], vars)
+      if (a[1]) walk(a[1], new Set([...vars, 'current']))
+      return
+    }
+    if (!(low in FX) && !['if', 'ifs', 'and', 'or'].includes(low)) { bad = tt('Unknown function “{name}”', { name: n[1] }); return }
+    for (const x of a) walk(x, vars)
   }
   walk(f.ast)
   if (bad) return { error: bad }

@@ -12,4 +12,6 @@
 /* Export → PDF: print only the print copy (.print-root), not the on-screen app */
 @media print{body.x-printing{height:auto;background:#fff}body.x-printing>:not(.print-root){display:none!important}body.x-printing>.print-root{display:block}}
 /* Print: shrink wide database table columns by width ratio to fit the page and wrap inside cells (so right columns are not cut off on paper without horizontal scroll) */
+/* Phone tap areas: invisible hitbox growth only (visual size stays — topbar buttons must never grow, the bar overflows) */
+@media (max-width:900px){.topbar>.tb-btn,.side-header>.tb-btn,.tnode .ta button,.peek-bar button{position:relative}.topbar>.tb-btn::after,.side-header>.tb-btn::after,.tnode .ta button::after,.peek-bar button::after{content:'';position:absolute;inset:-5px -2px}}
 @media print{.db-table .db-tr{width:auto;min-width:0}.db-table .db-th,.db-table .db-td,.db-table .db-tf{flex:0 1 auto;min-width:0;height:auto;padding:4px 5px;white-space:normal;overflow-wrap:anywhere;word-break:break-word;overflow:hidden}.db-table .db-th .pn{white-space:normal}.db-table .db-td .pills{flex-wrap:wrap}.db-table .db-gh{position:static}}

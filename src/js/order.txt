@@ -18,6 +18,7 @@ people.js
 core-caret.js
 settings-panel.js
 view-shell.js
+undo-ui.js
 view-sidebar.js
 view-page.js
 view-page-look.js
@@ -125,6 +126,7 @@ ota-client.js
 ui-dialog.js
 search.js
 library.js
+tasks.js
 ui-more-menu.js
 zip.js
 export.js

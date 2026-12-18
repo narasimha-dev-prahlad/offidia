@@ -3,7 +3,7 @@
   --hover:rgba(55,53,47,.08);--press:rgba(55,53,47,.16);--accent:#2383e2;--sel:rgba(35,131,226,.16);
   --topbar-h:46px;--background:var(--bg);--foreground:var(--fg);--border:var(--line);--primary:var(--accent);--destructive:var(--danger);--sidebar-background:var(--side);--card:var(--bg);--popover:var(--bg);--ring:var(--accent);
   --scroll-thumb:#c8c7c4;--scroll-thumb-hover:#aaa9a6;
-  --code-bg:#f7f6f3;--callout:#f1f1ef;--mark:#fbecaa;--danger:#e03e3e;--ok:#448361;--warn:#cb6c1d;
+  --code-bg:#f7f6f3;--inline-code-fg:#eb5757;--callout:#f1f1ef;--mark:#fbecaa;--danger:#e03e3e;--ok:#448361;--warn:#cb6c1d;
   --shadow:0 0 0 1px rgba(15,15,15,.05),0 3px 6px rgba(15,15,15,.1),0 9px 24px rgba(15,15,15,.2);
   --sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);--sal:env(safe-area-inset-left,0px);--sar:env(safe-area-inset-right,0px);
   --font:ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI","Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif;
@@ -20,7 +20,7 @@ html:lang(zh){--font:ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI","
   --bg:#191919;--fg:#e3e2e0;--muted:#9b9a97;--faint:#6f6e69;--line:#2f2f2f;--side:#202020;
   --hover:rgba(255,255,255,.06);--press:rgba(255,255,255,.12);--accent:#529cca;--sel:rgba(82,156,202,.28);
   --scroll-thumb:#484847;--scroll-thumb-hover:#60605e;
-  --code-bg:#252525;--callout:#262626;--mark:#5a4a12;--danger:#ff7369;--ok:#4dab9a;--warn:#ffa344;
+  --code-bg:#252525;--inline-code-fg:#ff8a80;--callout:#262626;--mark:#5a4a12;--danger:#ff7369;--ok:#4dab9a;--warn:#ffa344;
   --shadow:0 0 0 1px rgba(255,255,255,.08),0 3px 6px rgba(0,0,0,.3),0 9px 24px rgba(0,0,0,.45);
   color-scheme:dark;
 }}

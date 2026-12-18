@@ -10,7 +10,18 @@
 .modal .x-eta{margin:8px 0 0;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
 .modal .acts .imp-fold svg,.modal .acts .imp-pv-wide svg{width:15px;height:15px;vertical-align:-3px}
 /* Collapsed progress window: small bar in a screen corner (click to expand again). Layer below dialogs · below notifications */
-.imp-pill{position:fixed;right:calc(18px + var(--sar));bottom:calc(18px + var(--sab));z-index:70;display:flex;align-items:stretch;width:min(360px,calc(100vw - 36px - var(--sal) - var(--sar)));background:var(--glass-solid,var(--bg));-webkit-backdrop-filter:var(--glass-fx);backdrop-filter:var(--glass-fx);border:1px solid var(--line);border-radius:12px;box-shadow:var(--glass-shadow-lg,var(--shadow));overflow:hidden}
+/* Export dialog: "Linked pages too" — pages that will follow, listed when on */
+.x-row .x-hint{margin-left:8px;color:var(--muted);font-size:12.5px;font-variant-numeric:tabular-nums}
+.x-linked-row input:disabled{opacity:.45}
+.x-linked{margin:-4px 0 2px;padding:6px 0 0 12px;border-left:2px solid var(--line)}
+.x-linked-list{max-height:168px;overflow:auto;display:flex;flex-direction:column}
+.x-linked-item{display:flex;align-items:center;gap:8px;min-height:28px;padding:2px 4px;border-radius:4px}
+.x-linked-item .ic{flex:none;width:18px;text-align:center;line-height:1}
+.x-linked-item .ic img,.x-linked-item .ic svg{width:16px;height:16px;vertical-align:-3px}
+.x-linked-item .tt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.x-linked-item small{margin-left:auto;padding-left:8px;color:var(--faint);font-size:12px;max-width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.modal .x-linked .x-note{margin-top:4px;font-size:12.5px}
+.imp-pill{position:fixed;right:calc(18px + var(--sar));bottom:calc(66px + var(--sab));z-index:70;display:flex;align-items:stretch;width:min(360px,calc(100vw - 36px - var(--sal) - var(--sar)));background:var(--glass-solid,var(--bg));-webkit-backdrop-filter:var(--glass-fx);backdrop-filter:var(--glass-fx);border:1px solid var(--line);border-radius:12px;box-shadow:var(--glass-shadow-lg,var(--shadow));overflow:hidden}
 .imp-pill button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
 .imp-pill .imp-main{flex:1;min-width:0;display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:10px;row-gap:6px;align-items:center;padding:9px 12px;text-align:left}
 .imp-pill .imp-main:hover,.imp-pill .imp-pv:hover{background:var(--hover)}

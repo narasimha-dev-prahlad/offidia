@@ -22,6 +22,16 @@ const OTA_MANIFEST_PATH = process.env.OFFIDIA_OTA_MANIFEST_PATH || new URL('../.
 const OTA_BUNDLE_PATH = process.env.OFFIDIA_OTA_BUNDLE_PATH || new URL('../../www/mobile/ota.html', import.meta.url).pathname; // Mobile OTA shell bundle (auth-gated: built html may embed the built-in AI key)
 const PAGE_MAX_BYTES = 15 * 1024 * 1024;
 const ASSET_MAX_BYTES = 64 * 1024 * 1024;
+// Upload buffering holds a full body per request: cap concurrent stores so parallel 64 MB uploads cannot OOM a small instance. Excess waits briefly, then 429 (client save pacer retries).
+let assetActive = 0;
+const assetWaiters: Array<() => void> = [];
+async function acquireAssetSlot(): Promise<boolean> {
+  if (assetActive < 2) { assetActive++; return true; }
+  if (assetWaiters.length >= 4) return false;
+  await new Promise<void>((resolve) => assetWaiters.push(resolve));
+  return true; // slot handed over by releaseAssetSlot (count unchanged)
+}
+function releaseAssetSlot(): void { const next = assetWaiters.shift(); if (next) next(); else assetActive--; }
 const HASH_RE = /^[0-9a-f]{64}$/;
 const FCM_SA_PATH_RAW = process.env.FCM_SERVICE_ACCOUNT_PATH || '~/.config/offidia/firebase-service-account.json';
 const FCM_SERVICE_ACCOUNT_PATH = FCM_SA_PATH_RAW === '~' ? homedir() : FCM_SA_PATH_RAW.startsWith('~/') ? homedir() + FCM_SA_PATH_RAW.slice(1) : FCM_SA_PATH_RAW;
@@ -126,6 +136,7 @@ const pushSentSchema = new Schema({
   _id: { type: String, required: true },
   createdAt: { type: Date, default: Date.now },
 });
+pushSentSchema.index({ createdAt: 1 }, { expireAfterSeconds: 30 * 24 * 60 * 60 }); // Claims age out: recurring reminders must not grow this collection forever
 // Cached R2 bucket usage (one doc, _id 'r2'): incremented on every stored object, reconciled by a full list at most hourly.
 // Keeps /api/storage a pure Mongo read — repeated R2 ListObjects calls cost API operations for no reason.
 const storageUsageSchema = new Schema({
@@ -247,13 +258,40 @@ function parseRemindDate(date: unknown): { y: number; mo: number; d: number; h?:
   if (m[4] !== undefined && (Number(m[4]) > 23 || Number(m[5]) > 59)) return null;
   return { y, mo, d, ...(m[4] !== undefined ? { h: Number(m[4]), mi: Number(m[5]) } : {}) };
 }
-function cleanRemindServer(v: unknown): { date: string; rm: string; txt: string } | null {
+function cleanRemindServer(v: unknown): { date: string; rm: string; txt: string; repeat?: string; repeatUntil?: string } | null {
   if (!isObj(v)) return null;
   if ((v as any).trigger) return null; // app-open triggers fire natively on device, never as timed push
   const p = parseRemindDate(v.date);
   if (!p) return null;
   const rm = typeof v.rm === 'string' && v.rm in RM_MIN ? v.rm : '0';
-  return { date: v.date as string, rm, txt: typeof v.txt === 'string' ? v.txt.trim().slice(0, 200) : '' };
+  const out: { date: string; rm: string; txt: string; repeat?: string; repeatUntil?: string } = { date: v.date as string, rm, txt: typeof v.txt === 'string' ? v.txt.trim().slice(0, 200) : '' };
+  if (typeof (v as any).repeat === 'string' && ['daily', 'weekly', 'monthly'].includes((v as any).repeat)) { out.repeat = (v as any).repeat; if (parseRemindDate((v as any).repeatUntil)) out.repeatUntil = String((v as any).repeatUntil).slice(0, 10); }
+  return out;
+}
+// Latest occurrence at/before now plus the next one (mirrors client remindOccurrences; claim ids dedupe sends per occurrence)
+function serverOccurrences(rem: { date: string; rm: string; repeat?: string; repeatUntil?: string }, nowMs: number): Array<{ date: string }> {
+  const base = parseRemindDate(rem.date);
+  if (!base || !rem.repeat) return [{ date: rem.date }];
+  const suf = rem.date.slice(10), pad = (n: number) => String(n).padStart(2, '0');
+  const occIso = (k: number): string => {
+    let y = base.y, mo = base.mo, d = base.d;
+    if (rem.repeat === 'daily') { const t = new Date(Date.UTC(base.y, base.mo - 1, base.d + k)); y = t.getUTCFullYear(); mo = t.getUTCMonth() + 1; d = t.getUTCDate(); }
+    else if (rem.repeat === 'weekly') { const t = new Date(Date.UTC(base.y, base.mo - 1, base.d + 7 * k)); y = t.getUTCFullYear(); mo = t.getUTCMonth() + 1; d = t.getUTCDate(); }
+    else { const t = new Date(Date.UTC(base.y, base.mo - 1 + k, 1)); y = t.getUTCFullYear(); mo = t.getUTCMonth() + 1; d = Math.min(base.d, new Date(Date.UTC(y, mo, 0)).getUTCDate()); }
+    return `${y}-${pad(mo)}-${pad(d)}${suf}`;
+  };
+  const atOf = (iso: string): number => { const q = parseRemindDate(iso); return q ? Date.UTC(q.y, q.mo - 1, q.d, q.h ?? 9, q.mi ?? 0) - (RM_MIN[rem.rm] ?? 0) * 60000 : NaN; };
+  const diffD = Math.floor((nowMs - atOf(rem.date)) / 864e5);
+  let k = Math.max(0, (rem.repeat === 'daily' ? diffD : rem.repeat === 'weekly' ? Math.floor(diffD / 7) : Math.floor(diffD / 30)) - 2);
+  const out: Array<{ date: string }> = [];
+  for (let i = 0; i < 8; i++, k++) {
+    const iso = occIso(k);
+    if (rem.repeatUntil && iso.slice(0, 10) > rem.repeatUntil) break;
+    const at = atOf(iso);
+    if (at <= nowMs) { out.length = 0; if (nowMs - at < 30 * 864e5) out.push({ date: iso }); }
+    else { out.push({ date: iso }); break; }
+  }
+  return out.length ? out : [{ date: rem.date }];
 }
 function extractRemindersFromPageData(data: any, docId: string): PushRem[] {
   void docId;
@@ -266,7 +304,7 @@ function extractRemindersFromPageData(data: any, docId: string): PushRem[] {
   const seen = new Set<string>();
   const push = (r: PushRem) => { if (!seen.has(r.key)) { seen.add(r.key); out.push(r); } };
   const pr = cleanRemindServer(data.remind);
-  if (pr) push({ key: `page:${pageId}|${pr.date}|${pr.rm}`, date: pr.date, rm: pr.rm, txt: pr.txt || title, title, pageId, blockId: '' });
+  if (pr) for (const occ of serverOccurrences(pr, Date.now())) push({ key: `page:${pageId}|${occ.date}|${pr.rm}`, date: occ.date, rm: pr.rm, txt: pr.txt || title, title, pageId, blockId: '' });
   const walkStrings = (v: unknown, cb: (s: string) => void, seenObj: Set<unknown>) => {
     if (typeof v === 'string') { cb(v); return; }
     if (!v || typeof v !== 'object' || seenObj.has(v)) return;
@@ -278,7 +316,7 @@ function extractRemindersFromPageData(data: any, docId: string): PushRem[] {
     const blockId = typeof b.id === 'string' ? b.id : '';
     if (!(b.checked === true && b.type === 'todo')) {
       const br = cleanRemindServer(b.remind);
-      if (br) push({ key: `block:${blockId}|${br.date}|${br.rm}`, date: br.date, rm: br.rm, txt: br.txt || title, title, pageId, blockId });
+      if (br) for (const occ of serverOccurrences(br, Date.now())) push({ key: `block:${blockId}|${occ.date}|${br.rm}`, date: occ.date, rm: br.rm, txt: br.txt || title, title, pageId, blockId });
       walkStrings(b, (s) => {
         if (!s.includes('<time')) return;
         const re = /<time[^>]*data-date="([^"]+)"[^>]*>/g;
@@ -449,10 +487,10 @@ async function storageUsage(): Promise<{ bytes: number; objects: number }> {
   }
 }
 if (r2Enabled) StorageUsage.findById('r2').lean().then((d) => { if (!d) return storageUsage(); }).catch((e) => console.error('storage usage seed failed:', String(e).slice(0, 200)));
-async function assetPut(hash: string, buf: Buffer, mime: string): Promise<void> {
+async function assetPut(hash: string, buf: Buffer, mime: string, opts?: { skipHeadCheck?: boolean }): Promise<void> {
   if (r2Enabled) {
     try {
-      if (await r2Put(hash, buf, mime)) await StorageUsage.findByIdAndUpdate('r2', { $inc: { bytes: buf.length, objects: 1 }, $set: { updatedAt: new Date() } }, { upsert: true }).lean().catch(() => {});
+      if (await r2Put(hash, buf, mime, opts)) await StorageUsage.findByIdAndUpdate('r2', { $inc: { bytes: buf.length, objects: 1 }, $set: { updatedAt: new Date() } }, { upsert: true }).lean().catch(() => {});
       return;
     }
     catch (e) { console.error('r2 put failed, falling back to GridFS:', String(e).slice(0, 300)); }
@@ -809,10 +847,10 @@ const app = new Elysia()
   .get('/agent-native', () => Bun.file(WEB_HTML_PATH))
   .get('/agent-native/', () => Bun.file(WEB_HTML_PATH))
   .get('/manifest.webmanifest', () => new Response(Bun.file(new URL('../../pwa/manifest.webmanifest', import.meta.url)), { headers: { 'content-type': 'application/manifest+json', 'cache-control': 'public, max-age=3600' } }))
-  .get('/sw.js', async () => { const f = Bun.file(new URL('../../pwa/sw.js', import.meta.url)); const txt = (await f.text()).replace(/const VERSION = '[^']*'/, `const VERSION = 'offidia-pwa-${f.size}-${Math.floor(f.lastModified / 1000)}'`); return new Response(txt, { headers: { 'content-type': 'text/javascript', 'cache-control': 'no-cache' } }); })
-  .get('/icon-192.png', () => new Response(Bun.file(new URL('../../pwa/icon-192.png', import.meta.url)), { headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400, immutable' } }))
-  .get('/icon-512.png', () => new Response(Bun.file(new URL('../../pwa/icon-512.png', import.meta.url)), { headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400, immutable' } }))
-  .get('/icon-maskable-512.png', () => new Response(Bun.file(new URL('../../pwa/icon-maskable-512.png', import.meta.url)), { headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400, immutable' } }))
+  .get('/sw.js', async () => { const f = Bun.file(new URL('../../pwa/sw.js', import.meta.url)); const txt = await f.text(); const stamp = createHash('sha256').update(txt).digest('hex').slice(0, 12); return new Response(txt.replace(/const VERSION = '[^']*'/, `const VERSION = 'offidia-pwa-${stamp}'`), { headers: { 'content-type': 'text/javascript', 'cache-control': 'no-cache' } }); })
+  .get('/icon-192.png', () => new Response(Bun.file(new URL('../../pwa/icon-192.png', import.meta.url)), { headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400' } }))
+  .get('/icon-512.png', () => new Response(Bun.file(new URL('../../pwa/icon-512.png', import.meta.url)), { headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400' } }))
+  .get('/icon-maskable-512.png', () => new Response(Bun.file(new URL('../../pwa/icon-maskable-512.png', import.meta.url)), { headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400' } }))
   .get('/api/docs', async () => {
     const docs = await DocumentModel.find({}).select('title icon modified rev updatedAt').sort({ updatedAt: -1 }).limit(100).lean();
     const counts = await PageModel.aggregate([
@@ -1045,7 +1083,8 @@ const app = new Elysia()
     if (!HASH_RE.test(params.hash)) fail(400, 'VALIDATION_ERROR', 'hash must be sha256 hex');
     const mime = typeof query.mime === 'string' && query.mime.length <= 100 ? query.mime : 'application/octet-stream';
     if (Number(request.headers.get('content-length') || 0) > ASSET_MAX_BYTES) fail(413, 'TOO_LARGE', 'Asset too large'); // no doomed 64 MB buffering
-    if ((await assetHas(params.hash)) === true) { // only real presence short-circuits; an unreachable R2 must still store the bytes
+    const pres = await assetHas(params.hash);
+    if (pres === true) { // only real presence short-circuits; an unreachable R2 must still store the bytes
       let drained = 0;
       for await (const chunk of request.body) { // drain: bytes already stored; capped so a re-PUT cannot stream forever
         drained += (chunk as Uint8Array).length;
@@ -1054,20 +1093,23 @@ const app = new Elysia()
       await AssetMeta.findByIdAndUpdate(params.hash, { $set: { mime } }, { upsert: true }).lean();
       return { ok: true, hash: params.hash, exists: true };
     }
-    const hasher = createHash('sha256');
-    const chunks: Buffer[] = [];
-    let size = 0;
-    for await (const chunk of request.body) {
-      const buf = Buffer.from(chunk as Uint8Array);
-      size += buf.length;
-      if (size > ASSET_MAX_BYTES) fail(413, 'TOO_LARGE', 'Asset too large');
-      hasher.update(buf);
-      chunks.push(buf);
-    }
-    if (hasher.digest('hex') !== params.hash) fail(400, 'VALIDATION_ERROR', 'Asset bytes do not match hash');
-    await assetPut(params.hash, Buffer.concat(chunks, size), mime);
-    await AssetMeta.findByIdAndUpdate(params.hash, { $set: { mime, size } }, { upsert: true }).lean();
-    return { ok: true, hash: params.hash, size };
+    if (!(await acquireAssetSlot())) fail(429, 'RATE_LIMITED', 'Too many uploads in progress');
+    try {
+      const hasher = createHash('sha256');
+      const chunks: Buffer[] = [];
+      let size = 0;
+      for await (const chunk of request.body) {
+        const buf = Buffer.from(chunk as Uint8Array);
+        size += buf.length;
+        if (size > ASSET_MAX_BYTES) fail(413, 'TOO_LARGE', 'Asset too large');
+        hasher.update(buf);
+        chunks.push(buf);
+      }
+      if (hasher.digest('hex') !== params.hash) fail(400, 'VALIDATION_ERROR', 'Asset bytes do not match hash');
+      await assetPut(params.hash, Buffer.concat(chunks, size), mime, { skipHeadCheck: pres === null }); // pres null = route already HEADed R2 (inconclusive): no second HEAD, PUT is idempotent on content-addressed keys
+      await AssetMeta.findByIdAndUpdate(params.hash, { $set: { mime, size } }, { upsert: true }).lean();
+      return { ok: true, hash: params.hash, size };
+    } finally { releaseAssetSlot(); }
   })
   .get('/api/assets/:hash', async ({ params, set, request }: any) => {
     if (!HASH_RE.test(params.hash)) fail(400, 'VALIDATION_ERROR', 'hash must be sha256 hex');

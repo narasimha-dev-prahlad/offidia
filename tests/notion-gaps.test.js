@@ -101,6 +101,8 @@ const ENEX = `<?xml version="1.0" encoding="UTF-8"?>
   // View settings: hide body
   await page.click(`${dbRoot} .db-tab.on`)
   await page.waitForSelector('.dbpop .vpop')
+  await page.click('.dbpop [data-setting="layout"]')
+  await page.waitForSelector('.vsettings-back')
   await page.click('.dbpop label:has-text("Show note content") input')
   await page.waitForTimeout(60)
   eq('Feed: body hidden saved', (await pageOf('db1')).db.views.find((v) => v.id === 'v2').feed, { body: false })
@@ -108,7 +110,7 @@ const ENEX = `<?xml version="1.0" encoding="UTF-8"?>
   await page.keyboard.press('Escape')
   // Clicking a card opens the row
   await page.click(`${dbRoot} .db-fcard[data-row="r2"] .fd-head`)
-  await page.waitForFunction(() => [...document.querySelectorAll('.page-title')].some((t) => t.textContent === 'Second Day'))
+  await page.waitForFunction(() => [...document.querySelectorAll('.page-title')].some((t) => t.textContent === 'Second Task'))
   ok(true, 'Feed: clicking a card opens the row')
   await page.keyboard.press('Escape')
   await page.waitForTimeout(100)
@@ -120,6 +122,8 @@ const ENEX = `<?xml version="1.0" encoding="UTF-8"?>
   const w0 = await ev(() => document.querySelector('.db-gallery .db-gcard').getBoundingClientRect().width)
   await page.click(`${dbRoot} .db-tab.on`)
   await page.waitForSelector('.dbpop .vpop')
+  await page.click('.dbpop [data-setting="layout"]')
+  await page.waitForSelector('.vsettings-back')
   await page.selectOption('.dbpop label:has-text("Card size") select', 'small')
   await page.waitForTimeout(60)
   eq('Gallery: Card size save', (await pageOf('db1')).db.views.find((v) => v.id === 'v3').card, 'small')

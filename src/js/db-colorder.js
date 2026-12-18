@@ -71,13 +71,11 @@ function propOrderRow(label, dbId, viewId, propId) {
       ref.classList.add(after ? 'drop-after' : 'drop-before')
       target = { ref: ref.dataset.prop, after }
     }
-    const up = () => {
-      window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up)
-      label.classList.remove('dragging'); clear()
-      if (target) popCommit(() => moveCol(dbId, viewId, propId, target.ref, target.after))
-    }
+    const cleanup = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', cancel); label.classList.remove('dragging'); clear() }
+    const up = () => { cleanup(); if (target) popCommit(() => moveCol(dbId, viewId, propId, target.ref, target.after)) }
+    const cancel = () => { target = null; cleanup() } // Touch cancel never commits a stale drop target
     label.classList.add('dragging')
-    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up)
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', cancel)
   })
   label.prepend(grip)
   return label

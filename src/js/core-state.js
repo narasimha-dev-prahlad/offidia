@@ -46,15 +46,25 @@ function touched() {
   if (p && !pageLocked(p)) p.updated = t // Locked pages never change contents (so other-place changes like import · adding sub-pages do not move modified time)
   for (const fn of changeHooks) fn()
 }
-function snapshot() {
-  return { pages: JSON.stringify(S.doc.pages), title: S.doc.title, icon: S.doc.icon, home: S.doc.home, pageId: S.pageId, caret: captureCaret(), sel: BS.ids.slice(), x: extraSnap() }
+const UNDO_MAX_BYTES = 16 * 1024 * 1024 // Whole-doc snapshots: cap total bytes, not only entries (a 1 MB doc x 200 snapshots ate ~200 MB RAM)
+function snapshot(label) {
+  const pages = JSON.stringify(S.doc.pages)
+  return { pages, bytes: pages.length, label: str(label) || null, title: S.doc.title, icon: S.doc.icon, home: S.doc.home, pageId: S.pageId, caret: captureCaret(), sel: BS.ids.slice(), x: extraSnap() }
 }
-function checkpoint() {
-  S.undo.push(snapshot())
+function trimUndo() { // Evict oldest first; always keep at least the newest 8 steps whatever their size
+  const total = (arr) => arr.reduce((a, s) => a + (s.bytes || s.pages.length || 0), 0)
+  while (S.undo.length > 8 && total(S.undo) + total(S.redo) > UNDO_MAX_BYTES) S.undo.shift()
+  while (S.redo.length > 8 && total(S.undo) + total(S.redo) > UNDO_MAX_BYTES) S.redo.shift()
+}
+function checkpoint(label) {
+  const top = S.undo[S.undo.length - 1]
+  if (top && !S.run && JSON.stringify(S.doc.pages) === top.pages && S.doc.title === top.title && S.doc.icon === top.icon) return // Identical leading state: a second undo step would be a no-op
+  S.undo.push(snapshot(label))
   if (S.undo.length > 200) S.undo.shift()
+  trimUndo()
   S.redo.length = 0
 }
-function endRun() { S.run = null; clearTimeout(S.runTimer) }
+function endRun() { S.run = null; clearTimeout(S.runTimer); if (typeof queueUndoUi === 'function') queueUndoUi() } // Typing pause ends the run: floating undo bar may appear again
 /**
  * Typing run: continuous input in one edit area without structural change. Checkpoints once at the first input,
  * then edits in place. Closes on a pause (1s), moving elsewhere, or a structural change.
@@ -67,7 +77,7 @@ function beginRun(key) {
   preInput = null
   if (S.run === key) return
   endRun()
-  checkpoint()
+  checkpoint(tt('Typing'))
   if (pre && pre.key === key) S.undo[S.undo.length - 1].caret = pre
   S.run = key
 }
@@ -78,9 +88,9 @@ function noteInput(key) {
   touched()
 }
 /** One structural change = one undo. focus: [edit key, offset|'end'] */
-function commit(fn, { render = true, focus = null } = {}) {
+function commit(fn, { render = true, focus = null, label = null } = {}) {
   endRun()
-  checkpoint()
+  checkpoint(label)
   const depW = depWatch() // Dependencies: move successors of rows whose date changed in same undo step
   fn()
   depSettle(depW)
@@ -92,6 +102,7 @@ function commit(fn, { render = true, focus = null } = {}) {
 function restore(snap) {
   peekBeforeRestore(snap)
   BS.ids = []
+  if (typeof syncReset === 'function') syncReset(S.doc) // Restored pages differ from the pre-undo future SYNC_STATE remembers; re-derive canon on next enforce
   S.doc.pages = JSON.parse(snap.pages)
   extraRestore(snap.x)
   S.doc.title = snap.title
@@ -104,6 +115,6 @@ function restore(snap) {
   if (snap.caret) focusEditable(snap.caret.key, snap.caret.offset)
   else if (snap.sel && snap.sel.length && S.mode === 'edit') selectBlocks(snap.sel) // One op on selected blocks: restore selected ones
 }
-function undo() { endRun(); const s = S.undo.pop(); if (!s) return; S.redo.push(snapshot()); restore(s) }
-function redo() { endRun(); const s = S.redo.pop(); if (!s) return; S.undo.push(snapshot()); restore(s) }
+function undo() { endRun(); const s = S.undo.pop(); if (!s) return; S.redo.push(snapshot()); trimUndo(); restore(s) }
+function redo() { endRun(); const s = S.redo.pop(); if (!s) return; S.undo.push(snapshot()); trimUndo(); restore(s) }
 

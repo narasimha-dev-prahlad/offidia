@@ -1,4 +1,12 @@
 /* ---- popups ---- */
+/* Undo/redo floating bar (undo-ui.js): bottom-left, opposite the AI button; mirrors topbar state */
+.undo-bar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + var(--sab));z-index:44;display:flex;align-items:center;gap:4px;max-width:min(340px,calc(100vw - 28px - var(--sal) - var(--sar)));background:var(--glass-solid,var(--bg));border:1px solid var(--line);border-radius:999px;box-shadow:var(--glass-shadow-lg,var(--shadow));padding:4px 8px;pointer-events:none} /* Label never blocks the editor underneath; only the buttons take clicks */
+.undo-bar[hidden]{display:none}
+.undo-bar-btn{flex:none;width:40px;height:40px;display:grid;place-items:center;border-radius:50%;border:0;background:none;color:var(--fg);cursor:pointer;padding:0;pointer-events:auto}
+.undo-bar-btn:disabled{opacity:.35;cursor:default}
+.undo-bar-btn:not(:disabled):hover{background:var(--hover)}
+.undo-bar-label{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:170px;color:var(--muted)}
+@media print{.undo-bar{display:none!important}}
 .menu{--menu-row-size:2.75rem;position:fixed;z-index:50;background:var(--bg);box-shadow:var(--shadow);border-radius:8px;min-width:240px;max-width:320px;max-height:340px;overflow:auto;padding:6px 0;font-size:14px}
 .menu .sec{display:flex;align-items:center;padding:8px 14px 4px;font-size:12px;color:var(--faint);font-weight:600}
 .menu .sec-btn{margin-left:auto;border:0;background:none;width:24px;height:24px;border-radius:5px;cursor:pointer;color:var(--faint);padding:0;display:grid;place-items:center}

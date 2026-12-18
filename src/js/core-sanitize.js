@@ -10,19 +10,30 @@ const INLINE_OK = new Set(['B', 'I', 'U', 'S', 'CODE', 'A', 'MARK', 'BR', 'SPAN'
 const RENAME = { STRONG: 'B', EM: 'I', STRIKE: 'S', DEL: 'S', INS: 'U' }
 const DROP = new Set(['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'TEMPLATE', 'NOSCRIPT', 'META', 'LINK', 'TITLE', 'HEAD',
   'SVG', 'MATH', 'CANVAS', 'VIDEO', 'AUDIO', 'IMG', 'PICTURE', 'INPUT', 'TEXTAREA', 'SELECT', 'BUTTON', 'FORM'])
+const URL_CTL = /[\u0000-\u0020\u007f]+/g // Hidden chars browsers strip while parsing a URL (tab inside a scheme, leading C0 controls)
+function schemeOf(v) { // Scheme of the cleaned probe; callers return the ORIGINAL v, never this probe (except bare domains)
+  const m = /^([a-z][a-z0-9+.-]*):/i.exec(str(v).replace(URL_CTL, ''))
+  return m ? m[1].toLowerCase() : ''
+}
 function safeHref(v) {
   v = str(v).trim()
   if (!v) return null
-  if (/^(https?:|mailto:|tel:|#)/i.test(v)) return v
-  if (/^[a-z][\w+.-]*:/i.test(v)) return null // Block javascript:, data:, vbscript: …
-  if (/^[\w-]+(\.[\w-]+)+(\/|$)/i.test(v)) return 'https://' + v // example.com/…
+  const s = schemeOf(v)
+  if (s) return ['http', 'https', 'mailto', 'tel'].includes(s) ? v : null // Block javascript:, data:, vbscript: …
+  const probe = v.replace(URL_CTL, '')
+  if (probe.startsWith('#')) return v
+  const domSrc = v.includes(' ') ? v : probe // A space means a file name with a space (relative path stays relative); only control-char-obfuscated bare domains use the probe
+  if (/^[\w-]+(\.[\w-]+)+(\/|$)/i.test(domSrc)) return 'https://' + domSrc // example.com/…
   return v // Relative path
 }
 function safeSrc(v) {
   v = str(v).trim()
-  if (/^(asset:|data:image\/|https?:)/i.test(v)) return v
-  if (/^[a-z][\w+.-]*:/i.test(v)) return ''
-  return v // Relative path (image beside HTML file)
+  if (!v) return ''
+  const s = schemeOf(v)
+  if (!s) return v // Relative path (image beside HTML file)
+  if (s === 'asset' || s === 'http' || s === 'https') return v
+  if (s === 'data') return /^data:image\//i.test(v.replace(URL_CTL, '')) ? v : ''
+  return ''
 }
 function cleanTree(node) {
   for (const child of Array.from(node.childNodes)) {

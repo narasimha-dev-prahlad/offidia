@@ -119,6 +119,7 @@ function updateSelBar() {
   if (selBarSlot.hidden || selBar.inert) moDbChips(selBarSlot, selBar, true)
 }
 function deleteSelRows() {
+  if (dbLockGuard(DBSEL.db)) return // Bulk actions obey the lock like single-row ones
   const doomed = new Set()
   let n = 0
   for (const id of DBSEL.ids) { if (id === S.doc.home) continue; n++; doomed.add(id); for (const p of pageDescendants(id)) doomed.add(p.id) }
@@ -129,6 +130,7 @@ function deleteSelRows() {
   trashRows(picked.reverse()) // To the trash (restored all at once by the notification's "Undo"). Insert from the last row so restore order matches.
 }
 function duplicateSelRows() {
+  if (dbLockGuard(DBSEL.db)) return
   const srcs = selRows(), copies = []
   if (!srcs.length) return
   closePop()
@@ -146,6 +148,7 @@ function duplicateSelRows() {
 }
 /** Bulk property edit: pick a property, set a value, apply to every chosen row (one undo) */
 function openBulkEdit(anchor) {
+  if (dbLockGuard(DBSEL.db)) return
   const dbp = dbPageOf(DBSEL.db)
   if (!dbp) return
   const rect = anchor.getBoundingClientRect()
@@ -161,6 +164,7 @@ function openBulkValue(propId, rect) {
     return openRelationPicker(dbId, ids, propId, { getBoundingClientRect: () => rect }, true)
   }
   const apply = (fn, keep = false) => {
+    if (dbLockGuard(dbId)) { closePop(); return } // Re-check at apply time: the database may have been locked while picking
     commit(() => { const p = P(); if (p) for (const row of selRows()) fn(row, p) })
     if (keep) rebuildPop(); else closePop()
   }
@@ -196,8 +200,10 @@ function openBulkValue(propId, rect) {
     } else if (p.type === 'date') {
       // Start only = one day, start and end = a period ('start/end'). To write the end, enter the end first, then pick the start (applied the moment the start is picked)
       const inp = h('input', { type: 'date', class: 'dq', 'aria-label': tt('Date (start)') }), end = h('input', { type: 'date', class: 'dq dq-end', 'aria-label': tt('End date (optional)'), title: tt('End date (optional) — pick it first to set a date range') })
-      const put = () => { if (inp.value) apply((row, q) => setPropVal(row, q, inp.value + (end.value && end.value > inp.value ? '/' + end.value : ''))) }
-      inp.addEventListener('change', put)
+      const put = () => { if (DATE_RE.test(inp.value)) apply((row, q) => setPropVal(row, q, inp.value + (end.value && end.value > inp.value ? '/' + end.value : ''))) }
+      // Calendar pick applies at once; typed values apply on Enter (typing fires change per segment: year "0002" must not hit every row)
+      inp.addEventListener('change', (e) => { if (!dtTyped(e)) put() })
+      for (const x of [inp, end]) x.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); put() } })
       box.append(inp, h('label', { class: 'row to' }, h('span', { class: 'lb' }, tt('End (optional)')), end, popBtn(tt('Apply range'), put)), popBtn(tt('Today'), () => apply((row, q) => setPropVal(row, q, ymd(new Date())))))
     } else {
       box.append(textInput(tt('Type a value and press Enter'), (val) => apply((row, q) => setPropVal(row, q, q.type === 'title' ? val : fromText(q, val)))))

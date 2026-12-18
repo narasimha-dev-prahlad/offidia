@@ -112,7 +112,7 @@ function autoSummary(dbp, a) {
     const p = propById(dbp, t.prop), prop = autoPropName(dbp, t.prop)
     if (t.to === undefined) when = tt('When “{prop}” changes', { prop })
     else {
-      const value = p && p.type === 'checkbox' ? (t.to ? tt('Check', null, 'state') : tt('Uncheck', null, 'state')) : String((((p && p.options) || []).find((o) => o.id === t.to) || {}).name)
+      const value = p && p.type === 'checkbox' ? (t.to ? tt('Check', null, 'state') : tt('Uncheck', null, 'state')) : ((((p && p.options) || []).find((o) => o.id === t.to) || {}).name || tt('Deleted option'))
       when = tt('When “{prop}” changes to {value}', { prop, value })
     }
   }
@@ -156,7 +156,7 @@ function autoDefaultAction(p) {
 }
 /** Edit one automation: name, when (add . property change [+value]), then (property = value ...) */
 function openAutoEdit(dbId, autoId, anchor) {
-  const up = (fn) => popCommit(() => { const a = autoById(dbId, autoId); if (a) fn(a, dbPageOf(dbId)) })
+  const up = (fn, e) => popCommitDt(e, () => { const a = autoById(dbId, autoId); if (a) fn(a, dbPageOf(dbId)) }) // e: typed date-field change (ui-datetime.js)
   openPop(anchor, () => {
     const dbp = dbPageOf(dbId), a = autoById(dbId, autoId)
     if (!dbp || !a) return null
@@ -186,7 +186,7 @@ function openAutoEdit(dbId, autoId, anchor) {
     const actProps = dbp.db.props.filter((p) => autoTypeOk(p.type))
     a.actions.forEach((x, i) => {
       const p = propById(dbp, x.prop)
-      const setAct = (fn) => up((y) => { const act = y.actions[i]; if (act) fn(act, y) })
+      const setAct = (fn, e) => up((y) => { const act = y.actions[i]; if (act) fn(act, y) }, e)
       box.append(h('div', { class: 'row auto-act' },
         popSel(actProps.map((q) => [q.id, q.name, DB_TYPES[q.type].icon]), x.prop, (v) => up((y) => { y.actions[i] = autoDefaultAction(propById(dbPageOf(dbId), v)) })),
         h('span', { class: 'auto-eq' }, '='),
@@ -202,11 +202,21 @@ function openAutoEdit(dbId, autoId, anchor) {
 const a0Name = (dbId, autoId) => ((autoById(dbId, autoId) || {}).name ? null : '.auto-name')
 /** Pick an action value: a different input per type */
 function autoValueInput(p, x, setAct) {
-  if (p.type === 'select' || p.type === 'status' || p.type === 'multi_select') {
-    const cur = x.clear ? '' : p.type === 'multi_select' ? (x.value || [])[0] || '' : x.value || ''
+  if (p.type === 'multi_select') { // Multi-select actions set several tags at once: toggle chips, empty set clears
+    const picked = new Set(x.clear ? [] : (Array.isArray(x.value) ? x.value : []))
+    const box = h('span', { class: 'auto-multi' })
+    for (const o of p.options || []) {
+      const on = picked.has(o.id)
+      box.append(h('button', { type: 'button', class: 'pill' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: (e) => { e.preventDefault(); setAct((act) => { delete act.now; const s = new Set(Array.isArray(act.value) ? act.value : picked); if (s.has(o.id)) s.delete(o.id); else s.add(o.id); if (s.size) { act.value = [...s]; delete act.clear } else { delete act.value; act.clear = true } }) } }, o.name || tt('(Untitled)')))
+    }
+    if (!(p.options || []).length) box.append(tt('(Empty)'))
+    return box
+  }
+  if (p.type === 'select' || p.type === 'status') {
+    const cur = x.clear ? '' : x.value || ''
     return popSel([['', tt('(Empty)')], ...(p.options || []).map((o) => [o.id, o.name || tt('(Untitled)')])], cur, (v) => setAct((act) => {
       delete act.value; delete act.clear; delete act.now
-      if (!v) act.clear = true; else act.value = p.type === 'multi_select' ? [v] : v
+      if (!v) act.clear = true; else act.value = v
     }))
   }
   if (p.type === 'checkbox') return popSel([['1', tt('Check', null, 'state')], ['0', tt('Uncheck', null, 'state')]], x.value ? '1' : '0', (v) => setAct((act) => { delete act.clear; act.value = v === '1' }))
@@ -218,7 +228,7 @@ function autoValueInput(p, x, setAct) {
     }))
     if (mode !== 'fixed') return sel
     const di = h('input', { type: 'date', value: str(x.value).slice(0, 10) })
-    di.addEventListener('change', () => { if (di.value) setAct((act) => { act.value = di.value }) })
+    di.addEventListener('change', (e) => { if (DATE_RE.test(di.value)) setAct((act) => { act.value = di.value }, e) }) // Year segment accepts up to six digits while typing
     return h('span', { class: 'auto-date' }, sel, di)
   }
   const input = h('input', { type: 'text', value: x.clear ? '' : String(x.value ?? ''), placeholder: tt('(Empty)'), inputmode: p.type === 'number' ? 'decimal' : null })

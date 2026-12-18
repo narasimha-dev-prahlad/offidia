@@ -12,6 +12,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
+import android.net.Uri;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -67,9 +68,7 @@ public class UsagePollService extends Service {
     private volatile long lastFetchAt = 0;
 
     private int smallIcon() {
-        int icon = 0;
-        try { icon = getApplicationInfo().icon; } catch (Exception ignored) { }
-        return icon != 0 ? icon : android.R.drawable.ic_dialog_info;
+        return R.drawable.ic_launcher_notification; // Monochrome notification drawable; the adaptive launcher icon renders as a blank square on some OEMs
     }
 
     private boolean usageGranted() {
@@ -101,7 +100,7 @@ public class UsagePollService extends Service {
             .setContentTitle("Offidia")
             .setOngoing(true)
             .build();
-        if (Build.VERSION.SDK_INT >= 29) {
+        if (Build.VERSION.SDK_INT >= 34) { // FOREGROUND_SERVICE_TYPE_SPECIAL_USE exists only from API 34; passing it on 29-33 throws
             startForeground(FGS_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         } else {
             startForeground(FGS_ID, notif);
@@ -135,6 +134,7 @@ public class UsagePollService extends Service {
         try {
             SharedPreferences prefs = getSharedPreferences(OffidiaNative.PREFS, Context.MODE_PRIVATE);
             maybeFetch(prefs);
+            evaluateTimed(prefs); // Timed reminders fire from the locally stored list between fetches, even with app-open triggers disabled
             if (!prefs.getBoolean("enabled", false)) return;
             if (!usageGranted()) return;
             JSONArray rules = new JSONArray(prefs.getString("rules_json", "[]"));
@@ -171,33 +171,73 @@ public class UsagePollService extends Service {
         }
     }
 
-    /** Background rules refresh without opening Offidia: fetch the doc (Bearer token set by JS via setSyncInfo), re-derive app-open rules, replace stored rules only when the fingerprint set changes. Any failure keeps the previous rules. Runs on the poller thread, throttled to 60s. */
+    private volatile long fetchIntervalMs = 60000;
+
+    /** Fresh ID token from the signed-in Firebase session in this APK (the stored Bearer pass expires in ~1h, the session does not). Poller thread only: blocking await. */
+    private String freshToken(SharedPreferences prefs) {
+        try {
+            com.google.firebase.auth.FirebaseUser user = com.google.firebase.auth.FirebaseAuth.getInstance().getCurrentUser();
+            if (user == null) return null;
+            String t = com.google.android.gms.tasks.Tasks.await(user.getIdToken(false), 10, java.util.concurrent.TimeUnit.SECONDS).getToken();
+            if (t != null && !t.isEmpty()) { prefs.edit().putString("sync_token", t).commit(); return t; }
+        } catch (Exception ignored) { }
+        return null;
+    }
+
+    private static String readBody(HttpURLConnection con) throws Exception {
+        InputStream in = con.getInputStream();
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n, total = 0;
+        while ((n = in.read(buf)) > 0) { total += n; if (total > 20 * 1024 * 1024) throw new Exception("too large"); bos.write(buf, 0, n); }
+        return bos.toString("UTF-8");
+    }
+
+    /** Background refresh without opening Offidia. Cheap meta-rev probe first (304 = headers only, backs off 60s->15m); full doc fetch only when the revision changed, with native token refresh on 401. Any failure keeps previous rules/timed list. */
     private void maybeFetch(SharedPreferences prefs) {
         long now = System.currentTimeMillis();
-        if (now - lastFetchAt < 60000) return;
+        if (now - lastFetchAt < fetchIntervalMs) return;
         lastFetchAt = now;
         String base = prefs.getString("sync_base", "");
         String docId = prefs.getString("sync_doc", "");
         String token = prefs.getString("sync_token", "");
-        if (base.isEmpty() || docId.isEmpty() || token.isEmpty()) return;
+        if (base.isEmpty() || docId.isEmpty()) return;
+        if (token.isEmpty()) { token = freshToken(prefs); if (token == null || token.isEmpty()) return; }
+        String knownRev = prefs.getString("sync_rev", "");
+        HttpURLConnection pc = null;
+        try {
+            pc = (HttpURLConnection) new URL(base + "/api/docs/" + docId + "/meta-rev").openConnection();
+            pc.setConnectTimeout(8000); pc.setReadTimeout(8000); pc.setRequestMethod("GET");
+            pc.setRequestProperty("Authorization", "Bearer " + token);
+            if (!knownRev.isEmpty()) pc.setRequestProperty("If-None-Match", "\"" + knownRev + "\"");
+            int code = pc.getResponseCode();
+            if (code == 304) { fetchIntervalMs = Math.min(900000L, fetchIntervalMs * 2); return; }
+            if (code == 401 || code == 403) { String nt = freshToken(prefs); if (nt == null || nt.isEmpty()) { prefs.edit().remove("sync_token").apply(); return; } token = nt; }
+            else if (code != 200) return;
+            else { JSONObject meta = new JSONObject(readBody(pc)); String nr = meta.optString("rev", ""); if (!nr.isEmpty() && !nr.equals(knownRev)) prefs.edit().putString("sync_rev", nr).commit(); }
+        } catch (Exception ignored) { return; } finally { if (pc != null) pc.disconnect(); }
         HttpURLConnection con = null;
         try {
             con = (HttpURLConnection) new URL(base + "/api/docs/" + docId).openConnection();
-            con.setConnectTimeout(8000);
-            con.setReadTimeout(8000);
-            con.setRequestMethod("GET");
+            con.setConnectTimeout(8000); con.setReadTimeout(8000); con.setRequestMethod("GET");
             con.setRequestProperty("Authorization", "Bearer " + token);
             int code = con.getResponseCode();
-            if (code == 401 || code == 403) { prefs.edit().remove("sync_token").apply(); return; } // Expired token: stop retrying until the app re-sends one
+            if (code == 401 || code == 403) {
+                String nt = freshToken(prefs);
+                if (nt == null || nt.isEmpty() || nt.equals(token)) { prefs.edit().remove("sync_token").apply(); return; }
+                token = nt;
+                con.disconnect();
+                con = (HttpURLConnection) new URL(base + "/api/docs/" + docId).openConnection();
+                con.setConnectTimeout(8000); con.setReadTimeout(8000); con.setRequestMethod("GET");
+                con.setRequestProperty("Authorization", "Bearer " + token);
+                code = con.getResponseCode();
+                if (code == 401 || code == 403) { prefs.edit().remove("sync_token").apply(); return; }
+            }
             if (code != 200) return;
-            InputStream in = con.getInputStream();
-            ByteArrayOutputStream bos = new ByteArrayOutputStream();
-            byte[] buf = new byte[8192];
-            int n, total = 0;
-            while ((n = in.read(buf)) > 0) { total += n; if (total > 20 * 1024 * 1024) return; bos.write(buf, 0, n); }
-            JSONObject doc = new JSONObject(bos.toString("UTF-8")).optJSONObject("doc");
+            JSONObject doc = new JSONObject(readBody(con)).optJSONObject("doc");
             if (doc == null) return;
-            notifyDueTimed(prefs, doc);
+            fetchIntervalMs = 60000;
+            prefs.edit().putString("timed_json", extractTimed(doc, now).toString()).commit();
             JSONArray fresh = extractRules(doc);
             Set<String> oldFps = new HashSet<>();
             JSONArray old = new JSONArray(prefs.getString("rules_json", "[]"));
@@ -205,7 +245,9 @@ public class UsagePollService extends Service {
             Set<String> newFps = new HashSet<>();
             for (int i = 0; i < fresh.length(); i++) newFps.add(fpOf(fresh.optJSONObject(i)));
             if (oldFps.equals(newFps)) return;
-            prefs.edit().putString("rules_json", fresh.toString()).putBoolean("enabled", fresh.length() > 0).apply();
+            synchronized (RemindActionReceiver.class) { // Single writer with OffidiaNative.setRules: the poller must never clobber a fresher JS write
+                prefs.edit().putString("rules_json", fresh.toString()).putBoolean("enabled", fresh.length() > 0).commit();
+            }
         } catch (Exception ignored) {
             // Offline, expired token, or parse failure: keep previous rules.
         } finally {
@@ -213,63 +255,79 @@ public class UsagePollService extends Service {
         }
     }
 
-    /** Timed reminders that came due while offline: the background fetch is the only channel when the app was never opened, so announce any due in the last 40 minutes (once per key+time, prefs-remembered). */
-    private void notifyDueTimed(SharedPreferences prefs, JSONObject doc) {
-        try {
-            long now = System.currentTimeMillis();
-            Set<String> announced = new HashSet<>();
-            JSONArray prev = new JSONArray(prefs.getString("announced", "[]"));
-            for (int i = 0; i < prev.length(); i++) announced.add(prev.optString(i));
-            Set<String> keep = new HashSet<>(announced);
-            List<JSONObject> due = new ArrayList<>();
-            JSONArray pages = doc.optJSONArray("pages");
-            if (pages != null) for (int i = 0; i < pages.length(); i++) {
-                JSONObject p = pages.optJSONObject(i);
-                if (p == null || p.optBoolean("tpl", false) || p.optBoolean("archived", false)) continue;
-                String pid = p.optString("id", ""), title = p.optString("title", "");
-                addDue(due, keep, announced, p.optJSONObject("remind"), pid, "", title, "", now);
-                JSONArray blocks = p.optJSONArray("blocks");
-                if (blocks == null) continue;
-                for (int j = 0; j < blocks.length(); j++) {
-                    JSONObject b = blocks.optJSONObject(j);
-                    if (b == null) continue;
-                    if ("todo".equals(b.optString("type", "")) && b.optBoolean("checked", false)) continue;
-                    String bid = b.optString("id", "");
-                    addDue(due, keep, announced, b.optJSONObject("remind"), pid, bid, title, stripHtml(b.optString("html", "")), now);
-                }
+    /** All timed reminders (structured page/block, not triggers) with times still relevant: stored locally so due checks run between fetches without network. */
+    private static JSONArray extractTimed(JSONObject doc, long now) throws Exception {
+        JSONArray out = new JSONArray();
+        JSONArray pages = doc.optJSONArray("pages");
+        if (pages == null) return out;
+        Set<String> arch = new HashSet<>();
+        for (int i = 0; i < pages.length(); i++) { JSONObject p = pages.optJSONObject(i); if (p != null && p.optBoolean("archived", false)) arch.add(p.optString("id", "")); }
+        boolean changed = true;
+        while (changed) { changed = false; for (int i = 0; i < pages.length(); i++) { JSONObject p = pages.optJSONObject(i); if (p == null) continue; String id = p.optString("id", ""); if (!arch.contains(id) && arch.contains(p.optString("parent", ""))) { arch.add(id); changed = true; } } }
+        for (int i = 0; i < pages.length(); i++) {
+            JSONObject p = pages.optJSONObject(i);
+            if (p == null || p.optBoolean("tpl", false) || p.optBoolean("tplEdit", false)) continue;
+            String pid = p.optString("id", "");
+            if (arch.contains(pid)) continue;
+            String title = p.optString("title", "");
+            addTimed(out, p.optJSONObject("remind"), pid, "", title, "", now);
+            JSONArray blocks = p.optJSONArray("blocks");
+            if (blocks == null) continue;
+            for (int j = 0; j < blocks.length(); j++) {
+                JSONObject b = blocks.optJSONObject(j);
+                if (b == null) continue;
+                if ("todo".equals(b.optString("type", "")) && b.optBoolean("checked", false)) continue;
+                addTimed(out, b.optJSONObject("remind"), pid, b.optString("id", ""), title, stripHtml(b.optString("html", "")), now);
             }
-            List<String> sent = new ArrayList<>();
-            for (JSONObject r : due) if (fireTimed(r)) sent.add(r.optString("fp", ""));
-            Set<String> bounded = new HashSet<>();
-            for (String k : keep) if (bounded.size() < 300) bounded.add(k);
-            for (JSONObject r : due) if (!sent.contains(r.optString("fp", ""))) bounded.remove(r.optString("fp", ""));
-            prefs.edit().putString("announced", new JSONArray(bounded).toString()).apply();
-        } catch (Exception ignored) {
-            // Never break the poll loop over a notification.
         }
+        return out;
     }
 
-    private void addDue(List<JSONObject> due, Set<String> keep, Set<String> announced, JSONObject rm, String pid, String bid, String title, String html, long now) throws Exception {
+    private static void addTimed(JSONArray out, JSONObject rm, String pid, String bid, String title, String html, long now) throws Exception {
         if (rm == null || rm.optJSONObject("trigger") != null) return;
         String iso = rm.optString("date", "");
         if (iso.isEmpty()) return;
         long at = remindAtMs(iso, rm.optString("rm", "0"));
-        if (at <= 0 || at > now || now - at > 40 * 60000L) return;
+        if (at <= 0 || now - at > 40 * 60000L) return; // Entries older than the announce window can never fire
         String key = (bid.isEmpty() ? "page:" + pid : bid) + "|" + iso + "|" + rm.optString("rm", "0") + "|due";
-        keep.add(key);
-        if (announced.contains(key)) return;
-        // Respect Done/Snooze pressed on an earlier notification for this reminder
-        String base = key.substring(0, key.length() - 4);
-        SharedPreferences p = getSharedPreferences(OffidiaNative.PREFS, Context.MODE_PRIVATE);
-        if (p.getBoolean("done_" + base, false) || p.getLong("snooze_" + base, 0) > now) return;
         JSONObject r = new JSONObject();
         String txt = rm.optString("txt", "");
-        r.put("key", key);
+        r.put("key", key); r.put("fp", key); r.put("at", at);
         r.put("title", title.isEmpty() ? "Offidia" : title);
         r.put("txt", clip60(!txt.isEmpty() ? txt : html));
-        r.put("pageId", pid);
-        r.put("fp", key);
-        due.add(r);
+        r.put("pageId", pid); r.put("blockId", bid);
+        out.put(r);
+    }
+
+    /** Fire timed reminders that came due since the last fetch, from the locally stored list (no network). Once per key (announced), Done/Snooze respected in both key forms. */
+    private void evaluateTimed(SharedPreferences prefs) {
+        try {
+            String raw = prefs.getString("timed_json", "");
+            if (raw.isEmpty()) return;
+            long now = System.currentTimeMillis();
+            Set<String> announced = new HashSet<>();
+            JSONArray prev = new JSONArray(prefs.getString("announced", "[]"));
+            for (int i = 0; i < prev.length(); i++) announced.add(prev.optString(i));
+            JSONArray list = new JSONArray(raw);
+            boolean dirtyAnn = false;
+            for (int i = 0; i < list.length(); i++) {
+                JSONObject r = list.optJSONObject(i);
+                if (r == null) continue;
+                long at = r.optLong("at", 0);
+                if (at <= 0 || at > now || now - at > 40 * 60000L) continue;
+                String key = r.optString("key", "");
+                if (key.isEmpty() || announced.contains(key)) continue;
+                String base = key.endsWith("|due") ? key.substring(0, key.length() - 4) : key;
+                if (prefs.getBoolean("done_" + key, false) || prefs.getBoolean("done_" + base, false)) continue;
+                if (prefs.getLong("snooze_" + key, 0) > now || prefs.getLong("snooze_" + base, 0) > now) continue;
+                if (fireTimed(r)) { announced.add(key); dirtyAnn = true; }
+            }
+            if (dirtyAnn) {
+                Set<String> bounded = new HashSet<>();
+                for (String k : announced) { if (bounded.size() >= 300) break; bounded.add(k); }
+                prefs.edit().putString("announced", new JSONArray(bounded).toString()).commit();
+            }
+        } catch (Exception ignored) { }
     }
 
     private boolean fireTimed(JSONObject r) {
@@ -278,6 +336,7 @@ public class UsagePollService extends Service {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
             intent.putExtra("pageId", r.optString("pageId", ""));
             int piFlags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_IMMUTABLE : 0);
+            intent.setData(Uri.parse("offidia://note/" + r.optString("pageId", "") + "/" + r.optString("blockId", "")));
             PendingIntent pi = PendingIntent.getActivity(this, r.optString("fp", "").hashCode(), intent, piFlags);
             Notification n = new NotificationCompat.Builder(this, CHANNEL_HIGH)
                 .setSmallIcon(smallIcon())
@@ -331,12 +390,16 @@ public class UsagePollService extends Service {
         } catch (Exception e) { return 0; }
     }
 
+    private static boolean validPkg(String s) { // Mirror of JS validPkg (todo-remind.js)
+        return s != null && s.length() >= 3 && s.length() <= 128 && s.matches("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+");
+    }
+
     private static void addRule(JSONArray out, JSONObject rm, String pageId, String blockId, String title, String htmlText) throws Exception {
         if (rm == null) return;
         JSONObject trig = rm.optJSONObject("trigger");
         if (trig == null || !"open".equals(trig.optString("when", ""))) return;
         String pkg = trig.optString("pkg", "");
-        if (pkg.isEmpty()) return;
+        if (!validPkg(pkg)) return;
         String txt = rm.optString("txt", "");
         String text = clip60(!txt.isEmpty() ? txt : htmlText);
         String date = rm.optString("date", "");
@@ -355,7 +418,7 @@ public class UsagePollService extends Service {
         out.put(r);
     }
 
-    private static void addChipRules(JSONArray out, String pageId, String blockId, String title, String html) throws Exception {
+    private static void addChipRules(JSONArray out, String pageId, String blockId, String title, String html, Set<String> seenSigs) throws Exception {
         if (html == null || !html.contains("data-trigger")) return;
         Matcher m = Pattern.compile("<time[^>]*data-trigger=\"([^\"]+)\"[^>]*>").matcher(html);
         Pattern pDate = Pattern.compile("data-date=\"([^\"]+)\"");
@@ -371,9 +434,12 @@ public class UsagePollService extends Service {
             Matcher mr = pRm.matcher(tag);
             String rm = mr.find() ? mr.group(1) : "0";
             long notBefore = remindAtMs(iso, rm);
+            if (!validPkg(pkg)) continue;
             String text = clip60(!txt.isEmpty() ? stripHtml(txt) : stripHtml(html));
             String strippedTxt = stripHtml(txt);
-            String key = "chip:" + pageId + "|" + iso + "|trig:" + pkg;
+            String sig = iso + "|" + pkg + "|" + (!strippedTxt.isEmpty() ? strippedTxt : text); // Synced copies repeat the same chip: first copy wins (JS collectAppTriggers mirrors this)
+            if (seenSigs != null && !seenSigs.add(sig)) continue;
+            String key = "chip:" + blockId + "|" + iso + "|trig:" + pkg;
             JSONObject r = new JSONObject();
             r.put("pkg", pkg);
             r.put("txt", strippedTxt);
@@ -404,9 +470,10 @@ public class UsagePollService extends Service {
                 if (!arch.contains(id) && arch.contains(p.optString("parent", ""))) { arch.add(id); changed = true; }
             }
         }
+        Set<String> chipSigs = new HashSet<>();
         for (int i = 0; i < pages.length(); i++) {
             JSONObject p = pages.optJSONObject(i);
-            if (p == null || p.optBoolean("tpl", false)) continue;
+            if (p == null || p.optBoolean("tpl", false) || p.optBoolean("tplEdit", false)) continue; // Template-edit working copies never fire (JS tplEditIds)
             String pid = p.optString("id", "");
             if (arch.contains(pid)) continue;
             String title = p.optString("title", "");
@@ -420,8 +487,10 @@ public class UsagePollService extends Service {
                 String bid = b.optString("id", "");
                 String html = b.optString("html", "");
                 addRule(out, b.optJSONObject("remind"), pid, bid, title, stripHtml(html));
-                addChipRules(out, pid, bid, title, html);
-                addChipRules(out, pid, bid, title, b.optString("caption", ""));
+                addChipRules(out, pid, bid, title, html, chipSigs);
+                addChipRules(out, pid, bid, title, b.optString("caption", ""), chipSigs);
+                JSONArray rows = b.optJSONArray("rows"); // Table-cell chips (JS blockHtmls includes rows)
+                if (rows != null) for (int ri = 0; ri < rows.length(); ri++) { JSONArray row = rows.optJSONArray(ri); if (row == null) continue; for (int ci = 0; ci < row.length(); ci++) { Object cell = row.opt(ci); if (cell instanceof String) addChipRules(out, pid, bid, title, (String) cell, chipSigs); } }
             }
         }
         return out;
@@ -436,8 +505,9 @@ public class UsagePollService extends Service {
             Intent intent = new Intent(this, MainActivity.class);
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
             intent.putExtra("pageId", rule.optString("pageId", ""));
+            intent.setData(Uri.parse("offidia://note/" + rule.optString("pageId", "") + "/" + rule.optString("blockId", ""))); // Unique data per block: tap intents for two reminders on one page must not collide
             int piFlags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_IMMUTABLE : 0);
-            PendingIntent pi = PendingIntent.getActivity(this, (pkg + "|" + rule.optString("pageId", "")).hashCode(), intent, piFlags);
+            PendingIntent pi = PendingIntent.getActivity(this, fp.hashCode(), intent, piFlags);
             PendingIntent donePi = actionPi(fp, "done", rule);
             PendingIntent snoozePi = actionPi(fp, "snooze", rule);
             Notification n = new NotificationCompat.Builder(this, CHANNEL_HIGH)
@@ -475,11 +545,7 @@ public class UsagePollService extends Service {
     private static List<String> wrapChars(String text, int maxChars) {
         List<String> lines = new ArrayList<>();
         String t = text == null ? "" : text;
-        for (int i = 0; i < t.length() && lines.size() < 4; i += maxChars) {
-            int end = Math.min(t.length(), i + maxChars);
-            if (end == t.length() || lines.size() == 3) lines.add(t.substring(i, end));
-            else lines.add(t.substring(i, end));
-        }
+        for (int i = 0; i < t.length() && lines.size() < 4; i += maxChars) lines.add(t.substring(i, Math.min(t.length(), i + maxChars)));
         return lines;
     }
 
