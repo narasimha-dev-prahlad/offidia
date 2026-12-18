@@ -47,6 +47,13 @@ Render live (2026-12-17): `https://offidia.onrender.com` — Docker Web Service 
 
 Order inside `src/js/order.txt` is execution order — when in doubt, grep the symbol and open the listed file.
 
+## Single-text mode
+
+- Global pref `offidia:single-text` (Settings → Features, synced), everywhere lock `offidia:single-text-lock` (Settings → Features: "Disable single text everywhere": disables the global toggle, keeps its stored value, forces OFF on every note).
+- Per-note tri-state `page.singleText`: `true` / `false` (overrides the global pref) / absent (follows Settings). Stored only as a real boolean (`normalizePageLook`, `view-page-look.js`); one toggle in the topbar ⋯ menu (`pageLookItems`, hidden on databases, folders, locked notes and DB rows; shows "Off in Settings" and toasts when the lock is on).
+- Effective state: `singleTextOn(p)` (`view-page-look.js`) = lock off, not a DB/folder, then note flag else global pref. Adds `.single-text` on `.page` in `applyPageLook`.
+- ON hides the gutter (`ui-gutter.js` `showGutter`/`onScrollerMove` gate) and every block-selection path: mouse in `select-blocks.js` (`onScrollerMouseDown` gate) plus a guard in `selectBlocks` itself, and the block-selection keys (`edit-keys.js`: Shift+Arrow, Escape in both editable and caption paths). Ctrl+A, Enter and Tab stay native (block text and block indent); the block model and lists are unchanged — blocks are data, not the view. `.single-text` on `.page` is a styling hook; behavior is JS.
+
 ## Reminders & to-dos (Task 2)
 
 - Inline date chip in any block: `<time data-date="YYYY-MM-DD[THH:MM]" data-remind="1d">` (`mention-date.js`).

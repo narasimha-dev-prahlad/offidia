@@ -13,7 +13,7 @@ function otaPlugin() { try { return window.Capacitor?.Plugins?.OffidiaOta || nul
 /** Native shell host: mobile APK first (preserves its behavior if both somehow present), desktop Tauri second. null on plain web/file. */
 function otaHost() {
   const p = otaPlugin()
-  if (p || window.offidiaMobile) return { kind: 'mobile', plugin: p, apply: (m) => window.offidiaMobile.applyUpdate(m), onUpdate: (cb) => window.offidiaMobile?.onUpdate?.(cb), gate: 'minNative', ver: (i) => i?.nativeVersion, manifest: '/api/app/manifest', bundle: '/api/app/bundle', events: '/api/app/events' }
+  if (p || window.offidiaMobile) return { kind: 'mobile', plugin: p, apply: (m) => (window.offidiaMobile?.applyUpdate ? window.offidiaMobile.applyUpdate(m) : Promise.resolve(false)), onUpdate: (cb) => window.offidiaMobile?.onUpdate?.(cb), gate: 'minNative', ver: (i) => i?.nativeVersion, manifest: '/api/app/manifest', bundle: '/api/app/bundle', events: '/api/app/events' }
   const d = window.offidiaDesktop && window.offidiaDesktop.ota
   if (d) return { kind: 'desktop', plugin: d, apply: (m) => window.offidiaDesktop.applyUpdate(m), onUpdate: (cb) => window.offidiaDesktop.onUpdate?.(cb), gate: 'minDesktopShell', ver: (i) => i?.shellVersion, manifest: '/api/desktop/manifest', bundle: '/api/desktop/bundle', events: '/api/desktop/events' }
   return null
@@ -61,8 +61,8 @@ function otaCheck({ manual = false } = {}) {
       if (UPD.ota && m.build && UPD.ota.build === m.build) { await applyMobileOta(); return UPD.ota } // Already staged: retry the apply (a previous draft abort may have cleared)
       const plugin = host.plugin
       const mGate = m[host.gate]
-      if (plugin?.init && mGate) {
-        const info = await plugin.init().catch(() => null)
+      if (plugin && mGate) {
+        const info = await plugin.init?.().catch(() => null)
         if (!host.ver(info) || verCmp(mGate, host.ver(info)) > 0) { if (manual) toast(tt('This update needs a newer app version'), 4000); return null } // Fail closed when the manifest gates on native version
       }
       const text = await otaFetchText((typeof m.url === 'string' && m.url.startsWith('/')) ? m.url : host.bundle)

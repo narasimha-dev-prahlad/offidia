@@ -165,7 +165,7 @@ function openDocumentMenu(anchor) {
     ((!F.handle && cloudLink()) || (S.mode === 'view' && F.handle?.cloud)) && { label: cloudLocalEditLabel(), icon: 'cloud-off', action: cloudEditLocally },
     // Connect only here. A page from a file-writable browser or a WebDAV server shows the connection guide (file select · server · cloud…); otherwise go straight to cloud.
     // The menu after connecting (disconnect · connect on open) opens from the top-right status indicator (sync-file.js openConnMenu).
-    !F.handle && !MONGO.on && !window.offidiaMobile && { label: tt('Connect to server'), icon: 'cloud', hint: tt('Saves in real time'), action: () => {
+    !F.handle && !MONGO.on && !window.offidiaMobile && !window.offidiaDesktop && { label: tt('Connect to server'), icon: 'cloud', hint: tt('Saves in real time'), action: () => {
       const connections = [
         { label: tt('Connect to server'), icon: 'cloud', action: async () => {
           if (await connectFlow()) setMode('edit')

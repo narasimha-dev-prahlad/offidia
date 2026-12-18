@@ -3,6 +3,7 @@
 //  - cover: 'preset:name' (built-in) | 'asset:key' (image in file) | 'https://…' (link) · coverPos: vertical position 0~100 (default 50)
 //  - font: 'serif' | 'mono' · smallText · fullWidth · locked: true
 //  - Per-page customization: backlinks: 'open' (expanded) | 'off' (hidden) — absent means a collapsed button; discussion: 'off' — hide the comments area at the top of the page
+//  - singleText: true (single-text typing) | false (block mode; overrides the global pref) — absent follows Settings
 //  - icon: emoji or image ('asset:key' | 'https://…'). iconNode() draws image icons as <img>.
 const PAGE_FONTS = [['', tt('Default'), ''], ['serif', tt('Serif'), 'Georgia,"Noto Serif KR","Nanum Myeongjo",Batang,serif'], ['mono', tt('Mono'), 'var(--mono)']]
 const COVER_PRESETS = {
@@ -23,9 +24,12 @@ function normalizePageLook(page) {
   if (page.font !== 'serif' && page.font !== 'mono') delete page.font
   for (const k of ['smallText', 'fullWidth', 'locked', 'archived']) { if (page[k]) page[k] = true; else delete page[k] }
   if (page.folder && !page.db) page.folder = true; else delete page.folder // Pure container page (opens as child list, no blocks)
+  if (page.singleText !== true && page.singleText !== false) delete page.singleText
   if (page.backlinks !== 'open' && page.backlinks !== 'off') delete page.backlinks
   if (page.discussion !== 'off') delete page.discussion
 }
+/** Single-text typing for a page: the Settings lock forces it off, then the per-note flag, then the global pref. */
+const singleTextOn = (p = curPage()) => !!p && !p.db && !p.folder && !isRowPage(p) && lsGet('offidia:single-text-lock', false) !== true && (p.singleText !== undefined ? p.singleText : lsGet('offidia:single-text', false) === true)
 const pageLocked = (p = curPage()) => !!(p && (p.locked || trashedPage(p.id) === p))
 /** Ids of archived pages plus everything under them: hidden from tree·search·favorites·recent·reminders, listed in the Archived section instead. The flag itself sits only on the archived root. */
 function archivedIds() {
@@ -57,8 +61,8 @@ function dbLockGuard(dbId) {
   return true
 }
 function setPageLook(id, key, val) {
-  if (key === 'locked') { clearBlockSel(); hideFmt() }
-  commit(() => { const q = pageById(id); if (!q) return; if (val) q[key] = val; else delete q[key] })
+  if (key === 'locked' || key === 'singleText') { clearBlockSel(); hideFmt() }
+  commit(() => { const q = pageById(id); if (!q) return; if (key === 'singleText') { if (val === true || val === false) q.singleText = val; else delete q.singleText } else if (val) q[key] = val; else delete q[key] })
 }
 
 // Icons: emoji use Twemoji images (emojiNode — literal text if not in the pack), images use <img>, 'icon:name:color' is a Lucide line icon (page-icons.js)
@@ -142,6 +146,7 @@ function applyPageLook(p, edit) {
   cl.toggle('f-mono', p.font === 'mono' && !p.db)
   cl.toggle('small-text', !!p.smallText && !p.db)
   cl.toggle('full-width', !!p.fullWidth && !p.db)
+  cl.toggle('single-text', singleTextOn(p))
   cl.toggle('has-cover', !!p.cover)
   cl.toggle('has-icon', !!p.icon)
   cl.toggle('locked', !!p.locked)
@@ -400,6 +405,7 @@ function pageLookItems(anchor) {
     zoom,
     !p.db && !p.locked && tog(tt('Small text'), 'ᴀ', 'smallText'),
     !p.db && !p.locked && tog(tt('Full width'), '↔', 'fullWidth'),
+    !p.db && !p.folder && !p.locked && { label: tt('Single text'), icon: '¶', toggle: singleTextOn(p), hint: lsGet('offidia:single-text-lock', false) === true ? tt('Off in Settings') : undefined, action: () => { if (lsGet('offidia:single-text-lock', false) === true) { toast(tt('Single text is disabled in Settings')); openMoreMenu(anchor); return } setPageLook(p.id, 'singleText', !singleTextOn(p)); openMoreMenu(anchor) } },
     tog(p.db ? tt('Lock database') : tt('Lock note'), p.locked ? '🔒' : '🔓', 'locked', p.db ? tt('Prevent changes to views and properties') : tt('Prevent accidental edits')),
     !p.db && !p.locked && { label: tt('Customize note'), icon: '⚙', hint: tt('Backlinks · Note comments'), action: () => openPageCustomize(anchor) },
   ].filter(Boolean)

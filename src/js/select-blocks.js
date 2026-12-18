@@ -67,6 +67,7 @@ function bindSink(s) {
   }, 0))
 }
 function selectBlocks(ids, { anchor, focus, keepFocus = false, scroll = true } = {}) {
+  if (singleTextOn()) return clearBlockSel() // Single-text mode: no block selection (mouse paths are gated upstream; this covers table/image/undo callers)
   ids = ids.filter((id) => blockById(id))
   if (!ids.length) return clearBlockSel()
   endRun(); closeSlash(); hideFmt()
@@ -213,6 +214,7 @@ function pasteIntoSelection(dt) {
 function onScrollerMouseDown(e) {
   if (S.mode !== 'edit' || e.button !== 0 || BD) return
   if (pageLocked()) return
+  if (singleTextOn()) { clearBlockSel(); return }
   const t = e.target, sc = ui.scroller
   if (ui.gutter.contains(t)) {
     // So that starting a drag just left of a line still makes a rectangle selection, like Notion: dragging from ＋ makes a rectangle, releasing plainly is a ＋ click.

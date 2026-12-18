@@ -37,6 +37,7 @@ jobs:
           node tools/build.mjs --reset-doc --out www/index.html
           mkdir -p src-tauri/webroot
           cp www/desktop/ota.html src-tauri/webroot/index.html
+          if grep -Eq "AI_BUILTIN_CC_KEY[[:space:]]*=[[:space:]]*'[^']{8,}'" src-tauri/webroot/index.html; then echo 'Refusing keyed bundle in desktop webroot'; exit 1; fi
       - name: Install Tauri CLI
         run: cargo install tauri-cli --version "^2" --locked
       - name: Build installers

@@ -443,6 +443,7 @@ public class OffidiaNative extends Plugin {
         try {
             String alias = call.getString("alias", "");
             if (alias == null || alias.isEmpty()) { call.reject("alias required"); return; }
+            if (!alias.equals("notifications") && !alias.equals("microphone") && !alias.equals("camera") && !alias.equals("location") && !alias.equals("contacts") && !alias.equals("calendar")) { call.reject("unknown alias"); return; }
             if ("notifications".equals(alias) && Build.VERSION.SDK_INT < 33) { JSObject r = new JSObject(); r.put("notifications", "granted"); call.resolve(r); return; }
             requestPermissionForAlias(alias, call, "permsCallback");
         } catch (Exception e) {

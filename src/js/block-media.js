@@ -65,6 +65,8 @@ function normalizeMedia(out, b) {
     out.name = str(b.name)
     const size = Number(b.size)
     if (size > 0) out.size = Math.round(size); else delete out.size
+    const tr = str(b.transcript).trim()
+    if (tr) out.transcript = tr.slice(0, 200000); else delete out.transcript
   }
   if (t === 'embed' || t === 'pdf') {
     const hh = Number(b.height)
@@ -438,6 +440,170 @@ function mediaFileCard(b, name) {
   }
   return a
 }
+// ---- Gemini transcription for audio blocks ---------------------------------------
+// Key lives in browser localStorage only (same trust level as AI provider keys), never in the document.
+const GEMINI_KEY_LS = 'offidia:gemini-key'
+const GEMINI_TRANSCRIBE_MODEL = 'gemini-2.5-flash'
+const GEMINI_MAX_BYTES = 12 * 1024 * 1024 // inline base64 budget; larger files: download + transcribe elsewhere
+function geminiKey() { try { return str(lsGet(GEMINI_KEY_LS, '')).trim() } catch { return '' } }
+async function geminiTranscribe(blob) {
+  const key = geminiKey()
+  if (!key) throw new Error('no-key')
+  const b64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(r.error); r.readAsDataURL(blob) })
+  const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_TRANSCRIBE_MODEL}:generateContent`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+    body: JSON.stringify({
+      contents: [{ parts: [
+        { inlineData: { mimeType: blob.type || 'audio/webm', data: b64 } },
+        { text: 'Transcribe this audio verbatim in the language spoken. Output only the transcript text: no timestamps, no commentary, no translation. Preserve paragraphs.' },
+      ] }],
+      generationConfig: { temperature: 0 },
+    }),
+  })
+  if (!resp.ok) throw new Error('http-' + resp.status)
+  const j = await resp.json().catch(() => null)
+  const text = (((j && j.candidates && j.candidates[0] && j.candidates[0].content) || {}).parts || []).map((p) => p.text || '').join('').trim()
+  if (!text) throw new Error('empty')
+  return text
+}
+async function geminiKeyPrompt() {
+  const inp = h('input', { class: 'md-gemini-key', type: 'password', placeholder: tt('Gemini API key'), autocomplete: 'off' })
+  const v = await modal({ title: tt('Gemini API key'), body: h('div', { class: 'md-gemini-box' }, h('p', null, tt('Paste a Gemini API key. It stays in this browser only, never in the note.')), inp), actions: [{ label: tt('Cancel'), value: null }, { label: tt('Save'), value: 'save', primary: true }] })
+  const key = inp.value.trim()
+  if (v === 'save' && key) { try { lsSet(GEMINI_KEY_LS, key) } catch { /* storage unavailable */ } }
+}
+let mdAudioCtx = null
+function mdFmtClock(s) {
+  if (!isFinite(s) || s < 0) s = 0
+  const sec = Math.floor(s), hh = Math.floor(sec / 3600), mm = Math.floor(sec % 3600 / 60), ss = sec % 60
+  return hh ? `${hh}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}` : `${mm}:${String(ss).padStart(2, '0')}`
+}
+/** Custom audio player: play/pause, seekable waveform, ±10s, speed, download. The native <audio> stays the hidden source. */
+function audioPlayerNode(b, asset, key, name) {
+  const meta = MEDIA_META.audio, N = 56
+  return keepNode(`${b.id}|audio|${b.src}|${cyrb53(b.transcript || '').toString(36)}`, () => {
+    const audio = h('audio', { preload: 'metadata' })
+    const playBtn = h('button', { class: 'md-audio-play', 'aria-label': tt('Play') }, '▶')
+    const wave = h('div', { class: 'md-wave', tabindex: '0', role: 'slider', 'aria-label': tt('Seek'), 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '0', 'aria-valuetext': '0:00' })
+    const bars = []
+    for (let i = 0; i < N; i++) { const bar = h('i', { style: 'height:30%' }); bars.push(bar); wave.append(bar) }
+    const curEl = h('span', { class: 'md-audio-cur' }, '0:00')
+    const durEl = h('span', null, '0:00')
+    const nameEl = h('span', { class: 'md-audio-name' }, `${meta.icon} ${name}`)
+    const skipBack = h('button', { class: 'md-audio-btn', 'aria-label': tt('Back 10 seconds') }, '−10s')
+    const skipFwd = h('button', { class: 'md-audio-btn', 'aria-label': tt('Forward 10 seconds') }, '+10s')
+    const speedBtn = h('button', { class: 'md-audio-btn md-audio-speed', 'aria-label': tt('Playback speed') }, '1×')
+    const dl = h('a', { class: 'md-audio-dl' }, '⬇ ' + tt('Download'))
+    const tsText = h('div', { class: 'md-audio-ts-text' })
+    const transcribeBtn = h('button', { class: 'md-audio-btn md-audio-transcribe' }, tt('Transcribe with Gemini'))
+    const editTsBtn = h('button', { class: 'md-audio-btn' }, tt('Edit'))
+    const tsBox = h('div', { class: 'md-audio-ts' },
+      h('div', { class: 'md-audio-ts-head' }, h('span', { class: 'md-audio-ts-title' }, tt('Transcript')), transcribeBtn, editTsBtn),
+      tsText)
+    const card = h('div', { class: 'md-audio' },
+      h('div', { class: 'md-audio-main' }, playBtn, wave, h('div', { class: 'md-audio-time' }, curEl, ' / ', durEl)),
+      h('div', { class: 'md-audio-row' }, nameEl, h('span', { class: 'md-audio-spacer' }), skipBack, speedBtn, skipFwd, dl),
+      tsBox,
+      audio)
+    const paintHeights = (heights) => bars.forEach((el, i) => { el.style.height = (heights ? heights[i] : 30) + '%' })
+    const paintProgress = () => {
+      const d = audio.duration, r = isFinite(d) && d > 0 ? audio.currentTime / d : 0
+      const done = Math.round(r * N)
+      bars.forEach((el, i) => el.classList.toggle('done', i < done))
+      curEl.textContent = mdFmtClock(audio.currentTime)
+      wave.setAttribute('aria-valuenow', String(Math.round(r * 100)))
+      wave.setAttribute('aria-valuetext', `${mdFmtClock(audio.currentTime)} / ${mdFmtClock(d)}`)
+    }
+    const decodeWave = () => {
+      const url = audio.src
+      if (!url) return
+      try {
+        if (!mdAudioCtx) mdAudioCtx = new (window.AudioContext || window.webkitAudioContext)()
+        fetch(url).then((r) => r.arrayBuffer()).then((buf) => mdAudioCtx.decodeAudioData(buf)).then((ch) => {
+          const data = ch.getChannelData(0), step = Math.max(1, Math.floor(data.length / N)), stride = Math.max(1, Math.floor(step / 64)), peaks = []
+          for (let i = 0; i < N; i++) {
+            let m = 0
+            for (let j = i * step; j < (i + 1) * step && j < data.length; j += stride) { const v = Math.abs(data[j] || 0); if (v > m) m = v }
+            peaks.push(m)
+          }
+          const max = Math.max(...peaks, 0.01)
+          paintHeights(peaks.map((p) => Math.max(8, Math.round(p / max * 100))))
+          paintProgress()
+        }).catch(() => { /* CORS/undecodable: uniform bars still seek */ })
+      } catch { /* No AudioContext: uniform bars still seek */ }
+    }
+    playBtn.addEventListener('click', () => { if (audio.paused) { const p = audio.play(); if (p && p.catch) p.catch(() => {}) } else audio.pause() })
+    audio.addEventListener('play', () => { playBtn.textContent = '❚❚'; playBtn.setAttribute('aria-label', tt('Pause')) })
+    audio.addEventListener('pause', () => { playBtn.textContent = '▶'; playBtn.setAttribute('aria-label', tt('Play')) })
+    audio.addEventListener('timeupdate', paintProgress)
+    audio.addEventListener('loadedmetadata', () => { durEl.textContent = mdFmtClock(audio.duration); paintProgress() })
+    audio.addEventListener('ended', paintProgress)
+    audio.addEventListener('error', () => { nameEl.textContent = `${meta.icon} ${tt("Couldn't load {type}", { type: meta.label })}`; playBtn.disabled = true }) // Card stays: download still works
+    const seekRatio = (ratio) => { if (isFinite(audio.duration) && audio.duration > 0) { audio.currentTime = Math.min(1, Math.max(0, ratio)) * audio.duration; paintProgress() } }
+    wave.addEventListener('click', (e) => { const rect = wave.getBoundingClientRect(); if (rect.width) seekRatio((e.clientX - rect.left) / rect.width) })
+    wave.addEventListener('keydown', (e) => {
+      if (!isFinite(audio.duration)) return
+      if (e.key === 'ArrowRight') { audio.currentTime = Math.min(audio.duration, audio.currentTime + 5); e.preventDefault() }
+      else if (e.key === 'ArrowLeft') { audio.currentTime = Math.max(0, audio.currentTime - 5); e.preventDefault() }
+      else if (e.key === 'Home') { audio.currentTime = 0; e.preventDefault() }
+      else if (e.key === 'End') { audio.currentTime = audio.duration; e.preventDefault() }
+      else return
+      paintProgress()
+    })
+    skipBack.addEventListener('click', () => { if (isFinite(audio.duration)) { audio.currentTime = Math.max(0, audio.currentTime - 10); paintProgress() } })
+    skipFwd.addEventListener('click', () => { if (isFinite(audio.duration)) { audio.currentTime = Math.min(audio.duration, audio.currentTime + 10); paintProgress() } })
+    const rates = [1, 1.25, 1.5, 2, 0.75]
+    let rateIdx = 0
+    speedBtn.addEventListener('click', () => { rateIdx = (rateIdx + 1) % rates.length; audio.playbackRate = rates[rateIdx]; speedBtn.textContent = rates[rateIdx] + '×' })
+    let tsBusy = false
+    const refreshTs = () => {
+      const has = !!b.transcript
+      tsText.textContent = b.transcript || ''
+      tsBox.hidden = !has && !tsBusy
+      transcribeBtn.textContent = has ? tt('Retranscribe') : tt('Transcribe with Gemini')
+      editTsBtn.hidden = !has
+    }
+    const runTranscribe = async () => {
+      if (tsBusy) return
+      tsBusy = true
+      transcribeBtn.disabled = true
+      tsBox.hidden = false
+      tsText.textContent = tt('Transcribing…')
+      try {
+        if (S.mode !== 'edit') await enterEdit()
+        if (!geminiKey()) await geminiKeyPrompt()
+        if (!geminiKey()) { tsText.textContent = b.transcript || ''; return }
+        const url = asset ? await assetBlobUrl(key, '') : b.src
+        const blob = url ? await (await fetch(url)).blob() : null
+        if (!blob) throw new Error('fetch')
+        if (blob.size > GEMINI_MAX_BYTES) { toast(tt('Audio too large to transcribe here. Download it and transcribe elsewhere.')); tsText.textContent = b.transcript || ''; return }
+        const text = await geminiTranscribe(blob)
+        commit(() => { b.transcript = text })
+        toast(tt('Transcript added'))
+      } catch { toast(tt('Transcription failed')); tsText.textContent = b.transcript || '' }
+      finally { tsBusy = false; transcribeBtn.disabled = false; refreshTs() }
+    }
+    transcribeBtn.addEventListener('click', () => void runTranscribe())
+    editTsBtn.addEventListener('click', async () => {
+      if (S.mode !== 'edit') await enterEdit()
+      const ta = h('textarea', { class: 'md-gemini-textarea' })
+      ta.value = b.transcript || ''
+      const v = await modal({ title: tt('Edit transcript'), body: h('div', { class: 'md-gemini-box' }, ta), actions: [{ label: tt('Cancel'), value: null }, { label: tt('Save'), value: 'save', primary: true }] })
+      if (v === 'save') { const t = ta.value.trim(); commit(() => { if (t) b.transcript = t; else delete b.transcript }); refreshTs() }
+    })
+    refreshTs()
+    if (asset) {
+      dl.setAttribute('download', name)
+      assetBlobUrl(key, '').then((u) => { if (u) { dl.setAttribute('href', u); audio.src = u; decodeWave() } })
+    } else {
+      dl.setAttribute('href', b.src); dl.setAttribute('download', name); dl.setAttribute('target', '_blank'); dl.setAttribute('rel', 'noopener noreferrer')
+      audio.src = b.src
+      audio.addEventListener('loadedmetadata', decodeWave, { once: true })
+    }
+    return card
+  })
+}
 function renderMediaFile(fig, b, edit) {
   const t = b.type, meta = MEDIA_META[t], asset = b.src.startsWith('asset:'), key = asset ? b.src.slice(6) : '', remote = isRemote(b.src)
   const name = b.name || nameOfUrl(b.src) || meta.label
@@ -448,9 +614,11 @@ function renderMediaFile(fig, b, edit) {
     else node.src = b.src
   }
   const keepKey = `${b.id}|${t}|${b.src}`
-  if (t === 'video' || t === 'audio') {
+  if (t === 'audio') {
+    fig.append(audioPlayerNode(b, asset, key, name))
+  } else if (t === 'video') {
     fig.append(keepNode(keepKey, () => {
-      const v = h(t, { controls: true, preload: 'metadata', playsinline: t === 'video' })
+      const v = h(t, { controls: true, preload: 'metadata', playsinline: true })
       v.addEventListener('error', () => v.replaceWith(missing(tt("Couldn't load {type}", { type: meta.label }))))
       setSrc(v, '')
       return v

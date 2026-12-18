@@ -7,14 +7,14 @@ function setMode(m) {
   endRun(); closeMenu(); closePop(); hideFmt(); clearBlockSel(); hideGutter()
   S.mode = m
   // Remember edits connected to file only: if permission still alive next open, continue straight in edit mode
-  lsSet(modeKey(), m === 'edit' && (F.handle || window.offidiaMobile) ? 'edit' : null)
+  lsSet(modeKey(), m === 'edit' && (F.handle || window.offidiaMobile || window.offidiaDesktop) ? 'edit' : null)
   renderAll()
 }
 async function enterEdit() {
   if (S.mode === 'edit') return
   if (F.handle) { setMode('edit'); return }
   if (MONGO.on) { setMode('edit'); return }
-  if (window.offidiaMobile) { if (await mongoRetryBoot()) setMode('edit'); else { setMode('edit'); toast(mongoFailText(), 5000) } return } // App is Mongo-only: never fall through to file/WebDAV connect
+  if (window.offidiaMobile || window.offidiaDesktop) { if (await mongoRetryBoot()) setMode('edit'); else { setMode('edit'); toast(mongoFailText(), 5000) } return } // App is Mongo-only: never fall through to file/WebDAV connect
   if (MONGO.auth && /^https?:$/.test(location.protocol)) { const ok = await Promise.race([mongoRetryBoot(), new Promise((r) => setTimeout(() => r(false), 2500))]); if (ok) setMode('edit'); else { setMode('edit'); toast(mongoFailText(), 5000) } return } // Agent build: signed-out editing stays local in this browser (server sync resumes after sign-in) instead of refusing to edit — and never waits out the probe retries to do it
   if (cloudLink()) { // File connected to cloud
     if (cloudDraftPending()) { toast(tt('Restore or discard the draft above to reconnect to the cloud'), 5000); setMode('edit'); return }
@@ -133,7 +133,7 @@ async function startNewDocument() {
 async function saveNow() {
   endRun()
   if (F.handle) { await flush(); if (!dirty() && !F.conflict) toast(tt('Saved')); return }
-  if (window.offidiaMobile) { if (await mongoRetryBoot()) { if (S.mode !== 'edit') setMode('edit'); await flush() } else if (!dirty()) toast(mongoFailText(), 5000); return } // App is Mongo-only
+  if (window.offidiaMobile || window.offidiaDesktop) { if (await mongoRetryBoot()) { if (S.mode !== 'edit') setMode('edit'); await flush() } else if (!dirty()) toast(mongoFailText(), 5000); return } // App is Mongo-only
   if (MONGO.auth && /^https?:$/.test(location.protocol)) { if (await mongoRetryBoot()) { if (S.mode !== 'edit') setMode('edit'); await flush() } else if (!dirty()) toast(mongoFailText(), 5000); return }
   if (hasFsa || davMaybe()) {
     // Pick in connect guide: connect to file (live save) · download copy · cancel (does nothing)
@@ -159,7 +159,7 @@ function downloadHtml(data) {
   const a = h('a', { href: URL.createObjectURL(new Blob([data], { type: 'text/html' })), download: (!S.detached && FILE_NAME) || fileSafe(S.doc.title) + '.html' })
   document.body.append(a); a.click(); a.remove()
   setTimeout(() => URL.revokeObjectURL(a.href), 5000)
-  if (!F.handle && !window.offidiaMobile) { S.savedRev = S.rev; clearDraft(); renderStatus() }
+  if (!F.handle && !window.offidiaMobile && !window.offidiaDesktop) { S.savedRev = S.rev; clearDraft(); renderStatus() }
 }
 
 // ---- Autosave copies: safety net while file cannot be written ------------------------------------------

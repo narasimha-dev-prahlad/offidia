@@ -6,7 +6,6 @@
 // boot guard (unconfirmed trial boots > 2 revert to last-good).
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
 use std::path::{Component, Path, PathBuf};
@@ -187,9 +186,7 @@ fn ota_rollback(shared: tauri::State<Arc<Shared>>, app: tauri::AppHandle) -> ser
 #[tauri::command]
 fn remind_notify(app: tauri::AppHandle, title: String, body: String, key: String) -> Result<serde_json::Value, String> {
     use tauri_plugin_notification::NotificationExt;
-    let mut extra = HashMap::new();
-    extra.insert("key".to_string(), serde_json::Value::String(key));
-    app.notification().builder().title(title).body(body).extra("key", serde_json::Value::String(extra["key"].as_str().unwrap_or("").to_string())).show().map_err(|e| e.to_string())?;
+    app.notification().builder().title(title).body(body).extra("key", key).show().map_err(|e| e.to_string())?;
     Ok(serde_json::json!({ "ok": true }))
 }
 
@@ -223,20 +220,18 @@ fn mime_for(path: &Path) -> &'static str {
     }
 }
 
-fn serve(shared: Arc<Shared>) {
-    let listener = match TcpListener::bind(("127.0.0.1", PORT)) {
-        Ok(l) => l,
-        Err(e) => { eprintln!("offidia-desktop: cannot bind 127.0.0.1:{PORT}: {e}"); return; }
-    };
+fn serve(shared: Arc<Shared>, listener: TcpListener) {
     for stream in listener.incoming() {
         let Ok(mut stream) = stream else { continue };
         let shared = shared.clone();
         std::thread::spawn(move || {
+            let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(5)));
             let mut reader = BufReader::new(match stream.try_clone() { Ok(s) => s, Err(_) => return });
             let mut line = String::new();
-            if reader.read_line(&mut line).is_err() { return; }
-            // Drain headers (bounded) so the socket closes cleanly.
-            for _ in 0..64 { let mut h = String::new(); match reader.read_line(&mut h) { Ok(0) | Err(_) => break, Ok(_) => if h == "\r\n" || h == "\n" { break } } }
+            if reader.by_ref().take(8192).read_line(&mut line).is_err() { return; }
+            // Drain headers (bounded) so the socket closes cleanly; capture Host for the rebinding check.
+            let mut host_ok = true;
+            for _ in 0..64 { let mut h = String::new(); match reader.by_ref().take(8192).read_line(&mut h) { Ok(0) | Err(_) => break, Ok(_) => { let hl = h.trim().to_lowercase(); if hl.starts_with("host:") { let v = hl[5..].trim(); if v != format!("localhost:{PORT}") && v != format!("127.0.0.1:{PORT}") { host_ok = false; } } if h == "\r\n" || h == "\n" { break } } } }
             let mut parts = line.split_whitespace();
             let method = parts.next().unwrap_or("");
             let raw_path = parts.next().unwrap_or("/");
@@ -247,6 +242,7 @@ fn serve(shared: Arc<Shared>) {
                 if !head_only { let _ = stream.write_all(body); }
                 let _ = stream.flush();
             };
+            if !host_ok { write_resp(&mut stream, "421 Misdirected Request", "text/plain", b"bad host", false); return; }
             if method != "GET" && method != "HEAD" { write_resp(&mut stream, "405 Method Not Allowed", "text/plain", b"method not allowed", false); return; }
             let root = match shared.ptr.read() { Ok(p) => p.clone(), Err(_) => exe_webroot() };
             let rel = if path_only == "/" || path_only.is_empty() { "index.html".to_string() } else { path_only.trim_start_matches('/').to_string() };
@@ -273,20 +269,23 @@ pub fn run() {
         if index_ok(&s.active_dir) { if let Ok(mut p) = shared.ptr.write() { *p = PathBuf::from(&s.active_dir); } }
     }
     let server_shared = shared.clone();
-    std::thread::spawn(move || serve(server_shared));
+    // Bind before any window exists: if another local process owns the fixed port, exit instead of loading a foreign page into the privileged webview.
+    let listener = match TcpListener::bind(("127.0.0.1", PORT)) { Ok(l) => l, Err(e) => { eprintln!("offidia-desktop: cannot bind 127.0.0.1:{PORT}: {e}"); std::process::exit(1); } };
+    std::thread::spawn(move || serve(server_shared, listener));
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--autostart".to_string()])))
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--autostart"])))
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_fs::init())
         .plugin({
-            use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
-            let shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyO);
+            use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut, ShortcutState};
+            let sc = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyO);
             tauri_plugin_global_shortcut::Builder::new()
+                .with_shortcut(sc).unwrap()
                 .with_handler(move |app, _sc, event| {
                     if event.state == ShortcutState::Pressed {
                         if let Some(w) = app.get_webview_window("main") {
@@ -295,7 +294,6 @@ pub fn run() {
                     }
                 })
                 .build()
-                .into()
         })
         .manage(shared.clone())
         .invoke_handler(tauri::generate_handler![ota_init, ota_install, ota_activate, ota_confirm, ota_rollback, remind_notify])
@@ -321,12 +319,6 @@ pub fn run() {
             window.on_window_event(move |event| {
                 if let tauri::WindowEvent::CloseRequested { api, .. } = event { api.prevent_close(); let _ = w2.hide(); }
             });
-            // Global shortcut registration (best effort; conflict must not block startup).
-            {
-                use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut};
-                let sc = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyO);
-                let _ = app.global_shortcut().register(sc);
-            }
             // Tray: Show / Quit. Closing the window hides to tray.
             {
                 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder};

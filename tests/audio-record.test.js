@@ -21,9 +21,19 @@ function initStubs() {
     resume() { this.state = 'recording' }
     stop() {
       this.state = 'inactive'
-      if (this.ondataavailable) this.ondataavailable({ data: new Blob([new Uint8Array(window.__chunkBytes || 16)], { type: this.mimeType }) })
+      const data = window.__chunkBytes ? new Blob([new Uint8Array(window.__chunkBytes)], { type: this.mimeType }) : window.__fakeWav()
+      if (this.ondataavailable) this.ondataavailable({ data })
       if (this.onstop) this.onstop()
     }
+  }
+  window.__fakeWav = () => {
+    const sr = 8000, n = sr, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf)
+    const ws = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)) }
+    ws(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); ws(8, 'WAVEfmt '); v.setUint32(16, 16, true)
+    v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true)
+    v.setUint16(32, 2, true); v.setUint16(34, 16, true); ws(36, 'data'); v.setUint32(40, n * 2, true)
+    for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.round(Math.sin(i / sr * Math.PI * 2 * 220) * 12000), true)
+    return new Blob([buf], { type: 'audio/wav' })
   }
   window.MediaRecorder = FakeMediaRecorder
   const gum = () => {
@@ -36,6 +46,11 @@ function initStubs() {
   const wl = { request: async () => { window.__wl.req++; return { release: async () => { window.__wl.rel++ } } } }
   try { Object.defineProperty(navigator, 'wakeLock', { value: wl, configurable: true }) }
   catch { navigator.wakeLock = wl }
+  const origFetch = window.fetch.bind(window)
+  window.fetch = (u, o) => {
+    if (String(u).includes('generativelanguage.googleapis.com')) return Promise.resolve(new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'হ্যালো ওয়ার্ল্ড transcript' }] } }] }), { headers: { 'Content-Type': 'application/json' } }))
+    return origFetch(u, o)
+  }
   const origAnchorClick = HTMLAnchorElement.prototype.click
   HTMLAnchorElement.prototype.click = function () {
     if (this.download) { window.__dl.push(this.download); return }
@@ -58,6 +73,7 @@ function initStubs() {
       name: a ? a.name : '',
       size: a ? a.size : 0,
       nextType: i >= 0 && p.blocks[i + 1] ? p.blocks[i + 1].type : '',
+      transcript: a ? a.transcript || '' : '',
       assetStored: a && a.src.startsWith('asset:') ? !!S.doc.assets[a.src.slice(6)] : false,
     }
   })()`)
@@ -72,7 +88,7 @@ function initStubs() {
   ok(await page.evaluate(() => window.__wl.req >= 1), 'wake lock requested on record')
   await page.evaluate(() => {
     const r = window.__recs[window.__recs.length - 1]
-    r.ondataavailable({ data: new Blob(['chunk-one'], { type: 'audio/webm' }) })
+    r.ondataavailable({ data: window.__fakeWav() })
   })
   let meta = null
   for (let i = 0; i < 30 && !meta; i++) { meta = await app(`arIdbGet('meta','session')`); if (!meta) await page.waitForTimeout(100) }
@@ -102,14 +118,25 @@ function initStubs() {
   eq('second audio block inserted', a1.count, 2)
   ok(a1.src.startsWith('asset:'), 'audio src is embedded asset', a1.src)
   ok(/20\d\d-\d\d-\d\d/.test(a1.name), 'filename carries date', a1.name)
-  eq('blob size stored', a1.size, 16)
-  eq('transcript paragraph below audio', a1.nextType, 'p')
+  ok(a1.size > 1000, 'blob size stored', a1.size)
+  eq('no transcript before transcribing', a1.transcript, '')
   ok(a1.assetStored, 'asset bytes stored in doc')
   ok(await page.evaluate(() => window.__tracks.every((t) => t.stopped)), 'mic tracks stopped on stop')
   ok(await page.evaluate(() => window.__wl.rel >= 1), 'wake lock released on stop')
 
-  // FR-7: download link rendered on the audio block
-  eq('download link on audio block', await page.evaluate(() => document.querySelector('.md-dl')?.textContent || ''), 'Download')
+  // FR-7 + custom player: download pill, play button, 56-bar seekable waveform
+  ok((await page.evaluate(() => document.querySelector('.md-audio-dl')?.textContent || '')).includes('Download'), 'download button on audio block')
+  eq('waveform bars rendered', await page.evaluate(() => document.querySelectorAll('.md-audio .md-wave i').length), 56)
+  ok(await page.evaluate(() => !!document.querySelector('.md-audio-play')), 'play button present')
+  ok(await page.evaluate(() => !!document.querySelector('.md-audio-speed')), 'speed button present')
+
+  // FR-12 Gemini transcription: stored on the audio block, rendered inside the player card
+  await page.evaluate(() => localStorage.setItem('offidia:gemini-key', 'test-key'))
+  await page.evaluate(() => { const bs = document.querySelectorAll('.md-audio-transcribe'); bs[bs.length - 1].click() })
+  let tr = ''
+  for (let i = 0; i < 40 && !tr.includes('transcript'); i++) { tr = await app(`curPage().blocks.filter((x) => x.type === 'audio').pop().transcript || ''`); if (!tr) await page.waitForTimeout(150) }
+  ok(tr.includes('হ্যালো'), 'Gemini transcript stored on audio block', tr)
+  ok(await page.evaluate(() => { const els = document.querySelectorAll('.md-audio-ts-text'); return els[els.length - 1].textContent.includes('transcript') }), 'transcript rendered inside player card')
 
   // FR-10 embed failure: oversize blob refuses embed and downloads instead of being dropped
   await page.evaluate(() => { window.__chunkBytes = 101 * 1024 * 1024 })

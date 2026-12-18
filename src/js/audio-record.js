@@ -62,22 +62,21 @@ function arDownloadBlob(blob, name) {
   a.remove()
   setTimeout(() => URL.revokeObjectURL(u), 4000)
 }
-/** Insert audio block + empty transcript paragraph below it, at anchor (or page end). */
+/** Insert audio block at anchor (or page end). Transcript lives on the block itself (transcribe button in the player). */
 function arInsertAudio(pageId, anchorId, media) {
   const p = pageId ? pageById(pageId) : curPage() // Never land on the wrong page when the target is gone
   if (!p) return ''
-  const audio = newBlock('audio', media), transcript = newBlock('p')
+  const audio = newBlock('audio', media)
   commit(() => {
     const blocks = p.blocks
     const i = anchorId ? blocks.findIndex((b) => b.id === anchorId) : -1
-    if (i < 0) { blocks.push(audio, transcript); return }
+    if (i < 0) { blocks.push(audio); return }
     const anchor = blocks[i]
     setIndent(audio, indentOf(anchor))
-    setIndent(transcript, indentOf(anchor))
     const emptySpot = (anchor.type === 'p' && !htmlToText(anchor.html)) || (MEDIA_TYPES.has(anchor.type) && !isLinkMedia(anchor.type) && !anchor.src)
-    if (emptySpot) blocks.splice(i, 1, audio, transcript)
-    else blocks.splice(i + 1, 0, audio, transcript)
-  }, p === curPage() ? { focus: [transcript.id, 0] } : {})
+    if (emptySpot) blocks.splice(i, 1, audio)
+    else blocks.splice(i + 1, 0, audio)
+  })
   return audio.id
 }
 function arB64Blob(b64, mime) {

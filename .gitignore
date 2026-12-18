@@ -14,6 +14,7 @@ palette_usage.json
 /android/local.properties
 /android/keystore.properties
 *.jks
+/src-tauri/target/
 
 /sw.js
 /manifest.webmanifest
@@ -22,3 +23,4 @@ palette_usage.json
 /icon-maskable-512.png
 
 /firebase-service-account.json
+.env

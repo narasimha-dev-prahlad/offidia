@@ -55,7 +55,7 @@ function renderStatus() {
   else { cls = 'ok'; text = F.savedAt ? tt('Saved {time}', { time: F.savedAt.toLocaleTimeString(UI_LOCALE) }) : tt('Saved') }
   ui.status.className = 'status edit-only ' + cls
   ui.status.title = F.handle ? tt('Edits are saved to {name} in real time', { name: handleLabel(F.handle) })
-    : window.offidiaMobile ? tt('Document settings')
+    : (window.offidiaMobile || window.offidiaDesktop) ? tt('Document settings')
     : MONGO.auth ? tt('Click to reconnect to the MongoDB server')
     : DAV.state === 'yes' ? tt('Click to connect to the server this note came from, or the cloud') : hasFsa ? tt('Click to connect to this HTML file or the cloud') : tt('Connect to server')
   ui.status.style.cursor = 'pointer'

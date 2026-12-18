@@ -23,11 +23,12 @@ function onKeydown(e) {
   const [id, part] = key.split(':')
   const b = blockById(id)
   if (!b) return
+  const stOn = singleTextOn(curPage()) // Single-text mode: no block-selection shortcuts, keys fall through to plain text editing
   if (part === 'caption') {
     if (e.key === 'Backspace' && undoAutoText(el)) { e.preventDefault(); return }
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); const nb = newBlock('p'); commit(() => insertAfter(b.id, nb), { focus: [nb.id, 0] }) }
     else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') arrowNav(e, el)
-    else if (e.key === 'Escape') { e.preventDefault(); selectBlocks([b.id]) }
+    else if (e.key === 'Escape' && !stOn) { e.preventDefault(); selectBlocks([b.id]) }
     return
   }
   if (part && (BLOCK_DEFS[b.type] || {}).keydown) return BLOCK_DEFS[b.type].keydown(e, el, b, key)
@@ -37,7 +38,7 @@ function onKeydown(e) {
     return
   }
   // Shift+Up/Down at a block's first/last line moves into block selection
-  if (e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && !slash && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+  if (!stOn && e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && !slash && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
     const up = e.key === 'ArrowUp'
     if (focusOffset(el) === (up ? 0 : el.textContent.length)) {
       e.preventDefault()
@@ -78,7 +79,7 @@ function onKeydown(e) {
     case 'Tab': return onTab(e, el, b)
     case 'ArrowUp': case 'ArrowDown': return arrowNav(e, el)
     case 'ArrowLeft': case 'ArrowRight': return arrowLR(e, el)
-    case 'Escape': e.preventDefault(); selectBlocks([b.id]); return // Like Notion: Esc selects the current block
+    case 'Escape': e.preventDefault(); if (!stOn) selectBlocks([b.id]); return // Like Notion: Esc selects the current block
   }
 }
 function titleKeydown(e, el) {

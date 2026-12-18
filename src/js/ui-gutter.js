@@ -41,7 +41,7 @@ function rowNear(y, x = null, box = ui.blocks) {
 }
 function onScrollerMove(e) {
   if (S.mode !== 'edit' || e.buttons || BD || !ui.blocks) return
-  if (pageLocked()) return hideGutter()
+  if (pageLocked() || singleTextOn()) return hideGutter()
   const box = ui.blocks.getBoundingClientRect()
   if (e.clientX < box.left - 96 || e.clientX > box.right + 48) return hideGutter()
   // Left edge of the inter-column gap is the resize zone: do not show the right column block's handle
@@ -51,6 +51,7 @@ function onScrollerMove(e) {
   if (row) showGutter(row, e); else hideGutter()
 }
 function showGutter(row, at = null) {
+  if (singleTextOn()) return hideGutter()
   const b = blockById(row.dataset.id)
   if (!b) return hideGutter()
   syncHover(row)
