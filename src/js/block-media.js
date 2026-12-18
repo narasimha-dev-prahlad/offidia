@@ -445,33 +445,71 @@ function mediaFileCard(b, name) {
 const GEMINI_KEY_LS = 'offidia:gemini-key'
 const GEMINI_TRANSCRIBE_MODEL = 'gemini-2.5-flash'
 const GEMINI_MAX_BYTES = 12 * 1024 * 1024 // inline base64 budget; larger files: download + transcribe elsewhere
-function geminiKey() { try { return str(lsGet(GEMINI_KEY_LS, '')).trim() } catch { return '' } }
+let mdGeminiKeys = null // Memory-fastest cache (Settings and the player both write here); server copy is the durable one
+function geminiLocalKeys() {
+  try {
+    const raw = lsGet(GEMINI_KEY_LS, '')
+    if (Array.isArray(raw)) return raw.map((k) => str(k).trim()).filter(Boolean).slice(0, 2)
+    const s = str(raw).trim()
+    return s ? [s] : []
+  } catch { return [] }
+}
+function geminiKeys() { return mdGeminiKeys || geminiLocalKeys() }
+async function geminiEnsureKeys() {
+  if (mdGeminiKeys) return mdGeminiKeys
+  let keys = geminiLocalKeys()
+  if (typeof MONGO !== 'undefined' && MONGO.on && typeof mongoApi === 'function') {
+    try {
+      const r = await mongoApi('/api/settings/gemini-keys')
+      if (r && Array.isArray(r.keys) && r.keys.length) { keys = r.keys.map((k) => str(k).trim()).filter(Boolean).slice(0, 2); mdGeminiKeys = keys; return keys }
+    } catch { /* Offline or server storage unconfigured: local fallback */ }
+  }
+  mdGeminiKeys = keys
+  return keys
+}
+async function geminiSaveKeys(keys) {
+  keys = (keys || []).map((k) => str(k).trim()).filter(Boolean).slice(0, 2)
+  mdGeminiKeys = keys
+  try { lsSet(GEMINI_KEY_LS, keys.length ? JSON.stringify(keys) : null) } catch { /* storage unavailable */ }
+  if (typeof MONGO !== 'undefined' && MONGO.on && typeof mongoApi === 'function') {
+    try { await mongoApi('/api/settings/gemini-keys', { method: 'PUT', json: { keys } }) } catch { /* local fallback kept */ }
+  }
+  return keys
+}
 async function geminiTranscribe(blob) {
-  const key = geminiKey()
-  if (!key) throw new Error('no-key')
+  const keys = await geminiEnsureKeys()
+  if (!keys.length) throw new Error('no-key')
   const b64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(r.error); r.readAsDataURL(blob) })
-  const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_TRANSCRIBE_MODEL}:generateContent`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-    body: JSON.stringify({
-      contents: [{ parts: [
-        { inlineData: { mimeType: blob.type || 'audio/webm', data: b64 } },
-        { text: 'Transcribe this audio verbatim in the language spoken. Output only the transcript text: no timestamps, no commentary, no translation. Preserve paragraphs.' },
-      ] }],
-      generationConfig: { temperature: 0 },
-    }),
-  })
-  if (!resp.ok) throw new Error('http-' + resp.status)
-  const j = await resp.json().catch(() => null)
-  const text = (((j && j.candidates && j.candidates[0] && j.candidates[0].content) || {}).parts || []).map((p) => p.text || '').join('').trim()
-  if (!text) throw new Error('empty')
-  return text
+  let lastErr = 'failed'
+  for (const key of keys) {
+    const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_TRANSCRIBE_MODEL}:generateContent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({
+        contents: [{ parts: [
+          { inlineData: { mimeType: blob.type || 'audio/webm', data: b64 } },
+          { text: 'Transcribe this audio verbatim in the language spoken. Output only the transcript text: no timestamps, no commentary, no translation. Preserve paragraphs.' },
+        ] }],
+        generationConfig: { temperature: 0 },
+      }),
+    })
+    if (resp.ok) {
+      const j = await resp.json().catch(() => null)
+      const text = (((j && j.candidates && j.candidates[0] && j.candidates[0].content) || {}).parts || []).map((p) => p.text || '').join('').trim()
+      if (text) return text
+      lastErr = 'empty'
+      continue
+    }
+    lastErr = 'http-' + resp.status
+    if (resp.status !== 429 && resp.status !== 403) break // Quota/auth on this key only: try the second key
+  }
+  throw new Error(lastErr)
 }
 async function geminiKeyPrompt() {
   const inp = h('input', { class: 'md-gemini-key', type: 'password', placeholder: tt('Gemini API key'), autocomplete: 'off' })
-  const v = await modal({ title: tt('Gemini API key'), body: h('div', { class: 'md-gemini-box' }, h('p', null, tt('Paste a Gemini API key. It stays in this browser only, never in the note.')), inp), actions: [{ label: tt('Cancel'), value: null }, { label: tt('Save'), value: 'save', primary: true }] })
+  const v = await modal({ title: tt('Gemini API key'), body: h('div', { class: 'md-gemini-box' }, h('p', null, tt('Paste a Gemini API key. Stored encrypted on your account, never in the note.')), inp), actions: [{ label: tt('Cancel'), value: null }, { label: tt('Save'), value: 'save', primary: true }] })
   const key = inp.value.trim()
-  if (v === 'save' && key) { try { lsSet(GEMINI_KEY_LS, key) } catch { /* storage unavailable */ } }
+  if (v === 'save' && key) { const cur = await geminiEnsureKeys(); await geminiSaveKeys([key, ...cur.filter((k) => k !== key)].slice(0, 2)) }
 }
 let mdAudioCtx = null
 function mdFmtClock(s) {
@@ -480,7 +518,7 @@ function mdFmtClock(s) {
   return hh ? `${hh}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}` : `${mm}:${String(ss).padStart(2, '0')}`
 }
 /** Custom audio player: play/pause, seekable waveform, ±10s, speed, download. The native <audio> stays the hidden source. */
-function audioPlayerNode(b, asset, key, name) {
+function audioPlayerNode(b, asset, key, name, edit) {
   const meta = MEDIA_META.audio, N = 56
   return keepNode(`${b.id}|audio|${b.src}|${cyrb53(b.transcript || '').toString(36)}`, () => {
     const audio = h('audio', { preload: 'metadata' })
@@ -491,6 +529,8 @@ function audioPlayerNode(b, asset, key, name) {
     const curEl = h('span', { class: 'md-audio-cur' }, '0:00')
     const durEl = h('span', null, '0:00')
     const nameEl = h('span', { class: 'md-audio-name' }, `${meta.icon} ${name}`)
+    const embedBtn = edit && !asset && isRemote(b.src) ? h('button', { class: 'md-audio-btn', onclick: () => embedRemoteMedia(b.id) }, tt('Embed in file')) : null
+    const replaceBtn = edit && !asset ? h('button', { class: 'md-audio-btn', onclick: () => pickMediaFile('audio', (f) => setMediaFile(b.id, f)) }, tt('Replace')) : null
     const skipBack = h('button', { class: 'md-audio-btn', 'aria-label': tt('Back 10 seconds') }, '−10s')
     const skipFwd = h('button', { class: 'md-audio-btn', 'aria-label': tt('Forward 10 seconds') }, '+10s')
     const speedBtn = h('button', { class: 'md-audio-btn md-audio-speed', 'aria-label': tt('Playback speed') }, '1×')
@@ -503,7 +543,7 @@ function audioPlayerNode(b, asset, key, name) {
       tsText)
     const card = h('div', { class: 'md-audio' },
       h('div', { class: 'md-audio-main' }, playBtn, wave, h('div', { class: 'md-audio-time' }, curEl, ' / ', durEl)),
-      h('div', { class: 'md-audio-row' }, nameEl, h('span', { class: 'md-audio-spacer' }), skipBack, speedBtn, skipFwd, dl),
+      h('div', { class: 'md-audio-row' }, nameEl, h('span', { class: 'md-audio-spacer' }), replaceBtn, embedBtn, skipBack, speedBtn, skipFwd, dl),
       tsBox,
       audio)
     const paintHeights = (heights) => bars.forEach((el, i) => { el.style.height = (heights ? heights[i] : 30) + '%' })
@@ -572,8 +612,8 @@ function audioPlayerNode(b, asset, key, name) {
       tsText.textContent = tt('Transcribing…')
       try {
         if (S.mode !== 'edit') await enterEdit()
-        if (!geminiKey()) await geminiKeyPrompt()
-        if (!geminiKey()) { tsText.textContent = b.transcript || ''; return }
+        if (!(await geminiEnsureKeys()).length) await geminiKeyPrompt()
+        if (!(await geminiEnsureKeys()).length) { tsText.textContent = b.transcript || ''; return }
         const url = asset ? await assetBlobUrl(key, '') : b.src
         const blob = url ? await (await fetch(url)).blob() : null
         if (!blob) throw new Error('fetch')
@@ -615,7 +655,7 @@ function renderMediaFile(fig, b, edit) {
   }
   const keepKey = `${b.id}|${t}|${b.src}`
   if (t === 'audio') {
-    fig.append(audioPlayerNode(b, asset, key, name))
+    fig.append(audioPlayerNode(b, asset, key, name, edit))
   } else if (t === 'video') {
     fig.append(keepNode(keepKey, () => {
       const v = h(t, { controls: true, preload: 'metadata', playsinline: true })
@@ -635,7 +675,7 @@ function renderMediaFile(fig, b, edit) {
     if (edit) frame.append(resizeHandle(b.id, frame))
     fig.append(frame, mediaFileCard(b, name))
   } else fig.append(mediaFileCard(b, name))
-  if (edit && !asset) fig.append(h('div', { class: 'img-remote md-note' },
+  if (edit && !asset && t !== 'audio') fig.append(h('div', { class: 'img-remote md-note' },
     h('span', null, ico(remote ? tt('🔗 Externally linked file — not embedded in this file') : tt('📁 Linked file — loads ‘{name}’ from the same folder as this HTML file', { name }))),
     remote ? h('button', { onclick: () => embedRemoteMedia(b.id) }, tt('Embed in file')) : null,
     h('button', { onclick: () => pickMediaFile(t, (f) => setMediaFile(b.id, f)) }, tt('Choose file'))))
@@ -930,7 +970,18 @@ function mediaAdoptClip(nb, assets) {
 
 // -- Search · export --
 function mediaPlain(b) {
-  return [b.title, b.desc, b.name, b.url, isRemote(b.src) ? b.src : '', htmlToText(b.caption || '')].filter(Boolean).join(' ')
+  return [b.title, b.desc, b.name, b.url, isRemote(b.src) ? b.src : '', htmlToText(b.caption || ''), b.type === 'audio' ? b.transcript || '' : ''].filter(Boolean).join(' ')
+}
+/** Presigned download URLs for Markdown export (7-day, server-minted). Resolved before copy/export; plain asset path otherwise. */
+let MD_DOWNLOAD_LINKS = {}
+async function mdResolveDownloads() {
+  MD_DOWNLOAD_LINKS = {}
+  if (typeof MONGO === 'undefined' || !MONGO.on || typeof mongoApi !== 'function') return
+  const hashes = new Set()
+  for (const pg of S.doc.pages) for (const b of pg.blocks || []) if (b.type === 'audio' && /^asset:([0-9a-f]{64})$/.test(b.src || '')) hashes.add(b.src.slice(6))
+  for (const hash of hashes) {
+    try { const r = await mongoApi(`/api/assets/${hash}/download-link`, { method: 'POST', json: {} }); if (r && r.url) MD_DOWNLOAD_LINKS[hash] = MONGO_BASE + r.url } catch { /* plain path fallback */ }
+  }
 }
 function mediaMarkdown(b) {
   const cap = htmlToText(b.caption || '').trim(), esc = (s) => String(s).replace(/([\[\]])/g, '\\$1')
@@ -938,6 +989,13 @@ function mediaMarkdown(b) {
   if (b.type === 'embed') return b.url ? `[${esc(cap || b.url)}](${b.url})` : ''
   const name = b.name || nameOfUrl(b.src) || MEDIA_META[b.type].label
   if (!b.src) return ''
+  if (b.type === 'audio') {
+    const hash = /^asset:([0-9a-f]{64})$/.test(b.src || '') ? b.src.slice(6) : ''
+    const link = hash ? (MD_DOWNLOAD_LINKS[hash] || `/api/assets/${hash}`) : (b.src.startsWith('asset:') ? '' : b.src)
+    let s = link ? `[${esc(cap || name)}](${link})` : `*(${MEDIA_META.audio.label}: ${esc(cap || name)})*`
+    if (b.transcript) s += `\n\n> **Transcript**\n>\n${b.transcript.split('\n').map((l) => '> ' + l).join('\n')}`
+    return s
+  }
   return b.src.startsWith('asset:') ? `*(${MEDIA_META[b.type].label}: ${cap || name})*` : `[${esc(cap || name)}](${b.src})`
 }
 function mediaHtml(b) {

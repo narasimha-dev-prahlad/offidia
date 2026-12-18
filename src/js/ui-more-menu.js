@@ -122,7 +122,7 @@ function openMoreMenu(anchor) {
     moreMenuFav(),
     { label: tt('Search notes'), icon: '🔍', hint: 'Ctrl+P', action: openSearch },
     { label: tt('View comments'), icon: '💬', hint: cmCountHint(), action: () => cmOpenPanel(anchor) },
-    { label: tt('Copy note as Markdown'), icon: 'M', action: () => copyText(pageToMarkdown(curPage()), tt('Copied Markdown.')) },
+    { label: tt('Copy note as Markdown'), icon: 'M', action: async () => { await mdResolveDownloads(); copyText(pageToMarkdown(curPage()), tt('Copied Markdown.')) } },
     ...moreMenuPageX(),
     live && (cur.archived || (!archivedIds().has(cur.id) && S.doc.home !== cur.id && !dbPageOf(cur.id) && !isRowPage(cur))) && { label: cur.archived ? tt('Unarchive') : tt('Archive'), icon: cur.archived ? '📤' : '📦', action: () => act(() => setArchived(cur.id, !cur.archived)) },
     live && { label: tt('Move to trash'), icon: '🗑', danger: true, action: () => act(() => deletePage(cur.id)) },

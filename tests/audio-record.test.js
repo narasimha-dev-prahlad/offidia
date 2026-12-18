@@ -137,6 +137,8 @@ function initStubs() {
   for (let i = 0; i < 40 && !tr.includes('transcript'); i++) { tr = await app(`curPage().blocks.filter((x) => x.type === 'audio').pop().transcript || ''`); if (!tr) await page.waitForTimeout(150) }
   ok(tr.includes('হ্যালো'), 'Gemini transcript stored on audio block', tr)
   ok(await page.evaluate(() => { const els = document.querySelectorAll('.md-audio-ts-text'); return els[els.length - 1].textContent.includes('transcript') }), 'transcript rendered inside player card')
+  ok((await app(`pageToMarkdown(curPage())`)).includes('হ্যালো'), 'markdown includes transcript')
+  ok((await app(`blockPlain(curPage().blocks.filter((x) => x.type === 'audio').pop())`)).includes('transcript'), 'AI plain-text includes transcript')
 
   // FR-10 embed failure: oversize blob refuses embed and downloads instead of being dropped
   await page.evaluate(() => { window.__chunkBytes = 101 * 1024 * 1024 })

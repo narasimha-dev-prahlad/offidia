@@ -3,7 +3,7 @@
 import { Elysia, t } from 'elysia';
 import mongoose from 'mongoose';
 import { GridFSBucket, ObjectId } from 'mongodb';
-import { constants, createCipheriv, createDecipheriv, createHash, createSign, randomBytes, verify as cryptoVerify, X509Certificate, type KeyObject } from 'node:crypto';
+import { constants, createCipheriv, createDecipheriv, createHash, createHmac, createSign, randomBytes, timingSafeEqual, verify as cryptoVerify, X509Certificate, type KeyObject } from 'node:crypto';
 import { existsSync, readFileSync, watch } from 'node:fs';
 import { homedir } from 'node:os';
 import { r2Enabled, r2Bucket, r2Has, r2Put, r2Get, r2ListUsage } from './r2.ts';
@@ -184,6 +184,14 @@ const secretKeyBuf = (): Buffer | null => { const s = SECRET_ENV || (AUTH_MODE =
 const secretDocId = (owner: string) => sha256Str(owner + '|meta-asr-key');
 function secretEncrypt(owner: string, plaintext: string): string { const iv = randomBytes(12); const c = createCipheriv('aes-256-gcm', secretKeyBuf()!, iv); c.setAAD(Buffer.from(owner)); const data = Buffer.concat([c.update(plaintext, 'utf8'), c.final()]); return [iv, c.getAuthTag(), data].map((b) => b.toString('base64url')).join('.') }
 function secretDecrypt(owner: string, stored: string): string { try { const [ivB, tagB, dataB] = stored.split('.').map((s) => Buffer.from(s, 'base64url')); const d = createDecipheriv('aes-256-gcm', secretKeyBuf()!, ivB); d.setAAD(Buffer.from(owner)); d.setAuthTag(tagB); return Buffer.concat([d.update(dataB), d.final()]).toString('utf8') } catch { return '' } }
+const geminiDocId = (owner: string) => sha256Str(owner + '|gemini-keys');
+// Download links for Markdown export: HMAC-signed expiry, verified on GET only (single asset, 7 days).
+const assetDownloadSig = (hash: string, exp: number): string => createHmac('sha256', secretKeyBuf()!).update(hash + '|' + exp).digest('base64url');
+const assetDownloadOk = (hash: string, exp: number, sig: string): boolean => {
+  if (!secretKeyBuf() || !sig || !exp || exp < Math.floor(Date.now() / 1000)) return false;
+  const want = assetDownloadSig(hash, exp);
+  try { return sig.length === want.length && timingSafeEqual(Buffer.from(sig), Buffer.from(want)); } catch { return false }
+};
 
 // ---- FCM HTTP v1 sender (manual JWT; no dependency) ----
 let fcmSA: any = null;
@@ -857,7 +865,9 @@ const app = new Elysia()
         return new Response(JSON.stringify({ error: { code: 'TOO_LARGE', message: 'Page too large' } }), { status: 413, headers: { 'content-type': 'application/json', ...corsFor(request), ...COOP } });
       }
     }
-    if (AUTH_MODE === 'firebase') {
+    const assetMatch = request.method === 'GET' ? url.pathname.match(/^\/api\/assets\/([0-9a-f]{64})$/) : null;
+    const presigned = assetMatch ? assetDownloadOk(assetMatch[1], Number(url.searchParams.get('exp') || 0), url.searchParams.get('sig') || '') : false;
+    if (AUTH_MODE === 'firebase' && !presigned) {
       const given = (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
       const verified = given ? await verifyIdToken(given) : null;
       if (!verified || !verified.verified) {
@@ -1206,6 +1216,31 @@ const app = new Elysia()
     else await UserSecret.findByIdAndUpdate(secretDocId(owner), { $set: { owner, cipher: secretEncrypt(owner, key) } }, { upsert: true }).lean();
     return { ok: true };
   }, { body: t.Object({ key: t.String({ maxLength: 512 }) }) })
+  .get('/api/settings/gemini-keys', async ({ request, set }: any) => {
+    set.headers = { 'cache-control': 'no-store' };
+    if (!secretKeyBuf()) fail(503, 'SECRET_NOT_CONFIGURED', 'Gemini key storage not configured on server');
+    const owner = pushOwner(request);
+    const doc: any = await UserSecret.findById(geminiDocId(owner)).lean();
+    let keys: string[] = [];
+    if (doc?.cipher) { try { const parsed = JSON.parse(secretDecrypt(owner, doc.cipher)); if (Array.isArray(parsed)) keys = parsed.map((k: any) => String(k || '').trim()).filter(Boolean).slice(0, 2); } catch { keys = []; } }
+    return { enabled: true, keys };
+  })
+  .put('/api/settings/gemini-keys', async ({ request, body, set }: any) => {
+    set.headers = { 'cache-control': 'no-store' };
+    if (!secretKeyBuf()) fail(503, 'SECRET_NOT_CONFIGURED', 'Gemini key storage not configured on server');
+    const owner = pushOwner(request);
+    const keys = (body.keys || []).map((k: string) => String(k || '').trim()).filter(Boolean).slice(0, 2);
+    if (!keys.length) await UserSecret.deleteOne({ _id: geminiDocId(owner) }).lean();
+    else await UserSecret.findByIdAndUpdate(geminiDocId(owner), { $set: { owner, cipher: secretEncrypt(owner, JSON.stringify(keys)) } }, { upsert: true }).lean();
+    return { ok: true };
+  }, { body: t.Object({ keys: t.Array(t.String({ maxLength: 512 }), { maxItems: 2 }) }) })
+  .post('/api/assets/:hash/download-link', async ({ params, set }: any) => {
+    set.headers = { 'cache-control': 'no-store' };
+    if (!HASH_RE.test(params.hash)) fail(400, 'BAD_HASH', 'Bad asset hash');
+    if (!secretKeyBuf()) fail(503, 'SECRET_NOT_CONFIGURED', 'Download links not configured on server');
+    const exp = Math.floor(Date.now() / 1000) + 7 * 24 * 3600;
+    return { url: `/api/assets/${params.hash}?exp=${exp}&sig=${assetDownloadSig(params.hash, exp)}`, expires: exp * 1000 };
+  })
   .put('/api/push/register', async ({ request, body }: any) => {
     const owner = pushOwner(request);
     const tokenId = sha256Str(String(body.token));

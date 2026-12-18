@@ -67,7 +67,7 @@ body.md-resizing iframe{pointer-events:none}
 .md-wave i{flex:1;min-width:2px;border-radius:2px;background:var(--muted);opacity:.4}
 .md-wave i.done{background:var(--accent);opacity:1}
 .md-audio-time{flex:none;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
-.md-audio-row{display:flex;align-items:center;gap:8px;min-width:0}
+.md-audio-row{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}
 .md-audio-name{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .md-audio-spacer{flex:1}
 .md-audio-btn{min-height:40px;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--fg);font-size:12px;cursor:pointer;font-variant-numeric:tabular-nums}

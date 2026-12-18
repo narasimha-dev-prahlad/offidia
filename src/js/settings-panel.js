@@ -32,6 +32,21 @@ function openSettingsPop(anchor) {
       catch (err) { toast(err && err.status === 503 ? tt('Voice key storage not configured on server') : tt('Could not save voice key')) }
     } })
   void metaAsrLoadKey() // preload memo for dictation; field stays empty, key never written back into DOM
+  const geminiState = h('span', { class: 'x-note' })
+  const geminiPaint = () => { const n = (typeof geminiKeys === 'function' ? geminiKeys() : []).length; geminiState.textContent = n ? tt('{n} Gemini key(s) saved to your account', { n }) : tt('No Gemini key saved yet — paste one to enable transcription') }
+  const geminiInputs = [0, 1].map((i) => h('input', { class: 'set-key', type: 'password', dataset: { setting: 'gemini-key-' + i },
+    'aria-label': tt('Gemini API key {n}', { n: i + 1 }), placeholder: tt('Gemini API key {n} (saved to your account)', { n: i + 1 }),
+    onpaste: () => setTimeout(() => { geminiInputs[i].value = geminiInputs[i].value.trim(); geminiInputs[i].dispatchEvent(new Event('change', { bubbles: true })) }, 30),
+    onchange: async (e) => {
+      const v = e.target.value.trim()
+      e.target.value = '' // clear pasted copy from the page at once; the key lives in memory + server storage only
+      if (!v || typeof geminiEnsureKeys !== 'function') return
+      const next = (await geminiEnsureKeys()).slice()
+      next[i] = v
+      await geminiSaveKeys(next.filter(Boolean))
+      geminiPaint()
+    } }))
+  if (typeof geminiEnsureKeys === 'function') void geminiEnsureKeys().then(geminiPaint).catch(() => geminiPaint())
   const installState = h('span', { class: 'x-note' })
   const installBtn = h('button', { class: 'set-install', type: 'button', dataset: { setting: 'install' }, onclick: async () => {
     const ev = window.__pwaInstallEvent
@@ -122,6 +137,7 @@ function openSettingsPop(anchor) {
     sec('palette', tt('Appearance'), h('div', { class: 'set-seg' }, themeBtns)),
     sec('sparkles', tt('Features'), h('label', { class: 'x-row set-row' }, tt('Double-click to edit'), dbl), h('label', { class: 'x-row set-row' }, tt('Single text'), st), h('label', { class: 'x-row set-row' }, tt('Disable single text everywhere'), stLock)),
     sec('mic', tt('Voice'), voiceKey, voiceNote),
+    sec('file-text', tt('Transcription (Gemini)'), geminiInputs[0], geminiInputs[1], geminiState),
     sec('download', tt('App'), h('div', { class: 'x-row set-install-row' }, installBtn, installState)),
     sec('download', tt('Import'), h('p', { class: 'x-note' }, tt('Markdown · Notion (zip · API) · Word · Evernote · offidia document')), importBtn),
     ...pushSec,
