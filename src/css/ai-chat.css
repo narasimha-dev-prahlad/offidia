@@ -22,6 +22,14 @@ body.ai-open .ai-fab{display:none}
 .ai-title:hover,.ai-ib:hover{background:var(--hover)}
 .ai-ib{width:30px;height:30px;flex:none;display:grid;place-items:center;border:0;background:none;color:var(--muted);border-radius:6px;cursor:pointer;padding:0}
 .ai-ib .icn{width:17px;height:17px}
+/* Dictation mic: blue fill rises with the live voice level (--mic-lvl from ai-chat-panel.js) */
+.ai-mic{position:relative;overflow:hidden}
+.ai-mic::before{content:'';position:absolute;left:0;right:0;bottom:0;height:calc(var(--mic-lvl,0) * 100%);background:var(--accent);opacity:.85;pointer-events:none}
+.ai-mic .icn{position:relative;z-index:1}
+.ai-mic.on{box-shadow:0 0 0 calc(var(--mic-lvl,0) * 3px) var(--sel)}
+.ai-mic.on .icn{transform:scale(calc(1 + var(--mic-lvl,0) * .18)) translateY(calc(var(--mic-lvl,0) * -2px))}
+.ai-mic.busy::before{height:45%}
+@keyframes ai-mic-busy{from{height:30%}to{height:60%}}
 
 /* Conversation */
 .ai-list{flex:1;min-height:0;overflow:auto;padding:4px 16px 12px;display:flex;flex-direction:column;gap:14px}
@@ -159,6 +167,9 @@ body.ai-open .ai-fab{display:none}
   .ai-panel.ai-float{transform-origin:100% 100%;animation:mo-rise .5s var(--spring) backwards,mo-fade .18s var(--ease-out) backwards}
   .ai-panel.ai-side{animation:mo-slide .38s var(--ease-drawer) backwards}
   .ai-fab{transition:color .15s var(--ease-out),scale .15s var(--ease-out)}
+  .ai-mic .icn{transition:transform .16s var(--ease-out)}
+  .ai-mic::before{transition:height .1s linear}
+  .ai-mic.busy::before{animation:ai-mic-busy 1s ease-in-out infinite alternate}
 }
 /* Phone: both shapes fill the screen (no sidebar strip), safe areas only */
 @media (max-width:900px){.ai-panel.ai-side,.ai-panel.ai-float{position:fixed;inset:0;z-index:44;width:auto;max-width:none;height:auto;border-left:0;border-radius:0;box-shadow:none;animation:none}}

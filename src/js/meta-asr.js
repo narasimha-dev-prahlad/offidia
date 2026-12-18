@@ -45,7 +45,13 @@ function metaToInt16(samples) {
  * and socket connect happen async): sends endStream, keeps reading until server closes
  * (final still delivered). Exactly one of onFinal/onError fires.
  */
-function metaAsrStart({ onPartial, onFinal, onError } = {}) {
+/** RMS of one mic frame, 0..1, scaled so normal speech fills the mic; drives the level animation. */
+function asrLevel(samples) {
+  let s = 0
+  for (let i = 0; i < samples.length; i++) s += samples[i] * samples[i]
+  return Math.min(1, Math.sqrt(s / samples.length) * 4)
+}
+function metaAsrStart({ onPartial, onFinal, onError, onLevel } = {}) {
   let ws = null, stream = null, ctx = null, src = null, sp = null, gain = null
   let acked = false, queue = [], maxQueue = 12, done = false, endSent = false, stopped = false, endTimer = null
   let lastPartial = null
@@ -126,7 +132,9 @@ function metaAsrStart({ onPartial, onFinal, onError } = {}) {
       gain.gain.value = 0
       sp.onaudioprocess = (e) => {
         if (stopped) return
-        const down = metaDownsample(e.inputBuffer.getChannelData(0), ctx.sampleRate, 24000)
+        const ch = e.inputBuffer.getChannelData(0)
+        if (onLevel) onLevel(asrLevel(ch))
+        const down = metaDownsample(ch, ctx.sampleRate, 24000)
         pump(metaToInt16(down).buffer)
       }
       src.connect(sp); sp.connect(gain); gain.connect(ctx.destination)

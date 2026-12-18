@@ -348,12 +348,14 @@ function aiPaintMic(on) {
   b.setAttribute('aria-label', on ? tt('Stop dictation') : tt('Dictate'))
   b.title = on ? tt('Stop dictation') : tt('Dictate')
   b.classList.toggle('on', !!on)
+  b.classList.remove('busy')
+  b.style.removeProperty('--mic-lvl')
   b.style.color = on ? 'var(--accent)' : ''
 }
 function aiDictEnd() { AC.dict = null; aiPaintMic(false) }
 async function aiDictToggle() {
   if (AC.dict && AC.dictAt && Date.now() - AC.dictAt < 300) return // accidental double-tap right after start (start is synchronous now): never start+stop in one gesture
-  if (AC.dict) { AC.dict.stop(); return } // endStream sent; final/error restores button + commits text
+  if (AC.dict) { AC.p.mic.classList.add('busy'); AC.dict.stop(); return } // endStream sent; final/error restores button + commits text
   if (AC.dictStarting) return // second click while key load/start in flight: no-op
   AC.dictStarting = true
   try {
@@ -383,6 +385,7 @@ async function aiDictToggle() {
       onPartial: (t) => { if (AC.open) paint(t) },
       onFinal: (t) => { syncDone = true; const was = AC.dict === dict || !AC.dict; aiDictEnd(); if (was) { paint(t || ''); if (AC.open) inp.focus() } },
       onError: (m) => { syncDone = true; const was = AC.dict === dict || !AC.dict; aiDictEnd(); if (was && m) toast(m, 6000) },
+      onLevel: (v) => { if (AC.dict === dict) P.mic.style.setProperty('--mic-lvl', v.toFixed(3)) }, // live level → CSS fill
     })
     AC.dict = dict; AC.dictAt = Date.now()
     if (syncDone) { AC.dict = null; aiPaintMic(false) } else aiPaintMic(true)

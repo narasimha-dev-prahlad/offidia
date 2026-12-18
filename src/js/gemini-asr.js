@@ -127,7 +127,7 @@ function geminiWavB64(chunks, totalSamples) {
  * Callbacks: onFinal(text) once or onError(message) once — exactly one terminal fires.
  * Returns stop() immediately. Mic stays painted while transcription runs (panel clears on terminal).
  */
-function geminiAsrStart({ model, onPartial, onFinal, onError } = {}) {
+function geminiAsrStart({ model, onPartial, onFinal, onError, onLevel } = {}) {
   model = geminiBatchSibling(model)
   let stream = null, ctx = null, src = null, sp = null, gain = null
   let chunks = [], totalSamples = 0
@@ -179,7 +179,9 @@ function geminiAsrStart({ model, onPartial, onFinal, onError } = {}) {
     gain.gain.value = 0
     sp.onaudioprocess = (e) => {
       if (stopped || done) return
-      const i16 = metaToInt16(metaDownsample(e.inputBuffer.getChannelData(0), ctx.sampleRate, 16000))
+      const ch = e.inputBuffer.getChannelData(0)
+      if (onLevel) onLevel(asrLevel(ch))
+      const i16 = metaToInt16(metaDownsample(ch, ctx.sampleRate, 16000))
       if (totalSamples + i16.length <= GEMINI_MAX_SAMPLES) { chunks.push(i16); totalSamples += i16.length }
     }
     src.connect(sp); sp.connect(gain); gain.connect(ctx.destination)

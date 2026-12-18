@@ -42,7 +42,7 @@ function openSettingsPop(anchor) {
     h('option', { value: 'gemini-3.5-transcribe-live' }, tt('Gemini 3.5 Transcribe Live')))
   transcribeModel.value = typeof geminiTranscribePref === 'function' ? geminiTranscribePref() : 'meta'
   const geminiModeBtns = ['server', 'browser'].map((m) => h('button', { type: 'button', dataset: { setting: 'gemini-mode', mode: m },
-    'aria-pressed': String((typeof geminiModePref === 'function' ? geminiModePref() : 'server') === m), onclick: () => { lsSet('offidia:gemini-mode', m === 'server' ? null : m); paintGeminiMode() } }, tt(m === 'server' ? 'Server' : 'Browser')))
+    'aria-pressed': String((typeof geminiModePref === 'function' ? geminiModePref() : 'server') === m), onclick: () => { lsSet('offidia:gemini-mode', m === 'server' ? null : m); paintGeminiMode() } }, m === 'server' ? tt('Server') : tt('Browser')))
   function paintGeminiMode() { const cur = typeof geminiModePref === 'function' ? geminiModePref() : 'server'; for (const b of geminiModeBtns) b.setAttribute('aria-pressed', String(b.dataset.mode === cur)) }
   const transcribeHint = h('p', { class: 'x-note set-note' }, tt('Microphone dictation records first, then transcribes the whole clip when you stop.'))
   const geminiPaint = () => {
