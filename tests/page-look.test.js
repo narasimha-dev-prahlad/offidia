@@ -230,6 +230,37 @@ const ok = H.check
   await page.keyboard.press('Escape')
   await shot('look')
 
+  // ---- Single text ----
+  const gutterShown = async () => { const b = await page.locator('.blk .txt').nth(2).boundingBox(); await page.mouse.move(b.x + 30, b.y + 8); await page.mouse.move(b.x + 40, b.y + 9); await page.waitForTimeout(150); return page.isVisible('.gutter') }
+  ok('Single text default off: gutter shown on hover', await gutterShown())
+  await page.click(more)
+  await page.click('.menu .item:has-text("Single text")')
+  p = await cur(); ok('Single text ⋯ on', p.singleText === true && (await page.evaluate(() => document.querySelector('.page').classList.contains('single-text'))), JSON.stringify(p.singleText))
+  ok('Single text on: gutter hidden', !(await gutterShown()))
+  await page.click('.blk .txt'); await page.keyboard.press('End')
+  const nBlocks = (await cur()).blocks.length
+  await page.keyboard.press('Enter'); await page.keyboard.type('next line'); await page.waitForTimeout(300)
+  p = await cur(); ok('Single text on: Enter starts next line, typing lands there', p.blocks.length === nBlocks + 1 && p.blocks[p.blocks.length - 1].html.includes('next line'), p.blocks.length + '/' + nBlocks)
+  await page.keyboard.press('Escape')
+  if (await page.locator('.menu.more-menu').count()) await page.keyboard.press('Escape')
+  await page.waitForTimeout(150)
+  await page.click(more)
+  await page.click('.menu .item:has-text("Single text")')
+  p = await cur(); ok('Single text ⋯ again → explicit false', p.singleText === false, JSON.stringify(p.singleText))
+  ok('Single text off: gutter shown', await gutterShown())
+  await page.keyboard.press('Escape')
+  // Global pref / lock precedence (real localStorage reads at boot)
+  const preset = async (st, lock) => { await page.evaluate(([s, l]) => { if (s == null) localStorage.removeItem('offidia:single-text'); else localStorage.setItem('offidia:single-text', s); if (l == null) localStorage.removeItem('offidia:single-text-lock'); else localStorage.setItem('offidia:single-text-lock', l) }, [st, lock]); await page.reload(); await page.waitForSelector('.page-title'); await page.evaluate(() => window.offidia.setMode('edit')); await page.waitForSelector('body.editing'); await page.waitForTimeout(200) }
+  await preset('true', null)
+  ok('Global on + note off → gutter shown', await gutterShown())
+  await page.click(more); await page.click('.menu .item:has-text("Single text")')
+  p = await cur(); ok('Note on under global on', p.singleText === true)
+  ok('Note on → gutter hidden', !(await gutterShown()))
+  await preset('true', 'true')
+  p = await cur(); ok('Lock forces off, note flag retained', p.singleText === true && (await gutterShown()))
+  await preset(null, null)
+  ok('Note on alone (no global) → gutter hidden', !(await gutterShown()))
+
   // ---- Lock ----
   await page.click(more)
   await page.click('.menu .item:has-text("Lock note")')
@@ -314,6 +345,8 @@ const ok = H.check
   ok('docText → loadDoc round-trip identical', round)
   const norm = await page.evaluate(() => { const d = window.offidia.doc(); const q = d.pages[0]; q.cover = 'javascript:alert(1)'; q.font = 'comic'; q.locked = 'yes'; q.coverPos = 999; window.offidia.loadDoc(d); const r = window.offidia.doc().pages[0]; return [r.cover, r.font, r.locked, r.coverPos] })
   ok('Sanitation: invalid values removed', norm[0] === undefined && norm[1] === undefined && norm[2] === true && norm[3] === undefined, JSON.stringify(norm))
+  const normSt = await page.evaluate(() => { const d = window.offidia.doc(); const q = d.pages[0]; q.singleText = false; window.offidia.loadDoc(d); const r1 = window.offidia.doc().pages[0].singleText; const d2 = window.offidia.doc(); d2.pages[0].singleText = 'yes'; window.offidia.loadDoc(d2); return [r1, window.offidia.doc().pages[0].singleText] })
+  ok('Sanitation: singleText false kept, non-boolean removed', normSt[0] === false && normSt[1] === undefined, JSON.stringify(normSt))
   await page.evaluate(() => { const d = window.offidia.doc(); d.pages[0].cover = 'preset:aurora'; window.offidia.loadDoc(d) })
   // View mode
   await page.evaluate(() => window.offidia.setMode('view'))
