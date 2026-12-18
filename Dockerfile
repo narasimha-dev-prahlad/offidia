@@ -8,6 +8,7 @@ COPY tools/ tools/
 COPY src/ src/
 COPY pwa/ pwa/
 COPY viewer.js viewer.js
+COPY desktop.js desktop.js
 RUN OFFIDIA_FAST=1 node tools/build.mjs --reset-doc \
  && mkdir -p www \
  && cp offidia.html www/index.html
