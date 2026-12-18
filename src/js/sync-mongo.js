@@ -363,13 +363,24 @@ function mongoDraftPayload() {
 }
 let mongoDraftChain = Promise.resolve() // Serialized: a slower older PUT must not regress the server draft or delete a newer local copy
 function mongoDraftPut() {
-  if (!MONGO.on || !MONGO.docId) return
+  if (!MONGO.on || !MONGO.docId) return Promise.resolve(false)
   const docId = MONGO.docId, payload = mongoDraftPayload()
-  mongoDraftChain = mongoDraftChain.then(() => mongoApi(`/api/docs/${encodeURIComponent(docId)}/draft`, { method: 'PUT', json: payload })
-    .then(() => lsSet('offidia:draft:' + docId, null))
-    .catch(() => { // Server unreachable: keep one transient local copy until Mongo accepts it (merged on next boot by mongoApplyLocalDraft)
+  mongoDraftChain = mongoDraftChain.then(async () => {
+    try {
+      await mongoApi(`/api/docs/${encodeURIComponent(docId)}/draft`, { method: 'PUT', json: payload })
+      lsSet('offidia:draft:' + docId, null)
+      return true // Server acknowledged the draft
+    } catch { // Server unreachable: keep one transient local copy until Mongo accepts it (merged on next boot by mongoApplyLocalDraft)
       try { lsSet('offidia:draft:' + docId, { at: Date.now(), body: docText(S.doc, docAssetTotal(S.doc) > DOC_LIMIT.inline) }) } catch { /* Ignore */ }
-    }))
+      return false
+    }
+  })
+  return mongoDraftChain
+}
+/** Await a server-acknowledged draft PUT (true only on Mongo ack; never for the local-only fallback). OTA reload gates on this. */
+async function mongoDraftPutAck(ms = 10000) {
+  if (!MONGO.on || !MONGO.docId) return false
+  return (await Promise.race([mongoDraftPut(), new Promise((r) => setTimeout(() => r(false), ms))])) === true
 }
 function mongoDraftClear(docId = MONGO.docId) {
   if (!MONGO.on || !docId) return

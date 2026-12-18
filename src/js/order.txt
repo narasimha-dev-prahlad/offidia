@@ -121,6 +121,7 @@ sync-mongo.js
 prefs-sync.js
 app-mode-save.js
 app-update.js
+ota-client.js
 ui-dialog.js
 search.js
 library.js

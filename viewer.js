@@ -4,12 +4,13 @@
 // there is no local library and no WebDAV in the app.
 window.offidiaMobile = (() => {
   const { App, PushNotifications, LocalNotifications } = window.Capacitor.Plugins
-  // OTA is disabled: no OTA server route exists and the update UI is suppressed, so updates ship as rebuilt APKs.
-  // Re-enabling it needs the server route + badge/flush-first UI as one package, with its own namespaced keys/paths
-  // (shared Preferences with the retired mobile/ app: never pick up an old OTA payload).
+  // OTA: the native OffidiaOta plugin hosts the downloaded shell from internal storage at the same
+  // https://localhost origin (never file:// — that breaks the API Bearer fetch and Firebase auth domain).
+  // Keys are namespaced offidia_ota_v2; the retired mobile/ app shared this appId, so its old payload
+  // keys/paths must never be picked up. Shell checks/downloads live in src/js/ota-client.js.
   let renderer = null
-  const prepare = Promise.resolve() // Nothing downloaded to apply at cold open
-  let pendingMeta = null // Never set while OTA is disabled
+  const prepare = Promise.resolve() // A staged shell is already the server base path before this page loads (native pointer); nothing to fetch pre-boot
+  let pendingMeta = null // Set via onUpdate when ota-client.js stages a newer shell
   let onPending = null
 
   const pushReady = { done: false }
@@ -99,7 +100,11 @@ window.offidiaMobile = (() => {
   return {
     prepare,
     onUpdate(cb) { onPending = cb; if (pendingMeta) cb(pendingMeta) },
-    async applyUpdate() { /* OTA disabled: nothing to apply */ },
+    async applyUpdate(meta) {
+      const ota = window.Capacitor?.Plugins?.OffidiaOta
+      if (!ota?.activate) return false
+      try { const r = await ota.activate({ build: (meta && meta.build) || '' }); return !r || r.applied !== false } catch { return false }
+    },
     async start(api) {
       renderer = api
       try { await api.boot({}) } catch { /* Boot failed */ }

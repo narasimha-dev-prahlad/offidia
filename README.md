@@ -284,9 +284,9 @@ src/
 tools/
   build.mjs     src/ → offidia.html
   split.mjs     offidia.html → src/ (for changes that arrive as a single file)
-  build.mjs     src/ → www/ (Capacitor web build: index/ota/desktop.html; overwrites the keyed web build — rebuild that last)
+  build.mjs     src/ → www/ (Capacitor web build: index/desktop.html + mobile/ota.html+ota.json OTA bundle; overwrites the keyed web build — rebuild that last)
   serve.mjs     preview server for www/ (loopback only, proxies /api to the Offidia server)
-  viewer.js     Capacitor shell glue (Android Back, push/local notifications; OTA disabled)
+  viewer.js     Capacitor shell glue (Android Back, push/local notifications, OTA apply via OffidiaOta plugin)
   android/      Capacitor Android app (signing secrets in android/keystore.properties, gitignored)
   server/       MongoDB backend (documents + assets API; serves offidia.html and www/)
   test.mjs      runs tests/*.test.js in headless Chromium

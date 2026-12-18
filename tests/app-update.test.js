@@ -1,7 +1,8 @@
-// App update UI is suppressed in this build (app-update.js: updAvailable() = null, updCheck resolves
-// {none:true} without fetching, renderUpdateBadge always hides badge + sidebar button). Updates ship
-// as rebuilt builds/APKs, never by replacing this file. Fake GitHub route proves nothing is fetched.
+// App update UI: GitHub/file updater stays suppressed on desktop (updAvailable() = null, updCheck
+// resolves {none:true} without fetching). Mobile OTA is live: manifest check -> hash verify ->
+// native install -> draft-acked apply. Fake bridge + route stubs prove each step.
 const H = require('./lib/harness'), { ok, eq } = H
+const crypto = require('crypto')
 
 const API = 'https://api.github.com/repos/cr545l/offidia/releases/latest'
 const START = H.targetHtml()
@@ -55,29 +56,82 @@ const uiState = (page) => page.evaluate(() => {
     await T.browser.close()
   }
 
-  // ---- OTA callback registers (mobile shell) but UI stays hidden, nothing applied ----
-  {
+  // ---- Mobile OTA: manifest -> hash verify -> native install -> live apply (draft clean) ----
+  const BUNDLE = '<!DOCTYPE html><title>ota-shell-test</title>offidiaMobile'
+  const SHA = crypto.createHash('sha256').update(BUNDLE).digest('hex')
+  async function otaSetup({ sha = SHA, manifestStatus = 200 } = {}) {
     const file = H.copy('offidia.html', 'full+hook')
     const browser = await H.chromium.launch()
     const ctx = await browser.newContext({ viewport: { width: 1300, height: 900 } })
     await ctx.addInitScript(H.noPicker)
-    await ctx.route('https://offidia.advancequiz.cloud/**', (r) => r.abort())
+    await ctx.route('https://offidia.onrender.com/**', async (r) => {
+      const u = new URL(r.request().url())
+      const cors = { 'access-control-allow-origin': '*' }
+      if (u.pathname === '/api/health') return r.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify({ ok: true, auth: false, mode: 'loopback' }) })
+      if (u.pathname === '/api/app/manifest') return manifestStatus === 200
+        ? r.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify({ version: '9.9.9', build: 'testbuild1', sha256: sha, bytes: Buffer.byteLength(BUNDLE), url: '/api/app/bundle', minNative: '', notes: '', force: false }) })
+        : r.fulfill({ status: manifestStatus, headers: cors, body: '{}' })
+      if (u.pathname === '/api/app/bundle') return r.fulfill({ status: 200, headers: { ...cors, 'content-type': 'text/html' }, body: BUNDLE })
+      return r.abort()
+    })
     await ctx.addInitScript(() => {
-      window.__otaApplied = false
-      window.offidiaMobile = { onUpdate(cb) { window.__otaCb = cb }, applyUpdate() { window.__otaApplied = true } }
+      window.__otaApplied = false; window.__otaInstall = null
+      window.Capacitor = { Plugins: { OffidiaOta: {
+        init: async () => ({ version: '', build: '', nativeVersion: '9.9.9' }),
+        install: async (a) => { window.__otaInstall = a; return { ok: true } },
+        activate: async () => ({ applied: true }),
+        confirm: async () => ({ ok: true }),
+      } } }
+      window.offidiaMobile = { onUpdate(cb) { window.__otaCb = cb }, applyUpdate(meta) { window.__otaApplied = meta || true } }
     })
     const page = await ctx.newPage(); page.setDefaultTimeout(10000)
     const errs = H.watchErrors(page)
     await page.goto(H.url(file))
     await page.waitForFunction(() => !!window.offidia && typeof window.__otaCb === 'function')
-    await page.evaluate(() => window.__otaCb({ version: '9.9.9', build: 'abc1234' }))
-    await page.waitForTimeout(300)
-    const ui = await uiState(page)
-    ok(ui.badgeHidden && ui.btnHidden, 'OTA pending state shows no badge or sidebar button', ui)
-    eq('OTA not applied by hidden UI', await page.evaluate(() => window.__otaApplied), false)
-    const probeErrs = errs.filter((e) => !/net::ERR_FAILED|Failed to load resource|advancequiz|CORS/i.test(e))
+    return { browser, page, errs }
+  }
+  {
+    const T = await otaSetup()
+    const meta = await T.page.evaluate(() => window.__ev(`otaCheck({ manual: true })`))
+    eq('otaCheck resolves pending meta', meta && meta.version, '9.9.9')
+    const st = await T.page.evaluate(() => ({ install: window.__otaInstall, applied: window.__otaApplied, session: JSON.parse(sessionStorage.getItem('offidia:ota-session') || 'null'), ota: window.__ev(`UPD.ota && UPD.ota.version`) }))
+    eq('native install called with verified hash', st.install && st.install.sha256, SHA)
+    ok(st.applied, 'live apply after clean draft', st.applied)
+    ok(st.session && st.session.pageId && st.session.mode, 'restore session captured page + mode', st.session)
+    const ui = await uiState(T.page)
+    ok(!ui.badgeHidden, 'OTA badge shows on mobile', ui)
+    const probeErrs = T.errs.filter((e) => !/net::ERR_FAILED|Failed to load resource|onrender|CORS/i.test(e))
     ok(!probeErrs.length, 'no console errors (OTA block, except aborted Mongo probe)', probeErrs.slice(0, 5))
-    await browser.close()
+    await T.browser.close()
+  }
+  // ---- Hash mismatch: never installs, never applies ----
+  {
+    const T = await otaSetup({ sha: '0'.repeat(64) })
+    const meta = await T.page.evaluate(() => window.__ev(`otaCheck({ manual: true })`)).catch(() => null)
+    eq('hash mismatch: no pending meta applied', await T.page.evaluate(() => window.__otaApplied), false)
+    eq('hash mismatch: native install never called', await T.page.evaluate(() => window.__otaInstall), null)
+    const ui = await uiState(T.page)
+    ok(ui.badgeHidden, 'hash mismatch: badge stays hidden', ui)
+    await T.browser.close()
+  }
+  // ---- Draft cannot be acknowledged: apply aborted, page untouched ----
+  {
+    const T = await otaSetup()
+    await T.page.evaluate(() => window.__ev(`S.rev = S.savedRev + 1; flush = async () => {}; window.__marker = 1`))
+    await T.page.evaluate(() => window.__ev(`otaCheck({ manual: true })`)).catch(() => null)
+    eq('draft unacked: apply aborted', await T.page.evaluate(() => window.__otaApplied), false)
+    eq('draft unacked: marker survives (no reload)', await T.page.evaluate(() => window.__marker), 1)
+    await T.browser.close()
+  }
+  // ---- Restore session: page + scroll restored after boot-shape render ----
+  {
+    const T = await H.open({ kind: 'full+hook' })
+    await T.page.evaluate(() => window.__ev(`(() => { const other = S.doc.pages.find((p) => p.id !== S.pageId); sessionStorage.setItem('offidia:ota-session', JSON.stringify({ docId: S.doc.docId, pageId: other.id, mode: 'view', scrollTop: 123, caret: null, targetBuild: '' })); otaRestoreSession() })()`))
+    await T.page.waitForTimeout(400)
+    const st = await T.page.evaluate(() => window.__ev(`({ pageId: S.pageId, scroll: ui.scroller.scrollTop, cleared: !sessionStorage.getItem('offidia:ota-session') })`))
+    ok(st.pageId && st.scroll === 123, 'restore: page switched and scroll restored', st)
+    eq('restore: session consumed', st.cleared, true)
+    await T.browser.close()
   }
 
   await H.closeAll()

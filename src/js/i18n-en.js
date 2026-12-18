@@ -2338,6 +2338,7 @@ I18N.en = {
   'Update {version}': 'Update {version}',
   'New version {version} — click to update': 'New version {version} — click to update',
   'New version {version}': 'New version {version}',
+  'Couldn’t save your draft, so the update was not applied': null,
   'Update now': 'Update now',
   'Update to the new version…': 'Update to the new version…',
   'Check for updates': 'Check for updates',
@@ -2384,6 +2385,8 @@ I18N.en = {
   'Download offidia.html from the releases page, then click “From a downloaded file…” and choose it to update the same way.': 'Download offidia.html from the releases page, then click “From a downloaded file…” and choose it to update the same way.',
   'Open the releases page': 'Open the releases page',
 
+  'This update needs a newer app version': null,
+  'Couldn’t download the update': null,
   // ui-dialog.js
   "Couldn't copy.": "Couldn't copy.",
 

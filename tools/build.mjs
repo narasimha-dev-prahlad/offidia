@@ -42,7 +42,7 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { MARK, VERSION_RE, DOC_OPEN, DOC_CLOSE, assemble, appVersion, revisionCount } from './assemble.mjs'
+import { MARK, VERSION_RE, DOC_OPEN, DOC_CLOSE, assemble, appVersion, revisionCount, mobileHtml, otaManifest } from './assemble.mjs'
 import { missingIcons } from './icons.mjs'
 import { missingEmoji } from './twemoji.mjs'
 import { i18nReport } from './i18n.mjs'
@@ -156,7 +156,10 @@ if (!FAST) {
           for (const p of built.js) { if (n <= p.lines) { where = `src/js/${p.name}:${n}`; break } n -= p.lines }
         }
       }
-      errors.push(`Script syntax error${where ? ' → ' + where : ''}\n${text.trim().split('\n').slice(0, 6).join('\n')}`)
+      const badPieces = [] // Whole-bundle offsets mislead on cascade errors (unclosed paren in one piece): recheck pieces individually, names only
+      for (const p of built.js) { fs.writeFileSync(tmp, p.text); const pr = spawnSync(process.execPath, ['--check', tmp], { encoding: 'utf8', timeout: 60000 }); if (pr.status !== 0) badPieces.push(p.name) }
+      fs.rmSync(tmp, { force: true })
+      errors.push(`Script syntax error${where ? ' → ' + where : ''}${badPieces.length ? ' (failing pieces: ' + badPieces.map((n) => 'src/js/' + n).join(', ') + ')' : ''}\n${text.trim().split('\n').slice(0, 6).join('\n')}`)
     }
   }
 }
@@ -247,7 +250,7 @@ else {
   fs.mkdirSync(outDir, { recursive: true })
   if (path.resolve(outDir) === root) { /* desktop single-file in repo root: assets would pollute root, skip */ }
   else {
-    let stamp = 0; for (const byte of out) stamp = (stamp * 31 + byte) >>> 0
+    let stamp = 0; for (const f of ['manifest.webmanifest', 'sw.js', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png']) { const s0 = path.join(pwaDir, f); if (fs.existsSync(s0)) for (const byte of fs.readFileSync(s0)) stamp = (stamp * 31 + byte) >>> 0 } // Hash the PWA payload itself: an icon/manifest-only change must still bump VERSION
     for (const f of ['manifest.webmanifest', 'sw.js', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png']) {
       const s = path.join(pwaDir, f)
       if (!fs.existsSync(s)) continue
@@ -256,4 +259,20 @@ else {
       else fs.copyFileSync(s, dest)
     }
   }
+}
+
+// Mobile OTA bundle beside the output: www/mobile/ota.html (self-contained shell, starter document from
+// built.html — a preserved local document must never leak into a bundle served to every account) + ota.json
+// manifest with full sha256. The Dockerfile stage 1 runs this same build, so the server image carries both.
+{
+  const vp = path.join(root, 'viewer.js')
+  if (!fs.existsSync(vp)) die('viewer.js missing (mobile OTA entry).')
+  const mobileDir = path.join(root, 'www', 'mobile')
+  fs.mkdirSync(mobileDir, { recursive: true })
+  const build = crypto.createHash('sha256').update(built.html).update(fs.readFileSync(vp, 'utf8')).digest('hex').slice(0, 12) // Includes viewer.js: a shell-only change must still read as a new build
+  let ota
+  try { ota = mobileHtml(built.html, fs.readFileSync(vp, 'utf8'), version, build, true) } catch (e) { die(e.message) }
+  fs.writeFileSync(path.join(mobileDir, 'ota.html'), ota)
+  fs.writeFileSync(path.join(mobileDir, 'ota.json'), JSON.stringify(otaManifest(version, build, ota, { minNative: process.env.OFFIDIA_MIN_NATIVE || '' })) + '\n')
+  console.log(`OTA bundle: www/mobile/ota.html (${Buffer.byteLength(ota)} bytes, build ${build})`)
 }

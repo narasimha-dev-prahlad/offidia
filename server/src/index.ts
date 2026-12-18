@@ -4,7 +4,7 @@ import { Elysia, t } from 'elysia';
 import mongoose from 'mongoose';
 import { GridFSBucket, ObjectId } from 'mongodb';
 import { constants, createCipheriv, createDecipheriv, createHash, createSign, randomBytes, verify as cryptoVerify, X509Certificate, type KeyObject } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, watch } from 'node:fs';
 import { homedir } from 'node:os';
 import { r2Enabled, r2Bucket, r2Has, r2Put, r2Get, r2ListUsage } from './r2.ts';
 
@@ -18,6 +18,8 @@ const AUTH_MODE = ALLOWED_EMAILS.size && FIREBASE_PROJECT_ID ? 'firebase' : (ALL
 const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/offidia';
 const HTML_PATH = process.env.OFFIDIA_HTML_PATH || new URL('../../offidia.html', import.meta.url).pathname;
 const WEB_HTML_PATH = new URL('../../www/index.html', import.meta.url).pathname; // Web frontend build (www/); served at /agent-native too, on this origin so Firebase auth (authorized domain) works
+const OTA_MANIFEST_PATH = process.env.OFFIDIA_OTA_MANIFEST_PATH || new URL('../../www/mobile/ota.json', import.meta.url).pathname; // Mobile OTA bundle manifest (tools/build.mjs)
+const OTA_BUNDLE_PATH = process.env.OFFIDIA_OTA_BUNDLE_PATH || new URL('../../www/mobile/ota.html', import.meta.url).pathname; // Mobile OTA shell bundle (auth-gated: built html may embed the built-in AI key)
 const PAGE_MAX_BYTES = 15 * 1024 * 1024;
 const ASSET_MAX_BYTES = 64 * 1024 * 1024;
 const HASH_RE = /^[0-9a-f]{64}$/;
@@ -539,6 +541,44 @@ function emitDocRev(docId: string, rev: number) {
   if (!subs.size && docSubscribers.get(docId) === subs) docSubscribers.delete(docId);
 }
 
+// Mobile OTA: cached manifest + push fan-out. Rebuild/redeploy swaps www/mobile/ota.json; watch + 60s poll
+// pick it up without a restart and broadcast `event: version` (clients also poll /api/app/manifest).
+const appSubscribers = new Set<ReadableStreamDefaultController>();
+let appManifest: any = null;
+let appManifestKey = '';
+let appWatchTimer: ReturnType<typeof setTimeout> | null = null;
+let appPollTimer: ReturnType<typeof setInterval> | null = null;
+function readAppManifest(): any {
+  try {
+    const j = JSON.parse(readFileSync(OTA_MANIFEST_PATH, 'utf8'));
+    if (!j || typeof j.version !== 'string' || !/^[0-9a-f]{64}$/i.test(String(j.sha256 || ''))) return null;
+    return { version: j.version, build: String(j.build || ''), sha256: String(j.sha256).toLowerCase(), bytes: Number(j.bytes) || 0, url: '/api/app/bundle', minNative: String(j.minNative || ''), notes: String(j.notes || '').slice(0, 2000), force: j.force === true };
+  } catch { return null; }
+}
+function emitAppVersion() {
+  if (!appManifest || !appSubscribers.size) return;
+  const msg = sseEnc.encode(`event: version\ndata: ${JSON.stringify({ version: appManifest.version, build: appManifest.build })}\n\n`);
+  for (const c of [...appSubscribers]) { try { c.enqueue(msg); } catch { appSubscribers.delete(c); } }
+}
+function refreshAppManifest(): void {
+  const next = readAppManifest();
+  const key = next ? next.version + '|' + next.build + '|' + next.sha256 : '';
+  if (key === appManifestKey) return;
+  appManifest = next; appManifestKey = key;
+  emitAppVersion();
+}
+function startOtaWatch(): void {
+  refreshAppManifest();
+  try {
+    watch(OTA_MANIFEST_PATH.slice(0, OTA_MANIFEST_PATH.lastIndexOf('/') + 1), { persistent: false }, () => { // Watch the manifest's own directory (env override respected)
+      if (appWatchTimer) clearTimeout(appWatchTimer);
+      appWatchTimer = setTimeout(refreshAppManifest, 250);
+    });
+  } catch { /* Directory absent until the first OTA build: the poll below picks the manifest up when it appears */ }
+  appPollTimer = setInterval(refreshAppManifest, 60000);
+  appPollTimer.unref?.();
+}
+
 async function assembleDoc(docId: string) {
   const doc = await DocumentModel.findById(docId).lean();
   if (!doc) return null;
@@ -837,6 +877,39 @@ const app = new Elysia()
         subs.add(c);
         try { c.enqueue(sseEnc.encode(`event: hello\ndata: ${JSON.stringify({ rev: doc.rev })}\n\n`)); } catch { done(); return; }
         hb = setInterval(() => { try { c.enqueue(sseEnc.encode(':hb\n\n')); } catch { done(); } }, 5000);
+        alive = setTimeout(() => { try { c.close(); } catch { /* closed */ } done(); }, 4 * 60 * 1000); // max stream age: client reconnects with a fresh token
+      },
+      cancel() { done(); },
+    });
+    request.signal.addEventListener('abort', () => { try { ctl?.close(); } catch { /* closed */ } done(); });
+    return new Response(stream, { headers: { ...corsFor(request), 'content-type': 'text/event-stream', 'cache-control': 'no-cache, no-transform', 'x-accel-buffering': 'no' } });
+  })
+  .get('/api/app/manifest', () => {
+    if (!appManifest) fail(503, 'OTA_UNAVAILABLE', 'No mobile build published');
+    return appManifest;
+  })
+  .get('/api/app/bundle', () => {
+    if (!existsSync(OTA_BUNDLE_PATH)) fail(404, 'NOT_FOUND', 'No mobile build published');
+    return new Response(Bun.file(OTA_BUNDLE_PATH), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+  })
+  .get('/api/app/events', ({ request }: any) => {
+    if (appSubscribers.size >= 64) return new Response(JSON.stringify({ error: { code: 'TOO_MANY_SUBSCRIBERS', message: 'Too many live connections' } }), { status: 429, headers: { 'content-type': 'application/json', ...corsFor(request), ...COOP } });
+    let ctl: ReadableStreamDefaultController | null = null;
+    let hb: ReturnType<typeof setInterval> | null = null;
+    let alive: ReturnType<typeof setTimeout> | null = null;
+    const done = () => {
+      if (hb) clearInterval(hb);
+      if (alive) clearTimeout(alive);
+      hb = alive = null;
+      if (ctl) appSubscribers.delete(ctl);
+      ctl = null;
+    };
+    const stream = new ReadableStream<Uint8Array>({
+      start(c) {
+        ctl = c;
+        appSubscribers.add(c);
+        try { c.enqueue(sseEnc.encode(`event: hello\ndata: ${JSON.stringify({ version: appManifest?.version || null, build: appManifest?.build || '' })}\n\n`)); } catch { done(); return; }
+        hb = setInterval(() => { try { c.enqueue(sseEnc.encode(':hb\n\n')); } catch { done(); } }, 25000);
         alive = setTimeout(() => { try { c.close(); } catch { /* closed */ } done(); }, 4 * 60 * 1000); // max stream age: client reconnects with a fresh token
       },
       cancel() { done(); },
@@ -1143,12 +1216,16 @@ app.listen({ hostname: HOST, port: PORT }, () => {
   const port = (app.server as any)?.port ?? PORT;
   console.log(`OFFIDIA_READY ${port}`);
   startPushScheduler();
+  startOtaWatch();
 });
 
 const shutdown = async () => {
   stopPushScheduler();
   for (const subs of docSubscribers.values()) for (const c of subs) { try { c.close(); } catch { /* closed */ } }
   docSubscribers.clear();
+  for (const c of appSubscribers) { try { c.close(); } catch { /* closed */ } }
+  appSubscribers.clear();
+  if (appPollTimer) clearInterval(appPollTimer);
   try { app.stop(); } catch { /* already stopped */ }
   await mongoose.disconnect();
   process.exit(0);

@@ -47,7 +47,7 @@ function updError(name, message) { const e = new Error(message); e.name = name; 
 
 // ---- Check ----
 function updInit() {
-  if (window.offidiaMobile) { window.offidiaMobile.onUpdate?.((meta) => { UPD.ota = meta; renderUpdateBadge() }); renderUpdateBadge(); return } // App updates arrive by OTA, not by replacing this file
+  if (window.offidiaMobile) { window.offidiaMobile.onUpdate?.((meta) => otaPending(meta)); renderUpdateBadge(); void otaBoot(); return } // App updates arrive by OTA (ota-client.js), not by replacing this file
   const saved = lsGet(UPDATE_KEY, null)
   UPD.info = isObj(saved) ? saved : null
   renderUpdateBadge()
@@ -104,6 +104,14 @@ function updCheck({ manual = false } = {}) {
 function updSave(info) { UPD.info = info; lsSet(UPDATE_KEY, info); renderUpdateBadge() }
 /** ⋯ menu › Check for updates */
 async function updManualCheck() {
+  if (window.offidiaMobile) { // Mobile: real manifest check (ota-client.js); never the file-update dialog
+    toast(tt('Checking for a new version…'), 20000)
+    const meta = await otaCheck({ manual: true }).catch(() => null)
+    hideToast()
+    if (meta && UPD.ota) toast(tt('Update {version} is ready — tap to update', { version: meta.version }), 4000)
+    else if (!UPD.ota) toast(tt('You’re on the latest version.'), 4000)
+    return
+  }
   toast(tt('Checking for a new version…'), 20000)
   let err = null
   try { await updCheck({ manual: true }) } catch (e) { err = e }
@@ -116,7 +124,7 @@ async function updManualCheck() {
 function renderUpdateBadge() {
   const el = ui.updBadge
   if (!el) return
-  el.hidden = true; if (ui.sideUpdBtn) ui.sideUpdBtn.hidden = true; return // agent-native: never show update UI (GitHub or OTA); updates only via rebuilt builds
+  if (!window.offidiaMobile) { el.hidden = true; if (ui.sideUpdBtn) ui.sideUpdBtn.hidden = true; return } // Desktop: GitHub/file updater stays suppressed; mobile badge below is OTA-only
   if (window.offidiaMobile && UPD.ota) {
     el.hidden = false
     el.title = tt('Update {version} is ready — tap to update', { version: UPD.ota.version })
@@ -142,15 +150,34 @@ function updBadgeClick() {
   if (window.offidiaMobile && UPD.ota) void applyMobileOta()
   else openUpdateDialog()
 }
-/** Apply a downloaded OTA update now (pending edits flush first; the offline draft queue covers a failed flush) */
+/** Apply a staged OTA update now. Edits must be MongoDB-acknowledged first (flush, then server draft PUT); an unacked draft aborts the reload and keeps the badge pending. */
 async function applyMobileOta() {
-  if (!window.offidiaMobile?.applyUpdate) return
-  if (dirty()) { try { await flush() } catch { /* Continue: the transient draft queue keeps the edits */ } }
-  window.offidiaMobile.applyUpdate()
+  if (!window.offidiaMobile?.applyUpdate || UPD.busy || !UPD.ota) return false
+  UPD.busy = true
+  try {
+    endRun()
+    let st = otaCaptureState()
+    let settled = false
+    for (let attempt = 0; attempt < 3 && !settled; attempt++) {
+      if (dirty()) { try { await Promise.race([flush(), new Promise((r) => setTimeout(r, 10000))]) } catch { /* Fall through to the draft */ } }
+      if (dirty() || F.conflict || F.error) {
+        const revBefore = S.rev
+        if (!(await mongoDraftPutAck(10000))) { toast(tt('Couldn’t save your draft, so the update was not applied'), 4000); return false }
+        if (S.rev !== revBefore) continue // Typed during the PUT flight: the acked payload is stale, re-ack the newest rev before any reload
+      }
+      settled = true
+    }
+    if (!settled) { toast(tt('Couldn’t save your draft, so the update was not applied'), 4000); return false }
+    st = otaCaptureState()
+    try { sessionStorage.setItem('offidia:ota-session', JSON.stringify({ ...st, targetBuild: UPD.ota.build || '' })) } catch { /* Ignore */ }
+    const r = await window.offidiaMobile.applyUpdate(UPD.ota)
+    if (r === false) { try { sessionStorage.removeItem('offidia:ota-session') } catch { /* Ignore */ } return false }
+    return true
+  } finally { UPD.busy = false }
 }
 /** Settings row in ⋯ menu */
 function updMenuItem() {
-  return null // agent-native: never show update entries
+  if (!window.offidiaMobile) return null // Desktop: no update entries (GitHub updater suppressed)
   if (window.offidiaMobile && UPD.ota) return { label: tt('Update now'), icon: 'arrow-up', hint: UPD.ota.version, action: () => void applyMobileOta() }
   const i = updAvailable()
   return i ? { label: tt('Update to the new version…'), icon: 'arrow-up', hint: APP_VERSION + ' → ' + i.version, action: () => openUpdateDialog() }

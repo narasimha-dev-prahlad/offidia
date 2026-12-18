@@ -379,9 +379,10 @@ async function appExitFlush() {
   if (!dirty()) return true
   const race = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(r, ms))])
   try { await race(flush(), 3000) } catch { /* fall through to the draft */ }
-  if (dirty()) {
-    try { await race(mongoDraftPut(), 3000) } catch { toast(tt('Could not save, so the notebook was not switched'), 4000); return false }
-  }
+  if (dirty() && MONGO.on) {
+    const ok = await race(mongoDraftPut(), 3000).catch(() => false)
+    if (ok !== true) { toast(tt('Could not save, so the notebook was not switched'), 4000); return false }
+  } // Offline (MONGO off): edits already ride the localStorage draft queue (app-mode-save.js), so exiting is safe
   return true
 }
 /** Document icon (before the workspace name). Same format and picker as page icons. Default is 📒 (normalizeDoc).

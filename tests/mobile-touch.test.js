@@ -1,6 +1,7 @@
 // Mobile & small tablet (<=900px) Master-Detail navigation: Sidebar as root page, Note as detail page,
-// 1-level Back, left-edge swipe back, safe-area/scroll CSS contract, and OTA badge suppression (app-update.js).
+// 1-level Back, left-edge swipe back, safe-area/scroll CSS contract, and mobile OTA badge (app-update.js).
 const H = require('./lib/harness'), { ok, eq } = H
+const crypto = require('crypto')
 
 async function setup(extra, viewport = { width: 375, height: 812 }) {
   const file = H.copy('offidia.html', 'full')
@@ -267,30 +268,41 @@ const swipe = (page, pts) => page.evaluate((points) => {
     await T.browser.close()
   }
 
-  // ---- OTA/update UI suppressed in this build: callback registers, badge/button never show ----
+  // ---- Mobile OTA: manifest routes fulfill -> badge shows, tap applies ----
   {
+    const BUNDLE = '<!DOCTYPE html><title>ota-shell-test</title>offidiaMobile'
+    const SHA = crypto.createHash('sha256').update(BUNDLE).digest('hex')
     const T = await setup(async (ctx) => {
-      await ctx.route('https://offidia.advancequiz.cloud/**', (r) => r.abort())
+      await ctx.route('https://offidia.onrender.com/**', async (r) => {
+        const u = new URL(r.request().url())
+        const cors = { 'access-control-allow-origin': '*' }
+        if (u.pathname === '/api/health') return r.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify({ ok: true, auth: false, mode: 'loopback' }) })
+        if (u.pathname === '/api/app/manifest') return r.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify({ version: '9.9.9', build: 'testbuild1', sha256: SHA, bytes: Buffer.byteLength(BUNDLE), url: '/api/app/bundle', minNative: '', notes: '', force: false }) })
+        if (u.pathname === '/api/app/bundle') return r.fulfill({ status: 200, headers: { ...cors, 'content-type': 'text/html' }, body: BUNDLE })
+        return r.abort()
+      })
       await ctx.addInitScript(() => {
         window.__otaApplied = false
+        window.Capacitor = { Plugins: { OffidiaOta: {
+          init: async () => ({ version: '', build: '', nativeVersion: '9.9.9' }),
+          install: async () => ({ ok: true }),
+          activate: async () => ({ applied: true }),
+          confirm: async () => ({ ok: true }),
+        } } }
         window.offidiaMobile = {
           onUpdate(cb) { window.__otaCb = cb },
-          applyUpdate() { window.__otaApplied = true },
+          applyUpdate(meta) { window.__otaApplied = meta || true },
         }
       })
     })
     const { page } = T
-    await page.waitForTimeout(1500)
-    ok(await page.evaluate(() => typeof window.__otaCb === 'function'), 'OTA callback registered by updInit')
-    await page.evaluate(() => window.__otaCb({ version: '9.9.9', build: 'abc1234' }))
-    await page.waitForTimeout(300)
+    await page.waitForFunction(() => { const b = document.querySelector('.topbar .upd-badge'); return b && !b.hidden }, null, { timeout: 10000 })
     const b = await page.evaluate(() => {
       const badge = document.querySelector('.topbar .upd-badge')
-      const btn = document.querySelector('.side-upd')
-      return { badgeHidden: !badge || badge.hidden, btnHidden: !btn || btn.hidden, applied: window.__otaApplied }
+      return { badgeHidden: !badge || badge.hidden, text: badge ? badge.textContent : '', applied: window.__otaApplied }
     })
-    ok(b.badgeHidden && b.btnHidden, 'update UI suppressed: no badge, no sidebar button', b)
-    eq('no OTA apply triggered', b.applied, false)
+    ok(!b.badgeHidden && b.text.includes('9.9.9'), 'OTA badge visible on mobile with new version', b)
+    ok(b.applied, 'live apply fired after verified download', b)
     const errs = T.errs.filter((e) => !/net::ERR_FAILED|Failed to load resource/.test(e))
     ok(!errs.length, 'no console errors (except the aborted Mongo probe)', errs)
     await T.browser.close()
