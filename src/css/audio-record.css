@@ -1,0 +1,12 @@
+/* Audio recorder modal (audio-record.js) */
+.ar-box{display:flex;flex-direction:column;gap:12px;min-width:min(320px,80vw)}
+.ar-time{font-size:2rem;line-height:1.2;text-align:center;font-variant-numeric:tabular-nums;color:var(--fg)}
+.ar-status{text-align:center;color:var(--muted)}
+.ar-btns{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.ar-btn{min-height:44px;padding:0 18px;border-radius:999px;border:1px solid var(--line);background:var(--bg);color:var(--fg);cursor:pointer;font:inherit}
+.ar-btn:disabled{opacity:.5;cursor:default}
+.ar-stop{background:var(--accent);border-color:var(--accent);color:#fff}
+.ar-cancel{color:var(--danger)}
+.md-src .md-dl{margin-left:10px}
+@media (prefers-reduced-motion:no-preference){.ar-time{animation:ar-pulse 1.6s ease-in-out infinite}}
+@keyframes ar-pulse{0%,100%{opacity:1}50%{opacity:.55}}

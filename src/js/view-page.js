@@ -113,7 +113,10 @@ function subNotesSection(p) {
  *  If an icon exists, remove it via the picker's 'Remove'. anchor is the ⋯ button that opened the menu (a row element disappears when the menu closes). */
 function pageToolItems(p, edit, anchor) {
   if (!p) return []
+  let arCaret = null // Capture before the menu steals focus; scrubbed at insert time
+  try { arCaret = captureCaret() } catch { /* No caret (touch/view): insert at page end */ }
   return [
+    !p.folder && !dbPageOf(p.id) && !isRowPage(p) && !pageLocked(p) && { label: tt('Record audio'), icon: 'mic', action: async () => { if (S.mode !== 'edit') await enterEdit(); openAudioRecorder(arCaret && arCaret.key !== 'title' ? arCaret.key.split(':')[0] : '') } },
     edit && !p.icon && { label: tt('Add icon'), icon: 'smile-plus', action: () => openEmojiPicker(anchor, (em) => commit(() => { const q = pageById(p.id); if (q) q.icon = em })) },
     edit && !p.cover && { label: tt('Add cover'), icon: 'image', action: () => commit(() => { const q = pageById(p.id); if (q) q.cover = randomCover() }) },
     edit && cmPageComposeOn(p) && { label: tt('Add comment'), icon: 'message-square', action: () => cmOpenPageCompose(p.id) },

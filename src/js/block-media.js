@@ -453,7 +453,10 @@ function renderMediaFile(fig, b, edit) {
       setSrc(v, '')
       return v
     }))
-    fig.append(h('div', { class: 'md-src md-print' }, h('span', null, meta.icon + ' ' + name)))
+    const dl = h('a', { class: 'md-dl' }, tt('Download'))
+    if (asset) { dl.setAttribute('download', name); assetBlobUrl(key, '').then((u) => { if (u) dl.setAttribute('href', u) }) }
+    else { dl.setAttribute('href', b.src); dl.setAttribute('download', name); dl.setAttribute('target', '_blank'); dl.setAttribute('rel', 'noopener noreferrer') }
+    fig.append(h('div', { class: 'md-src md-print' }, h('span', null, meta.icon + ' ' + name), dl))
   } else if (t === 'pdf' && (asset || /\.pdf$/i.test(b.src.split(/[?#]/)[0])) && !(remote && navigator.onLine === false)) {
     // Built-in viewer: embedded files only via application/pdf blob:           
     const frame = h('div', { class: 'md-frame', style: `height:${b.height || 600}px` })

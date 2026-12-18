@@ -208,6 +208,80 @@ public class OffidiaNative extends Plugin {
         call.resolve(out);
     }
 
+    /** Audio notes: start the microphone foreground service. Resolves {ok:false,error} instead of rejecting so JS can fall back to the browser recorder (which prompts for the mic itself). */
+    @PluginMethod
+    public void startAudioRecord(PluginCall call) {
+        try {
+            if (ContextCompat.checkSelfPermission(getContext(), android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                JSObject r = new JSObject(); r.put("ok", false); r.put("error", "Microphone permission not granted"); call.resolve(r); return;
+            }
+            if (AudioRecordService.running) {
+                JSObject r = new JSObject(); r.put("ok", false); r.put("error", "Already recording"); call.resolve(r); return;
+            }
+            Intent i = new Intent(getContext(), AudioRecordService.class);
+            i.putExtra("pageId", call.getString("pageId", ""));
+            i.putExtra("anchorId", call.getString("anchorId", ""));
+            ContextCompat.startForegroundService(getContext(), i);
+            JSObject r = new JSObject(); r.put("ok", true); call.resolve(r);
+        } catch (Exception e) {
+            call.reject(shortMsg(e));
+        }
+    }
+
+    @PluginMethod
+    public void stopAudioRecord(PluginCall call) {
+        try {
+            Intent i = new Intent(getContext(), AudioRecordService.class).setAction(AudioRecordService.ACTION_STOP);
+            getContext().startService(i);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject(shortMsg(e));
+        }
+    }
+
+    @PluginMethod
+    public void cancelAudioRecord(PluginCall call) {
+        try {
+            AudioRecordService.cancelled = true;
+            getContext().stopService(new Intent(getContext(), AudioRecordService.class));
+            java.io.File f = AudioRecordService.outFile;
+            if (f != null) f.delete();
+            synchronized (RemindActionReceiver.class) { prefs().edit().remove("pending_recording").commit(); }
+            call.resolve();
+        } catch (Exception e) {
+            call.reject(shortMsg(e));
+        }
+    }
+
+    /** Atomically take the finished-recording result (notification stop, in-app stop, or leftover from a dead process). Empty object when none. */
+    @PluginMethod
+    public void consumeAudioRecord(PluginCall call) {
+        String raw;
+        synchronized (RemindActionReceiver.class) { raw = prefs().getString("pending_recording", ""); prefs().edit().remove("pending_recording").commit(); }
+        JSObject r = new JSObject();
+        try {
+            JSONObject o = new JSONObject(raw);
+            r.put("hash", o.optString("hash", ""));
+            r.put("path", o.optString("path", ""));
+            r.put("mime", o.optString("mime", ""));
+            r.put("name", o.optString("name", ""));
+            r.put("pageId", o.optString("pageId", ""));
+            r.put("anchorId", o.optString("anchorId", ""));
+            r.put("error", o.optString("error", ""));
+            r.put("size", o.optLong("size", 0));
+        } catch (Exception ignored) { }
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void readAudioFile(PluginCall call) {
+        try {
+            String b64 = AudioRecordService.readFileBase64(getContext().getCacheDir(), call.getString("path", ""));
+            JSObject r = new JSObject(); r.put("base64", b64); call.resolve(r);
+        } catch (Exception e) {
+            call.reject(shortMsg(e));
+        }
+    }
     @PluginMethod
     public void listApps(PluginCall call) {
         try {

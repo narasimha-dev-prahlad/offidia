@@ -60,6 +60,7 @@ ai-chat-panel.js
 block-image.js
 block-image-tools.js
 block-media.js
+audio-record.js
 emoji.js
 emoji-custom.js
 ui-page-menu.js
