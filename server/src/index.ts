@@ -192,6 +192,13 @@ const storedGeminiKeys = async (owner: string): Promise<string[]> => { if (!secr
 const resolveMetaKey = async (owner: string): Promise<string> => (await storedMetaKey(owner)) || (process.env.OFFIDIA_META_ASR_KEY || '').trim();
 const resolveGeminiKeys = async (owner: string): Promise<string[]> => { const stored = await storedGeminiKeys(owner); if (stored.length) return stored; return (process.env.OFFIDIA_GEMINI_KEYS || '').split(',').map((s) => s.trim()).filter(Boolean).slice(0, 2); };
 const asrSessions = new Map<any, ReturnType<typeof asrProxySession>>();
+// Elysia's own ws upgrade overwrites ws.data, so the ticket may arrive as our {data} or only in the request URL.
+const asrTicketOf = (ws: any): string => {
+  const raw = ws && ws.data ? ws.data.ticket : ''
+  if (typeof raw === 'string' && raw) return raw
+  const u = ws && ws.data && ws.data.request ? ws.data.request.url : ''
+  try { return u ? new URL(u).searchParams.get('ticket') || '' : '' } catch { return '' }
+};
 // CommandCode + Notion keys: same server-only rule. Per-owner stored key first, env default second; transient user-typed key (verify/probe) wins for that one call and is never stored by proxy routes.
 const ccDocId = (owner: string) => sha256Str(owner + '|cc-key');
 const storedCcKey = async (owner: string): Promise<string> => { if (!secretKeyBuf()) return ''; const doc: any = await UserSecret.findById(ccDocId(owner)).lean(); return doc?.cipher ? secretDecrypt(owner, doc.cipher) : ''; };
@@ -1411,11 +1418,11 @@ const app = new Elysia()
   })
   .ws('/api/asr/meta', {
     open: async (ws: any) => {
-      const entry = consumeAsrTicket(ws.data?.ticket || '');
-      if (!entry || entry.provider !== 'meta') { try { ws.close(4401); } catch { /* gone */ } return; }
+      const entry = consumeAsrTicket(asrTicketOf(ws));
+      if (!entry || entry.provider !== 'meta') { try { ws.close(4401, 'bad ticket'); } catch { /* gone */ } return; }
       const key = await resolveMetaKey(entry.owner);
-      if (!key) { try { ws.send(JSON.stringify({ type: 'error', message: 'Voice key not configured on server' })); } catch { /* gone */ } try { ws.close(1011); } catch { /* gone */ } return; }
-      asrSessions.set(ws, asrProxySession(ws, { provider: 'meta', metaKey: key, lang: entry.lang }));
+      if (!key) { try { ws.send(JSON.stringify({ type: 'error', message: 'Voice key not configured on server' })); } catch { /* gone */ } try { ws.close(1011, 'no key'); } catch { /* gone */ } return; }
+      asrSessions.set(ws, asrProxySession(ws, { provider: 'meta', metaKey: key, lang: entry.lang, onClose: (c) => { if (c !== 1000) console.warn('[asr] meta upstream close', c) } }));
     },
     message: (ws: any, msg: any) => asrSessions.get(ws)?.clientMessage(msg),
     close: (ws: any) => { asrSessions.get(ws)?.clientClose(); asrSessions.delete(ws); },
@@ -1429,11 +1436,11 @@ const app = new Elysia()
   })
   .ws('/api/asr/gemini', {
     open: async (ws: any) => {
-      const entry = consumeAsrTicket(ws.data?.ticket || '');
-      if (!entry || entry.provider !== 'gemini') { try { ws.close(4401); } catch { /* gone */ } return; }
+      const entry = consumeAsrTicket(asrTicketOf(ws));
+      if (!entry || entry.provider !== 'gemini') { try { ws.close(4401, 'bad ticket'); } catch { /* gone */ } return; }
       const keys = await resolveGeminiKeys(entry.owner);
-      if (!keys.length) { try { ws.send(JSON.stringify({ type: 'error', message: 'Gemini API key not set. Add it in Settings.' })); } catch { /* gone */ } try { ws.close(1011); } catch { /* gone */ } return; }
-      asrSessions.set(ws, asrProxySession(ws, { provider: 'gemini', geminiModel: entry.model, geminiKeys: keys }));
+      if (!keys.length) { try { ws.send(JSON.stringify({ type: 'error', message: 'Gemini API key not set. Add it in Settings.' })); } catch { /* gone */ } try { ws.close(1011, 'no key'); } catch { /* gone */ } return; }
+      asrSessions.set(ws, asrProxySession(ws, { provider: 'gemini', geminiModel: entry.model, geminiKeys: keys, onClose: (c) => { if (c !== 1000) console.warn('[asr] gemini upstream close', c) } }));
     },
     message: (ws: any, msg: any) => asrSessions.get(ws)?.clientMessage(msg),
     close: (ws: any) => { asrSessions.get(ws)?.clientClose(); asrSessions.delete(ws); },

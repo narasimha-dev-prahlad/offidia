@@ -99,15 +99,18 @@ t(!!consumeAsrTicket(m1.ticket) && !consumeAsrTicket(m1.ticket), 'consume single
 // Batch chain: 429 advances model then key
 const calls = []
 const fetchFn = (url, o) => {
-  calls.push(url + '|' + o.headers['x-goog-api-key'])
+  const key = (String(url).match(/[?&]key=([^&]+)/) || [])[1] || ''
+  calls.push(url + '|' + decodeURIComponent(key))
   if (calls.length < 3) return Promise.resolve(new Response('quota', { status: 429 }))
-  return Promise.resolve(new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'ok text' }] } }] }), { headers: { 'Content-Type': 'application/json' } }))
+  // Real endpoint answers :streamGenerateContent?alt=sse — one JSON chunk per data: line
+  const sse = 'data: ' + JSON.stringify({ candidates: [{ content: { parts: [{ text: 'ok ' }] } }] }) + '\n\ndata: ' + JSON.stringify({ candidates: [{ content: { parts: [{ text: 'text' }] } }] }) + '\n\n'
+  return Promise.resolve(new Response(sse, { headers: { 'Content-Type': 'text/event-stream' } }))
 }
 const text = await transcribeWithGemini({ keys: ['k1', 'k2'], pref: 'gemini-transcribe-1', durationSec: 10, data: 'AA', mimeType: 'audio/webm', fetchFn })
 t(text === 'ok text', 'batch chain returns text')
-t(calls[0].includes('gemini-transcribe-1') && calls[0].endsWith('|k1'), 'batch call1 t1/k1 ' + calls[0])
-t(calls[1].includes('gemini-3.5-transcribe:') && calls[1].endsWith('|k1'), 'batch call2 3.5/k1 ' + calls[1])
-t(calls[2].includes('gemini-transcribe-1') && calls[2].endsWith('|k2'), 'batch call3 t1/k2 ' + calls[2])
+t(calls[0].includes('gemini-transcribe-1:streamGenerateContent') && calls[0].endsWith('|k1'), 'batch call1 t1/k1 ' + calls[0])
+t(calls[1].includes('gemini-3.5-transcribe:streamGenerateContent') && calls[1].endsWith('|k1'), 'batch call2 3.5/k1 ' + calls[1])
+t(calls[2].includes('gemini-transcribe-1:streamGenerateContent') && calls[2].endsWith('|k2'), 'batch call3 t1/k2 ' + calls[2])
 console.log('UNIT_OK')
 `)
   const unit = spawnSync(process.env.HOME + '/.bun/bin/bun', ['run', unitPath], { encoding: 'utf8', timeout: 60000 })

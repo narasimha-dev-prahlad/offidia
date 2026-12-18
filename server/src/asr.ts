@@ -9,6 +9,9 @@ const GEMINI_ADVANCE_CODES = [1008, 1011, 1006, 1012, 1013];
 const META_ASR_URL = 'wss://api.meta.ai/v1/asr/realtime';
 const GEMINI_WS_URL = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
 const GEMINI_API = 'https://generativelanguage.googleapis.com/v1beta/models';
+// Google AI Studio doc shape for transcription: :streamGenerateContent?key= +
+// generationConfig.audioTranscriptionConfig.wordTimestamp (no VERBATIM mode on this endpoint).
+const TRANSCRIBE_PROMPT = 'Transcribe this audio verbatim in the language spoken. Output only the transcript text: no timestamps, no commentary, no translation. Preserve paragraphs.';
 
 export interface AsrTicketEntry { owner: string; provider: 'meta' | 'gemini'; model: string; lang: string; exp: number }
 const tickets = new Map<string, AsrTicketEntry>();
@@ -58,9 +61,18 @@ export function metaHandshake(key: string, lang: string) {
 export function geminiSetupFrame(model: string) {
   return JSON.stringify({ setup: { model: 'models/' + model, generationConfig: { responseModalities: ['TEXT'] }, inputAudioTranscription: { languageCodes: [], mode: 'VERBATIM' } } });
 }
+// 1005/1006/1015 are reserved: sending them makes the browser report a bare 1006 with no
+// reason, which hid every upstream failure. Map them (and anything invalid) to 1011 + a reason.
+const RESERVED_CLOSE = new Set([1005, 1006, 1015]);
 const validClose = (code: unknown): number => {
   const n = Number(code);
-  return Number.isInteger(n) && ((n >= 1000 && n <= 1015) || (n >= 3000 && n <= 4999)) ? n : 1011;
+  if (!Number.isInteger(n) || RESERVED_CLOSE.has(n)) return 1011;
+  return (n >= 1000 && n <= 1014) || (n >= 3000 && n <= 4999) ? n : 1011;
+};
+const closeReason = (what: string, code: unknown): string => {
+  const n = Number(code);
+  const why = !Number.isInteger(n) ? 'network' : RESERVED_CLOSE.has(n) ? 'network' : 'provider';
+  return (what + ' ' + why + ' ' + (Number.isInteger(n) ? n : '?')).slice(0, 100);
 };
 const otherLive = (m: string) => (m === 'gemini-3.5-transcribe-live' ? 'gemini-transcribe-live-1' : 'gemini-3.5-transcribe-live');
 export function geminiLiveSlots(model: string, keys: string[]): Array<{ model: string; key: string }> {
@@ -104,13 +116,14 @@ export function asrProxySession(client: Client, opts: {
     queue = [];
     try { up?.close(); } catch { /* gone */ }
     up = null;
-    try { client.close(validClose(code)); } catch { /* gone */ }
+    const safe = validClose(code);
+    try { client.close(safe, closeReason(opts.provider, code)); } catch { /* gone */ }
     if (opts.onClose) opts.onClose(code);
   };
   const flush = () => { const q = queue; queue = []; for (const f of q) { try { up?.send(f); } catch { /* gone */ } } };
   const dialMeta = () => {
     const uuid = (globalThis as any).crypto?.randomUUID ? (globalThis as any).crypto.randomUUID() : String(Date.now()) + Math.random();
-    up = factory(META_ASR_URL + '?sessionId=' + uuid);
+    try { up = factory(META_ASR_URL + '?sessionId=' + uuid); } catch { end(1011); return; }
     up.onopen = () => { upReady = true; try { up?.send(JSON.stringify(metaHandshake(opts.metaKey || '', opts.lang || ''))); } catch { end(1011); return; } flush(); };
     up.onmessage = (e) => { try { client.send(e.data); } catch { end(1011); } };
     up.onclose = (e) => end((e && e.code) || 1000);
@@ -120,7 +133,7 @@ export function asrProxySession(client: Client, opts: {
     const slot = slots[slotIdx];
     if (!slot) { end(1011); return; }
     upReady = false; gotTranscript = false;
-    up = factory(GEMINI_WS_URL + '?key=' + encodeURIComponent(slot.key));
+    try { up = factory(GEMINI_WS_URL + '?key=' + encodeURIComponent(slot.key)); } catch { end(1011); return; }
     up.onopen = () => { try { up?.send(geminiSetupFrame(slot.model)); } catch { advance(1011); } };
     up.onmessage = (e) => {
       try {
@@ -180,21 +193,32 @@ export async function transcribeWithGemini(opts: {
       const label = model + ' key ' + (ki + 1);
       let resp: Response;
       try {
-        resp = await doFetch(GEMINI_API + '/' + model + ':generateContent', {
+        resp = await doFetch(GEMINI_API + '/' + model + ':streamGenerateContent?alt=sse&key=' + encodeURIComponent(keys[ki]), {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': keys[ki] },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            contents: [{ parts: [
+            contents: [{ role: 'user', parts: [
               { inlineData: { mimeType: opts.mimeType || 'audio/webm', data: opts.data } },
-              { text: 'Transcribe this audio verbatim in the language spoken. Output only the transcript text: no timestamps, no commentary, no translation. Preserve paragraphs.' },
+              { text: TRANSCRIBE_PROMPT },
             ] }],
-            generationConfig: { temperature: 0, audioTranscriptionConfig: { mode: 'VERBATIM' } },
+            generationConfig: { audioTranscriptionConfig: { wordTimestamp: true } },
           }),
         });
       } catch { lastErr = label + ': network'; continue; }
       if (resp.ok) {
-        const j: any = await resp.json().catch(() => null);
-        const text = (((j && j.candidates && j.candidates[0] && j.candidates[0].content) || {}).parts || []).map((p: any) => p.text || '').join('').trim();
+        const raw = await resp.text().catch(() => '');
+        const parts = (candidate: any): string => (((candidate && candidate.content) || {}).parts || []).map((p: any) => p.text || '').join('');
+        let text = ''
+        if (/^data:/m.test(raw)) { // SSE: one JSON chunk per data: line (alt=sse), plain JSON array otherwise
+          for (const line of raw.split(/\r?\n/)) {
+            const d = line.startsWith('data:') ? line.slice(5).trim() : ''
+            if (!d || d === '[DONE]') continue
+            try { const j: any = JSON.parse(d); const c = j && j.candidates && j.candidates[0]; if (c) text += parts(c) } catch { /* non-JSON keepalive */ }
+          }
+        } else {
+          try { const j: any = JSON.parse(raw); const list = Array.isArray(j) ? j : [j]; for (const item of list) { const c = item && item.candidates && item.candidates[0]; if (c) text += parts(c) } } catch { text = '' }
+        }
+        text = text.trim()
         if (text) return text;
         lastErr = label + ': empty';
         continue;
