@@ -42,7 +42,7 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { MARK, VERSION_RE, DOC_OPEN, DOC_CLOSE, assemble, appVersion, revisionCount, mobileHtml, otaManifest } from './assemble.mjs'
+import { MARK, VERSION_RE, DOC_OPEN, DOC_CLOSE, assemble, appVersion, revisionCount, mobileHtml, desktopHtml, otaManifest } from './assemble.mjs'
 import { missingIcons } from './icons.mjs'
 import { missingEmoji } from './twemoji.mjs'
 import { i18nReport } from './i18n.mjs'
@@ -275,4 +275,20 @@ else {
   fs.writeFileSync(path.join(mobileDir, 'ota.html'), ota)
   fs.writeFileSync(path.join(mobileDir, 'ota.json'), JSON.stringify(otaManifest(version, build, ota, { minNative: process.env.OFFIDIA_MIN_NATIVE || '' })) + '\n')
   console.log(`OTA bundle: www/mobile/ota.html (${Buffer.byteLength(ota)} bytes, build ${build})`)
+}
+
+// Desktop OTA bundle beside the output: www/desktop/ota.html (desktopHtml over built.html, whose document is
+// always the starter src/doc.json — same guard as the mobile bundle above) + ota.json with minDesktopShell gate.
+{
+  const dp = path.join(root, 'desktop.js')
+  if (!fs.existsSync(dp)) die('desktop.js missing (desktop OTA entry).')
+  const desktopSrc = fs.readFileSync(dp, 'utf8')
+  const desktopDir = path.join(root, 'www', 'desktop')
+  fs.mkdirSync(desktopDir, { recursive: true })
+  const dBuild = crypto.createHash('sha256').update(built.html).update(desktopSrc).digest('hex').slice(0, 12)
+  let dOta
+  try { dOta = desktopHtml(built.html, desktopSrc, version, dBuild, true) } catch (e) { die(e.message) }
+  fs.writeFileSync(path.join(desktopDir, 'ota.html'), dOta)
+  fs.writeFileSync(path.join(desktopDir, 'ota.json'), JSON.stringify(otaManifest(version, dBuild, dOta, { minNative: process.env.OFFIDIA_MIN_NATIVE_DESKTOP || '', minDesktopShell: process.env.OFFIDIA_MIN_DESKTOP_SHELL || '', url: '/api/desktop/bundle' })) + '\n')
+  console.log(`Desktop OTA bundle: www/desktop/ota.html (${Buffer.byteLength(dOta)} bytes, build ${dBuild})`)
 }

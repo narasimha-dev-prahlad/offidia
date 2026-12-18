@@ -135,8 +135,33 @@ void window.offidiaMobile.start({
   if (!out.includes('window.offidiaMobile.start({')) throw new Error('Mobile entry was not inserted')
   return inlineViewer ? out.replace('<script src="viewer.js"></script>', '<script>\n' + String(viewerSource).replace(/<\/script>/gi, '<\\/script>') + '\n</script>') : out
 }
+/** Plain desktop html -> Tauri desktop shell html. inlineDesktop: embed desktop.js source (OTA bundle, one file); otherwise load desktop.js beside it. Throws when the entry markers are missing. */
+export function desktopHtml(html, desktopSource, version, build, inlineDesktop) {
+  const entry = /\n(?:void )?boot\(\)\s*(?=\}\)\(\);)/
+  if (!entry.test(html)) throw new Error('Could not find the Offidia boot entry')
+  if (!html.includes('<div id="app"></div>')) throw new Error('Desktop entry anchor <div id="app"></div> not found')
+  const out = html
+    .replace('<div id="app"></div>', '<div id="app"></div>\n<script>window.__OFFIDIA_VERSION = ' + JSON.stringify(version) + '</script>\n<script>window.__OFFIDIA_BUILD = ' + JSON.stringify(build) + '</script>\n<script src="desktop.js"></script>')
+    .replace("'use strict';\n(() => {", "'use strict';\nwindow.offidiaDesktop.prepare.then(() => {")
+    .replace(entry, `
+void window.offidiaDesktop.start({
+  boot,
+  openPage: (id) => { if (!S.doc) location.hash = '#p/' + encodeURIComponent(id); else if (pageById(id)) go(id) },
+  exitFlush: () => appExitFlush(),
+  reminders: () => { const seen = lsGet(remindSeenKey(), {}) || {}; return collectReminders().map((r) => { const u = remindSnoozedUntil(r.key); return { ...r, at: u > 0 ? Math.max(r.at, u) : r.at, pageTitle: (typeof pageById === 'function' && pageById(r.pageId)?.title) || tt('Untitled') } }).filter((r) => remindSnoozedUntil(r.key) !== -1 && seen[r.key] !== 'a') },
+  onReminderAction: (key, action) => { try { remindAction(key, action) } catch {} },
+  onNativeDone: (list) => { try { applyNativeRemindState(list) } catch {} },
+  authToken: () => authIdToken(false),
+  syncBase: () => MONGO_BASE,
+  syncDocId: () => (S.doc && S.doc.docId) || MONGO.docId || '',
+})
+`)
+    .replace(/\}\)\(\);\s*<\/script>\s*<\/body>/, '});\n</script>\n</body>')
+  if (!out.includes('window.offidiaDesktop.start({')) throw new Error('Desktop entry was not inserted')
+  return inlineDesktop ? out.replace('<script src="desktop.js"></script>', '<script>\n' + String(desktopSource).replace(/<\/script>/gi, '<\\/script>') + '\n</script>') : out
+}
 /** OTA manifest for a bundle text: full sha256 + byte size, so clients verify before the native install re-verifies. */
 export function otaManifest(version, build, otaText, extra = {}) {
   const buf = Buffer.from(String(otaText))
-  return { version, build, sha256: createHash('sha256').update(buf).digest('hex'), bytes: buf.length, url: '/api/app/bundle', minNative: extra.minNative || '', notes: extra.notes || '', force: extra.force === true }
+  return { version, build, sha256: createHash('sha256').update(buf).digest('hex'), bytes: buf.length, url: extra.url || '/api/app/bundle', minNative: extra.minNative || '', minDesktopShell: extra.minDesktopShell || '', notes: extra.notes || '', force: extra.force === true }
 }

@@ -47,7 +47,7 @@ async function boot(mobile) {
   let doc = null
   const broken = !mobile?.doc && !!BOOT_BLOCK && !(doc = bootDoc())
   const embedded = mobile?.doc || doc || starterDoc(broken ? uuid() : 'new-' + cyrb53(location.origin + location.pathname).toString(36))
-  const served = !!MONGO_BASE || /^https?:$/.test(location.protocol) // Served origin (web/app): Google sign-in first, nothing renders before it. file:// keeps the standalone embedded document.
+  const served = !!MONGO_BASE || /^https?:$/.test(location.protocol) || !!window.offidiaDesktop // Served origin (web/app/desktop shell): Google sign-in first, nothing renders before it. file:// keeps the standalone embedded document.
   if (!broken && served) {
     if (!MONGO_BASE && /\/login\/?$/.test(location.pathname)) { // /login page: sign-in first (gate over the splash, no shell), then on to the app
       await mongoProbe().catch(() => false)

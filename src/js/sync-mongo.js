@@ -35,7 +35,7 @@ function mongoCachePut(doc) { try { lsSet('offidia:cache:' + doc.docId, { at: Da
 function mongoOfflineDoc() { const id = lsGet(CACHE_LAST_KEY, ''); if (!id) return null; const c = lsGet('offidia:cache:' + id, null); if (!c || typeof c.body !== 'string') return null; const doc = parseDocText(c.body); return doc ? { docId: doc.docId, doc } : null }
 function blankNotebookDoc() { const home = newPage(''); return normalizeDoc({ format: FORMAT, version: 1, docId: uuid(), title: tt('New document'), home: home.id, modified: nowIso(), pages: [home] }) }
 const DEFAULT_DOC_KEY = 'offidia:default-doc' // The notebook that opens on a normal start (synced in global prefs, set from the Notebooks popup star)
-const MONGO_BASE = window.offidiaMobile ? 'https://offidia.onrender.com' : '' // App origin is not the server origin; desktop stays same-origin. Render is the app's server now (was advancequiz tunnel to local server).
+const MONGO_BASE = (window.offidiaMobile || window.offidiaDesktop) ? 'https://offidia.onrender.com' : '' // Native shell origin is not the server origin; plain web/desktop-file stays same-origin. Render is the app server.
 
 function mongoFailText() { return MONGO.failMsg || tt('Mongo server unreachable · temporary browser storage only') }
 /** Server-down at boot must say so plainly (banner + status), never fall back to file/WebDAV connect prompts on a Mongo origin. */

@@ -40,7 +40,7 @@ jobs:
         env:
           NODE_PATH: ${{ runner.temp }}/pw/node_modules
           OFFIDIA_HTML: ${{ runner.temp }}/build/offidia.html
-        run: node tools/test.mjs --no-check --jobs 2 connect-pick-import sync-connect import-drop-real dav-sync i18n
+        run: node tools/test.mjs --no-check --jobs 2 connect-pick-import sync-connect import-drop-real dav-sync i18n desktop-update
       - name: Upload test logs
         if: failure()
         uses: actions/upload-artifact@v4

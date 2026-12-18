@@ -18,7 +18,10 @@ import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.PermissionState;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -28,7 +31,14 @@ import java.util.Set;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-@CapacitorPlugin(name = "OffidiaNative")
+@CapacitorPlugin(name = "OffidiaNative", permissions = {
+    @Permission(strings = {android.Manifest.permission.POST_NOTIFICATIONS}, alias = "notifications"),
+    @Permission(strings = {android.Manifest.permission.RECORD_AUDIO, android.Manifest.permission.MODIFY_AUDIO_SETTINGS}, alias = "microphone"),
+    @Permission(strings = {android.Manifest.permission.CAMERA}, alias = "camera"),
+    @Permission(strings = {android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION}, alias = "location"),
+    @Permission(strings = {android.Manifest.permission.READ_CONTACTS}, alias = "contacts"),
+    @Permission(strings = {android.Manifest.permission.READ_CALENDAR}, alias = "calendar")
+})
 public class OffidiaNative extends Plugin {
     static final String PREFS = "offidia_native_rules";
     static volatile String launchPageId = null;
@@ -232,13 +242,31 @@ public class OffidiaNative extends Plugin {
         } catch (Exception e) { call.reject(shortMsg(e)); }
     }
 
-    /** Audio notes: start the microphone foreground service. Resolves {ok:false,error} instead of rejecting so JS can fall back to the browser recorder (which prompts for the mic itself). */
+    /** Audio notes: start the microphone foreground service. Prompts for the microphone alias first when not granted (RECORD_AUDIO is declared in the manifest; without a prompt the service could never start). Resolves {ok:false,error} on denial so JS can fall back to the browser recorder. */
     @PluginMethod
     public void startAudioRecord(PluginCall call) {
         try {
             if (ContextCompat.checkSelfPermission(getContext(), android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                JSObject r = new JSObject(); r.put("ok", false); r.put("error", "Microphone permission not granted"); call.resolve(r); return;
+                requestPermissionForAlias("microphone", call, "audioPermCallback");
+                return;
             }
+            startAudioRecordNow(call);
+        } catch (Exception e) {
+            call.reject(shortMsg(e));
+        }
+    }
+
+    @PermissionCallback
+    public void audioPermCallback(PluginCall call) {
+        if (getPermissionState("microphone") == PermissionState.GRANTED) {
+            startAudioRecordNow(call);
+        } else {
+            JSObject r = new JSObject(); r.put("ok", false); r.put("error", "Microphone permission not granted"); call.resolve(r);
+        }
+    }
+
+    private void startAudioRecordNow(PluginCall call) {
+        try {
             if (AudioRecordService.running || AudioRecordService.starting) {
                 JSObject r = new JSObject(); r.put("ok", false); r.put("error", "Already recording"); call.resolve(r); return;
             }
@@ -406,6 +434,47 @@ public class OffidiaNative extends Plugin {
     public void openAppSettings(PluginCall call) {
         Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
         intent.setData(Uri.parse("package:" + getContext().getPackageName()));
+        openIntent(call, intent);
+    }
+
+    /** Generic runtime-permission prompt for OTA JS: {alias} -> permission-states object (one alias per call; Capacitor resolves the single saved call). Declared aliases: notifications, microphone, camera, location, contacts, calendar. */
+    @PluginMethod
+    public void requestPerms(PluginCall call) {
+        try {
+            String alias = call.getString("alias", "");
+            if (alias == null || alias.isEmpty()) { call.reject("alias required"); return; }
+            if ("notifications".equals(alias) && Build.VERSION.SDK_INT < 33) { JSObject r = new JSObject(); r.put("notifications", "granted"); call.resolve(r); return; }
+            requestPermissionForAlias(alias, call, "permsCallback");
+        } catch (Exception e) {
+            call.reject(shortMsg(e));
+        }
+    }
+
+    @PermissionCallback
+    public void permsCallback(PluginCall call) {
+        checkPermissions(call);
+    }
+
+    /** Special-access settings screens for OTA JS by kind; unknown kinds fall back to app details. */
+    @PluginMethod
+    public void openSpecialSettings(PluginCall call) {
+        String kind = call.getString("kind", "");
+        Intent intent;
+        if ("usage".equals(kind)) {
+            intent = new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS);
+        } else if ("battery".equals(kind)) {
+            intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+            intent.setData(Uri.parse("package:" + getContext().getPackageName()));
+        } else if ("exactAlarm".equals(kind) && Build.VERSION.SDK_INT >= 31) {
+            intent = new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM);
+            intent.setData(Uri.parse("package:" + getContext().getPackageName()));
+        } else if ("notifications".equals(kind)) {
+            intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+            intent.putExtra(Settings.EXTRA_APP_PACKAGE, getContext().getPackageName());
+        } else {
+            intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+            intent.setData(Uri.parse("package:" + getContext().getPackageName()));
+        }
         openIntent(call, intent);
     }
 }

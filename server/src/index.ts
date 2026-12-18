@@ -20,6 +20,8 @@ const HTML_PATH = process.env.OFFIDIA_HTML_PATH || new URL('../../offidia.html',
 const WEB_HTML_PATH = new URL('../../www/index.html', import.meta.url).pathname; // Web frontend build (www/); served at /agent-native too, on this origin so Firebase auth (authorized domain) works
 const OTA_MANIFEST_PATH = process.env.OFFIDIA_OTA_MANIFEST_PATH || new URL('../../www/mobile/ota.json', import.meta.url).pathname; // Mobile OTA bundle manifest (tools/build.mjs)
 const OTA_BUNDLE_PATH = process.env.OFFIDIA_OTA_BUNDLE_PATH || new URL('../../www/mobile/ota.html', import.meta.url).pathname; // Mobile OTA shell bundle (auth-gated: built html may embed the built-in AI key)
+const DESKTOP_OTA_MANIFEST_PATH = process.env.OFFIDIA_DESKTOP_OTA_MANIFEST_PATH || new URL('../../www/desktop/ota.json', import.meta.url).pathname; // Desktop OTA bundle manifest (tools/build.mjs)
+const DESKTOP_OTA_BUNDLE_PATH = process.env.OFFIDIA_DESKTOP_OTA_BUNDLE_PATH || new URL('../../www/desktop/ota.html', import.meta.url).pathname; // Desktop OTA shell bundle (auth-gated, same key concern as mobile)
 const PAGE_MAX_BYTES = 15 * 1024 * 1024;
 const ASSET_MAX_BYTES = 64 * 1024 * 1024;
 // Upload buffering holds a full body per request: cap concurrent stores so parallel 64 MB uploads cannot OOM a small instance. Excess waits briefly, then 429 (client save pacer retries).
@@ -583,42 +585,44 @@ function emitDocRev(docId: string, rev: number) {
   if (!subs.size && docSubscribers.get(docId) === subs) docSubscribers.delete(docId);
 }
 
-// Mobile OTA: cached manifest + push fan-out. Rebuild/redeploy swaps www/mobile/ota.json; watch + 60s poll
-// pick it up without a restart and broadcast `event: version` (clients also poll /api/app/manifest).
-const appSubscribers = new Set<ReadableStreamDefaultController>();
-let appManifest: any = null;
-let appManifestKey = '';
-let appWatchTimer: ReturnType<typeof setTimeout> | null = null;
-let appPollTimer: ReturnType<typeof setInterval> | null = null;
-function readAppManifest(): any {
+// OTA channels (mobile + desktop): cached manifest + push fan-out per channel. Rebuild/redeploy swaps
+// www/mobile/ota.json or www/desktop/ota.json; watch + 60s poll pick it up without a restart and
+// broadcast `event: version` (clients also poll the channel manifest).
+type OtaChannel = { label: string; manifestPath: string; bundlePath: string; bundleUrl: string; subs: Set<ReadableStreamDefaultController>; manifest: any; key: string; watchTimer: ReturnType<typeof setTimeout> | null; pollTimer: ReturnType<typeof setInterval> | null };
+function makeOtaChannel(label: string, manifestPath: string, bundlePath: string, bundleUrl: string): OtaChannel {
+  return { label, manifestPath, bundlePath, bundleUrl, subs: new Set(), manifest: null, key: '', watchTimer: null, pollTimer: null };
+}
+const appCh = makeOtaChannel('No mobile build published', OTA_MANIFEST_PATH, OTA_BUNDLE_PATH, '/api/app/bundle');
+const deskCh = makeOtaChannel('No desktop build published', DESKTOP_OTA_MANIFEST_PATH, DESKTOP_OTA_BUNDLE_PATH, '/api/desktop/bundle');
+function readOtaManifest(ch: OtaChannel): any {
   try {
-    const j = JSON.parse(readFileSync(OTA_MANIFEST_PATH, 'utf8'));
+    const j = JSON.parse(readFileSync(ch.manifestPath, 'utf8'));
     if (!j || typeof j.version !== 'string' || !/^[0-9a-f]{64}$/i.test(String(j.sha256 || ''))) return null;
-    return { version: j.version, build: String(j.build || ''), sha256: String(j.sha256).toLowerCase(), bytes: Number(j.bytes) || 0, url: '/api/app/bundle', minNative: String(j.minNative || ''), notes: String(j.notes || '').slice(0, 2000), force: j.force === true };
+    return { version: j.version, build: String(j.build || ''), sha256: String(j.sha256).toLowerCase(), bytes: Number(j.bytes) || 0, url: ch.bundleUrl, minNative: String(j.minNative || ''), minDesktopShell: String(j.minDesktopShell || ''), notes: String(j.notes || '').slice(0, 2000), force: j.force === true };
   } catch { return null; }
 }
-function emitAppVersion() {
-  if (!appManifest || !appSubscribers.size) return;
-  const msg = sseEnc.encode(`event: version\ndata: ${JSON.stringify({ version: appManifest.version, build: appManifest.build })}\n\n`);
-  for (const c of [...appSubscribers]) { try { c.enqueue(msg); } catch { appSubscribers.delete(c); } }
+function emitOtaVersion(ch: OtaChannel) {
+  if (!ch.manifest || !ch.subs.size) return;
+  const msg = sseEnc.encode(`event: version\ndata: ${JSON.stringify({ version: ch.manifest.version, build: ch.manifest.build })}\n\n`);
+  for (const c of [...ch.subs]) { try { c.enqueue(msg); } catch { ch.subs.delete(c); } }
 }
-function refreshAppManifest(): void {
-  const next = readAppManifest();
+function refreshOtaManifest(ch: OtaChannel): void {
+  const next = readOtaManifest(ch);
   const key = next ? next.version + '|' + next.build + '|' + next.sha256 : '';
-  if (key === appManifestKey) return;
-  appManifest = next; appManifestKey = key;
-  emitAppVersion();
+  if (key === ch.key) return;
+  ch.manifest = next; ch.key = key;
+  emitOtaVersion(ch);
 }
-function startOtaWatch(): void {
-  refreshAppManifest();
+function startOtaWatchCh(ch: OtaChannel): void {
+  refreshOtaManifest(ch);
   try {
-    watch(OTA_MANIFEST_PATH.slice(0, OTA_MANIFEST_PATH.lastIndexOf('/') + 1), { persistent: false }, () => { // Watch the manifest's own directory (env override respected)
-      if (appWatchTimer) clearTimeout(appWatchTimer);
-      appWatchTimer = setTimeout(refreshAppManifest, 250);
+    watch(ch.manifestPath.slice(0, ch.manifestPath.lastIndexOf('/') + 1), { persistent: false }, () => { // Watch the manifest's own directory (env override respected)
+      if (ch.watchTimer) clearTimeout(ch.watchTimer);
+      ch.watchTimer = setTimeout(() => refreshOtaManifest(ch), 250);
     });
   } catch { /* Directory absent until the first OTA build: the poll below picks the manifest up when it appears */ }
-  appPollTimer = setInterval(refreshAppManifest, 60000);
-  appPollTimer.unref?.();
+  ch.pollTimer = setInterval(() => refreshOtaManifest(ch), 60000);
+  ch.pollTimer.unref?.();
 }
 
 async function assembleDoc(docId: string) {
@@ -760,9 +764,46 @@ async function importDocument(docId: string, raw: unknown) {
   return { rev: assembled?.rev ?? 1 };
 }
 
-const APP_ORIGIN = 'https://localhost'; // Capacitor Android app origin: the only cross-origin caller of /api (Bearer auth, no cookies)
-const corsFor = (request: Request): Record<string, string> =>
-  request.headers.get('origin') === APP_ORIGIN ? { 'access-control-allow-origin': APP_ORIGIN, vary: 'Origin' } : {};
+const APP_ORIGIN = 'https://localhost'; // Capacitor Android app origin: a cross-origin caller of /api (Bearer auth, no cookies)
+const DESKTOP_ORIGIN = process.env.OFFIDIA_DESKTOP_ORIGIN === '' ? '' : (process.env.OFFIDIA_DESKTOP_ORIGIN || 'http://localhost:17321'); // Tauri desktop shell origin (fixed localhost port keeps one persistent storage origin). Explicit '' disables.
+const ALLOWED_ORIGINS = new Set([APP_ORIGIN, ...(DESKTOP_ORIGIN ? [DESKTOP_ORIGIN] : [])]);
+const corsFor = (request: Request): Record<string, string> => {
+  const origin = request.headers.get('origin') || '';
+  return ALLOWED_ORIGINS.has(origin) ? { 'access-control-allow-origin': origin, vary: 'Origin' } : {};
+};
+function otaManifestHandler(ch: OtaChannel) {
+  if (!ch.manifest) fail(503, 'OTA_UNAVAILABLE', ch.label);
+  return ch.manifest;
+}
+function otaBundleHandler(ch: OtaChannel) {
+  if (!existsSync(ch.bundlePath)) fail(404, 'NOT_FOUND', ch.label);
+  return new Response(Bun.file(ch.bundlePath), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+}
+function otaEventsHandler(ch: OtaChannel, request: Request) {
+  if (ch.subs.size >= 64) return new Response(JSON.stringify({ error: { code: 'TOO_MANY_SUBSCRIBERS', message: 'Too many live connections' } }), { status: 429, headers: { 'content-type': 'application/json', ...corsFor(request), ...COOP } });
+  let ctl: ReadableStreamDefaultController | null = null;
+  let hb: ReturnType<typeof setInterval> | null = null;
+  let alive: ReturnType<typeof setTimeout> | null = null;
+  const done = () => {
+    if (hb) clearInterval(hb);
+    if (alive) clearTimeout(alive);
+    hb = alive = null;
+    if (ctl) ch.subs.delete(ctl);
+    ctl = null;
+  };
+  const stream = new ReadableStream<Uint8Array>({
+    start(c) {
+      ctl = c;
+      ch.subs.add(c);
+      try { c.enqueue(sseEnc.encode(`event: hello\ndata: ${JSON.stringify({ version: ch.manifest?.version || null, build: ch.manifest?.build || '' })}\n\n`)); } catch { done(); return; }
+      hb = setInterval(() => { try { c.enqueue(sseEnc.encode(':hb\n\n')); } catch { done(); } }, 25000);
+      alive = setTimeout(() => { try { c.close(); } catch { /* closed */ } done(); }, 4 * 60 * 1000); // max stream age: client reconnects with a fresh token
+    },
+    cancel() { done(); },
+  });
+  request.signal.addEventListener('abort', () => { try { ctl?.close(); } catch { /* closed */ } done(); });
+  return new Response(stream, { headers: { ...corsFor(request), 'content-type': 'text/event-stream', 'cache-control': 'no-cache, no-transform', 'x-accel-buffering': 'no' } });
+}
 const COOP = { 'cross-origin-opener-policy': 'same-origin-allow-popups' }; // error/early returns bypass mapResponse, so they spread COOP explicitly
 
 const app = new Elysia()
@@ -806,7 +847,7 @@ const app = new Elysia()
     const url = new URL(request.url);
     if (!url.pathname.startsWith('/api/')) return;
     if (url.pathname === '/api/health') return;
-    if (request.method === 'OPTIONS' && request.headers.get('origin') === APP_ORIGIN) {
+    if (request.method === 'OPTIONS' && ALLOWED_ORIGINS.has(request.headers.get('origin') || '')) {
       return new Response(null, { status: 204, headers: { ...corsFor(request), ...COOP, 'access-control-allow-methods': 'GET,PUT,POST,DELETE,OPTIONS', 'access-control-allow-headers': 'Authorization, Content-Type, If-None-Match', 'access-control-max-age': '86400' } });
     }
     if (request.method === 'PUT' && /^\/api\/docs\/[^/]+\/pages\/[^/]+$/.test(url.pathname)) {
@@ -833,7 +874,7 @@ const app = new Elysia()
       const origin = request.headers.get('origin');
       if (origin) {
         try {
-          if (origin !== APP_ORIGIN && new URL(origin).host !== url.host) {
+          if (!ALLOWED_ORIGINS.has(origin) && new URL(origin).host !== url.host) {
             set.status = 403;
             return new Response(JSON.stringify({ error: { code: 'FORBIDDEN', message: 'Forbidden origin' } }), { status: 403, headers: { 'content-type': 'application/json', ...corsFor(request), ...COOP } });
           }
@@ -926,39 +967,12 @@ const app = new Elysia()
     request.signal.addEventListener('abort', () => { try { ctl?.close(); } catch { /* closed */ } done(); });
     return new Response(stream, { headers: { ...corsFor(request), 'content-type': 'text/event-stream', 'cache-control': 'no-cache, no-transform', 'x-accel-buffering': 'no' } });
   })
-  .get('/api/app/manifest', () => {
-    if (!appManifest) fail(503, 'OTA_UNAVAILABLE', 'No mobile build published');
-    return appManifest;
-  })
-  .get('/api/app/bundle', () => {
-    if (!existsSync(OTA_BUNDLE_PATH)) fail(404, 'NOT_FOUND', 'No mobile build published');
-    return new Response(Bun.file(OTA_BUNDLE_PATH), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
-  })
-  .get('/api/app/events', ({ request }: any) => {
-    if (appSubscribers.size >= 64) return new Response(JSON.stringify({ error: { code: 'TOO_MANY_SUBSCRIBERS', message: 'Too many live connections' } }), { status: 429, headers: { 'content-type': 'application/json', ...corsFor(request), ...COOP } });
-    let ctl: ReadableStreamDefaultController | null = null;
-    let hb: ReturnType<typeof setInterval> | null = null;
-    let alive: ReturnType<typeof setTimeout> | null = null;
-    const done = () => {
-      if (hb) clearInterval(hb);
-      if (alive) clearTimeout(alive);
-      hb = alive = null;
-      if (ctl) appSubscribers.delete(ctl);
-      ctl = null;
-    };
-    const stream = new ReadableStream<Uint8Array>({
-      start(c) {
-        ctl = c;
-        appSubscribers.add(c);
-        try { c.enqueue(sseEnc.encode(`event: hello\ndata: ${JSON.stringify({ version: appManifest?.version || null, build: appManifest?.build || '' })}\n\n`)); } catch { done(); return; }
-        hb = setInterval(() => { try { c.enqueue(sseEnc.encode(':hb\n\n')); } catch { done(); } }, 25000);
-        alive = setTimeout(() => { try { c.close(); } catch { /* closed */ } done(); }, 4 * 60 * 1000); // max stream age: client reconnects with a fresh token
-      },
-      cancel() { done(); },
-    });
-    request.signal.addEventListener('abort', () => { try { ctl?.close(); } catch { /* closed */ } done(); });
-    return new Response(stream, { headers: { ...corsFor(request), 'content-type': 'text/event-stream', 'cache-control': 'no-cache, no-transform', 'x-accel-buffering': 'no' } });
-  })
+  .get('/api/app/manifest', () => otaManifestHandler(appCh))
+  .get('/api/app/bundle', () => otaBundleHandler(appCh))
+  .get('/api/app/events', ({ request }: any) => otaEventsHandler(appCh, request))
+  .get('/api/desktop/manifest', () => otaManifestHandler(deskCh))
+  .get('/api/desktop/bundle', () => otaBundleHandler(deskCh))
+  .get('/api/desktop/events', ({ request }: any) => otaEventsHandler(deskCh, request))
   .put('/api/docs/:id/meta', async ({ params, body }: any) => {
     const meta = body.meta || {};
     const setFields: Record<string, unknown> = {
@@ -1262,16 +1276,14 @@ app.listen({ hostname: HOST, port: PORT }, () => {
   const port = (app.server as any)?.port ?? PORT;
   console.log(`OFFIDIA_READY ${port}`);
   startPushScheduler();
-  startOtaWatch();
+  startOtaWatchCh(appCh); startOtaWatchCh(deskCh);
 });
 
 const shutdown = async () => {
   stopPushScheduler();
   for (const subs of docSubscribers.values()) for (const c of subs) { try { c.close(); } catch { /* closed */ } }
   docSubscribers.clear();
-  for (const c of appSubscribers) { try { c.close(); } catch { /* closed */ } }
-  appSubscribers.clear();
-  if (appPollTimer) clearInterval(appPollTimer);
+  for (const ch of [appCh, deskCh]) { for (const c of ch.subs) { try { c.close(); } catch { /* closed */ } } ch.subs.clear(); if (ch.pollTimer) clearInterval(ch.pollTimer); }
   try { app.stop(); } catch { /* already stopped */ }
   await mongoose.disconnect();
   process.exit(0);

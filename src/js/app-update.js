@@ -47,7 +47,8 @@ function updError(name, message) { const e = new Error(message); e.name = name; 
 
 // ---- Check ----
 function updInit() {
-  if (window.offidiaMobile) { window.offidiaMobile.onUpdate?.((meta) => otaPending(meta)); renderUpdateBadge(); void otaBoot(); return } // App updates arrive by OTA (ota-client.js), not by replacing this file
+  const otaH = otaHost()
+  if (otaH) { otaH.onUpdate?.((meta) => otaPending(meta)); renderUpdateBadge(); void otaBoot(); return } // App updates arrive by OTA (ota-client.js), not by replacing this file
   const saved = lsGet(UPDATE_KEY, null)
   UPD.info = isObj(saved) ? saved : null
   renderUpdateBadge()
@@ -104,7 +105,7 @@ function updCheck({ manual = false } = {}) {
 function updSave(info) { UPD.info = info; lsSet(UPDATE_KEY, info); renderUpdateBadge() }
 /** ⋯ menu › Check for updates */
 async function updManualCheck() {
-  if (window.offidiaMobile) { // Mobile: real manifest check (ota-client.js); never the file-update dialog
+  if (otaHost()) { // App shell: real manifest check (ota-client.js); never the file-update dialog
     toast(tt('Checking for a new version…'), 20000)
     const meta = await otaCheck({ manual: true }).catch(() => null)
     hideToast()
@@ -124,8 +125,8 @@ async function updManualCheck() {
 function renderUpdateBadge() {
   const el = ui.updBadge
   if (!el) return
-  if (!window.offidiaMobile) { el.hidden = true; if (ui.sideUpdBtn) ui.sideUpdBtn.hidden = true; return } // Desktop: GitHub/file updater stays suppressed; mobile badge below is OTA-only
-  if (window.offidiaMobile && UPD.ota) {
+  if (!otaHost()) { el.hidden = true; if (ui.sideUpdBtn) ui.sideUpdBtn.hidden = true; return } // Plain web: GitHub/file updater stays suppressed; app badge below is OTA-only
+  if (UPD.ota) {
     el.hidden = false
     el.title = tt('Update {version} is ready — tap to update', { version: UPD.ota.version })
     el.setAttribute('aria-label', el.title)
@@ -147,12 +148,13 @@ function renderUpdateBadge() {
 }
 /** Tap on the top badge: OTA update in the app, file update dialog everywhere else */
 function updBadgeClick() {
-  if (window.offidiaMobile && UPD.ota) void applyMobileOta()
+  if (otaHost() && UPD.ota) void applyMobileOta()
   else openUpdateDialog()
 }
 /** Apply a staged OTA update now. Edits must be MongoDB-acknowledged first (flush, then server draft PUT); an unacked draft aborts the reload and keeps the badge pending. */
 async function applyMobileOta() {
-  if (!window.offidiaMobile?.applyUpdate || UPD.busy || !UPD.ota) return false
+  const host = otaHost()
+  if (!host || UPD.busy || !UPD.ota) return false
   UPD.busy = true
   try {
     endRun()
@@ -170,15 +172,15 @@ async function applyMobileOta() {
     if (!settled) { toast(tt('Couldn’t save your draft, so the update was not applied'), 4000); return false }
     st = otaCaptureState()
     try { sessionStorage.setItem('offidia:ota-session', JSON.stringify({ ...st, targetBuild: UPD.ota.build || '' })) } catch { /* Ignore */ }
-    const r = await window.offidiaMobile.applyUpdate(UPD.ota)
+    const r = await host.apply(UPD.ota)
     if (r === false) { try { sessionStorage.removeItem('offidia:ota-session') } catch { /* Ignore */ } return false }
     return true
   } finally { UPD.busy = false }
 }
 /** Settings row in ⋯ menu */
 function updMenuItem() {
-  if (!window.offidiaMobile) return null // Desktop: no update entries (GitHub updater suppressed)
-  if (window.offidiaMobile && UPD.ota) return { label: tt('Update now'), icon: 'arrow-up', hint: UPD.ota.version, action: () => void applyMobileOta() }
+  if (!otaHost()) return null // Plain web: no update entries (GitHub updater suppressed)
+  if (UPD.ota) return { label: tt('Update now'), icon: 'arrow-up', hint: UPD.ota.version, action: () => void applyMobileOta() }
   const i = updAvailable()
   return i ? { label: tt('Update to the new version…'), icon: 'arrow-up', hint: APP_VERSION + ' → ' + i.version, action: () => openUpdateDialog() }
     : { label: tt('Check for updates'), icon: 'refresh-cw', hint: 'v' + APP_VERSION, action: updManualCheck }

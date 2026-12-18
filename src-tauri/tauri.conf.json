@@ -1,0 +1,32 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Offidia",
+  "version": "0.1.0",
+  "identifier": "tc.wo.limdh.offidia.desktop",
+  "build": {
+    "frontendDist": "webroot",
+    "devUrl": "http://localhost:17321",
+    "beforeDevCommand": "",
+    "beforeBuildCommand": ""
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": []
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "deb", "appimage"],
+    "category": "Productivity",
+    "shortDescription": "Offidia notes",
+    "longDescription": "Offidia desktop shell. The app shell updates over OTA from the Offidia server; this binary only hosts it.",
+    "icon": ["icons/icon.png", "icons/icon.ico"],
+    "resources": ["webroot"]
+  },
+  "plugins": {
+    "deepLink": {
+      "desktop": {
+        "schemes": ["offidia"]
+      }
+    }
+  }
+}
