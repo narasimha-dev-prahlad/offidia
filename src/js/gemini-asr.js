@@ -120,7 +120,10 @@ function geminiAsrStart({ model, keys, onPartial, onFinal, onError, sessionMs } 
       if (ws !== my || stopped) { try { my.close() } catch { /* already gone */ } return }
       try {
         my.send(JSON.stringify({ setup: { model: 'models/' + slot.model, generationConfig: { responseModalities: ['TEXT'] }, inputAudioTranscription: { languageCodes: [], mode: 'VERBATIM' } } }))
-      } catch (e) { fail(slotLabel() + ': ' + (e && e.message ? e.message : 'connection failed')) }
+      } catch (e) {
+        if (!gotTranscript && slotIdx + 1 < slots.length) { slotIdx++; try { my.close() } catch { /* already gone */ } connect(); return }
+        fail(slotLabel() + ': ' + (e && e.message ? e.message : 'connection failed'))
+      }
     }
     my.onmessage = (e) => {
       if (ws !== my || done) return
@@ -135,7 +138,7 @@ function geminiAsrStart({ model, keys, onPartial, onFinal, onError, sessionMs } 
         return
       }
       const sc = m.serverContent || null
-      if (sc && (sc.goAway !== undefined || sc.goAway != null)) { triggerReconnect(); return }
+      if (sc && sc.goAway != null) { triggerReconnect(); return }
       if (m.goAway !== undefined && m.goAway != null) { triggerReconnect(); return }
       if (!sc) return
       const it = sc.interimInputTranscription
@@ -171,7 +174,6 @@ function geminiAsrStart({ model, keys, onPartial, onFinal, onError, sessionMs } 
     if (endSent) { finish(onFinal, lastCumulative || committed || ''); return }
     if (gotTranscript) {
       if (wasSetup && reconnectFails < 2) { reconnectFails++; foldInterim(); connect(); return } // same-slot reconnect, bounded
-      fail(slotLabel() + ': connection closed' + (code ? ' (' + code + ')' : '')); return
       fail(slotLabel() + ': connection closed' + (code ? ' (' + code + ')' : '')); return
     }
     if (code === 1007) { fail(slotLabel() + ': connection closed (1007)'); return }

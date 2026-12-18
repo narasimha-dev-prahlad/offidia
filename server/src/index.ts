@@ -1181,7 +1181,7 @@ const app = new Elysia()
     const cur: any = await PrefModel.findById(params.scope).lean();
     const data = { ...(cur?.data || {}) };
     for (const [k, v] of Object.entries(patch)) {
-      if (k === 'offidia:notion' || k === 'offidia:demo-login' || k === 'offidia:fcm-token' || k === 'offidia:meta-asr-key' || k.startsWith('offidia:cloud-')) continue;
+      if (k === 'offidia:notion' || k === 'offidia:demo-login' || k === 'offidia:fcm-token' || k === 'offidia:meta-asr-key' || k === 'offidia:gemini-key' || k.startsWith('offidia:cloud-')) continue;
       if (v == null) { delete data[k]; continue }
       if (k === 'offidia:ai-providers' && isObj(v)) {
         const clean: Record<string, unknown> = {};

@@ -57,6 +57,8 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-settings', title
     await ev(() => { const i = document.querySelector('.set-form input[data-setting="gemini-key-0"]'); i.value = 'test-gemini-key-1'; i.dispatchEvent(new Event('change', { bubbles: true })) })
     await w(400)
     ok(await ev(() => [...document.querySelectorAll('.set-form select[data-setting="transcription-model"] option')].every((o) => !o.disabled)), 'key saved enables Gemini options')
+    eq('gemini key field cleared after save', await ev(() => document.querySelector('.set-form input[data-setting="gemini-key-0"]').value), '')
+    ok(await iev("prefsSyncable('offidia:gemini-key')") === false, 'gemini local key excluded from prefs sync')
     await page.selectOption('.set-form select[data-setting="transcription-model"]', 'gemini-3.5-transcribe'); await w(150)
     ok(await iev("lsGet('offidia:transcribe-model', 'meta')") === 'gemini-3.5-transcribe', 'transcription model persisted')
     ok(JSON.parse(await ev(() => localStorage.getItem('offidia:transcribe-model'))) === 'gemini-3.5-transcribe', 'transcription model in localStorage')

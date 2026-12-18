@@ -53,14 +53,15 @@ function openSettingsPop(anchor) {
     'aria-label': tt('Gemini API key {n}', { n: i + 1 }), placeholder: tt('Gemini API key {n} (saved to your account)', { n: i + 1 }),
     onpaste: () => setTimeout(() => { geminiInputs[i].value = geminiInputs[i].value.trim(); geminiInputs[i].dispatchEvent(new Event('change', { bubbles: true })) }, 30),
     onchange: async (e) => {
-      const v = e.target.value.trim() // Field keeps its (masked) value so a paste visibly lands; status line below confirms the save
+      const v = e.target.value.trim()
       if (!v || typeof geminiEnsureKeys !== 'function') return
       geminiStatus[i].textContent = tt('Saving…')
       const next = (await geminiEnsureKeys()).slice()
       next[i] = v
       const saved = await geminiSaveKeys(next.filter(Boolean))
-      if (saved && saved.serverOk === false) { geminiStatus[i].textContent = tt('Saved on this device only (server unavailable)'); toast(tt('Could not save key to your account — saved on this device only')) }
+      e.target.value = '' // clear pasted copy from the page at once; status line below confirms the save
       geminiPaint()
+      if (saved && saved.serverOk === false) { geminiStatus[i].textContent = tt('Saved on this device only (server unavailable)'); toast(tt('Could not save key to your account — saved on this device only')) }
     } }))
   const geminiRows = geminiInputs.map((inp, i) => h('div', { class: 'gemini-key-row' }, h('label', { class: 'x-note gemini-key-label' }, tt('Gemini key {n}', { n: i + 1 })), inp, geminiStatus[i]))
   if (typeof geminiEnsureKeys === 'function') void geminiEnsureKeys().then(geminiPaint).catch(() => geminiPaint())
