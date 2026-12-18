@@ -477,12 +477,8 @@ async function geminiAddKey(key, index) {
   return { count, serverOk }
 }
 async function geminiTranscribe(blob, duration) {
-  if (typeof mongoFetch !== 'function' || typeof MONGO === 'undefined' || !MONGO.on) throw new Error(tt('Connect to server to transcribe audio'))
   const b64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(r.error); r.readAsDataURL(blob) })
-  const r = await mongoFetch('/api/asr/transcribe-audio', { method: 'POST', json: { data: b64, mimeType: blob.type || 'audio/webm', durationSec: isFinite(duration) ? duration : 0, model: geminiTranscribePref() } }, 120000)
-  const text = String((r && r.text) || '').trim()
-  if (!text) throw new Error('empty')
-  return text
+  return geminiTranscribeData({ data: b64, mimeType: blob.type || 'audio/webm', durationSec: isFinite(duration) ? duration : 0, model: geminiTranscribePref() }) // server vs browser per Settings toggle
 }
 async function geminiKeyPrompt() {
   const inp = h('input', { class: 'md-gemini-key', type: 'password', placeholder: tt('Gemini API key'), autocomplete: 'off' })

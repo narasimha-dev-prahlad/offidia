@@ -11,7 +11,7 @@ const H = require('./lib/harness'), { ok, eq } = H
   const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type', 'access-control-allow-methods': 'GET, POST, OPTIONS' }
   const data = (o) => `data: ${JSON.stringify(o)}\n\n`
   let seq = 0
-  await page.route('https://api.commandcode.ai/provider/v1/chat/completions', async (route) => {
+  await page.route('**/api/ai/cc/chat/completions', async (route) => { // own-server CC proxy path
     const req = route.request()
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors })
     const body = JSON.parse(req.postData() || '{}')

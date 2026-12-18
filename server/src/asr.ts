@@ -1,6 +1,6 @@
 // Server-side ASR: short-lived WS tickets + provider frame proxies + batch transcription.
-// Keys never leave the server: resolveMetaKey/resolveGeminiKeys decrypt stored per-owner
-// keys (or env defaults) here; clients only ever hold a 120s single-use ticket.
+// Keys stay server-side (resolveMetaKey/resolveGeminiKeys decrypt per-owner keys here);
+// exception: /api/asr/gemini-key temp-issues one key for the opt-in browser-mode toggle.
 import { createHash, randomBytes } from 'node:crypto';
 
 export const ASR_TICKET_TTL_MS = 120000;
@@ -201,7 +201,7 @@ export async function transcribeWithGemini(opts: {
               { inlineData: { mimeType: opts.mimeType || 'audio/webm', data: opts.data } },
               { text: TRANSCRIBE_PROMPT },
             ] }],
-            generationConfig: { audioTranscriptionConfig: { wordTimestamp: true } },
+            generationConfig: { audioTranscriptionConfig: { wordTimestamp: true, diarization: true } },
           }),
         });
       } catch { lastErr = label + ': network'; continue; }

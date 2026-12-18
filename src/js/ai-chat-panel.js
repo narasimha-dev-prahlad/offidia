@@ -362,9 +362,8 @@ async function aiDictToggle() {
     if (pref === 'meta') {
       startEngine = (cbs) => metaAsrStart(cbs) // server holds key; missing key surfaces via onError
     } else {
-      const liveModel = geminiLiveSibling(pref) // batch-selected mic uses its Live sibling
-      if (!liveModel) { toast(tt('Gemini API key not set. Add it in Settings.')); return }
-      startEngine = (cbs) => geminiAsrStart({ model: liveModel, ...cbs })
+      const batchModel = geminiBatchSibling(pref) // mic records first, batch-transcribes on stop; mode toggle picks server vs browser call
+      startEngine = (cbs) => geminiAsrStart({ model: batchModel, ...cbs })
     }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast(tt('Could not start the microphone')); return }
     const P = AC.p, inp = P.input

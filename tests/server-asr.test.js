@@ -31,14 +31,16 @@ function spawnServer(suffix) {
 }
 function wsTrial(url, waitMs = 4000) {
   return new Promise((resolve) => {
-    const out = { opened: false, messages: [], closed: null }
-    let ws
-    try { ws = new WebSocket(url) } catch { resolve(out); return }
-    const timer = setTimeout(() => { try { ws.close() } catch { /* gone */ } }, waitMs)
+    const out = { opened: false, messages: [], closed: null, rejected: false }
+    let ws, settled = false
+    const done = () => { if (settled) return; settled = true; clearTimeout(timer); resolve(out) }
+    const timer = setTimeout(() => { try { ws.close() } catch { /* gone */ } done() }, waitMs)
+    try { ws = new WebSocket(url) } catch { out.rejected = true; done(); return }
     ws.onopen = () => { out.opened = true }
     ws.onmessage = (e) => out.messages.push(String(e.data))
-    ws.onerror = () => { /* close follows */ }
-    ws.onclose = (e) => { out.closed = e.code; clearTimeout(timer); resolve(out) }
+    // Node/undici never fires close on a non-101 handshake (stays CONNECTING): error is the only signal.
+    ws.onerror = () => { if (!out.opened) { out.rejected = true; setTimeout(done, 50) } }
+    ws.onclose = (e) => { out.closed = e.code; done() }
   })
 }
 
@@ -149,9 +151,14 @@ console.log('UNIT_OK')
     let gk = await api('/api/settings/gemini-keys')
     eq('gemini-keys GET count 0 initially', gk.body && gk.body.count, 0)
     ok(gk.body && gk.body.keys === undefined, 'gemini-keys GET never returns keys')
+    eq('gemini-key temp issue no-key status 400', (await api('/api/asr/gemini-key')).status, 400)
     const add = await api('/api/settings/gemini-keys/add', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: 'gk1', index: 0 }) })
     eq('gemini-keys add ok count 1', add.body && add.body.count, 1)
     eq('gemini-keys GET count 1 after add', (await api('/api/settings/gemini-keys')).body.count, 1)
+    const gkResp = await fetch(base + '/api/asr/gemini-key')
+    const gkBody = await gkResp.json().catch(() => null)
+    eq('gemini-key temp issue returns stored key (browser mode)', gkBody && gkBody.key, 'gk1')
+    ok(String(gkResp.headers.get('cache-control') || '').includes('no-store'), 'gemini-key temp issue no-store', gkResp.headers.get('cache-control'))
     await api('/api/settings/gemini-keys', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ keys: [] }) })
 
     // WS: good ticket, no key configured (env empty, stored cleared) -> error frame then close
@@ -160,9 +167,9 @@ console.log('UNIT_OK')
     ok(m1.opened, 'meta WS opens with ticket')
     ok(m1.messages.some((x) => x.includes('Voice key not configured')), 'meta WS error frame when no key', m1.messages.join(' ').slice(0, 200))
     const mReuse = await wsTrial(wsBase + '/api/asr/meta?ticket=' + encodeURIComponent(mt.body.ticket), 2500)
-    ok(!mReuse.opened, 'meta ticket single-use: reuse rejected')
+    ok(!mReuse.opened && (mReuse.rejected || mReuse.closed !== null), 'meta ticket single-use: reuse rejected', JSON.stringify(mReuse).slice(0, 120))
     const mBad = await wsTrial(wsBase + '/api/asr/meta?ticket=bogus', 2500)
-    ok(!mBad.opened, 'meta WS bad ticket rejected')
+    ok(!mBad.opened, 'meta WS bad ticket rejected', JSON.stringify(mBad).slice(0, 120))
     const g1t = await mint({ provider: 'gemini', model: 'gemini-transcribe-live-1' })
     const g1 = await wsTrial(wsBase + '/api/asr/gemini?ticket=' + encodeURIComponent(g1t.body.ticket))
     ok(g1.opened, 'gemini WS opens with ticket')

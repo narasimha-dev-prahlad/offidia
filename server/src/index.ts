@@ -893,7 +893,7 @@ const app = new Elysia()
     if (url.pathname === '/api/asr/meta' || url.pathname === '/api/asr/gemini') { // WS upgrade: browser WS cannot send Authorization; short-lived single-use ticket replaces it
       const origin = request.headers.get('origin') || '';
       if (origin && !ALLOWED_ORIGINS.has(origin) && new URL(origin).host !== url.host) return new Response(JSON.stringify({ error: { code: 'FORBIDDEN', message: 'Forbidden origin' } }), { status: 403, headers: { 'content-type': 'application/json', ...corsFor(request), ...COOP } });
-      if (!peekAsrTicket(url.searchParams.get('ticket') || '')) return new Response(JSON.stringify({ error: { code: 'UNAUTHORIZED', message: 'Unauthorized' } }), { status: 401, headers: { 'content-type': 'application/json', ...COOP } });
+      if (!peekAsrTicket(url.searchParams.get('ticket') || '')) return new Response(JSON.stringify({ error: { code: 'UNAUTHORIZED', message: 'Unauthorized' } }), { status: 401, headers: { 'content-type': 'application/json', connection: 'close', ...COOP } }); // connection:close so a browser WS reject fires close at once
       return;
     }
     if (AUTH_MODE === 'firebase' && !presigned) {
@@ -1380,6 +1380,12 @@ const app = new Elysia()
       return { text };
     } catch (e: any) { if (e instanceof AsrHttpError) fail(e.status, 'ASR_FAILED', e.message); fail(502, 'ASR_FAILED', 'Transcription failed'); }
   }, { body: t.Object({ data: t.String({ minLength: 1, maxLength: 17000000 }), mimeType: t.Optional(t.String({ maxLength: 128 })), durationSec: t.Optional(t.Number({ minimum: 0, maximum: 200000 })), model: t.Optional(t.String({ maxLength: 64 })) }) })
+  .get('/api/asr/gemini-key', async ({ request, set }: any) => {
+    set.headers = { 'cache-control': 'no-store' }; // browser-mode toggle only: caller-held briefly, never stored/logged
+    const keys = await resolveGeminiKeys(pushOwner(request));
+    if (!keys.length) fail(400, 'VALIDATION_ERROR', 'Gemini API key not set. Add it in Settings.');
+    return { key: keys[0] };
+  })
   .post('/api/ai/cc/models', async ({ request, body }: any) => {
     const key = await resolveCcKey(pushOwner(request), body.key);
     if (!key) return new Response(JSON.stringify({ error: { message: 'CommandCode key not configured on server' } }), { status: 400, headers: { 'content-type': 'application/json' } });
@@ -1412,7 +1418,7 @@ const app = new Elysia()
   .get('/api/asr/meta', ({ request, server }: any) => {
     const ticket = new URL(request.url).searchParams.get('ticket') || '';
     const entry = peekAsrTicket(ticket);
-    if (!entry || entry.provider !== 'meta') return new Response(JSON.stringify({ error: { code: 'UNAUTHORIZED', message: 'Unauthorized' } }), { status: 401, headers: { 'content-type': 'application/json', ...COOP } });
+    if (!entry || entry.provider !== 'meta') return new Response(JSON.stringify({ error: { code: 'UNAUTHORIZED', message: 'Unauthorized' } }), { status: 401, headers: { 'content-type': 'application/json', connection: 'close', ...COOP } });
     if (server.upgrade(request, { data: { ticket } })) return;
     return new Response('Upgrade required', { status: 426 });
   })
@@ -1430,7 +1436,7 @@ const app = new Elysia()
   .get('/api/asr/gemini', ({ request, server }: any) => {
     const ticket = new URL(request.url).searchParams.get('ticket') || '';
     const entry = peekAsrTicket(ticket);
-    if (!entry || entry.provider !== 'gemini') return new Response(JSON.stringify({ error: { code: 'UNAUTHORIZED', message: 'Unauthorized' } }), { status: 401, headers: { 'content-type': 'application/json', ...COOP } });
+    if (!entry || entry.provider !== 'gemini') return new Response(JSON.stringify({ error: { code: 'UNAUTHORIZED', message: 'Unauthorized' } }), { status: 401, headers: { 'content-type': 'application/json', connection: 'close', ...COOP } });
     if (server.upgrade(request, { data: { ticket } })) return;
     return new Response('Upgrade required', { status: 426 });
   })

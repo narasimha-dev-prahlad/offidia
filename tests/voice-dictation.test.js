@@ -92,6 +92,7 @@ function initStubs() {
   ok(!(await page.$('.ai-u')), 'no auto-send: no user bubble')
 
   // Stop → endStream text frame; final commits; mic restored
+  await page.waitForTimeout(400) // past 300ms double-tap guard so stop click lands
   await page.click('.ai-mic')
   ok((await texts()).includes('{"type":"endStream"}'), 'stop sends endStream text frame', await texts())
   await page.evaluate(() => window.__fakeWS.deliver({ type: 'transcript', transcript: 'world!', final: true }))

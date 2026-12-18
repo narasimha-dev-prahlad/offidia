@@ -41,7 +41,10 @@ function openSettingsPop(anchor) {
     h('option', { value: 'gemini-transcribe-live-1' }, tt('Gemini Transcribe Live 1')),
     h('option', { value: 'gemini-3.5-transcribe-live' }, tt('Gemini 3.5 Transcribe Live')))
   transcribeModel.value = typeof geminiTranscribePref === 'function' ? geminiTranscribePref() : 'meta'
-  const transcribeHint = h('p', { class: 'x-note set-note' }, tt('Batch models use their Live sibling for microphone dictation. Live models use their batch sibling for audio transcription.'))
+  const geminiModeBtns = ['server', 'browser'].map((m) => h('button', { type: 'button', dataset: { setting: 'gemini-mode', mode: m },
+    'aria-pressed': String((typeof geminiModePref === 'function' ? geminiModePref() : 'server') === m), onclick: () => { lsSet('offidia:gemini-mode', m === 'server' ? null : m); paintGeminiMode() } }, tt(m === 'server' ? 'Server' : 'Browser')))
+  function paintGeminiMode() { const cur = typeof geminiModePref === 'function' ? geminiModePref() : 'server'; for (const b of geminiModeBtns) b.setAttribute('aria-pressed', String(b.dataset.mode === cur)) }
+  const transcribeHint = h('p', { class: 'x-note set-note' }, tt('Microphone dictation records first, then transcribes the whole clip when you stop.'))
   const geminiPaint = () => {
     const count = typeof mdGeminiCount === 'number' ? mdGeminiCount : 0
     geminiState.textContent = count ? tt('{n} Gemini key(s) saved to your account', { n: count }) : tt('No Gemini key saved yet — paste one to enable transcription')
@@ -153,7 +156,7 @@ function openSettingsPop(anchor) {
     sec('palette', tt('Appearance'), h('div', { class: 'set-seg' }, themeBtns)),
     sec('sparkles', tt('Features'), h('label', { class: 'x-row set-row' }, tt('Double-click to edit'), dbl), h('label', { class: 'x-row set-row' }, tt('Single text'), st), h('label', { class: 'x-row set-row' }, tt('Disable single text everywhere'), stLock)),
     sec('mic', tt('Voice'), voiceKey, voiceNote),
-    sec('file-text', tt('Transcription (Gemini)'), transcribeModel, transcribeHint, geminiRows[0], geminiRows[1], geminiState),
+    sec('file-text', tt('Transcription (Gemini)'), transcribeModel, h('div', { class: 'set-seg' }, geminiModeBtns), transcribeHint, geminiRows[0], geminiRows[1], geminiState),
     sec('download', tt('App'), h('div', { class: 'x-row set-install-row' }, installBtn, installState)),
     sec('download', tt('Import'), h('p', { class: 'x-note' }, tt('Markdown · Notion (zip · API) · Word · Evernote · offidia document')), importBtn),
     ...pushSec,

@@ -91,7 +91,7 @@ async function routeOpenAI(page, handler) {
 
 /** CommandCode is plain Chat Completions: pass the request through in Chat shape (handler sees _api: 'chat'). */
 async function routeCommandCode(page, handler) {
-  await page.route('https://api.commandcode.ai/provider/v1/chat/completions', async (route) => {
+  await page.route('**/api/ai/cc/chat/completions', async (route) => { // app calls own-server CC proxy now (file:// harness: glob matches)
     const req = route.request()
     if (req.method() !== 'POST') return handler(route)
     const body = JSON.parse(req.postData() || '{}')
