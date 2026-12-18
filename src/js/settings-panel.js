@@ -25,13 +25,12 @@ function openSettingsPop(anchor) {
     onpaste: () => setTimeout(() => { voiceKey.value = voiceKey.value.trim(); voiceKey.dispatchEvent(new Event('change', { bubbles: true })) }, 30),
     onchange: async (e) => {
       const v = e.target.value.trim()
-      metaAsrSetKey(v) // memory only; never localStorage/DOM
-      e.target.value = '' // clear pasted copy from the page at once
+      e.target.value = '' // clear pasted copy from the page at once; key goes to server only, never back
       if (typeof mongoApi !== 'function' || !MONGO.on) return // file mode: session memo only, no server to save to
       try { await mongoApi('/api/settings/voice-key', { method: 'PUT', json: { key: v } }) }
       catch (err) { toast(err && err.status === 503 ? tt('Voice key storage not configured on server') : tt('Could not save voice key')) }
     } })
-  void metaAsrLoadKey() // preload memo for dictation; field stays empty, key never written back into DOM
+  if (typeof mongoApi === 'function' && typeof MONGO !== 'undefined' && MONGO.on) mongoApi('/api/settings/voice-key').then((r) => { if (r && r.hasKey) voiceNote.textContent = tt('Voice key saved to your account') }).catch(() => { /* offline: default note stands */ })
   const geminiState = h('span', { class: 'x-note gemini-state' })
   const geminiStatus = [h('span', { class: 'x-note gemini-key-status' }), h('span', { class: 'x-note gemini-key-status' })]
   const transcribeModel = h('select', { class: 'set-key', dataset: { setting: 'transcription-model' }, 'aria-label': tt('Transcription model'),
@@ -44,27 +43,26 @@ function openSettingsPop(anchor) {
   transcribeModel.value = typeof geminiTranscribePref === 'function' ? geminiTranscribePref() : 'meta'
   const transcribeHint = h('p', { class: 'x-note set-note' }, tt('Batch models use their Live sibling for microphone dictation. Live models use their batch sibling for audio transcription.'))
   const geminiPaint = () => {
-    const keys = typeof geminiKeys === 'function' ? geminiKeys() : []
-    geminiState.textContent = keys.length ? tt('{n} Gemini key(s) saved to your account', { n: keys.length }) : tt('No Gemini key saved yet — paste one to enable transcription')
-    geminiStatus.forEach((el, i) => { el.textContent = keys[i] ? '✓ ' + tt('Saved') : '' })
-    for (const o of transcribeModel.options) if (o.value !== 'meta') o.disabled = !keys.length // Gemini models need a saved key
+    const count = typeof mdGeminiCount === 'number' ? mdGeminiCount : 0
+    geminiState.textContent = count ? tt('{n} Gemini key(s) saved to your account', { n: count }) : tt('No Gemini key saved yet — paste one to enable transcription')
+    geminiStatus.forEach((el, i) => { el.textContent = count > i ? '✓ ' + tt('Saved') : '' })
+    for (const o of transcribeModel.options) if (o.value !== 'meta') o.disabled = !count // Gemini models need a saved key
   }
   const geminiInputs = [0, 1].map((i) => h('input', { class: 'set-key', type: 'password', dataset: { setting: 'gemini-key-' + i },
     'aria-label': tt('Gemini API key {n}', { n: i + 1 }), placeholder: tt('Gemini API key {n} (saved to your account)', { n: i + 1 }),
     onpaste: () => setTimeout(() => { geminiInputs[i].value = geminiInputs[i].value.trim(); geminiInputs[i].dispatchEvent(new Event('change', { bubbles: true })) }, 30),
     onchange: async (e) => {
       const v = e.target.value.trim()
-      if (!v || typeof geminiEnsureKeys !== 'function') return
+      if (!v || typeof geminiAddKey !== 'function') return
       geminiStatus[i].textContent = tt('Saving…')
-      const next = (await geminiEnsureKeys()).slice()
-      next[i] = v
-      const saved = await geminiSaveKeys(next.filter(Boolean))
+      const saved = await geminiAddKey(v, i)
       e.target.value = '' // clear pasted copy from the page at once; status line below confirms the save
+      geminiStatus[i].textContent = ''
       geminiPaint()
-      if (saved && saved.serverOk === false) { geminiStatus[i].textContent = tt('Saved on this device only (server unavailable)'); toast(tt('Could not save key to your account — saved on this device only')) }
-    } }))
+      if (!saved.serverOk) { geminiStatus[i].textContent = tt('Could not save key to your account'); toast(tt('Could not save key to your account')) }
+   } }))
   const geminiRows = geminiInputs.map((inp, i) => h('div', { class: 'gemini-key-row' }, h('label', { class: 'x-note gemini-key-label' }, tt('Gemini key {n}', { n: i + 1 })), inp, geminiStatus[i]))
-  if (typeof geminiEnsureKeys === 'function') void geminiEnsureKeys().then(geminiPaint).catch(() => geminiPaint())
+  if (typeof geminiKeyStatus === 'function') void geminiKeyStatus().then(geminiPaint).catch(() => geminiPaint())
   const installState = h('span', { class: 'x-note' })
   const installBtn = h('button', { class: 'set-install', type: 'button', dataset: { setting: 'install' }, onclick: async () => {
     const ev = window.__pwaInstallEvent

@@ -81,6 +81,20 @@ async function mongoFetch(path, opt = {}, timeoutMs = 10000, retried = false) {
   } finally { clearTimeout(timer) }
 }
 const mongoApi = (path, opt) => mongoFetch(path, opt)
+/** WS URL on the Mongo server origin (MONGO_BASE in app, same origin on web). */
+function mongoWsUrl(path) { const base = (typeof MONGO_BASE === 'string' && MONGO_BASE) || location.origin; return base.replace(/^http/, 'ws') + path }
+/** Short-lived ASR ticket from own server; throws Error('server-offline') in file/offline mode. Test seam: window.__asrTicket. */
+async function asrTicket(body) {
+  if (window.__asrTicket) return window.__asrTicket(body)
+  if (typeof mongoApi !== 'function' || !MONGO.on) throw new Error('server-offline')
+  const r = await mongoApi('/api/asr/ticket', { method: 'POST', json: body })
+  return r && r.ticket
+}
+function asrTicketFailText(e, fallback) {
+  const m = e && e.message ? String(e.message) : ''
+  if (m === 'server-offline') return tt('Connect to server to use voice dictation')
+  return m || fallback || tt('Voice connection failed')
+}
 
 async function mongoProbe(attempt = 0) {
   if (!MONGO_BASE && !/^https?:$/.test(location.protocol)) return false
@@ -495,7 +509,6 @@ async function mongoBootDoc(embedded, retried403 = false) {
       assembled = await mongoApi(`/api/docs/${encodeURIComponent(MONGO.docId)}`)
     }
     await prefsSeed(MONGO.docId)
-    void metaAsrLoadKey() // voice key into memory only (server, per account)
     const loaded = await mongoFinishLoad(assembled, MONGO.docId)
     if (!loaded) return null
     const { normalized, afterDraft } = loaded

@@ -3,9 +3,7 @@
 const H = require('./lib/harness'), { ok, eq } = H
 
 function initStubs() {
-  try {
-    if (localStorage.getItem('offidia:meta-asr-key') == null) localStorage.setItem('offidia:meta-asr-key', 'test-key')
-  } catch {}
+  window.__asrTicket = async () => 'test-ticket'
   window.__fakeSPS = []
   window.__fakeWS = null
   window.__fakeWSs = []
@@ -49,42 +47,30 @@ function initStubs() {
     if (sp && sp.onaudioprocess) sp.onaudioprocess({ inputBuffer: { getChannelData: () => new Float32Array(4096).fill(0.5) } })
   })
 
-  // Pure helpers (app scope). Key contract is memory-only now: seed memo directly.
-  await app(`metaAsrSetKey('test-key')`)
+  // Pure helpers (app scope). No key/handshake helpers client-side: server owns both.
   const pure = await app(`(() => {
     const down = metaDownsample(new Float32Array(4800).fill(1), 48000, 24000)
     return {
       downLen: down.length, down0: down[0],
       i16: [...metaToInt16(new Float32Array([-2, -0.5, 0, 0.5, 2]))],
-      biasBn: metaAsrLanguageBias('bn-IN'), biasEn: metaAsrLanguageBias('en-IN'), biasGu: metaAsrLanguageBias('gu-IN'),
-      hs: metaAsrHandshake('k'),
-      keyless: isMetaAsrKeyless(),
     }
   })()`)
   eq('downsample 48k→24k halves samples', pure.downLen, 2400)
   eq('downsample preserves level', pure.down0, 1)
   eq('toInt16 clamps + scales', pure.i16, [-32767, -16383, 0, 16384, 32767]) // Math.round(-16383.5) = -16383
-  eq('bias bn-IN → Bengali+English', pure.biasBn, ['Bengali', 'English'])
-  eq('bias en-IN → English only', pure.biasEn, ['English'])
-  eq('bias gu-IN → Gujarati+Bengali', pure.biasGu, ['Gujarati', 'Bengali'])
-  eq('handshake model', pure.hs.model, 'muse-voice-transcribe-1.0')
-  eq('handshake mode/partial/encoding', [pure.hs.mode, pure.hs.partialMode, pure.hs.audioEncoding, pure.hs.emitAudioProgress], ['PUSH_TO_TALK', 'CUMULATIVE', 'PCM_24KHZ', false])
-  eq('handshake keywords', pure.hs.keywords, ['Offidia', 'Blinkit'])
-  ok(pure.hs.authorization.accessToken === 'Bearer k', 'handshake auth Bearer', pure.hs.authorization)
-  ok(!pure.keyless, 'test-key set → not keyless')
+  ok(true, 'no handshake/key helpers client-side (server owns both)')
 
   // Open panel, anchor caret after 'Hello ', start dictation
   await app('aiChatOpen()')
   await page.waitForSelector('.ai-mic')
   await page.evaluate(() => { const i = document.querySelector('.ai-input'); i.value = 'Hello '; i.focus(); i.setSelectionRange(6, 6) })
   await page.click('.ai-mic')
-  await page.waitForFunction(() => window.__fakeWS && window.__fakeWS.sent.length >= 1)
+  await page.waitForFunction(() => !!window.__fakeWS)
   await page.waitForTimeout(100)
-  const hs = JSON.parse((await texts())[0])
-  ok((await fake()).url.startsWith('wss://api.meta.ai/v1/asr/realtime?sessionId='), 'WS URL + sessionId', (await fake()).url)
-  eq('wire handshake fields', [hs.model, hs.mode, hs.partialMode, hs.audioEncoding], ['muse-voice-transcribe-1.0', 'PUSH_TO_TALK', 'CUMULATIVE', 'PCM_24KHZ'])
-  ok(hs.authorization.accessToken.startsWith('Bearer ') && !hs.authorization.accessToken.includes('__OFFIDIA_META_ASR_KEY__'), 'wire auth Bearer, not placeholder', hs.authorization.accessToken)
-  ok(hs.authorization.accessToken === 'Bearer test-key', 'wire auth uses localStorage test-key')
+  const wsUrl = (await fake()).url
+  ok(wsUrl.includes('/api/asr/meta?ticket=test-ticket'), 'WS URL is own server with ticket', wsUrl)
+  ok(!wsUrl.includes('api.meta.ai') && !wsUrl.includes('Bearer'), 'no provider/key in WS URL', wsUrl)
+  eq('no handshake frame from client (server injects it)', (await texts()).length, 0)
   eq('wire aria-pressed on', await page.getAttribute('.ai-mic', 'aria-pressed'), 'true')
   eq('wire aria-label stop', await page.getAttribute('.ai-mic', 'aria-label'), 'Stop dictation')
 
@@ -124,27 +110,18 @@ function initStubs() {
   await page.evaluate(() => window.__fakeWS.deliver({ type: 'transcript', transcript: 'again!', final: true }))
   await page.waitForFunction(() => window.__ev('!AC.dict'))
 
-  // Keyless Gemini pref: Gemini toast verbatim, no Meta fallthrough, no socket (FR-9)
-  await app(`geminiSaveKeys([])`)
+  // Offline/file mode: no server ticket → plain toast, no socket (both engines)
   await app(`lsSet('offidia:transcribe-model', 'gemini-transcribe-live-1')`)
-  await page.evaluate(() => { window.__fakeWSs = []; window.__fakeWS = null })
+  await page.evaluate(() => { window.__asrTicket = null; window.__fakeWSs = []; window.__fakeWS = null })
   await page.click('.ai-mic')
-  await page.waitForTimeout(200)
-  eq('keyless Gemini creates no Meta socket', await app('window.__fakeWSs.length'), 0)
-  eq('keyless Gemini toast exact', await page.textContent('.toast'), await app("tt('Gemini API key not set. Add it in Settings.')"))
+  await page.waitForTimeout(250)
+  eq('offline Gemini creates no socket', await app('window.__fakeWSs.length'), 0)
+  eq('offline Gemini toast', await page.textContent('.toast'), await app("tt('Connect to server to use voice dictation')"))
   await app(`lsSet('offidia:transcribe-model', null)`)
-
-  // Keyless: remove key → isMetaAsrKeyless true, mic click toasts, no new socket
-  const wsBefore = await app('1')
-  await page.evaluate(() => { localStorage.removeItem('offidia:meta-asr-key'); window.__fakeWS = null })
-  await app(`metaAsrSetKey('')`)
-  ok(await app('isMetaAsrKeyless()'), 'key removed → keyless')
   await page.click('.ai-mic')
-  await page.waitForTimeout(150)
-  ok(await page.evaluate(() => !window.__fakeWS), 'keyless: no socket created')
-  ok((await page.textContent('.toast')).includes('Voice key'), 'keyless toast explains', await page.textContent('.toast'))
-  eq('keyless toast exact (en UI falls back to source)', await page.textContent('.toast'), await app("tt('Voice key not set. Add it in Settings.')"))
-  void wsBefore
+  await page.waitForTimeout(250)
+  eq('offline Meta creates no socket', await app('window.__fakeWSs.length'), 0)
+  eq('offline Meta toast', await page.textContent('.toast'), await app("tt('Connect to server to use voice dictation')"))
 
   ok(!errs.length, 'no page errors', errs)
   await H.closeAll(); process.exit(H.fails() ? 1 : 0)

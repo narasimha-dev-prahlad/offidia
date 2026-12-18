@@ -7,6 +7,7 @@ import { constants, createCipheriv, createDecipheriv, createHash, createHmac, cr
 import { existsSync, readFileSync, watch } from 'node:fs';
 import { homedir } from 'node:os';
 import { r2Enabled, r2Bucket, r2Has, r2Put, r2Get, r2ListUsage } from './r2.ts';
+import { mintAsrTicket, peekAsrTicket, consumeAsrTicket, asrProxySession, transcribeWithGemini, AsrHttpError, GEMINI_LIVE_MODELS } from './asr.ts';
 
 const PORT = Number(process.env.PORT || 8787);
 const HOST = process.env.HOST || '127.0.0.1';
@@ -185,6 +186,12 @@ const secretDocId = (owner: string) => sha256Str(owner + '|meta-asr-key');
 function secretEncrypt(owner: string, plaintext: string): string { const iv = randomBytes(12); const c = createCipheriv('aes-256-gcm', secretKeyBuf()!, iv); c.setAAD(Buffer.from(owner)); const data = Buffer.concat([c.update(plaintext, 'utf8'), c.final()]); return [iv, c.getAuthTag(), data].map((b) => b.toString('base64url')).join('.') }
 function secretDecrypt(owner: string, stored: string): string { try { const [ivB, tagB, dataB] = stored.split('.').map((s) => Buffer.from(s, 'base64url')); const d = createDecipheriv('aes-256-gcm', secretKeyBuf()!, ivB); d.setAAD(Buffer.from(owner)); d.setAuthTag(tagB); return Buffer.concat([d.update(dataB), d.final()]).toString('utf8') } catch { return '' } }
 const geminiDocId = (owner: string) => sha256Str(owner + '|gemini-keys');
+// Server-side ASR key resolution: stored per-owner key first (decrypted here only), env default second.
+const storedMetaKey = async (owner: string): Promise<string> => { if (!secretKeyBuf()) return ''; const doc: any = await UserSecret.findById(secretDocId(owner)).lean(); return doc?.cipher ? secretDecrypt(owner, doc.cipher) : ''; };
+const storedGeminiKeys = async (owner: string): Promise<string[]> => { if (!secretKeyBuf()) return []; const doc: any = await UserSecret.findById(geminiDocId(owner)).lean(); if (!doc?.cipher) return []; try { const parsed = JSON.parse(secretDecrypt(owner, doc.cipher)); return Array.isArray(parsed) ? parsed.map((k: any) => String(k || '').trim()).filter(Boolean).slice(0, 2) : []; } catch { return []; } };
+const resolveMetaKey = async (owner: string): Promise<string> => (await storedMetaKey(owner)) || (process.env.OFFIDIA_META_ASR_KEY || '').trim();
+const resolveGeminiKeys = async (owner: string): Promise<string[]> => { const stored = await storedGeminiKeys(owner); if (stored.length) return stored; return (process.env.OFFIDIA_GEMINI_KEYS || '').split(',').map((s) => s.trim()).filter(Boolean).slice(0, 2); };
+const asrSessions = new Map<any, ReturnType<typeof asrProxySession>>();
 // Download links for Markdown export: HMAC-signed expiry, verified on GET only (single asset, 7 days).
 const assetDownloadSig = (hash: string, exp: number): string => createHmac('sha256', secretKeyBuf()!).update(hash + '|' + exp).digest('base64url');
 const assetDownloadOk = (hash: string, exp: number, sig: string): boolean => {
@@ -867,6 +874,12 @@ const app = new Elysia()
     }
     const assetMatch = request.method === 'GET' ? url.pathname.match(/^\/api\/assets\/([0-9a-f]{64})$/) : null;
     const presigned = assetMatch ? assetDownloadOk(assetMatch[1], Number(url.searchParams.get('exp') || 0), url.searchParams.get('sig') || '') : false;
+    if (url.pathname === '/api/asr/meta' || url.pathname === '/api/asr/gemini') { // WS upgrade: browser WS cannot send Authorization; short-lived single-use ticket replaces it
+      const origin = request.headers.get('origin') || '';
+      if (origin && !ALLOWED_ORIGINS.has(origin) && new URL(origin).host !== url.host) return new Response(JSON.stringify({ error: { code: 'FORBIDDEN', message: 'Forbidden origin' } }), { status: 403, headers: { 'content-type': 'application/json', ...corsFor(request), ...COOP } });
+      if (!peekAsrTicket(url.searchParams.get('ticket') || '')) return new Response(JSON.stringify({ error: { code: 'UNAUTHORIZED', message: 'Unauthorized' } }), { status: 401, headers: { 'content-type': 'application/json', ...COOP } });
+      return;
+    }
     if (AUTH_MODE === 'firebase' && !presigned) {
       const given = (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
       const verified = given ? await verifyIdToken(given) : null;
@@ -1202,10 +1215,7 @@ const app = new Elysia()
   }, { body: t.Object({ patch: t.Object({}, { additionalProperties: true }) }) })
   .get('/api/settings/voice-key', async ({ request, set }: any) => {
     set.headers = { 'cache-control': 'no-store' };
-    if (!secretKeyBuf()) fail(503, 'SECRET_NOT_CONFIGURED', 'Voice key storage not configured on server');
-    const owner = pushOwner(request);
-    const doc: any = await UserSecret.findById(secretDocId(owner)).lean();
-    return { enabled: true, key: doc?.cipher ? secretDecrypt(owner, doc.cipher) : '' };
+    return { enabled: true, hasKey: !!(await resolveMetaKey(pushOwner(request))) }; // status only: key plaintext never leaves server
   })
   .put('/api/settings/voice-key', async ({ request, body, set }: any) => {
     set.headers = { 'cache-control': 'no-store' };
@@ -1218,12 +1228,7 @@ const app = new Elysia()
   }, { body: t.Object({ key: t.String({ maxLength: 512 }) }) })
   .get('/api/settings/gemini-keys', async ({ request, set }: any) => {
     set.headers = { 'cache-control': 'no-store' };
-    if (!secretKeyBuf()) fail(503, 'SECRET_NOT_CONFIGURED', 'Gemini key storage not configured on server');
-    const owner = pushOwner(request);
-    const doc: any = await UserSecret.findById(geminiDocId(owner)).lean();
-    let keys: string[] = [];
-    if (doc?.cipher) { try { const parsed = JSON.parse(secretDecrypt(owner, doc.cipher)); if (Array.isArray(parsed)) keys = parsed.map((k: any) => String(k || '').trim()).filter(Boolean).slice(0, 2); } catch { keys = []; } }
-    return { enabled: true, keys };
+    return { enabled: true, count: (await resolveGeminiKeys(pushOwner(request))).length }; // status only: keys never leave server
   })
   .put('/api/settings/gemini-keys', async ({ request, body, set }: any) => {
     set.headers = { 'cache-control': 'no-store' };
@@ -1234,6 +1239,18 @@ const app = new Elysia()
     else await UserSecret.findByIdAndUpdate(geminiDocId(owner), { $set: { owner, cipher: secretEncrypt(owner, JSON.stringify(keys)) } }, { upsert: true }).lean();
     return { ok: true };
   }, { body: t.Object({ keys: t.Array(t.String({ maxLength: 512 }), { maxItems: 2 }) }) })
+  .post('/api/settings/gemini-keys/add', async ({ request, body, set }: any) => {
+    set.headers = { 'cache-control': 'no-store' };
+    if (!secretKeyBuf()) fail(503, 'SECRET_NOT_CONFIGURED', 'Gemini key storage not configured on server');
+    const owner = pushOwner(request);
+    const key = String(body.key || '').trim();
+    if (!key) fail(400, 'VALIDATION_ERROR', 'Gemini key required');
+    let keys = await storedGeminiKeys(owner);
+    if (body.index != null) keys[Number(body.index)] = key; else if (!keys.includes(key)) keys.push(key);
+    keys = [...new Set(keys.map((k: string) => String(k || '').trim()).filter(Boolean))].slice(0, 2);
+    await UserSecret.findByIdAndUpdate(geminiDocId(owner), { $set: { owner, cipher: secretEncrypt(owner, JSON.stringify(keys)) } }, { upsert: true }).lean();
+    return { ok: true, count: keys.length };
+  }, { body: t.Object({ key: t.String({ maxLength: 512 }), index: t.Optional(t.Number({ minimum: 0, maximum: 1 })) }) })
   .post('/api/assets/:hash/download-link', async ({ params, set }: any) => {
     set.headers = { 'cache-control': 'no-store' };
     if (!HASH_RE.test(params.hash)) fail(400, 'BAD_HASH', 'Bad asset hash');
@@ -1305,6 +1322,57 @@ const app = new Elysia()
   .delete('/api/docs/:id/draft', async ({ params }: any) => {
     await DraftModel.findByIdAndDelete(params.id).lean();
     return { ok: true };
+  })
+  .post('/api/asr/ticket', async ({ request, body, set }: any) => {
+    set.headers = { 'cache-control': 'no-store' };
+    const provider = String(body.provider || '');
+    if (provider !== 'meta' && provider !== 'gemini') fail(400, 'VALIDATION_ERROR', 'Invalid ASR provider');
+    const model = String(body.model || '');
+    if (provider === 'gemini' && !GEMINI_LIVE_MODELS.includes(model)) fail(400, 'VALIDATION_ERROR', 'Invalid Gemini model');
+    return mintAsrTicket({ owner: pushOwner(request), provider, model, lang: String(body.lang || '').slice(0, 32) });
+  }, { body: t.Object({ provider: t.String({ maxLength: 16 }), model: t.Optional(t.String({ maxLength: 64 })), lang: t.Optional(t.String({ maxLength: 32 })) }) })
+  .post('/api/asr/transcribe-audio', async ({ request, body }: any) => {
+    const keys = await resolveGeminiKeys(pushOwner(request));
+    try {
+      const text = await transcribeWithGemini({ keys, pref: String(body.model || 'meta'), durationSec: Number(body.durationSec || 0), data: String(body.data || ''), mimeType: String(body.mimeType || 'audio/webm') });
+      return { text };
+    } catch (e: any) { if (e instanceof AsrHttpError) fail(e.status, 'ASR_FAILED', e.message); fail(502, 'ASR_FAILED', 'Transcription failed'); }
+  }, { body: t.Object({ data: t.String({ minLength: 1, maxLength: 17000000 }), mimeType: t.Optional(t.String({ maxLength: 128 })), durationSec: t.Optional(t.Number({ minimum: 0, maximum: 200000 })), model: t.Optional(t.String({ maxLength: 64 })) }) })
+  .get('/api/asr/meta', ({ request, server }: any) => {
+    const ticket = new URL(request.url).searchParams.get('ticket') || '';
+    const entry = peekAsrTicket(ticket);
+    if (!entry || entry.provider !== 'meta') return new Response(JSON.stringify({ error: { code: 'UNAUTHORIZED', message: 'Unauthorized' } }), { status: 401, headers: { 'content-type': 'application/json', ...COOP } });
+    if (server.upgrade(request, { data: { ticket } })) return;
+    return new Response('Upgrade required', { status: 426 });
+  })
+  .ws('/api/asr/meta', {
+    open: async (ws: any) => {
+      const entry = consumeAsrTicket(ws.data?.ticket || '');
+      if (!entry || entry.provider !== 'meta') { try { ws.close(4401); } catch { /* gone */ } return; }
+      const key = await resolveMetaKey(entry.owner);
+      if (!key) { try { ws.send(JSON.stringify({ type: 'error', message: 'Voice key not configured on server' })); } catch { /* gone */ } try { ws.close(1011); } catch { /* gone */ } return; }
+      asrSessions.set(ws, asrProxySession(ws, { provider: 'meta', metaKey: key, lang: entry.lang }));
+    },
+    message: (ws: any, msg: any) => asrSessions.get(ws)?.clientMessage(msg),
+    close: (ws: any) => { asrSessions.get(ws)?.clientClose(); asrSessions.delete(ws); },
+  })
+  .get('/api/asr/gemini', ({ request, server }: any) => {
+    const ticket = new URL(request.url).searchParams.get('ticket') || '';
+    const entry = peekAsrTicket(ticket);
+    if (!entry || entry.provider !== 'gemini') return new Response(JSON.stringify({ error: { code: 'UNAUTHORIZED', message: 'Unauthorized' } }), { status: 401, headers: { 'content-type': 'application/json', ...COOP } });
+    if (server.upgrade(request, { data: { ticket } })) return;
+    return new Response('Upgrade required', { status: 426 });
+  })
+  .ws('/api/asr/gemini', {
+    open: async (ws: any) => {
+      const entry = consumeAsrTicket(ws.data?.ticket || '');
+      if (!entry || entry.provider !== 'gemini') { try { ws.close(4401); } catch { /* gone */ } return; }
+      const keys = await resolveGeminiKeys(entry.owner);
+      if (!keys.length) { try { ws.send(JSON.stringify({ type: 'error', message: 'Gemini API key not set. Add it in Settings.' })); } catch { /* gone */ } try { ws.close(1011); } catch { /* gone */ } return; }
+      asrSessions.set(ws, asrProxySession(ws, { provider: 'gemini', geminiModel: entry.model, geminiKeys: keys }));
+    },
+    message: (ws: any, msg: any) => asrSessions.get(ws)?.clientMessage(msg),
+    close: (ws: any) => { asrSessions.get(ws)?.clientClose(); asrSessions.delete(ws); },
   });
 
 app.listen({ hostname: HOST, port: PORT }, () => {

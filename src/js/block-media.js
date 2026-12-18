@@ -440,12 +440,11 @@ function mediaFileCard(b, name) {
   }
   return a
 }
-// ---- Gemini transcription for audio blocks ---------------------------------------
-// Key lives in browser localStorage only (same trust level as AI provider keys), never in the document.
-const GEMINI_KEY_LS = 'offidia:gemini-key'
+// ---- Gemini transcription for audio blocks (server-side; keys never in browser) ---
+const GEMINI_KEY_LS = 'offidia:gemini-key' // legacy localStorage copy: migrate once to server, then erase
 const GEMINI_MAX_BYTES = 12 * 1024 * 1024 // inline base64 budget; larger files: download + transcribe elsewhere
-let mdGeminiKeys = null // Memory-fastest cache (Settings and the player both write here); server copy is the durable one
-function geminiLocalKeys() {
+let mdGeminiCount = null // server-side key count cache; keys themselves never enter the page
+function geminiLegacyKeys() {
   try {
     const raw = lsGet(GEMINI_KEY_LS, '')
     if (Array.isArray(raw)) return raw.map((k) => str(k).trim()).filter(Boolean).slice(0, 2)
@@ -453,70 +452,43 @@ function geminiLocalKeys() {
     return s ? [s] : []
   } catch { return [] }
 }
-function geminiKeys() { return mdGeminiKeys || geminiLocalKeys() }
-async function geminiEnsureKeys() {
-  if (mdGeminiKeys) return mdGeminiKeys
-  let keys = geminiLocalKeys()
+async function geminiKeyStatus(force) {
+  if (mdGeminiCount != null && !force) return mdGeminiCount
+  let count = 0
   if (typeof MONGO !== 'undefined' && MONGO.on && typeof mongoApi === 'function') {
-    try {
-      const r = await mongoApi('/api/settings/gemini-keys')
-      if (r && Array.isArray(r.keys) && r.keys.length) { keys = r.keys.map((k) => str(k).trim()).filter(Boolean).slice(0, 2); mdGeminiKeys = keys; return keys }
-    } catch { /* Offline or server storage unconfigured: local fallback */ }
-  }
-  mdGeminiKeys = keys
-  return keys
-}
-async function geminiSaveKeys(keys) {
-  keys = (keys || []).map((k) => str(k).trim()).filter(Boolean).slice(0, 2)
-  mdGeminiKeys = keys
-  try { lsSet(GEMINI_KEY_LS, keys.length ? JSON.stringify(keys) : null) } catch { /* storage unavailable */ }
-  let serverOk = true
-  if (typeof MONGO !== 'undefined' && MONGO.on && typeof mongoApi === 'function') {
-    try { await mongoApi('/api/settings/gemini-keys', { method: 'PUT', json: { keys } }) } catch { serverOk = false /* local fallback kept; caller surfaces it */ }
-  }
-  return { keys, serverOk }
-}
-async function geminiTranscribe(blob, duration) {
-  const keys = await geminiEnsureKeys()
-  if (!keys.length) throw new Error('no-key')
-  const b64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(r.error); r.readAsDataURL(blob) })
-  const models = geminiBatchChain(geminiTranscribePref(), duration) // resolved batch model, then other class; 3.5 skipped >3600 s
-  let lastErr = 'failed'
-  for (let ki = 0; ki < keys.length; ki++) {
-    for (const model of models) {
-      const label = model + ' key ' + (ki + 1)
-      let resp = null
-      try {
-        resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': keys[ki] },
-          body: JSON.stringify({
-            contents: [{ parts: [
-              { inlineData: { mimeType: blob.type || 'audio/webm', data: b64 } },
-              { text: 'Transcribe this audio verbatim in the language spoken. Output only the transcript text: no timestamps, no commentary, no translation. Preserve paragraphs.' },
-            ] }],
-            generationConfig: { temperature: 0, audioTranscriptionConfig: { mode: 'VERBATIM' } },
-          }),
-        })
-      } catch { lastErr = label + ': network'; continue } // fetch rejection advances the chain (FR-12)
-      if (resp.ok) {
-        const j = await resp.json().catch(() => null)
-        const text = (((j && j.candidates && j.candidates[0] && j.candidates[0].content) || {}).parts || []).map((p) => p.text || '').join('').trim()
-        if (text) return text
-        lastErr = label + ': empty'
-        continue
-      }
-      lastErr = label + ': http-' + resp.status
-      if (resp.status !== 429 && resp.status !== 403) throw new Error(lastErr) // Never advance on 400/other 4xx
+    try { const r = await mongoApi('/api/settings/gemini-keys'); if (r && r.enabled) count = Number(r.count || 0) } catch { /* offline: count stays 0 */ }
+    if (!count) {
+      const legacy = geminiLegacyKeys()
+      if (legacy.length) { try { await mongoApi('/api/settings/gemini-keys', { method: 'PUT', json: { keys: legacy } }); count = legacy.length } catch { /* keep legacy copy for next try */ } }
+      if (count) { try { localStorage.removeItem(GEMINI_KEY_LS) } catch { /* private mode */ } }
     }
   }
-  throw new Error(lastErr)
+  mdGeminiCount = count
+  return count
+}
+async function geminiAddKey(key, index) {
+  const v = String(key || '').trim()
+  if (!v) return { count: mdGeminiCount || 0, serverOk: false }
+  let serverOk = false, count = mdGeminiCount || 0
+  if (typeof mongoApi === 'function' && typeof MONGO !== 'undefined' && MONGO.on) {
+    try { const r = await mongoApi('/api/settings/gemini-keys/add', { method: 'POST', json: index != null ? { key: v, index } : { key: v } }); count = Number((r && r.count) || 0); serverOk = true } catch { serverOk = false }
+  }
+  mdGeminiCount = count
+  return { count, serverOk }
+}
+async function geminiTranscribe(blob, duration) {
+  if (typeof mongoFetch !== 'function' || typeof MONGO === 'undefined' || !MONGO.on) throw new Error(tt('Connect to server to transcribe audio'))
+  const b64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(r.error); r.readAsDataURL(blob) })
+  const r = await mongoFetch('/api/asr/transcribe-audio', { method: 'POST', json: { data: b64, mimeType: blob.type || 'audio/webm', durationSec: isFinite(duration) ? duration : 0, model: geminiTranscribePref() } }, 120000)
+  const text = String((r && r.text) || '').trim()
+  if (!text) throw new Error('empty')
+  return text
 }
 async function geminiKeyPrompt() {
   const inp = h('input', { class: 'md-gemini-key', type: 'password', placeholder: tt('Gemini API key'), autocomplete: 'off' })
   const v = await modal({ title: tt('Gemini API key'), body: h('div', { class: 'md-gemini-box' }, h('p', null, tt('Paste a Gemini API key. Stored encrypted on your account, never in the note.')), inp), actions: [{ label: tt('Cancel'), value: null }, { label: tt('Save'), value: 'save', primary: true }] })
   const key = inp.value.trim()
-  if (v === 'save' && key) { const cur = await geminiEnsureKeys(); await geminiSaveKeys([key, ...cur.filter((k) => k !== key)].slice(0, 2)) }
+  if (v === 'save' && key) await geminiAddKey(key)
 }
 let mdAudioCtx = null
 function mdFmtClock(s) {
@@ -619,8 +591,8 @@ function audioPlayerNode(b, asset, key, name, edit) {
       tsText.textContent = tt('Transcribing…')
       try {
         if (S.mode !== 'edit') await enterEdit()
-        if (!(await geminiEnsureKeys()).length) await geminiKeyPrompt()
-        if (!(await geminiEnsureKeys()).length) { tsText.textContent = b.transcript || ''; return }
+        if (!(await geminiKeyStatus())) await geminiKeyPrompt()
+        if (!(await geminiKeyStatus(true))) { tsText.textContent = b.transcript || ''; return }
         const url = asset ? await assetBlobUrl(key, '') : b.src
         const blob = url ? await (await fetch(url)).blob() : null
         if (!blob) throw new Error('fetch')

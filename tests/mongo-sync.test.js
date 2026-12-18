@@ -131,13 +131,14 @@ const apiStatus = async (p, opt) => { const r = await fetch(base + p, opt); retu
   // voice key: encrypted per-account server storage, memory-only on client, never prefs/localStorage
   const vkPut = await apiStatus('/api/settings/voice-key', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: 'test-voice-key-123' }) })
   ok(vkPut.status === 200 && vkPut.body && vkPut.body.ok, 'voice-key: PUT ok', vkPut)
-  eq('voice-key: GET returns owner key', (await api('/api/settings/voice-key')).key, 'test-voice-key-123')
+  eq('voice-key: GET reports hasKey, never plaintext', (await api('/api/settings/voice-key')).hasKey, true)
+  ok((await api('/api/settings/voice-key')).key === undefined, 'voice-key: GET response carries no key field')
   ok(!(await apiText('/api/prefs/global')).includes('test-voice-key-123'), 'voice-key: absent from prefs')
   await C.page.reload(); await C.page.waitForFunction(() => !!window.offidia && !!window.__x); await openMongo(C)
-  ok(await until(async () => (await C.x('metaAsrKey()')) === 'test-voice-key-123'), 'voice-key: reload loads key from server into memory')
+  ok(await until(async () => (await C.x(`mongoApi('/api/settings/voice-key').then((r) => r && r.hasKey)`)) === true), 'voice-key: reload sees hasKey status from server (key stays server-side)')
   eq('voice-key: nothing in localStorage', await C.x(`localStorage.getItem('offidia:meta-asr-key')`), null)
   await apiStatus('/api/settings/voice-key', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: '' }) })
-  eq('voice-key: empty PUT clears', (await api('/api/settings/voice-key')).key, '')
+  eq('voice-key: empty PUT clears', (await api('/api/settings/voice-key')).hasKey, false)
 
   // ---- 7. Delete notebook: DELETE cascade ----
   const jpost = (p, body, method = 'POST') => apiStatus(p, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })

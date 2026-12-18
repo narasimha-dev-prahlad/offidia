@@ -81,11 +81,6 @@ export function assemble(srcDir, docOverride, { version } = {}) {
     if (!ccKey) { try { ccKey = JSON.parse(read(path.join(os.homedir(), '.config/opencode/opencode.json'))).providers.commandcode.settings.apiKey || '' } catch { /* no key */ } }
     fill.js = fill.js.split('__OFFIDIA_CC_KEY__').join(ccKey.replace(/\\/g, '\\\\').replace(/'/g, "\\'"))
   }
-  // Build-only: Meta ASR key, same env-only pattern (process.env.OFFIDIA_META_ASR_KEY; '' = placeholder stays empty at runtime).
-  if (fill.js.includes('__OFFIDIA_META_ASR_KEY__')) {
-    const asrKey = (process.env.OFFIDIA_META_ASR_KEY || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'")
-    fill.js = fill.js.split('__OFFIDIA_META_ASR_KEY__').join(asrKey)
-  }
   let html = '', at = 0
   for (const k of ['doc', 'css', 'js']) {
     const i = shell.indexOf(MARK[k], at)

@@ -34,7 +34,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-settings', title
     // Voice key: local only, excluded from prefs sync
     await page.fill('.set-form input[data-setting="meta-asr-key"]', 'test-voice-key-123')
     await page.evaluate(() => document.querySelector('.set-form input[data-setting="meta-asr-key"]').dispatchEvent(new Event('change', { bubbles: true })))
-    ok(await iev("metaAsrKey()") === 'test-voice-key-123', 'voice key held in memory')
+    ok(await ev(() => document.querySelector('.set-form input[data-setting="meta-asr-key"]').value === ''), 'voice key field cleared after paste (never held in page)')
     ok(await ev(() => localStorage.getItem('offidia:meta-asr-key') === null), 'voice key NOT in localStorage')
     ok(await iev("prefsSyncable('offidia:meta-asr-key')") === false, 'voice key excluded from prefs sync')
     // Double-click toggle default off: close and dblclick does nothing
@@ -46,7 +46,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-settings', title
     // Turn toggle on, close, dblclick enters edit
     await page.click('.ws-actions button[aria-label="Settings"]')
     await page.waitForSelector('.set-form')
-    ok(await ev(() => { const i = document.querySelector('.set-form input[data-setting="meta-asr-key"]'); return i && i.value === '' && i.type === 'password' }) && await iev("metaAsrKey()") === 'test-voice-key-123', 'reopen: field empty (key cleared from DOM), memo holds key')
+    ok(await ev(() => { const i = document.querySelector('.set-form input[data-setting="meta-asr-key"]'); return i && i.value === '' && i.type === 'password' }), 'reopen: field empty (key never written back to DOM)')
     // Transcription model select: values/labels, Gemini options disabled without key, persist + syncable
     const modelOpts = await ev(() => [...document.querySelectorAll('.set-form select[data-setting="transcription-model"] option')].map((o) => ({ v: o.value, t: o.textContent, d: o.disabled })))
     eq('transcription model values', modelOpts.map((o) => o.v), ['meta', 'gemini-transcribe-1', 'gemini-3.5-transcribe', 'gemini-transcribe-live-1', 'gemini-3.5-transcribe-live'])
@@ -54,11 +54,13 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-settings', title
     ok(modelOpts.slice(1).every((o) => o.d), 'Gemini options disabled without saved key', modelOpts)
     ok(!modelOpts[0].d, 'meta option always enabled')
     eq('transcription select aria-label', await ev(() => document.querySelector('.set-form select[data-setting="transcription-model"]').getAttribute('aria-label')), await iev("tt('Transcription model')"))
+    await ev(() => { MONGO.on = true; const orig = window.fetch.bind(window); window.fetch = (u, o) => { const url = String(u); if (url.includes('/api/settings/gemini-keys/add')) return Promise.resolve(new Response(JSON.stringify({ ok: true, count: 1 }), { headers: { 'content-type': 'application/json' } })); if (url.includes('/api/settings/gemini-keys')) return Promise.resolve(new Response(JSON.stringify({ enabled: true, count: 0 }), { headers: { 'content-type': 'application/json' } })); return orig(u, o) } })
     await ev(() => { const i = document.querySelector('.set-form input[data-setting="gemini-key-0"]'); i.value = 'test-gemini-key-1'; i.dispatchEvent(new Event('change', { bubbles: true })) })
     await w(400)
     ok(await ev(() => [...document.querySelectorAll('.set-form select[data-setting="transcription-model"] option')].every((o) => !o.disabled)), 'key saved enables Gemini options')
     eq('gemini key field cleared after save', await ev(() => document.querySelector('.set-form input[data-setting="gemini-key-0"]').value), '')
     ok(await iev("prefsSyncable('offidia:gemini-key')") === false, 'gemini local key excluded from prefs sync')
+    ok(await ev(() => localStorage.getItem('offidia:gemini-key') === null), 'gemini key NOT in localStorage (server only)')
     await page.selectOption('.set-form select[data-setting="transcription-model"]', 'gemini-3.5-transcribe'); await w(150)
     ok(await iev("lsGet('offidia:transcribe-model', 'meta')") === 'gemini-3.5-transcribe', 'transcription model persisted')
     ok(JSON.parse(await ev(() => localStorage.getItem('offidia:transcribe-model'))) === 'gemini-3.5-transcribe', 'transcription model in localStorage')

@@ -4,6 +4,7 @@
 # Secrets are sync:false — paste values once in the Render dashboard (never commit them):
 #   MONGODB_URI  (Atlas or other hosted MongoDB; Render cannot reach 127.0.0.1 MongoDB)
 #   OFFIDIA_SECRET_KEY  (voice key at-rest encryption; generate: openssl rand -hex 32)
+#   OFFIDIA_META_ASR_KEY / OFFIDIA_GEMINI_KEYS  (optional server-side ASR defaults; per-account Settings keys win)
 # Single instance only: push dedupe relies on the Mongo PushSent claim (server/src/index.ts push tick) and SSE fan-out is process-local; do not scale out without rechecking both.
 services:
   - type: web
@@ -27,4 +28,10 @@ services:
       - key: FCM_SERVICE_ACCOUNT_PATH
         value: /etc/secrets/firebase-service-account.json
       - key: MONGODB_URI
+        sync: false
+      - key: OFFIDIA_SECRET_KEY
+        sync: false
+      - key: OFFIDIA_META_ASR_KEY
+        sync: false
+      - key: OFFIDIA_GEMINI_KEYS
         sync: false

@@ -48,7 +48,9 @@ function initStubs() {
   catch { navigator.wakeLock = wl }
   const origFetch = window.fetch.bind(window)
   window.fetch = (u, o) => {
-    if (String(u).includes('generativelanguage.googleapis.com')) return Promise.resolve(new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'হ্যালো ওয়ার্ল্ড transcript' }] } }] }), { headers: { 'Content-Type': 'application/json' } }))
+    const url = String(u)
+    if (url.includes('/api/asr/transcribe-audio')) return Promise.resolve(new Response(JSON.stringify({ text: 'হ্যালো ওয়ার্ল্ড transcript' }), { headers: { 'Content-Type': 'application/json' } }))
+    if (url.includes('/api/settings/gemini-keys')) return Promise.resolve(new Response(JSON.stringify({ enabled: true, count: 1, ok: true }), { headers: { 'Content-Type': 'application/json' } }))
     return origFetch(u, o)
   }
   const origAnchorClick = HTMLAnchorElement.prototype.click
@@ -131,7 +133,7 @@ function initStubs() {
   ok(await page.evaluate(() => !!document.querySelector('.md-audio-speed')), 'speed button present')
 
   // FR-12 Gemini transcription: stored on the audio block, rendered inside the player card
-  await app(`lsSet('offidia:gemini-key', 'test-key')`)
+  await app(`MONGO.on = true`)
   await app(`setMode('edit')`)
   await page.waitForTimeout(300)
   await page.evaluate(() => { const bs = document.querySelectorAll('.md-audio-transcribe'); bs[bs.length - 1].click() })
@@ -142,47 +144,32 @@ function initStubs() {
   ok((await app(`pageToMarkdown(curPage())`)).includes('হ্যালো'), 'markdown includes transcript')
   ok((await app(`blockPlain(curPage().blocks.filter((x) => x.type === 'audio').pop())`)).includes('transcript'), 'AI plain-text includes transcript')
 
-  // FR-11/12/13 chain: model+key1 -> other+key1 -> resolved+key2 (429 advances); fetch rejection advances; slot-labelled error
-  await app(`geminiSaveKeys(['k1', 'k2'])`)
+  // Server-side batch contract: one POST to own server, no provider key client-side (chain itself covered in server-asr.test.js)
+  await app(`mdGeminiCount = null`)
   await app(`lsSet('offidia:transcribe-model', 'gemini-transcribe-1')`)
   await page.evaluate(() => {
-    window.__gCalls = []
-    window.__gMode = 'chain429'
+    window.__tCalls = []
+    const orig = window.fetch
     window.fetch = (u, o) => {
       const url = String(u)
-      const model = (url.match(/\/models\/([^:]+):generateContent/) || [])[1] || ''
-      const key = (o && o.headers && o.headers['x-goog-api-key']) || ''
-      let mode = 'VERBATIM'
-      try { mode = JSON.parse(o.body).generationConfig.audioTranscriptionConfig.mode } catch {}
-      window.__gCalls.push({ model, key, mode })
-      const n = window.__gCalls.length
-      if (window.__gMode === 'chain429') {
-        if (n <= 2) return Promise.resolve(new Response('quota', { status: 429 }))
-        return Promise.resolve(new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'chain transcript' }] } }] }), { headers: { 'Content-Type': 'application/json' } }))
+      if (url.includes('/api/asr/transcribe-audio')) {
+        let b = {}
+        try { b = JSON.parse(o.body) } catch { /* recorded below */ }
+        window.__tCalls.push({ url, hasProviderKey: !!((o.headers || {})['x-goog-api-key']), mime: b.mimeType || '', model: b.model || '', hasData: typeof b.data === 'string' && b.data.length > 0 })
+        return Promise.resolve(new Response(JSON.stringify({ text: 'chain transcript' }), { headers: { 'Content-Type': 'application/json' } }))
       }
-      if (window.__gMode === 'fetchReject') {
-        if (n === 1) return Promise.reject(new TypeError('network down'))
-        return Promise.resolve(new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'after reject' }] } }] }), { headers: { 'Content-Type': 'application/json' } }))
-      }
-      return Promise.resolve(new Response('quota', { status: 429 }))
+      return orig(u, o)
     }
   })
   const blob = () => page.evaluate(() => new Blob(['x'], { type: 'audio/webm' }))
   const chainText = await app(`geminiTranscribe(new Blob(['x'], { type: 'audio/webm' }), 10)`)
-  eq('429 chain eventually succeeds', chainText, 'chain transcript')
-  eq('429 chain order model/key', await page.evaluate(() => window.__gCalls.map((c) => c.model + '/' + c.key)), ['gemini-transcribe-1/k1', 'gemini-3.5-transcribe/k1', 'gemini-transcribe-1/k2'])
-  eq('audio request carries VERBATIM config', (await page.evaluate(() => window.__gCalls[0].mode)), 'VERBATIM')
-  await page.evaluate(() => { window.__gCalls = []; window.__gMode = 'fetchReject' })
-  eq('fetch rejection advances chain', await app(`geminiTranscribe(new Blob(['x'], { type: 'audio/webm' }), 10)`), 'after reject')
-  eq('fetch rejection tried other model same key', await page.evaluate(() => window.__gCalls.map((c) => c.model + '/' + c.key)), ['gemini-transcribe-1/k1', 'gemini-3.5-transcribe/k1'])
-  await page.evaluate(() => { window.__gCalls = []; window.__gMode = 'all429' })
-  await app(`lsSet('offidia:transcribe-model', 'gemini-3.5-transcribe')`)
-  const chainErr = await app(`geminiTranscribe(new Blob(['x'], { type: 'audio/webm' }), 10).then(() => 'NO-ERROR', (e) => e.message)`)
-  ok(/key 2: http-429/.test(chainErr), 'final audio error is slot-labelled', chainErr)
-  eq('3.5 skipped over 3600s in live chain', await app(`geminiBatchChain('gemini-3.5-transcribe', 4000)`), ['gemini-transcribe-1'])
-  await page.evaluate(() => { window.__gCalls = []; window.__gMode = 'fetchReject' })
-  await app(`geminiTranscribe(new Blob(['x'], { type: 'audio/webm' }), 4000)`).catch(() => {})
-  eq('duration>3600 first audio model is Transcribe 1', (await page.evaluate(() => window.__gCalls[0].model)), 'gemini-transcribe-1')
+  eq('transcribe via own server returns text', chainText, 'chain transcript')
+  eq('transcribe hits own server exactly once', await page.evaluate(() => window.__tCalls.length), 1)
+  ok((await page.evaluate(() => window.__tCalls[0].url)).includes('/api/asr/transcribe-audio'), 'transcribe URL is own server', await page.evaluate(() => window.__tCalls[0].url))
+  ok(!(await page.evaluate(() => window.__tCalls[0].hasProviderKey)), 'no provider api key header client-side')
+  eq('transcribe body carries model pref', await page.evaluate(() => window.__tCalls[0].model), 'gemini-transcribe-1')
+  ok(await page.evaluate(() => window.__tCalls[0].hasData), 'transcribe body carries audio data')
+  eq('3.5 skipped over 3600s in batch chain helper', await app(`geminiBatchChain('gemini-3.5-transcribe', 4000)`), ['gemini-transcribe-1'])
   await app(`lsSet('offidia:transcribe-model', null)`)
 
   // FR-10 embed failure: oversize blob refuses embed and downloads instead of being dropped

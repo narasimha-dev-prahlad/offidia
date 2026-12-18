@@ -17,6 +17,8 @@ function initStubs() {
     deliver(o) { if (this.onmessage) this.onmessage({ data: JSON.stringify(o) }) }
   }
   window.__geminiAsrWS = FakeWS
+  window.__ticketBodies = []
+  window.__asrTicket = async (body) => { window.__ticketBodies.push(body); return 'test-ticket' }
   const stream = { getTracks: () => [{ stop() {} }] }
   const gum = () => Promise.resolve(stream)
   try { Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: gum }, configurable: true }) }
@@ -36,9 +38,9 @@ function initStubs() {
   const { page, errs } = await H.open({ kind: 'empty+hook', init: initStubs })
   const app = (src) => page.evaluate((s) => window.__ev(s), src)
   const wsAt = (i) => page.evaluate((n) => window.__geminiWSs[n], i)
-  const start = (model, keys) => app(`(() => {
+  const start = (model) => app(`(() => {
     window.__g = { partials: [], final: null, error: null, stop: null }
-    window.__g.stop = geminiAsrStart({ model: ${JSON.stringify(model)}, keys: ${JSON.stringify(keys)},
+    window.__g.stop = geminiAsrStart({ model: ${JSON.stringify(model)},
       onPartial: (t) => window.__g.partials.push(t),
       onFinal: (t) => { window.__g.final = t },
       onError: (m) => { window.__g.error = m } })
@@ -62,7 +64,6 @@ function initStubs() {
     batchFromMeta: geminiBatchSibling('meta'),
     chain35Long: geminiBatchChain('gemini-3.5-transcribe', 4000),
     chain35Short: geminiBatchChain('gemini-3.5-transcribe', 10),
-    liveChain: geminiLiveChain('gemini-transcribe-1', ['k1', 'k2']).map((s) => s.model + '/' + (s.keyIndex + 1)),
   }))()`)
   eq('invalid pref behaves as meta', pure.prefBad, 'meta')
   ok(pure.prefAbsent, 'absent pref is an allowlisted value (meta default)')
@@ -74,15 +75,16 @@ function initStubs() {
   eq('meta audio defaults to Transcribe 1', pure.batchFromMeta, 'gemini-transcribe-1')
   eq('3.5 skipped for audio >3600s', pure.chain35Long, ['gemini-transcribe-1'])
   eq('3.5 kept for short audio', pure.chain35Short, ['gemini-3.5-transcribe', 'gemini-transcribe-1'])
-  eq('live chain order model/key', pure.liveChain, ['gemini-transcribe-live-1/1', 'gemini-3.5-transcribe-live/1', 'gemini-transcribe-live-1/2', 'gemini-3.5-transcribe-live/2'])
 
-  // Handshake + setup shape, no key in sent frames; audio gated until setupComplete, flushed once
-  await start('gemini-transcribe-1', ['test-key-1', 'test-key-2'])
-  await page.waitForFunction(() => window.__geminiWSs.length >= 1 && window.__geminiWSs[0].sent.length >= 1)
+  // Proxy connect: own-server URL with ticket, no setup/key frames from client; audio gated until setupComplete, flushed once
+  await start('gemini-transcribe-1')
+  await page.waitForFunction(() => window.__geminiWSs.length >= 1)
+  await page.waitForTimeout(50)
   const url0 = (await wsAt(0)).url
-  ok(url0.startsWith('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key='), 'live WS URL', url0)
-  const setup0 = JSON.parse((await wsAt(0)).sent[0])
-  eq('setup shape', setup0, { setup: { model: 'models/gemini-transcribe-live-1', generationConfig: { responseModalities: ['TEXT'] }, inputAudioTranscription: { languageCodes: [], mode: 'VERBATIM' } } })
+  ok(url0.includes('/api/asr/gemini?ticket=test-ticket'), 'proxy WS URL with ticket', url0)
+  ok(!url0.includes('generativelanguage') && !url0.includes('?key='), 'no provider URL or key in WS URL', url0)
+  eq('client sends no setup frame (server sends it upstream)', (await wsAt(0)).sent.length, 0)
+  eq('ticket body carries resolved live model', (await app(`(window.__ticketBodies || []).map((b) => b.model)`))[0], 'gemini-transcribe-live-1')
   await page.waitForFunction(() => window.__fakeSPS.length >= 1)
   await fireAudio()
   eq('no audio frames before setupComplete', await audioFrames(0), 0)
@@ -91,7 +93,7 @@ function initStubs() {
   const frame0 = JSON.parse((await wsAt(0)).sent.filter((x) => typeof x === 'string' && x.includes('"audio":{"data"'))[0])
   eq('audio mime 16k pcm', frame0.realtimeInput.audio.mimeType, 'audio/pcm;rate=16000')
   eq('4096@48k frame -> 1365 int16 samples at 16k (2730 bytes b64)', atob(frame0.realtimeInput.audio.data).length, 2730)
-  ok(!(await wsAt(0)).sent.join('').includes('test-key'), 'no key in sent frames')
+  ok(!(await wsAt(0)).url.includes('test-key') && !(await wsAt(0)).sent.join('').includes('test-key'), 'no key anywhere client-side')
 
   // Cumulative synthesis: committed finals + interim; final segment clears interim (no duplication)
   await page.evaluate(() => window.__geminiWSs[0].deliver({ serverContent: { interimInputTranscription: { text: 'hello' } } }))
@@ -108,42 +110,36 @@ function initStubs() {
   await page.waitForFunction(() => window.__g.final === 'hello keep')
   eq('empty final falls back to last cumulative', await app('window.__g.final'), 'hello keep')
 
-  // Pre-transcript 1011 advances model (same key), then key (same resolved model)
-  await start('gemini-transcribe-live-1', ['test-key-1', 'test-key-2'])
-  await page.waitForFunction(() => window.__geminiWSs.length >= 2 && window.__geminiWSs[1].sent.length >= 1)
+  // Proxy close pre-transcript (server exhausted its model×key advance): terminal error, no client retry storm
+  await start('gemini-transcribe-live-1')
+  await page.waitForFunction(() => window.__geminiWSs.length >= 2)
+  const beforeClose = await app('window.__geminiWSs.length')
   await page.evaluate(() => window.__geminiWSs[1].close(1011))
-  await page.waitForFunction(() => window.__geminiWSs.length >= 3 && window.__geminiWSs[2].sent.length >= 1)
-  eq('1011 pre-transcript -> other live model', JSON.parse((await wsAt(2)).sent[0]).setup.model, 'models/gemini-3.5-transcribe-live')
-  ok((await wsAt(2)).url.includes('test-key-1'), 'advance keeps key 1 first', (await wsAt(2)).url)
-  await page.evaluate(() => window.__geminiWSs[2].close(1011))
-  await page.waitForFunction(() => window.__geminiWSs.length >= 4 && window.__geminiWSs[3].sent.length >= 1)
-  eq('second 1011 -> resolved model again', JSON.parse((await wsAt(3)).sent[0]).setup.model, 'models/gemini-transcribe-live-1')
-  ok((await wsAt(3)).url.includes('test-key-2'), 'advance moves to key 2', (await wsAt(3)).url)
-  await app('window.__g.stop()')
-  await page.evaluate(() => window.__geminiWSs[3].close(1000))
-  await page.waitForFunction(() => window.__g.final === '')
+  await page.waitForFunction(() => !!window.__g.error)
+  ok((await app('window.__g.error')).includes('1011'), 'proxy close 1011 terminal error', await app('window.__g.error'))
+  eq('proxy close creates no new client socket', await app('window.__geminiWSs.length'), beforeClose)
 
-  // 1007 stops immediately, no advance
-  await start('gemini-transcribe-live-1', ['test-key-1', 'test-key-2'])
-  await page.waitForFunction(() => window.__geminiWSs.length >= 5 && window.__geminiWSs[4].sent.length >= 1)
+  // 1007 stops immediately
+  await start('gemini-transcribe-live-1')
+  await page.waitForFunction(() => window.__geminiWSs.length >= 3)
   const before1007 = await app('window.__geminiWSs.length')
-  await page.evaluate(() => window.__geminiWSs[4].close(1007))
+  await page.evaluate(() => window.__geminiWSs[2].close(1007))
   await page.waitForFunction(() => !!window.__g.error)
   eq('1007 creates no new socket', await app('window.__geminiWSs.length'), before1007)
   ok((await app('window.__g.error')).includes('1007'), '1007 error terminal', await app('window.__g.error'))
 
-  // goAway reconnect: same slot, committed preserved, gap audio flushed exactly once after setupComplete
-  await start('gemini-transcribe-live-1', ['test-key-1'])
+  // goAway reconnect: same model via fresh ticket, committed preserved, gap audio flushed exactly once after setupComplete
+  await start('gemini-transcribe-live-1')
   const gi = await app('window.__geminiWSs.length - 1')
-  await page.waitForFunction((n) => window.__geminiWSs[n].sent.length >= 1, gi)
+  await page.waitForFunction((n) => !!window.__geminiWSs[n], gi)
   await page.evaluate((n) => window.__geminiWSs[n].deliver({ setupComplete: {} }), gi)
   await page.evaluate((n) => window.__geminiWSs[n].deliver({ serverContent: { inputTranscription: { text: 'done ' } } }), gi)
   await fireAudio()
   eq('audio sent live on first socket', await audioFrames(gi), 1)
   await page.evaluate((n) => window.__geminiWSs[n].deliver({ serverContent: { goAway: { timeLeft: '5s' } } }), gi)
-  await page.waitForFunction((n) => window.__geminiWSs.length > n + 1 && window.__geminiWSs[n + 1].sent.length >= 1, gi)
-  eq('goAway reconnects same model', JSON.parse((await wsAt(gi + 1)).sent[0]).setup.model, 'models/gemini-transcribe-live-1')
-  eq('goAway reconnects same key', (await wsAt(gi + 1)).url, (await wsAt(gi)).url)
+  await page.waitForFunction((n) => window.__geminiWSs.length > n + 1, gi)
+  eq('goAway reconnect mints fresh ticket same model', (await app(`(window.__ticketBodies || []).map((b) => b.provider + ':' + b.model)`)).slice(-1)[0], 'gemini:gemini-transcribe-live-1')
+  ok((await wsAt(gi + 1)).url.includes('/api/asr/gemini?ticket='), 'goAway reconnect is proxy URL', (await wsAt(gi + 1)).url)
   await fireAudio() // gap audio buffered on new socket
   eq('gap audio held until setupComplete', await audioFrames(gi + 1), 0)
   await page.evaluate((n) => window.__geminiWSs[n].deliver({ setupComplete: {} }), gi + 1)
@@ -154,15 +150,15 @@ function initStubs() {
 
   // Stop during reconnect cancels pending reconnect
   await page.evaluate((n) => window.__geminiWSs[n].deliver({ serverContent: { goAway: { timeLeft: '5s' } } }), gi + 1)
-  await page.waitForFunction((n) => window.__geminiWSs.length > n + 2 && window.__geminiWSs[n + 2].sent.length >= 1, gi)
+  await page.waitForFunction((n) => window.__geminiWSs.length > n + 2, gi)
   await app('window.__g.stop()')
   const afterStopCount = await app('window.__geminiWSs.length')
   await page.evaluate((n) => window.__geminiWSs[n].close(1000), afterStopCount - 1)
   await page.waitForFunction(() => window.__g.final === 'done next')
   eq('stop during reconnect creates no further socket', await app('window.__geminiWSs.length'), afterStopCount)
 
-  // UI: keyless Gemini toast (no Meta fallthrough), then Gemini mic with starting guard
-  await app(`geminiSaveKeys([])`)
+  // UI: server has no Gemini key → ticket error toast (no Meta fallthrough), then Gemini mic with starting guard
+  await app(`window.__asrTicket = async () => { throw new Error('Gemini API key not set. Add it in Settings.') }`)
   await app(`lsSet('offidia:transcribe-model', 'gemini-transcribe-live-1')`)
   await app('aiChatOpen()')
   await page.waitForSelector('.ai-mic')
@@ -173,13 +169,13 @@ function initStubs() {
   eq('keyless Gemini toast', await page.textContent('.toast'), await app("tt('Gemini API key not set. Add it in Settings.')"))
   eq('keyless Gemini creates no socket', await app('window.__geminiWSs.length'), wsBeforeKeyless)
 
-  await app(`geminiSaveKeys(['ui-key-1'])`)
+  await app(`window.__asrTicket = async () => 'test-ticket'`)
   await page.evaluate(() => { const m = document.querySelector('.ai-mic'); m.click(); m.click() }) // double-click: starting guard no-op
-  await page.waitForFunction((n) => window.__geminiWSs.length > n && window.__geminiWSs[n].sent.length >= 1, wsBeforeKeyless)
+  await page.waitForFunction((n) => window.__geminiWSs.length > n, wsBeforeKeyless)
   await page.waitForTimeout(150)
   eq('double-click during start creates one socket', await app('window.__geminiWSs.length'), wsBeforeKeyless + 1)
   const uiWs = wsBeforeKeyless
-  eq('UI batch pref mic uses live sibling', JSON.parse((await wsAt(uiWs)).sent[0]).setup.model, 'models/gemini-transcribe-live-1')
+  ok((await wsAt(uiWs)).url.includes('/api/asr/gemini?ticket=test-ticket'), 'UI mic uses proxy URL (batch pref live sibling via ticket)', (await wsAt(uiWs)).url)
   await page.evaluate((n) => window.__geminiWSs[n].deliver({ setupComplete: {} }), uiWs)
   await page.evaluate((n) => window.__geminiWSs[n].deliver({ serverContent: { interimInputTranscription: { text: 'ui hello' } } }), uiWs)
   eq('UI cumulative paint replaces wholesale', await page.evaluate(() => document.querySelector('.ai-input').value), 'Hi ui hello')

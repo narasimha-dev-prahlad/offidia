@@ -359,15 +359,11 @@ async function aiDictToggle() {
     const pref = geminiTranscribePref()
     let startEngine = null
     if (pref === 'meta') {
-      await metaAsrLoadKey() // account key from server (memory only), cached after first load
-      if (isMetaAsrKeyless()) { toast(tt('Voice key not set. Add it in Settings.')); return }
-      startEngine = (cbs) => metaAsrStart(cbs)
+      startEngine = (cbs) => metaAsrStart(cbs) // server holds key; missing key surfaces via onError
     } else {
-      const keys = typeof geminiEnsureKeys === 'function' ? await geminiEnsureKeys() : []
-      if (!keys.length) { toast(tt('Gemini API key not set. Add it in Settings.')); return }
       const liveModel = geminiLiveSibling(pref) // batch-selected mic uses its Live sibling
       if (!liveModel) { toast(tt('Gemini API key not set. Add it in Settings.')); return }
-      startEngine = (cbs) => geminiAsrStart({ model: liveModel, keys, ...cbs })
+      startEngine = (cbs) => geminiAsrStart({ model: liveModel, ...cbs })
     }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast(tt('Could not start the microphone')); return }
     const P = AC.p, inp = P.input
