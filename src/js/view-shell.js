@@ -42,8 +42,7 @@ function buildShell() {
       h('div', { class: 'ws-title', onclick: () => openDocumentMenu(ui.wsName) }, ui.wsName, svgIcon('chevron-down', 'ws-caret')),
       h('div', { class: 'ws-actions' },
         h('button', { class: 'tb-btn', type: 'button', title: tt('Settings'), 'aria-label': tt('Settings'), onclick: (e) => openSettingsPop(e.currentTarget) }, svgIcon('settings')),
-        h('button', { class: 'tb-btn', type: 'button', title: tt('Trash'), onclick: openTrash }, svgIcon('trash-2')),
-        h('button', { class: 'tb-btn', type: 'button', title: tt('Import'), onclick: openImportDialog }, svgIcon('download')))))
+        h('button', { class: 'tb-btn', type: 'button', title: tt('Trash'), onclick: openTrash }, svgIcon('trash-2')))))
   ui.crumbs = h('nav', { class: 'crumbs' })
   ui.status = h('div', { class: 'status edit-only', onclick: onStatusClick })
   ui.modeBtn = h('button', { class: 'mode-btn', onclick: () => (S.mode === 'edit' ? exitEdit() : enterEdit()) })

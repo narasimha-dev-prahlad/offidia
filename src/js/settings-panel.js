@@ -1,6 +1,7 @@
 // ---- Settings popup: appearance, features, voice key, PWA install -------------------
 function openSettingsPop(anchor) {
   void anchor
+  let closeSettings = null // Captured in onOpen below; Import closes Settings first so the two modals never stack
   const themeIcons = { system: 'monitor', light: 'sun', dark: 'moon' }
   const themeBtns = ['system', 'light', 'dark'].map((t) => h('button', { type: 'button', dataset: { setting: 'theme', theme: t },
     'aria-pressed': String(getTheme() === t), onclick: () => { setTheme(t); paintTheme() } }, svgIcon(themeIcons[t]), THEME_LABEL[t]))
@@ -32,6 +33,7 @@ function openSettingsPop(anchor) {
     installBtn.disabled = true
     installState.textContent = outcome === 'accepted' ? tt('Installed') : tt('Install not available in this browser')
   } }, tt('Install app'))
+  const importBtn = h('button', { class: 'set-install', type: 'button', dataset: { setting: 'import' }, onclick: () => { if (typeof importBusy === 'function' && importBusy()) return; closeSettings?.(); openImportDialog() } }, tt('Import…'))
   const nativePlug = (() => { try { return window.Capacitor?.Plugins?.OffidiaNative || null } catch { return null } })()
   const nativeStatus = h('span', { class: 'x-note' })
   const sec = (icon, label, ...kids) => h('section', { class: 'set-card' }, h('div', { class: 'set-sec' }, svgIcon(icon), label), ...kids)
@@ -111,9 +113,10 @@ function openSettingsPop(anchor) {
     sec('sparkles', tt('Features'), h('label', { class: 'x-row set-row' }, tt('Double-click to edit'), dbl)),
     sec('mic', tt('Voice'), voiceKey, voiceNote),
     sec('download', tt('App'), h('div', { class: 'x-row set-install-row' }, installBtn, installState)),
+    sec('download', tt('Import'), h('p', { class: 'x-note' }, tt('Markdown · Notion (zip · API) · Word · Evernote · offidia document')), importBtn),
     ...pushSec,
     storageSec,
     ...nativeRows)
   setTimeout(() => { if (window.__pwaInstallEvent && !matchMedia('(display-mode: standalone)').matches) { installBtn.disabled = false; installState.textContent = '' } }, 800) // prompt may arrive while panel open
-  modal({ title: tt('Settings'), body, actions: [{ label: tt('Close'), value: true, primary: true }], onOpen: ({ el }) => el.querySelector('.modal')?.classList.add('set-modal') }).then(() => { document.removeEventListener('visibilitychange', refreshOnShow); window.removeEventListener('focus', refreshOnShow) })
+  modal({ title: tt('Settings'), body, actions: [{ label: tt('Close'), value: true, primary: true }], onOpen: ({ el, close }) => { closeSettings = close; el.querySelector('.modal')?.classList.add('set-modal') } }).then(() => { document.removeEventListener('visibilitychange', refreshOnShow); window.removeEventListener('focus', refreshOnShow) })
 }
