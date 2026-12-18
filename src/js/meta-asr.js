@@ -85,7 +85,7 @@ function metaAsrStart({ onPartial, onFinal, onError } = {}) {
     if (done) return
     if (endSent && lastPartial != null) finish(onFinal, lastPartial)
     else if (e && e.code === 1000 && endSent) finish(onFinal, '')
-    else fail('Voice connection closed' + (e && e.code ? ' (' + e.code + ')' : ''))
+    else fail('Voice connection closed' + (e && e.code ? ' (' + e.code + ')' : '') + (e && e.reason ? ' · server: ' + e.reason : '')) // server close reason names the provider failure
   }
   function stop() {
     if (stopped) return

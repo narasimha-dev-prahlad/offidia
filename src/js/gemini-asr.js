@@ -137,7 +137,7 @@ function geminiAsrStart({ model, onPartial, onFinal, onError, sessionMs } = {}) 
       if (ft && typeof ft.text === 'string' && ft.text) { committed += ft.text; interim = ''; gotTranscript = true; reconnectFails = 0; paint() }
       // Empty final segment: ignore — never wipe interim/last cumulative (FR-7).
     }
-    my.onclose = (e) => { if (ws === my) handleClose(e && e.code) }
+    my.onclose = (e) => { if (ws === my) handleClose(e && e.code, (e && e.reason) || '') }
     my.onerror = () => { /* close event carries the code; handling there owns fail/reconnect */ }
   }
   function triggerReconnect() {
@@ -152,7 +152,7 @@ function geminiAsrStart({ model, onPartial, onFinal, onError, sessionMs } = {}) 
     else { intentionalReconnect = false; connect() }
     // With a live socket, onclose performs the same-model reconnect (fresh ticket).
   }
-  function handleClose(code) {
+  function handleClose(code, reason) {
     if (sessionTimer) { clearTimeout(sessionTimer); sessionTimer = null }
     const wasSetup = wsEstablished
     ws = null; setupDone = false; wsEstablished = false
@@ -167,7 +167,7 @@ function geminiAsrStart({ model, onPartial, onFinal, onError, sessionMs } = {}) 
       if (wasSetup && reconnectFails < 2) { reconnectFails++; foldInterim(); connect(); return } // bounded same-model reconnect, fresh ticket
       fail('gemini: connection closed' + (code ? ' (' + code + ')' : '')); return
     }
-    fail('gemini: connection closed' + (code ? ' (' + code + ')' : ''))
+    fail('gemini: connection closed' + (code ? ' (' + code + ')' : '') + (reason ? ' · server: ' + reason : ''))
   }
   function stop() {
     if (stopped) return
