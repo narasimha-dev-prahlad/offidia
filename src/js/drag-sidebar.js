@@ -6,39 +6,57 @@ function onTreePointerDown(e) {
   if (S.mode !== 'edit' || e.button !== 0) return
   const node = e.target.closest('.tnode[data-id]') // View lines (.tview) are not dragged: they are not pages
   if (!node || e.target.closest('.ta, .tw')) return
-  const st = { id: node.dataset.id, x0: e.clientX, y0: e.clientY, started: false, target: null }
+  const st = { id: node.dataset.id, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, started: false, target: null }
+  const touch = e.pointerType === 'touch'
+  const preArmed = touch && node.classList.contains('tree-arm') // Armed by an earlier long-press: this gesture may move at once
+  let armTimer = 0, armedNow = false
+  const swallowMenu = (ev) => ev.preventDefault() // Long-press must not open the page menu mid-arm
+  const begin = () => {
+    if (st.started) return
+    st.started = true
+    st.ghost = h('div', { class: 'drag-ghost tree-ghost' }, node.querySelector('.ti').cloneNode(true), node.querySelector('.tt').cloneNode(true))
+    st.line = h('div', { class: 'drop-line', hidden: true })
+    document.body.append(st.ghost, st.line)
+    document.body.classList.add('block-dragging')
+    closeMenu()
+    treeDragUpdate(st, st.x, st.y)
+  }
   const move = (ev) => {
+    st.x = ev.clientX; st.y = ev.clientY
+    if (touch && !preArmed && !armedNow) { // Waiting for long-press: moving now means scroll, not drag
+      if (Math.hypot(ev.clientX - st.x0, ev.clientY - st.y0) > 10) clearTimeout(armTimer)
+      return
+    }
     if (!st.started) {
       if (Math.hypot(ev.clientX - st.x0, ev.clientY - st.y0) < 5) return
-          st.started = true
-      st.ghost = h('div', { class: 'drag-ghost tree-ghost' }, node.querySelector('.ti').cloneNode(true), node.querySelector('.tt').cloneNode(true))
-      st.line = h('div', { class: 'drop-line', hidden: true })
-      document.body.append(st.ghost, st.line)
-      document.body.classList.add('block-dragging')
-      closeMenu()
+      begin()
     }
-    st.x = ev.clientX; st.y = ev.clientY
     st.ghost.style.transform = `translate(${ev.clientX + 12}px, ${ev.clientY + 8}px)`
     treeDragUpdate(st, ev.clientX, ev.clientY)
   }
   const done = (ok) => {
+    clearTimeout(armTimer)
+    node.removeEventListener('contextmenu', swallowMenu)
     window.removeEventListener('pointermove', move)
     window.removeEventListener('pointerup', up)
     window.removeEventListener('pointercancel', cancel)
     window.removeEventListener('keydown', key, true)
-    if (!st.started) return
+    if (!st.started) { if (ok && preArmed) node.classList.remove('tree-arm'); return } // Tap opens the page; an armed row disarms
     treeDragEnd = Date.now()
     stopAutoScroll()
     st.ghost.remove()
     st.line.remove()
     setTreeDrop(null)
     document.body.classList.remove('block-dragging')
+    if (ok) node.classList.remove('tree-arm') // Dropped: drag complete. A cancelled armed gesture keeps the class for the next try
     if (ok && st.target && st.target.body) dropPageInBody(st.id, st.target.body)
     else if (ok && st.target) movePageTo(st.id, st.target.id, st.target.zone)
   }
   const up = () => done(true)
   const cancel = () => done(false)
   const key = (ev) => { if (ev.key === 'Escape' && st.started) { ev.preventDefault(); ev.stopPropagation(); done(false) } }
+  if (touch && !preArmed) armTimer = setTimeout(() => { armedNow = true; node.classList.add('tree-arm'); if (navigator.vibrate) navigator.vibrate(10); begin() }, 400)
+  if (touch) node.addEventListener('contextmenu', swallowMenu)
   window.addEventListener('pointermove', move)
   window.addEventListener('pointerup', up)
   window.addEventListener('pointercancel', cancel)

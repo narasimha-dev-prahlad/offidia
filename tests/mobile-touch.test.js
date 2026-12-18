@@ -251,18 +251,25 @@ const swipe = (page, pts) => page.evaluate((points) => {
       return { vis: !g.hidden && getComputedStyle(g).display !== 'none', on: true, side: g.dataset.side || '', right: gr.right, rowRight: rr.right }
     })
     ok(r.vis && r.on && r.side === 'right', 'touch tap on block text: right gutter shown on the tapped row', r)
-    ok(r.right <= r.rowRight + 8 && r.right >= r.rowRight - 60, 'touch gutter: right edge sits at the row right edge', r)
-    // Drag the handle: must not crash (block moves or drops back; no page errors)
+    ok(r.right <= r.rowRight - 4 && r.right >= r.rowRight - 70, 'touch gutter: icon inset from the row right edge, not flush to the side', r)
+    // Real CDP touch drag on the handle (synthetic PointerEvents bypass touch-action pan arbitration)
     const hb = await page.locator('.g-handle').boundingBox()
     ok(!!hb, 'touch gutter: drag handle present')
-    if (hb) await page.evaluate(({ x, y }) => {
-      const pe = (type, cx, cy, b) => new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 9, pointerType: 'touch', isPrimary: true, clientX: cx, clientY: cy, button: 0, buttons: b })
-      const h = document.querySelector('.g-handle')
-      h.dispatchEvent(pe('pointerdown', x, y, 1))
-      window.dispatchEvent(pe('pointermove', x, y + 50, 1))
-      window.dispatchEvent(pe('pointerup', x, y + 50, 0))
-    }, { x: hb.x + hb.width / 2, y: hb.y + hb.height / 2 })
-    await page.waitForTimeout(300)
+    const domIds = () => page.evaluate(() => [...document.querySelectorAll('.blk[data-id]')].map((r) => r.dataset.id))
+    const beforeIds = await domIds()
+    if (hb) {
+      const cx = hb.x + hb.width / 2, cy = hb.y + hb.height / 2
+      const cdp = await page.context().newCDPSession(page)
+      const t = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts })
+      await t('touchStart', [{ x: cx, y: cy, id: 0 }])
+      for (let i = 1; i <= 6; i++) { await t('touchMove', [{ x: cx, y: cy + i * 12, id: 0 }]); await page.waitForTimeout(30) }
+      await page.waitForTimeout(150)
+      await t('touchEnd', [])
+      await cdp.detach()
+    }
+    await page.waitForTimeout(400)
+    const afterIds = await domIds()
+    ok(afterIds[0] !== beforeIds[0], 'real touch gutter drag: first block moved down', { before: beforeIds.slice(0, 3), after: afterIds.slice(0, 3) })
     const errs = T.errs.filter((e) => !/net::ERR_FAILED|Failed to load resource/.test(e))
     ok(!errs.length, 'touch gutter drag: no page errors', errs)
     await T.browser.close()
@@ -305,6 +312,57 @@ const swipe = (page, pts) => page.evaluate((points) => {
     ok(b.applied, 'live apply fired after verified download', b)
     const errs = T.errs.filter((e) => !/net::ERR_FAILED|Failed to load resource/.test(e))
     ok(!errs.length, 'no console errors (except the aborted Mongo probe)', errs)
+    await T.browser.close()
+  }
+
+  // ---- Real touch: long-press arms a sidebar page row, drag reorders the tree ----
+  {
+    const T = await setup()
+    const { page } = T
+    await page.waitForFunction(() => !document.querySelector('#splash'))
+    await page.evaluate(() => offidia.setMode('edit'))
+    const rowTitles = () => page.evaluate(() => [...document.querySelectorAll('.tree .tnode[data-id] .tt')].map((e) => e.textContent))
+    const before = await rowTitles()
+    ok(before.length >= 2, 'sidebar touch drag: at least two page rows', before)
+    const rowBox = await page.locator('.tree .tnode[data-id]').nth(1).boundingBox()
+    const firstBox = await page.locator('.tree .tnode[data-id]').nth(0).boundingBox()
+    const cx = rowBox.x + 60, cy = rowBox.y + rowBox.height / 2, ty = firstBox.y + 3
+    const cdp = await page.context().newCDPSession(page)
+    const t = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts })
+    await t('touchStart', [{ x: cx, y: cy, id: 0 }])
+    await page.waitForTimeout(600) // Long-press arm fires at 400ms
+    const armed = await page.evaluate((i) => !!document.querySelectorAll('.tree .tnode[data-id]')[i]?.classList.contains('tree-arm'), 1)
+    ok(armed, 'sidebar touch drag: long-press arms the row (tree-arm)', armed)
+    for (let i = 1; i <= 6; i++) { await t('touchMove', [{ x: cx, y: cy + (ty - cy) * i / 6, id: 0 }]); await page.waitForTimeout(40) }
+    await page.waitForTimeout(150)
+    await t('touchEnd', [])
+    await cdp.detach()
+    await page.waitForTimeout(500)
+    const after = await rowTitles()
+    ok(after[0] === before[1], 'real touch sidebar drag: page moved above the first row', { before: before.slice(0, 3), after: after.slice(0, 3) })
+    const errs = T.errs.filter((e) => !/net::ERR_FAILED|Failed to load resource/.test(e))
+    ok(!errs.length, 'sidebar touch drag: no page errors', errs)
+    await T.browser.close()
+  }
+
+  // ---- Literal null: null title/icon data and empty chart rows never render the word null ----
+  {
+    const T = await setup()
+    const { page } = T
+    await page.waitForFunction(() => !document.querySelector('#splash'))
+    const r = await page.evaluate(() => {
+      const np = newPage(null)
+      const p = { title: null, icon: null, cover: null }
+      normalizePageLook(p)
+      showChartTip({ clientX: 10, clientY: 10 }, { title: 'T', lines: [], rows: [] })
+      const tip = document.querySelector('.ch-tip')
+      const tipText = tip ? tip.textContent : '(no tip)'
+      hideChartTip()
+      return { npTitle: np.title, pTitle: p.title, pIcon: p.icon, tipText }
+    })
+    eq('null guard: newPage(null) title coerced to empty', r.npTitle, '')
+    eq('null guard: normalizePageLook coerces null title/icon to empty', [r.pTitle, r.pIcon], ['', ''])
+    ok(!/\bnull\b/.test(r.tipText), 'null guard: empty-rows chart tooltip shows no null text', r.tipText)
     await T.browser.close()
   }
 

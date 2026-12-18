@@ -44,7 +44,7 @@ function svgIcon(name, cls = '') {
   }
   const s = t.cloneNode(true)
   s.setAttribute('class', 'icn' + (cls ? ' ' + cls : ''))
-  s.dataset.icon = name
+  if (name) s.dataset.icon = name
   return s
 }
 /** Icon name of icon value (null if none) */

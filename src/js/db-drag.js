@@ -22,7 +22,7 @@ function dbDrag(e, { ghost, locate, drop, click }) {
     autoScrollAt(ly, relocate, scroller)
   }
   const end = () => {
-    window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('keydown', key, true)
+    window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', cancel); window.removeEventListener('keydown', key, true)
     stopAutoScroll()
     if (gh) gh.remove()
     line.remove()
@@ -31,7 +31,8 @@ function dbDrag(e, { ghost, locate, drop, click }) {
   }
   const up = (ev) => { end(); if (!on) { if (click) click(ev); return } if (target) drop(target) }
   const key = (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); target = null; on = true; end() } }
-  window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('keydown', key, true)
+  const cancel = () => { target = null; end() } // Browser took the gesture (scroll): clean up, drop nothing
+  window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', cancel); window.addEventListener('keydown', key, true)
 }
 function showLine(line, rect, y) { line.hidden = false; Object.assign(line.style, { left: rect.left + 'px', top: Math.round(y - 1) + 'px', width: rect.width + 'px' }) }
 function onRowHandle(e, dbId, viewId, rowId, tr) {

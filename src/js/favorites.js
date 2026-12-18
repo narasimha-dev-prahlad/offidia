@@ -63,6 +63,7 @@ function onFavPointerDown(e) {
 /** Right-click sidebar item: page menu. In view mode, only items that do not change document. */
 function onSideContext(e) {
   const node = e.target.closest('.tnode')
+  if (node && node.classList.contains('tree-arm')) { e.preventDefault(); return } // Armed for touch drag: long-press is not a menu request
   const id = node && node.dataset.id
   if (!id || !pageById(id)) return
   e.preventDefault()

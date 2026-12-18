@@ -16,6 +16,7 @@ const COVER_PRESETS = {
 }
 const COVER_SOLIDS = ['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'gray']
 function normalizePageLook(page) {
+  page.title = str(page.title); page.icon = str(page.icon) // Null from import/AI/server births must never render as "null"
   const c = str(page.cover)
   const cover = c.startsWith('preset:') ? (COVER_PRESETS[c.slice(7)] ? c : '') : safeSrc(c)
   if (cover) page.cover = cover; else delete page.cover

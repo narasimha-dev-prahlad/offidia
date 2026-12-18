@@ -175,7 +175,7 @@ function showChartTip(e, info) {
   if (!chTip) { chTip = h('div', { class: 'ch-tip', role: 'tooltip' }); document.body.append(chTip) }
   chTip.replaceChildren(h('div', { class: 'tt' }, info.title),
     ...info.lines.map((l) => h('div', { class: 'tl' + (l.on ? ' on' : '') }, h('i', { style: `background:${l.fill}` }), h('span', { class: 'tn' }, l.label), h('b', null, l.value))),
-    info.rows && info.rows.length ? h('div', { class: 'th' }, tt('Click to see rows')) : null)
+    info.rows && info.rows.length ? h('div', { class: 'th' }, tt('Click to see rows')) : '')
   const r = chTip.getBoundingClientRect()
   let x = e.clientX + 14, y = e.clientY + 14
   if (x + r.width > innerWidth - 8) x = e.clientX - r.width - 10

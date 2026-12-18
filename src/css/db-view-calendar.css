@@ -18,3 +18,4 @@
 .db-cal .dadd:hover{background:var(--hover)}
 .db-cal .ev{font-size:12px;background:var(--bg);box-shadow:0 0 0 1px var(--line),0 1px 2px rgba(15,15,15,.08);border-radius:4px;padding:2px 6px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;user-select:none}
 .db-cal .ev:hover{background:var(--side)}
+.editing .db-cal .ev{touch-action:none}

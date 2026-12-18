@@ -43,7 +43,7 @@ function newBlock(type = 'p', extra = {}) {
   return Object.assign(b, extra)
 }
 function newPage(title = '', parent = null) {
-  return { id: uid('p'), title, icon: '', parent, created: nowIso(), blocks: [newBlock('p')] }
+  return { id: uid('p'), title: str(title), icon: '', parent, created: nowIso(), blocks: [newBlock('p')] }
 }
 
 function normalizeBlock(b, id) {
