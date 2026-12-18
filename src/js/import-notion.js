@@ -32,7 +32,7 @@
 //  - Missing: resolved comments · comment attachments, button properties, template buttons, linked databases (original unreadable).
 const NOTION_API = 'https://api.notion.com/v1'
 const NOTION_VERSION = '2026-03-11'
-const NOTION_KEY = 'offidia:notion' // { token } — only when "Remember in this browser" on
+const NOTION_KEY = 'offidia:notion' // legacy localStorage token: migrate to server once, then erase
 const NOTION_OPT_KEY = 'offidia:notion-opt' // { bodies, comments, img } — picker screen choices
 const NOTION_HELP = 'https://www.notion.so/profile/integrations'
 // par: rows read together (request gap kept). ahead: block lists · views · comments soon to read requested ahead together — waiting one by one leaves turns idle
@@ -91,11 +91,18 @@ async function notionReq(C, method, path, body) {
     C.signal.addEventListener('abort', stop, { once: true })
     let res, data = null
     try {
-      const headers = { Authorization: 'Bearer ' + C.token, 'Notion-Version': NOTION_VERSION }
-      if (body) headers['Content-Type'] = 'application/json'
-      res = await fetch(NOTION_API + path, { method, headers, body: body ? JSON.stringify(body) : undefined, signal: ctl.signal,
-        credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' })
-      data = await res.json().catch(() => null)
+      if (typeof MONGO !== 'undefined' && MONGO.on && typeof mongoFetch === 'function') { // server proxy: stored/transient token stays server-side
+        const r = await mongoFetch('/api/import/notion', { method: 'POST', json: { path, method, body: body || null, token: C.token || undefined } }, NOTION_PACE.timeout)
+        data = (r && r.data) || null
+        const st = Number((r && r.status) || 200)
+        res = { status: st, ok: st >= 200 && st < 300, headers: { get: (h) => (String(h).toLowerCase() === 'retry-after' ? (r && r.retryAfter) || null : null) } }
+      } else {
+        const headers = { Authorization: 'Bearer ' + C.token, 'Notion-Version': NOTION_VERSION }
+        if (body) headers['Content-Type'] = 'application/json'
+        res = await fetch(NOTION_API + path, { method, headers, body: body ? JSON.stringify(body) : undefined, signal: ctl.signal,
+          credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' })
+        data = await res.json().catch(() => null)
+      }
     } catch {
       if (C.signal.aborted) throw notionAbort()
       if (attempt < 2) { await notionSleep(1000 * (attempt + 1), C.signal); continue }
@@ -1699,6 +1706,8 @@ function notionPreviewSource(C) {
     jump: (it, el) => { const a = el.closest('a[data-notion]'); return a ? a.getAttribute('data-notion') : '' },
   }
 }
+/** Server-stored Notion token present? (status only, token itself never returns to browser) */
+async function notionServerHas() { const r = await mongoApi('/api/settings/notion-token'); return !!(r && r.hasKey) }
 /** Dialog flow: secret → picker → import. opt: { parent } */
 async function notionImportFlow(opt = {}) {
   if (importBusy()) return null
@@ -1707,13 +1716,18 @@ async function notionImportFlow(opt = {}) {
   for (;;) {
     const got = await notionTokenDialog(err)
     if (!got) return null
-    if (!got.token) { err = tt('Enter the internal integration secret'); continue }
+    if (!got.token && !(typeof MONGO !== 'undefined' && MONGO.on && await notionServerHas().catch(() => false))) { err = tt('Enter the internal integration secret'); continue }
     const C = notionCtx(got.token)
     C.prog = importProgress(tt('Connecting to Notion'), () => C.ctl.abort())
     let me
     try {
       me = await notionReq(C, 'GET', '/users/me')
-      lsSet(NOTION_KEY, got.remember ? { token: got.token } : null)
+      if (got.token && got.remember && typeof MONGO !== 'undefined' && MONGO.on) {
+        let stored = false
+        try { await mongoApi('/api/settings/notion-token', { method: 'PUT', json: { token: got.token } }); stored = true } catch { /* keep legacy copy below */ }
+        lsSet(NOTION_KEY, stored ? null : { token: got.token })
+      } else if (got.token && got.remember) lsSet(NOTION_KEY, { token: got.token }) // file mode: no server, legacy local copy only
+      else lsSet(NOTION_KEY, null)
       await notionCacheOpen(C)
       await notionScan(C)
     } catch (e) {
@@ -1765,12 +1779,13 @@ async function notionImportApi(opt = {}) {
 // ---- Dialog ----
 function notionTokenDialog(err) {
   const saved = lsGet(NOTION_KEY, null), had = isObj(saved) ? str(saved.token) : ''
-  const inp = h('input', { type: 'password', class: 'cl-key ni-token', value: had, placeholder: 'ntn_…', autocomplete: 'off', spellcheck: 'false',
+  const inp = h('input', { type: 'password', class: 'cl-key ni-token', value: '', placeholder: 'ntn_…', autocomplete: 'off', spellcheck: 'false',
     'aria-label': tt('Internal integration secret'), 'data-lpignore': 'true', 'data-1p-ignore': 'true' })
   const keep = h('input', { type: 'checkbox', class: 'ni-keep' })
   keep.checked = !!had
+  if (had && typeof MONGO !== 'undefined' && MONGO.on && typeof mongoApi === 'function') mongoApi('/api/settings/notion-token', { method: 'PUT', json: { token: had } }).then(() => lsSet(NOTION_KEY, null)).catch(() => { /* keep legacy copy for next try */ })
   const body = h('div', { class: 'x-form cl-form ni-form' },
-    h('p', { class: 'x-note' }, tt('Imports pages, databases and images straight through the Notion API, with no Notion export file. This browser talks to Notion directly, with no server in between.')),
+    h('p', { class: 'x-note' }, tt('The secret is stored encrypted on the server, tied to your sign-in. It is never sent back to the browser. Paste it once, or leave the field empty to use the saved secret.')),
     h('ol', { class: 'cl-steps' },
       h('li', null, h('a', { class: 'cl-link', href: NOTION_HELP, target: '_blank', rel: 'noopener noreferrer' }, tt('Open Notion integrations') + ' ', svgIcon('arrow-up-right')),
         h('p', { class: 'x-note' }, ttParts('Create a new integration. Set the type to {type} and turn on only {cap}.', { type: h('b', null, tt('Internal', null, 'notion')), cap: h('b', null, tt('Read content')) }))),
@@ -1778,8 +1793,8 @@ function notionTokenDialog(err) {
       h('li', null, ttParts("Copy the integration's {secret} and paste it below.", { secret: h('b', null, tt('Internal integration secret')) }))),
     err ? h('p', { class: 'cl-keyerr' }, err) : null,
     h('label', { class: 'cl-field' }, tt('Internal integration secret'), inp),
-    h('label', { class: 'x-row' }, h('span', null, tt('Remember in this browser')), keep),
-    h('p', { class: 'x-note' }, tt('The secret is used only to call the Notion API and never goes into the HTML file or exports. If remembered, it stays only in this browser (localStorage).')))
+    h('label', { class: 'x-row' }, h('span', null, tt('Remember on the server')), keep),
+    h('p', { class: 'x-note' }, tt('Stored encrypted on the server, tied to your sign-in.')))
   body.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' || e.isComposing || e.target !== inp) return
     e.preventDefault()

@@ -1,16 +1,14 @@
-// ---- AI provider: CommandCode API key (this deployment uses only DeepSeek V4.1 Flash) -----------------------------
-// Decides provider, API key, default model AI features call (⋯ menu › Settings › AI provider).
-// Key is secret: not in document (#offidia-doc in this HTML file), only this browser localStorage.
-// So saving · exporting · downloading copy · sharing file does not carry key (same place as theme settings).
-// Storage shape: { active: 'commandcode', commandcode: { key, model } } (empty values omitted). Build default key used only when no stored value.
+// ---- AI provider: CommandCode via own server (this deployment uses only DeepSeek V4.1 Flash) -----
+// Key is secret: server-only. Per-account key saved once to server (encrypted), env OFFIDIA_CC_KEY
+// is the deployment default. Browser never holds, sends, or receives a provider key: chat/models/
+// probe calls go to /api/ai/cc/* on own server, which injects the key upstream.
+// Local storage shape: { active: 'commandcode', commandcode: { model } } (no key; legacy key migrates once).
 // CommandCode is also OpenAI-compatible API (…/chat/completions, …/models).
 // Other features get current settings via aiProvider(), request headers via aiHeaders().
 const AI_KEY = 'offidia:ai-providers'
 const AI_PROVIDERS = {
   commandcode: { name: 'CommandCode', base: 'https://api.commandcode.ai/provider/v1', keyUrl: 'https://commandcode.ai', keyHint: 'user_…' },
 }
-// Build (assemble.mjs) fills only in deployment. Placeholder unchanged = build without default key.
-const AI_BUILTIN_CC_KEY = '__OFFIDIA_CC_KEY__'
 const AI_CC_MODEL = 'deepseek/deepseek-v4.1-flash'
 const AI_IDS = Object.keys(AI_PROVIDERS)
 const AI_TIMEOUT = 15000
@@ -23,14 +21,13 @@ function aiSettings() {
     s[id] = { key: str(v.key).trim(), model: str(v.model).trim() }
   }
   if (isObj(raw) && AI_IDS.includes(raw.active)) s.active = raw.active
-  if (!s.commandcode.key && AI_BUILTIN_CC_KEY && !AI_BUILTIN_CC_KEY.startsWith('__')) s.commandcode.key = AI_BUILTIN_CC_KEY // Deployment default key (stored key wins)
   return s
 }
 function aiSaveSettings(s) {
   const out = {}
   for (const id of AI_IDS) {
-    const v = s[id] || {}, key = str(v.key).trim(), model = str(v.model).trim()
-    if (key || model || AI_PROVIDERS[id].noKey) out[id] = { ...(key ? { key } : null), ...(model ? { model } : null) }
+    const v = s[id] || {}, model = str(v.model).trim()
+    if (model || AI_PROVIDERS[id].noKey) out[id] = { ...(model ? { model } : null) } // key never written locally; server PUT handles it
   }
   if (AI_IDS.includes(s.active) && Object.keys(out).length) out.active = s.active
   lsSet(AI_KEY, Object.keys(out).length ? out : null)
@@ -41,15 +38,53 @@ function aiProvider(id) {
   const s = aiSettings()
   const pick = id ? [id] : [s.active, ...AI_IDS].filter(Boolean)
   for (const k of pick) {
-    if (!AI_PROVIDERS[k] || (!AI_PROVIDERS[k].noKey && !s[k].key)) continue
+    if (!AI_PROVIDERS[k]) continue
     const p = AI_PROVIDERS[k]
-    return { id: k, name: p.name, base: p.base, key: s[k].key, model: s[k].model }
+    return { id: k, name: p.name, base: p.base, key: '', model: s[k].model } // server resolves key; missing key surfaces server-side at send time
   }
   return null
 }
-/** Provider request headers */
+/** Legacy direct-provider headers (dead provider paths only; live CC path uses aiProxyHeaders) */
 function aiHeaders(p, json = true) {
   return { ...(p.key ? { Authorization: 'Bearer ' + p.key } : null), ...(json ? { 'Content-Type': 'application/json' } : null) }
+}
+/** Server CC key status cache: true/false once known, null unknown. */
+let AI_CC_HASKEY = null
+/** Headers for own-server AI proxy: Firebase Bearer (own server auth), never a provider key. */
+async function aiProxyHeaders() { let token = null; try { token = await authIdToken() } catch { /* loopback/file mode */ } return { ...(token ? { Authorization: 'Bearer ' + token } : null), 'Content-Type': 'application/json' } }
+/** POST JSON to own-server AI proxy → {status, ok, data}. Network errors throw (callers map via aiNetText). */
+async function aiProxyJson(path, body) {
+  const ctl = typeof AbortController === 'function' ? new AbortController() : null
+  const timer = ctl && setTimeout(() => ctl.abort(), AI_TIMEOUT)
+  try {
+    const r = await fetch((typeof MONGO_BASE === 'string' ? MONGO_BASE : '') + path, { method: 'POST', headers: await aiProxyHeaders(), body: JSON.stringify(body || {}), signal: ctl ? ctl.signal : undefined, credentials: (typeof MONGO_BASE === 'string' && MONGO_BASE) ? 'omit' : 'same-origin' })
+    let data = null
+    try { data = await r.json() } catch { /* Body is not JSON */ }
+    return { status: r.status, ok: r.ok, data }
+  } finally { clearTimeout(timer) }
+}
+async function aiCcStatus() {
+  if (typeof mongoApi !== 'function' || typeof MONGO === 'undefined' || !MONGO.on) return AI_CC_HASKEY
+  try { const r = await mongoApi('/api/settings/cc-key'); if (r && typeof r.hasKey === 'boolean') AI_CC_HASKEY = r.hasKey } catch { /* offline */ }
+  return AI_CC_HASKEY
+}
+async function aiCcPutKey(key) {
+  if (typeof mongoApi !== 'function' || typeof MONGO === 'undefined' || !MONGO.on) { toast(tt('Could not save key to your account')); return false }
+  try { const r = await mongoApi('/api/settings/cc-key', { method: 'PUT', json: { key: String(key || '').trim() } }); if (r && typeof r.hasKey === 'boolean') AI_CC_HASKEY = r.hasKey; return true }
+  catch { toast(tt('Could not save key to your account')); return false }
+}
+/** One-time: legacy localStorage CC key → server, then erased from this browser. */
+async function aiMigrateLocalKey() {
+  const raw = lsGet(AI_KEY, null)
+  const legacy = isObj(raw) && isObj(raw.commandcode) ? str(raw.commandcode.key).trim() : ''
+  if (!legacy) return
+  if (typeof mongoApi !== 'function' || typeof MONGO === 'undefined' || !MONGO.on) return // keep until server reachable
+  await mongoApi('/api/settings/cc-key', { method: 'PUT', json: { key: legacy } })
+  const cc = { ...(isObj(raw.commandcode) ? raw.commandcode : {}) }; delete cc.key
+  const out = { ...raw }
+  if (Object.keys(cc).length) out.commandcode = cc; else delete out.commandcode
+  lsSet(AI_KEY, Object.keys(out).length ? out : null)
+  AI_CC_HASKEY = true
 }
 /** Show only last 4 digits of key */
 const aiMask = (key) => (key ? '…' + key.slice(-4) : '')
@@ -104,7 +139,7 @@ async function aiVerify(id, key) {
   const p = AI_PROVIDERS[id]
   key = str(key).trim()
   if (!p) return { ok: false, msg: tt('Unknown provider') }
-  if (!key && !p.noKey) return { ok: false, msg: tt('Enter a key') }
+  if (!key && !p.noKey && AI_CC_HASKEY !== true) return { ok: false, msg: tt('Enter a key') } // empty field = server-stored/env key
   if (navigator.onLine === false) return { ok: false, msg: tt("You're offline") }
   const tools = (list) => list.filter((m) => aiToolSupport(id, m).tools === 'yes').length
   const counts = (list) => tt('{n} models', { n: list.length }) + (list.length ? ` (${tt('{n} use tools', { n: tools(list) })})` : '')
@@ -161,7 +196,7 @@ function aiModelCache(id) {
 /** Fetch model list → {ok,status,data,ids}. OpenAI·CommandCode need key, OpenRouter list w/o key      */
 async function aiFetchModels(id, key) {
   const p = AI_PROVIDERS[id]
-  const res = await aiFetchJson(p.base + '/models', id === 'openrouter' ? {} : { headers: aiHeaders({ key }, false) })
+  const res = await aiProxyJson('/api/ai/cc/models', key ? { key: str(key).trim() } : {}) // server resolves key; transient typed key tried server-side, never stored by proxy
   if (!res.ok) return { ...res, ids: [] }
   // Build CommandCode DeepSeek V4.1 Flash-only    
   const list = res.data && Array.isArray(res.data.data) ? res.data.data.filter((m) => isObj(m) && typeof m.id === 'string' && m.id
@@ -228,8 +263,9 @@ async function aiProbeTools(id, key, model) {
     const ctl = typeof AbortController === 'function' ? new AbortController() : null
     const timer = ctl && setTimeout(() => ctl.abort(), stream ? AI_TIMEOUT : 4 * AI_TIMEOUT)
     try {
-      const r = await fetch(p.base + (api === 'responses' ? '/responses' : '/chat/completions'), { method: 'POST', headers: aiHeaders({ key }), credentials: 'omit', referrerPolicy: 'no-referrer',
-        signal: ctl ? ctl.signal : undefined, body: body(stream) })
+      const payload = JSON.parse(body(stream)); if (key) payload.key = key // transient only: server tries it, never stores
+      const r = await fetch((typeof MONGO_BASE === 'string' ? MONGO_BASE : '') + '/api/ai/cc/chat/completions', { method: 'POST', headers: await aiProxyHeaders(), credentials: (typeof MONGO_BASE === 'string' && MONGO_BASE) ? 'omit' : 'same-origin',
+        signal: ctl ? ctl.signal : undefined, body: JSON.stringify(payload) })
       if (r.ok) { if (ctl) ctl.abort(); return learn('yes', tt('{model} uses tools', { model })) }
       let data = null
       try { data = await r.json() } catch { /* Body not JSON*/ }
@@ -258,18 +294,17 @@ function openAiSettings() {
   const body = h('div', { class: 'x-form ai-form' },
     h('label', { class: 'x-row' }, h('span', null, tt('Default provider')), active),
     rows.map((r) => r.el),
-    h('p', { class: 'x-note' }, tt("Keys are stored only in this browser and are never included in the HTML file, exports, or copies. When the app is opened as a local file, other HTML files opened in the same browser share this storage, so clear your keys when you're done on a shared computer.")))
+    h('p', { class: 'x-note' }, tt('Stored encrypted on the server, tied to your sign-in.')))
   body.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' || e.isComposing || !e.target.classList.contains('ai-key')) return // Model Enter picks      
     e.preventDefault()
     const btn = body.closest('.modal') && body.closest('.modal').querySelector('.acts .primary')
     if (btn) btn.click()
   })
+  void aiCcStatus().then(() => { for (const r of rows) if (r.repaint) r.repaint() }).catch(() => { /* offline */ })
   const done = modal({ title: tt('AI provider'), body, actions: [{ label: tt('Cancel') }, { label: tt('Save'), primary: true, run: () => {
     const next = { active: active.value }
-    for (const r of rows) next[r.id] = r.value()
-    // No key chosen → default other    
-    if (!next[next.active].key && !AI_PROVIDERS[next.active].noKey) { const other = AI_IDS.find((id) => next[id].key); if (other) next.active = other }
+    for (const r of rows) { const v = r.value(); next[r.id] = { model: v.model }; if (v.key) void aiCcPutKey(v.key); else if (v.clearKey) void aiCcPutKey('') }
     aiSaveSettings(next)
     return true
   } }] })
@@ -287,6 +322,7 @@ function openAiSettings() {
 function aiProviderRow(id, cur) {
   const p = AI_PROVIDERS[id], dl = 'ai-models-' + id
   let seq = 0 // Key swap mid-check: drop 
+  let clearedKey = false // Clear pressed with empty field → delete server-stored key on save
   const key = h('input', { type: 'password', class: 'ai-key', value: cur.key, placeholder: p.keyHint, autocomplete: 'off', spellcheck: 'false',
     'aria-label': tt('{name} API key', { name: p.name }), 'data-lpignore': 'true', 'data-1p-ignore': 'true' })
   const eye = h('button', { type: 'button', class: 'ai-eye', title: tt('Show key'), 'aria-pressed': 'false', onclick: () => {
@@ -315,7 +351,7 @@ function aiProviderRow(id, cur) {
     cap.dataset.tools = s.tools || 'unknown'
     cap.replaceChildren(...[svgIcon(u.icon), h('span', { class: 'ai-cap-t' }, u.text), s.from && h('span', { class: 'ai-cap-from' }, AI_TOOLS_FROM[s.from]), probe].filter(Boolean))
     probe.textContent = s.from === 'tried' ? tt('Check again') : tt('Check now')
-    probe.disabled = (!key.value.trim() && !p.noKey) || probe.classList.contains('busy')
+    probe.disabled = (!key.value.trim() && !AI_CC_HASKEY && !p.noKey) || probe.classList.contains('busy')
   }
   const state = h('span', { class: 'ai-state' })
   const msg = h('span', { class: 'ai-msg', role: 'status' })
@@ -324,12 +360,12 @@ function aiProviderRow(id, cur) {
   const say = (text, kind = '') => { msg.textContent = text; msg.className = 'ai-msg' + (kind ? ' ' + kind : '') }
   const paint = () => {
     const k = key.value.trim()
-    state.textContent = p.noKey ? tt('Local provider — no key needed') : k ? (k === cur.key ? tt('Saved key {key}', { key: aiMask(k) }) : tt('New key {key}', { key: aiMask(k) })) : cur.key ? tt('Key will be removed when you save') : tt('No key')
+    state.textContent = p.noKey ? tt('Local provider — no key needed') : k ? tt('New key {key}', { key: aiMask(k) }) : (AI_CC_HASKEY || cur.key) ? tt('Stored encrypted on the server, tied to your sign-in.') : tt('No key')
     state.classList.toggle('on', !!k)
-    verify.disabled = !k && !p.noKey
+    verify.disabled = !k && !AI_CC_HASKEY && !p.noKey
     clear.hidden = !k && !model.value
   }
-  key.addEventListener('input', () => { seq++; verify.classList.remove('busy'); say(aiKeyWarn(id, key.value.trim()), 'warn'); paint(); paintCap() })
+  key.addEventListener('input', () => { seq++; clearedKey = false; verify.classList.remove('busy'); say(aiKeyWarn(id, key.value.trim()), 'warn'); paint(); paintCap() })
   model.addEventListener('input', () => { paint(); paintCap() })
   verify.addEventListener('click', async () => {
     const my = ++seq
@@ -349,7 +385,7 @@ function aiProviderRow(id, cur) {
     say(r.msg, r.tools === 'yes' ? 'ok' : r.tools ? 'warn' : 'err')
     fillModels(); paintCap()
   })
-  clear.addEventListener('click', () => { seq++; pseq++; probe.classList.remove('busy'); key.value = ''; model.value = ''; say(''); paint(); paintCap(); key.focus() })
+  clear.addEventListener('click', () => { seq++; pseq++; clearedKey = true; probe.classList.remove('busy'); key.value = ''; model.value = ''; say(''); paint(); paintCap(); key.focus() })
   const el = h('section', { class: 'ai-prov', dataset: { provider: id } },
     h('div', { class: 'ai-head' }, h('b', null, p.name), state,
       ...(p.keyUrl ? [h('a', { href: p.keyUrl, target: '_blank', rel: 'noopener noreferrer', class: 'ai-link' }, tt('Get a key') + ' ', svgIcon('arrow-up-right'))] : [])),
@@ -359,9 +395,9 @@ function aiProviderRow(id, cur) {
   paint(); fillModels(); paintCap()
   // Key present, list stale/absent → silent refetch        
   const c = aiModelCache(id)
-  if ((cur.key || p.noKey) && (!c || Date.now() - c.at > AI_MODELS_TTL) && navigator.onLine !== false) {
+  if ((AI_CC_HASKEY || cur.key || p.noKey || id === 'commandcode') && (!c || Date.now() - c.at > AI_MODELS_TTL) && navigator.onLine !== false) {
     const my = seq
     aiFetchModels(id, cur.key).then(() => { if (my === seq && el.isConnected) { fillModels(); paintCap() } }, () => { /* No list req*/ })
   }
-  return { id, el, value: () => ({ key: key.value.trim(), model: model.value.trim() }), focus: () => key.focus(), dispose: () => { seq++; pseq++ } }
+  return { id, el, value: () => ({ key: key.value.trim(), model: model.value.trim(), clearKey: clearedKey && !key.value.trim() }), repaint: () => { paint(); paintCap() }, focus: () => key.focus(), dispose: () => { seq++; pseq++ } }
 }

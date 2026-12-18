@@ -2893,4 +2893,12 @@ I18N.en = {
   // boot.js
   'Click ✏️ Edit to keep editing': 'Click ✏️ Edit to keep editing',
   'Can’t read this file’s document block (#{id}), so a starter document is shown. Check the JSON in a text editor. While in this state, connecting to the file won’t overwrite it.': 'Can’t read this file’s document block (#{id}), so a starter document is shown. Check the JSON in a text editor. While in this state, connecting to the file won’t overwrite it.',
+
+  // server-side keys (manual identity slots; node tools/i18n.mjs --sync regroups later)
+  'Connect to server to use voice dictation': 'Connect to server to use voice dictation',
+  'Connect to server to transcribe audio': 'Connect to server to transcribe audio',
+  'Voice key saved to your account': 'Voice key saved to your account',
+  'Could not save key to your account': 'Could not save key to your account',
+  'Remember on the server': 'Remember on the server',
+  'The secret is stored encrypted on the server, tied to your sign-in. It is never sent back to the browser. Paste it once, or leave the field empty to use the saved secret.': 'The secret is stored encrypted on the server, tied to your sign-in. It is never sent back to the browser. Paste it once, or leave the field empty to use the saved secret.',
 }

@@ -3,7 +3,6 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import os from 'node:os'
 
 export const MARK = { doc: '<!--@build:doc-->\n', css: '<!--@build:css-->\n', js: '<!--@build:js-->\n' }
 export const DOC_OPEN = '<script type="application/offidia+json" id="offidia-doc">\n'
@@ -74,12 +73,6 @@ export function assemble(srcDir, docOverride, { version } = {}) {
     const m = VERSION_RE.exec(fill.js)
     if (!m || !TEMPLATE_RE.test(m[1])) throw new Error(`src/js/core-base.js: const APP_VERSION = 'Main.Sub.x' template does not exist`)
     fill.js = fill.js.replace(VERSION_RE, () => `\nconst APP_VERSION = '${version}'`)
-  }
-  // Build-only: CommandCode key goes only into output (gitignored offidia.html). No key in source/commits; split restores placeholder.
-  if (fill.js.includes('__OFFIDIA_CC_KEY__')) {
-    let ccKey = process.env.OFFIDIA_CC_KEY || ''
-    if (!ccKey) { try { ccKey = JSON.parse(read(path.join(os.homedir(), '.config/opencode/opencode.json'))).providers.commandcode.settings.apiKey || '' } catch { /* no key */ } }
-    fill.js = fill.js.split('__OFFIDIA_CC_KEY__').join(ccKey.replace(/\\/g, '\\\\').replace(/'/g, "\\'"))
   }
   let html = '', at = 0
   for (const k of ['doc', 'css', 'js']) {

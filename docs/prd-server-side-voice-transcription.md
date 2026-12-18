@@ -13,14 +13,20 @@ All voice transcription runs server-side. The browser/app never receives, stores
 3. Realtime dictation preserved for Meta (24 kHz PCM, CUMULATIVE partials) and Gemini Live (16 kHz PCM, committed+interim paint), caret-anchored, never auto-send.
 4. Gemini model×key advance and session reconnect behavior preserved, executed server-side (advance) and client-side via fresh tickets (reconnect).
 5. Batch audio transcription for audio blocks runs through server `POST /api/asr/transcribe-audio`; model chain rules unchanged (3.5 skipped over 3600 s).
+5b. CommandCode AI calls run through server `/api/ai/cc/*`; no CC key in bundle, page, or network. Notion import calls run through server `/api/import/notion` when server connected.
 6. Keys resolve server-side per owner: stored encrypted per-user key (`usersecrets`, AES-256-GCM) first, env default (`OFFIDIA_META_ASR_KEY`, `OFFIDIA_GEMINI_KEYS`) second.
 7. Settings paste-once key fields stay. Key never written back to DOM or storage after paste.
 8. Offline/file mode: voice actions fail with a plain toast, no silent no-op.
 9. `SpeechRecognition` reminder dictation unchanged (no provider key involved).
 
+## Extended scope (owner directive 2026-12-18)
+
+- Built-in CommandCode key proxy: server env `OFFIDIA_CC_KEY`, per-account Settings key stored encrypted server-side. Chat completions, model list/verify, and tool probe go through `/api/ai/cc/*`. No build-time key embedding.
+- Notion token: stored encrypted server-side per account, import API calls proxied via `/api/import/notion`. Legacy localStorage token migrates once, then erased. Pure file mode keeps session-only direct calls.
+
 ## Explicitly out of scope
 
-- Built-in CommandCode AI key proxy (`src/js/ai-providers.js`). Next job.
+- WebDAV/cloud storage credentials for user-owned endpoints (client-direct by design; not provider API keys).
 - Render dashboard secret values (owner pastes; repo declares `sync:false` names only).
 - Rotating already-exposed keys at providers (owner action after launch).
 

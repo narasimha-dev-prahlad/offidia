@@ -152,8 +152,8 @@ async function aiChatStream(p, model, messages, opts) {
 /** Chat Completions once (OpenRouter; OpenAI w/o Responses API)         */
 async function aiCompletionsStream(p, model, messages, { signal, onDelta, tools = null }) {
   let stream = true, useTools = !!(tools && tools.length), noTools = false, par = !AI_NOPARALLEL.has(p.id + ':' + model)
-  const send = () => fetch(p.base + '/chat/completions', { method: 'POST', headers: aiHeaders(p), body: JSON.stringify({ model, messages, stream, ...(useTools ? { tools } : null), ...(useTools && par ? { parallel_tool_calls: true } : null) }),
-    signal, credentials: 'omit', referrerPolicy: 'no-referrer' })
+  const send = async () => { const headers = await aiProxyHeaders(); return fetch((typeof MONGO_BASE === 'string' ? MONGO_BASE : '') + '/api/ai/cc/chat/completions', { method: 'POST', headers, body: JSON.stringify({ model, messages, stream, ...(useTools ? { tools } : null), ...(useTools && par ? { parallel_tool_calls: true } : null) }),
+    signal, credentials: (typeof MONGO_BASE === 'string' && MONGO_BASE) ? 'omit' : 'same-origin' }) } // own-server proxy: provider key never in page
   let r
   try {
     for (let tries = 0; ; tries++) {

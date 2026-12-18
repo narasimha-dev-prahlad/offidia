@@ -192,6 +192,15 @@ const storedGeminiKeys = async (owner: string): Promise<string[]> => { if (!secr
 const resolveMetaKey = async (owner: string): Promise<string> => (await storedMetaKey(owner)) || (process.env.OFFIDIA_META_ASR_KEY || '').trim();
 const resolveGeminiKeys = async (owner: string): Promise<string[]> => { const stored = await storedGeminiKeys(owner); if (stored.length) return stored; return (process.env.OFFIDIA_GEMINI_KEYS || '').split(',').map((s) => s.trim()).filter(Boolean).slice(0, 2); };
 const asrSessions = new Map<any, ReturnType<typeof asrProxySession>>();
+// CommandCode + Notion keys: same server-only rule. Per-owner stored key first, env default second; transient user-typed key (verify/probe) wins for that one call and is never stored by proxy routes.
+const ccDocId = (owner: string) => sha256Str(owner + '|cc-key');
+const storedCcKey = async (owner: string): Promise<string> => { if (!secretKeyBuf()) return ''; const doc: any = await UserSecret.findById(ccDocId(owner)).lean(); return doc?.cipher ? secretDecrypt(owner, doc.cipher) : ''; };
+const resolveCcKey = async (owner: string, given?: string): Promise<string> => { const g = String(given || '').trim(); return g || (await storedCcKey(owner)) || (process.env.OFFIDIA_CC_KEY || '').trim(); };
+const notionDocId = (owner: string) => sha256Str(owner + '|notion-token');
+const storedNotionToken = async (owner: string): Promise<string> => { if (!secretKeyBuf()) return ''; const doc: any = await UserSecret.findById(notionDocId(owner)).lean(); return doc?.cipher ? secretDecrypt(owner, doc.cipher) : ''; };
+const CC_BASE = 'https://api.commandcode.ai/provider/v1';
+const NOTION_API_BASE = 'https://api.notion.com/v1';
+const NOTION_VERSION_HDR = '2026-03-11';
 // Download links for Markdown export: HMAC-signed expiry, verified on GET only (single asset, 7 days).
 const assetDownloadSig = (hash: string, exp: number): string => createHmac('sha256', secretKeyBuf()!).update(hash + '|' + exp).digest('base64url');
 const assetDownloadOk = (hash: string, exp: number, sig: string): boolean => {
@@ -1251,6 +1260,32 @@ const app = new Elysia()
     await UserSecret.findByIdAndUpdate(geminiDocId(owner), { $set: { owner, cipher: secretEncrypt(owner, JSON.stringify(keys)) } }, { upsert: true }).lean();
     return { ok: true, count: keys.length };
   }, { body: t.Object({ key: t.String({ maxLength: 512 }), index: t.Optional(t.Number({ minimum: 0, maximum: 1 })) }) })
+  .get('/api/settings/cc-key', async ({ request, set }: any) => {
+    set.headers = { 'cache-control': 'no-store' };
+    return { enabled: true, hasKey: !!(await resolveCcKey(pushOwner(request))) }; // status only: key never leaves server
+  })
+  .put('/api/settings/cc-key', async ({ request, body, set }: any) => {
+    set.headers = { 'cache-control': 'no-store' };
+    if (!secretKeyBuf()) fail(503, 'SECRET_NOT_CONFIGURED', 'Key storage not configured on server');
+    const owner = pushOwner(request);
+    const key = String(body.key || '').trim();
+    if (!key) await UserSecret.deleteOne({ _id: ccDocId(owner) }).lean();
+    else await UserSecret.findByIdAndUpdate(ccDocId(owner), { $set: { owner, cipher: secretEncrypt(owner, key) } }, { upsert: true }).lean();
+    return { ok: true, hasKey: !!(await resolveCcKey(owner)) };
+  }, { body: t.Object({ key: t.String({ maxLength: 512 }) }) })
+  .get('/api/settings/notion-token', async ({ request, set }: any) => {
+    set.headers = { 'cache-control': 'no-store' };
+    return { enabled: true, hasKey: !!(await storedNotionToken(pushOwner(request))) }; // status only: token never leaves server
+  })
+  .put('/api/settings/notion-token', async ({ request, body, set }: any) => {
+    set.headers = { 'cache-control': 'no-store' };
+    if (!secretKeyBuf()) fail(503, 'SECRET_NOT_CONFIGURED', 'Token storage not configured on server');
+    const owner = pushOwner(request);
+    const token = String(body.token || '').trim();
+    if (!token) await UserSecret.deleteOne({ _id: notionDocId(owner) }).lean();
+    else await UserSecret.findByIdAndUpdate(notionDocId(owner), { $set: { owner, cipher: secretEncrypt(owner, token) } }, { upsert: true }).lean();
+    return { ok: true, hasKey: !!(await storedNotionToken(owner)) };
+  }, { body: t.Object({ token: t.String({ maxLength: 512 }) }) })
   .post('/api/assets/:hash/download-link', async ({ params, set }: any) => {
     set.headers = { 'cache-control': 'no-store' };
     if (!HASH_RE.test(params.hash)) fail(400, 'BAD_HASH', 'Bad asset hash');
@@ -1338,6 +1373,35 @@ const app = new Elysia()
       return { text };
     } catch (e: any) { if (e instanceof AsrHttpError) fail(e.status, 'ASR_FAILED', e.message); fail(502, 'ASR_FAILED', 'Transcription failed'); }
   }, { body: t.Object({ data: t.String({ minLength: 1, maxLength: 17000000 }), mimeType: t.Optional(t.String({ maxLength: 128 })), durationSec: t.Optional(t.Number({ minimum: 0, maximum: 200000 })), model: t.Optional(t.String({ maxLength: 64 })) }) })
+  .post('/api/ai/cc/models', async ({ request, body }: any) => {
+    const key = await resolveCcKey(pushOwner(request), body.key);
+    if (!key) return new Response(JSON.stringify({ error: { message: 'CommandCode key not configured on server' } }), { status: 400, headers: { 'content-type': 'application/json' } });
+    try {
+      const up = await fetch(CC_BASE + '/models', { headers: { Authorization: 'Bearer ' + key }, signal: AbortSignal.timeout(20000) });
+      return new Response(await up.text(), { status: up.status, headers: { 'content-type': 'application/json' } });
+    } catch { return new Response(JSON.stringify({ error: { message: "Couldn't connect to AI provider" } }), { status: 502, headers: { 'content-type': 'application/json' } }); }
+  }, { body: t.Object({ key: t.Optional(t.String({ maxLength: 512 })) }) })
+  .post('/api/ai/cc/chat/completions', async ({ request, body }: any) => {
+    const key = await resolveCcKey(pushOwner(request), body.key);
+    if (!key) return new Response(JSON.stringify({ error: { message: 'CommandCode key not configured on server' } }), { status: 400, headers: { 'content-type': 'application/json' } });
+    const payload: any = { ...body }; delete payload.key; // transient verify/probe key used here only, never stored or logged
+    try {
+      const up = await fetch(CC_BASE + '/chat/completions', { method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal: request.signal });
+      return new Response(up.body, { status: up.status, headers: { 'content-type': up.headers.get('content-type') || 'application/json' } });
+    } catch { return new Response(JSON.stringify({ error: { message: "Couldn't connect to AI provider" } }), { status: 502, headers: { 'content-type': 'application/json' } }); }
+  }, { body: t.Object({ model: t.String({ maxLength: 200 }), messages: t.Array(t.Any()), stream: t.Optional(t.Boolean()), tools: t.Optional(t.Array(t.Any())), parallel_tool_calls: t.Optional(t.Boolean()), key: t.Optional(t.String({ maxLength: 512 })) }, { additionalProperties: true }) })
+  .post('/api/import/notion', async ({ request, body }: any) => {
+    const p = String(body.path || '');
+    if (!p.startsWith('/') || p.includes('..') || p.includes('://') || p.includes('\\')) fail(400, 'VALIDATION_ERROR', 'Invalid Notion path');
+    const token = String(body.token || '').trim() || (await storedNotionToken(pushOwner(request)));
+    if (!token) fail(400, 'NOTION_NOT_CONFIGURED', 'Notion token not configured on server');
+    const method = String(body.method || 'POST').toUpperCase();
+    try {
+      const up = await fetch(NOTION_API_BASE + p, { method, headers: { Authorization: 'Bearer ' + token, 'Notion-Version': NOTION_VERSION_HDR, ...(body.body != null ? { 'Content-Type': 'application/json' } : null) }, body: body.body != null ? JSON.stringify(body.body) : undefined, signal: request.signal });
+      const data: any = await up.json().catch(() => null);
+      return { status: up.status, retryAfter: up.headers.get('retry-after'), data }; // envelope: client retry/error logic sees real upstream status
+    } catch { fail(502, 'NOTION_NETWORK', "Can't reach Notion (check your network)"); }
+  }, { body: t.Object({ path: t.String({ maxLength: 512 }), method: t.Optional(t.String({ maxLength: 16 })), body: t.Optional(t.Any()), token: t.Optional(t.String({ maxLength: 512 })) }) })
   .get('/api/asr/meta', ({ request, server }: any) => {
     const ticket = new URL(request.url).searchParams.get('ticket') || '';
     const entry = peekAsrTicket(ticket);

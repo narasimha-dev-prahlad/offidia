@@ -509,6 +509,7 @@ async function mongoBootDoc(embedded, retried403 = false) {
       assembled = await mongoApi(`/api/docs/${encodeURIComponent(MONGO.docId)}`)
     }
     await prefsSeed(MONGO.docId)
+    if (typeof aiMigrateLocalKey === 'function') await aiMigrateLocalKey().catch(() => { /* offline: legacy copy kept for next boot */ })
     const loaded = await mongoFinishLoad(assembled, MONGO.docId)
     if (!loaded) return null
     const { normalized, afterDraft } = loaded
