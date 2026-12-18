@@ -32,7 +32,8 @@ function openSettingsPop(anchor) {
       catch (err) { toast(err && err.status === 503 ? tt('Voice key storage not configured on server') : tt('Could not save voice key')) }
     } })
   void metaAsrLoadKey() // preload memo for dictation; field stays empty, key never written back into DOM
-  const geminiState = h('span', { class: 'x-note' })
+  const geminiState = h('span', { class: 'x-note gemini-state' })
+  const geminiStatus = [h('span', { class: 'x-note gemini-key-status' }), h('span', { class: 'x-note gemini-key-status' })]
   const transcribeModel = h('select', { class: 'set-key', dataset: { setting: 'transcription-model' }, 'aria-label': tt('Transcription model'),
     onchange: (e) => lsSet('offidia:transcribe-model', e.target.value === 'meta' ? null : e.target.value) },
     h('option', { value: 'meta' }, tt('Meta Muse (default)')),
@@ -43,22 +44,25 @@ function openSettingsPop(anchor) {
   transcribeModel.value = typeof geminiTranscribePref === 'function' ? geminiTranscribePref() : 'meta'
   const transcribeHint = h('p', { class: 'x-note set-note' }, tt('Batch models use their Live sibling for microphone dictation. Live models use their batch sibling for audio transcription.'))
   const geminiPaint = () => {
-    const n = (typeof geminiKeys === 'function' ? geminiKeys() : []).length
-    geminiState.textContent = n ? tt('{n} Gemini key(s) saved to your account', { n }) : tt('No Gemini key saved yet — paste one to enable transcription')
-    for (const o of transcribeModel.options) if (o.value !== 'meta') o.disabled = !n // Gemini models need a saved key
+    const keys = typeof geminiKeys === 'function' ? geminiKeys() : []
+    geminiState.textContent = keys.length ? tt('{n} Gemini key(s) saved to your account', { n: keys.length }) : tt('No Gemini key saved yet — paste one to enable transcription')
+    geminiStatus.forEach((el, i) => { el.textContent = keys[i] ? '✓ ' + tt('Saved') : '' })
+    for (const o of transcribeModel.options) if (o.value !== 'meta') o.disabled = !keys.length // Gemini models need a saved key
   }
   const geminiInputs = [0, 1].map((i) => h('input', { class: 'set-key', type: 'password', dataset: { setting: 'gemini-key-' + i },
     'aria-label': tt('Gemini API key {n}', { n: i + 1 }), placeholder: tt('Gemini API key {n} (saved to your account)', { n: i + 1 }),
     onpaste: () => setTimeout(() => { geminiInputs[i].value = geminiInputs[i].value.trim(); geminiInputs[i].dispatchEvent(new Event('change', { bubbles: true })) }, 30),
     onchange: async (e) => {
-      const v = e.target.value.trim()
-      e.target.value = '' // clear pasted copy from the page at once; the key lives in memory + server storage only
+      const v = e.target.value.trim() // Field keeps its (masked) value so a paste visibly lands; status line below confirms the save
       if (!v || typeof geminiEnsureKeys !== 'function') return
+      geminiStatus[i].textContent = tt('Saving…')
       const next = (await geminiEnsureKeys()).slice()
       next[i] = v
-      await geminiSaveKeys(next.filter(Boolean))
+      const saved = await geminiSaveKeys(next.filter(Boolean))
+      if (saved && saved.serverOk === false) { geminiStatus[i].textContent = tt('Saved on this device only (server unavailable)'); toast(tt('Could not save key to your account — saved on this device only')) }
       geminiPaint()
     } }))
+  const geminiRows = geminiInputs.map((inp, i) => h('div', { class: 'gemini-key-row' }, h('label', { class: 'x-note gemini-key-label' }, tt('Gemini key {n}', { n: i + 1 })), inp, geminiStatus[i]))
   if (typeof geminiEnsureKeys === 'function') void geminiEnsureKeys().then(geminiPaint).catch(() => geminiPaint())
   const installState = h('span', { class: 'x-note' })
   const installBtn = h('button', { class: 'set-install', type: 'button', dataset: { setting: 'install' }, onclick: async () => {
@@ -150,7 +154,7 @@ function openSettingsPop(anchor) {
     sec('palette', tt('Appearance'), h('div', { class: 'set-seg' }, themeBtns)),
     sec('sparkles', tt('Features'), h('label', { class: 'x-row set-row' }, tt('Double-click to edit'), dbl), h('label', { class: 'x-row set-row' }, tt('Single text'), st), h('label', { class: 'x-row set-row' }, tt('Disable single text everywhere'), stLock)),
     sec('mic', tt('Voice'), voiceKey, voiceNote),
-    sec('file-text', tt('Transcription (Gemini)'), geminiInputs[0], geminiInputs[1], transcribeModel, transcribeHint, geminiState),
+    sec('file-text', tt('Transcription (Gemini)'), transcribeModel, transcribeHint, geminiRows[0], geminiRows[1], geminiState),
     sec('download', tt('App'), h('div', { class: 'x-row set-install-row' }, installBtn, installState)),
     sec('download', tt('Import'), h('p', { class: 'x-note' }, tt('Markdown · Notion (zip · API) · Word · Evernote · offidia document')), importBtn),
     ...pushSec,

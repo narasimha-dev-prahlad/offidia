@@ -470,10 +470,11 @@ async function geminiSaveKeys(keys) {
   keys = (keys || []).map((k) => str(k).trim()).filter(Boolean).slice(0, 2)
   mdGeminiKeys = keys
   try { lsSet(GEMINI_KEY_LS, keys.length ? JSON.stringify(keys) : null) } catch { /* storage unavailable */ }
+  let serverOk = true
   if (typeof MONGO !== 'undefined' && MONGO.on && typeof mongoApi === 'function') {
-    try { await mongoApi('/api/settings/gemini-keys', { method: 'PUT', json: { keys } }) } catch { /* local fallback kept */ }
+    try { await mongoApi('/api/settings/gemini-keys', { method: 'PUT', json: { keys } }) } catch { serverOk = false /* local fallback kept; caller surfaces it */ }
   }
-  return keys
+  return { keys, serverOk }
 }
 async function geminiTranscribe(blob, duration) {
   const keys = await geminiEnsureKeys()

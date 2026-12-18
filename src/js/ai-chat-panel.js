@@ -386,7 +386,7 @@ async function aiDictToggle() {
     dict.stop = startEngine({
       onPartial: (t) => { if (AC.open) paint(t) },
       onFinal: (t) => { syncDone = true; const was = AC.dict === dict || !AC.dict; aiDictEnd(); if (was) { paint(t || ''); if (AC.open) inp.focus() } },
-      onError: (m) => { syncDone = true; const was = AC.dict === dict || !AC.dict; aiDictEnd(); if (was && m) toast(m) },
+      onError: (m) => { syncDone = true; const was = AC.dict === dict || !AC.dict; aiDictEnd(); if (was && m) toast(m, 6000) },
     })
     AC.dict = dict
     if (syncDone) { AC.dict = null; aiPaintMic(false) } else aiPaintMic(true)
