@@ -1,19 +1,19 @@
 // AI agent database tools: create (inline) · read · add/edit/delete rows · add/convert/delete properties · views · move pages.
 // The provider is intercepted and returns pre-scripted tool calls in turn (no network).
 const H = require('./lib/harness'), { ok, eq } = H
-const { routeOpenAI } = require('./lib/openai-route')
+const { routeCommandCode } = require('./lib/openai-route')
 const KEY = 'sk-test-openai-1234567890abcd'
 ;(async () => {
   const { page, errs } = await H.open({ kind: 'empty+hook', edit: true, ignore: /ERR_NAME_NOT_RESOLVED|ERR_INTERNET_DISCONNECTED|ERR_FILE_NOT_FOUND|ai-rollback-test/ })
   const ev = (s) => page.evaluate((x) => window.__ev(x), s)
   const pages = () => page.evaluate(() => window.offidia.doc().pages)
   const pageOf = async (id) => (await pages()).find((p) => p.id === id)
-  await page.evaluate((k) => localStorage.setItem('offidia:ai-providers', JSON.stringify({ openai: { key: k } })), KEY)
+  await page.evaluate((k) => localStorage.setItem('offidia:ai-providers', JSON.stringify({ commandcode: { key: k } })), KEY)
 
   const reqs = []
   let queue = [], seq = 0
   const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type', 'access-control-allow-methods': 'GET, POST, OPTIONS' }
-  await routeOpenAI(page, async (route) => {
+  await routeCommandCode(page, async (route) => {
     const req = route.request()
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors })
     reqs.push(JSON.parse(req.postData() || '{}'))

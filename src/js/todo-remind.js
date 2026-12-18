@@ -31,7 +31,7 @@ function cleanRemind(v) {
   if (v.speak === false) out.speak = false
   if (v.loud === false) out.loud = false
   if (trigger) out.trigger = trigger
-  else if (date && ['daily', 'weekly', 'monthly'].includes(v.repeat)) { out.repeat = v.repeat; const ru = validDateAttr(v.repeatUntil); if (ru) out.repeatUntil = ru.slice(0, 10) } // Timed recurrence (structured reminders; chips stay one-off)
+  else if (date && ['daily', 'weekly', 'monthly'].includes(v.repeat)) { out.repeat = v.repeat; const ru = validDateAttr(v.repeatUntil); if (ru && ru.slice(0, 10) >= date.slice(0, 10)) out.repeatUntil = ru.slice(0, 10) } // Timed recurrence (structured reminders; chips stay one-off). An end before the start drops the end, not the reminder
   return out
 }
 let trigAppsPromise = null

@@ -462,7 +462,7 @@ function renderMediaFile(fig, b, edit) {
   } else if (t === 'pdf' && (asset || /\.pdf$/i.test(b.src.split(/[?#]/)[0])) && !(remote && navigator.onLine === false)) {
     // Built-in viewer: embedded files only via application/pdf blob:           
     const frame = h('div', { class: 'md-frame', style: `height:${b.height || 600}px` })
-    const pdfSandbox = remote ? 'allow-same-origin allow-scripts allow-popups' : 'allow-same-origin' // Asset bytes are type-pinned blobs; remote/relative PDFs get no top-navigation or escape
+    const pdfSandbox = remote ? 'allow-same-origin allow-scripts allow-popups' : 'allow-same-origin allow-scripts' // Asset bytes are type-pinned blobs; the PDF viewer (esp. Firefox pdf.js) needs scripts. No top-navigation or popup escape anywhere
     frame.append(keepNode(keepKey, () => { const f = h('iframe', { title: name, sandbox: pdfSandbox, referrerpolicy: 'no-referrer' }); setSrc(f, 'application/pdf'); return f }))
     if (edit) frame.append(resizeHandle(b.id, frame))
     fig.append(frame, mediaFileCard(b, name))

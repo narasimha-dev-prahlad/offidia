@@ -157,7 +157,7 @@ const H = require('./lib/harness'), { ok, eq } = H
   await ev(() => offidia.setMode('edit'))
 
   // Header icon buttons: New · Search · Library · Favorites on the right of .side-header (Assistant is display:none on desktop, Recent button gone)
-  eq('Header buttons', await ev(() => [...document.querySelectorAll('.side-header>.tb-btn')].filter((b) => getComputedStyle(b).display !== 'none').map((b) => b.getAttribute('aria-label') || b.title)), ['New', 'Search', 'Library', 'Favorites'])
+  eq('Header buttons', await ev(() => [...document.querySelectorAll('.side-header>.tb-btn')].filter((b) => getComputedStyle(b).display !== 'none').map((b) => b.getAttribute('aria-label') || b.title)), ['New', 'Search', 'Library', 'Tasks', 'Favorites'])
   ok(await ev(() => !document.querySelector('.side-btn.side-lib') && ![...document.querySelectorAll('.side-btn')].some((b) => b.textContent.includes('Search'))), 'Old Search/Library sidebar rows gone')
   eq('Pages section labeled Notes', await ev(() => document.querySelector('.side-label[data-sec="pages"] .sl-name').textContent), 'Notes')
   await page.click('.side-header .side-hsearch')
@@ -173,7 +173,7 @@ const H = require('./lib/harness'), { ok, eq } = H
   eq('Narrow sidebar header', await ev(() => ['.side-lib', '.side-fav', '.side-hmore', '.side-hsearch', '.side-ai'].map((s) => document.querySelector('.side-header ' + s).hidden)), [true, true, false, false, false])
   await page.click('.side-header .side-hmore')
   await page.waitForSelector('.menu')
-  eq('Overflow menu items', (await menuItems()).map((i) => i.t), ['Library', 'Favorites'])
+  eq('Overflow menu items', (await menuItems()).map((i) => i.t), ['Library', 'Tasks', 'Favorites'])
   await pick('Favorites')
   await page.waitForSelector('.modal.lib')
   ok(await ev(() => document.querySelector('.lib-tabs [aria-selected="true"]').dataset.sec) === 'fav', 'Overflow Favorites opens Library Favorites tab')

@@ -88,13 +88,14 @@ public class OffidiaNative extends Plugin {
                 } else rejected.put(pkg);
             }
             synchronized (RemindActionReceiver.class) { // Single writer with the poller (UsagePollService.maybeFetch): no clobber, durable commit
+                Set<String> timedTargets = new HashSet<>(); // Timed keys live in timed_json, not in rule fingerprints: keep their done/snooze state while listed there (not forever)
+                try { JSONArray tj = new JSONArray(prefs().getString("timed_json", "[]")); for (int i = 0; i < tj.length(); i++) { JSONObject t = tj.optJSONObject(i); if (t != null) { timedTargets.add(t.optString("key", "")); timedTargets.add(t.optString("key", "").replaceAll("\\|due$", "")); } } } catch (Exception ignored) { }
                 SharedPreferences.Editor ed = prefs().edit();
                 for (Map.Entry<String, ?> en : prefs().getAll().entrySet()) {
                     String k = en.getKey();
-                    // Keep done/snooze state for app-open rules and for timed ones (they carry a |due suffix, never in fingerprint set)
                     if (k.startsWith("done_") || k.startsWith("snooze_") || k.startsWith("last_")) {
                         String target = k.substring(k.indexOf('_') + 1);
-                        if (!fps.contains(target) && !target.endsWith("|due")) ed.remove(k);
+                        if (!fps.contains(target) && !timedTargets.contains(target)) ed.remove(k);
                     }
                 }
                 ed.putString("rules_json", accepted.toString())
@@ -210,9 +211,9 @@ public class OffidiaNative extends Plugin {
         call.resolve(out);
     }
 
-    /** JS dismissed a reminder in-app: drop its native done_/snooze_ flags (key and fingerprint forms, |due/|todo suffixes) so the poller does not resurrect it. */
+    /** JS pressed Done in-app: set native done_ flags (base and |due forms) and clear snooze, so the background poller cannot refire. Trigger rules are pruned by setRules once JS stops listing them. */
     @PluginMethod
-    public void clearRemindState(PluginCall call) {
+    public void markRemindDone(PluginCall call) {
         try {
             JSArray keys = call.getArray("keys");
             if (keys != null) synchronized (RemindActionReceiver.class) {
@@ -221,9 +222,9 @@ public class OffidiaNative extends Plugin {
                     String k = keys.optString(i);
                     if (k == null || k.isEmpty()) continue;
                     String base = k.replaceAll("\\|(due|todo)$", "");
-                    ed.remove("done_" + k); ed.remove("snooze_" + k);
-                    ed.remove("done_" + base); ed.remove("snooze_" + base);
-                    ed.remove("done_" + base + "|due"); ed.remove("snooze_" + base + "|due");
+                    ed.putBoolean("done_" + k, true); ed.putBoolean("done_" + base, true);
+                    ed.putBoolean("done_" + base + "|due", true);
+                    ed.remove("snooze_" + k); ed.remove("snooze_" + base); ed.remove("snooze_" + base + "|due");
                 }
                 ed.commit();
             }

@@ -1,7 +1,7 @@
 // AI agent (like Claude Code · Codex): when the model calls a tool, execute it, return the result and ask again. Write tools ask for edit permission.
 // The provider address is intercepted and returns pre-scripted responses (tool calls · text) in turn (no network).
 const H = require('./lib/harness'), { ok, eq } = H
-const { routeOpenAI } = require('./lib/openai-route')
+const { routeCommandCode } = require('./lib/openai-route')
 const KEY = 'sk-test-openai-1234567890abcd'
 ;(async () => {
   const { page, errs } = await H.open({ kind: 'empty+hook', edit: true, ignore: /ERR_NAME_NOT_RESOLVED|ERR_INTERNET_DISCONNECTED|ERR_FILE_NOT_FOUND|status of 40[0-4]/ })
@@ -12,7 +12,7 @@ const KEY = 'sk-test-openai-1234567890abcd'
   const pages = () => page.evaluate(() => window.offidia.doc().pages)
   const pageOf = async (id) => (await pages()).find((p) => p.id === id)
   const plain = (b) => (b.html || b.text || '').replace(/<[^>]+>/g, '')
-  await page.evaluate((k) => localStorage.setItem('offidia:ai-providers', JSON.stringify({ openai: { key: k } })), KEY)
+  await page.evaluate((k) => localStorage.setItem('offidia:ai-providers', JSON.stringify({ commandcode: { key: k } })), KEY)
 
   // ---- Fake provider: responses from the queue, one by one ----
   // { calls: [[name, args]], json?: true } tool call · { text } text · { error: [status, message], ifTools?: true } error
@@ -21,7 +21,7 @@ const KEY = 'sk-test-openai-1234567890abcd'
   const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type', 'access-control-allow-methods': 'GET, POST, OPTIONS' }
   const data = (o) => `data: ${JSON.stringify(o)}\n\n`
   let seq = 0
-  await routeOpenAI(page, async (route) => {
+  await routeCommandCode(page, async (route) => {
     const req = route.request()
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors })
     const body = JSON.parse(req.postData() || '{}')

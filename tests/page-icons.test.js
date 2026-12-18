@@ -70,11 +70,11 @@ const ev = (page, code) => page.evaluate((c) => window.__ev(c), code)
   const look = await page.evaluate(() => {
     const big = document.querySelector('.page-icon svg.pgi'), side = document.querySelector('.tnode.on .ti svg.pgi, .tnode.active .ti svg.pgi, .tnode .ti svg.pgi')
     const fav = document.querySelector('link[rel=icon]').getAttribute('href')
-    return { big: big && big.dataset.c, bigSize: big && Math.round(big.getBoundingClientRect().width), side: !!side, fav: fav.slice(0, 28), favColor: decodeURIComponent(fav).includes('stroke="#337ea9"') }
+    return { big: big && big.dataset.c, bigSize: big && Math.round(big.getBoundingClientRect().width), side: !!side, fav, favColor: decodeURIComponent(fav).includes('stroke="#337ea9"') }
   })
   ok(look.big === 'blue' && look.bigSize >= 50, 'render: page header draws the line icon big and blue', look)
   ok(look.side, 'render: sidebar draws it too', look)
-  ok(look.fav === 'data:image/svg+xml,%3Csvg%20' && look.favColor, 'render: tab icon is the line icon in the light blue', look)
+  ok(look.fav.includes('191919') && !look.favColor, 'render: tab icon is the constant app icon', look)
 
   // Next open: icon tab · recents · default color + Enter
   await page.click('.page-icon')

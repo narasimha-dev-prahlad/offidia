@@ -5,7 +5,10 @@ const UNDO_BAR = { el: null, undoBtn: null, redoBtn: null, labelEl: null, timer:
 function undoClip(s) { const t = htmlToText(s || '').replace(/\s+/g, ' ').trim(); return t.length > 24 ? t.slice(0, 24) + '…' : t }
 /** Describe the step from pages `from` to pages `to` (first meaningful difference). */
 function undoDescribeStep(from, to) {
-  const byId = (list) => new Map((list || []).map((p) => [p.id, p]))
+  try { return undoDescribeStepInner(from, to) } catch { return tt('Change') } // A label must never break the buttons/menu that show it
+}
+function undoDescribeStepInner(from, to) {
+  const byId = (list) => new Map((list || []).filter((p) => p && p.id).map((p) => [p.id, p]))
   const fm = byId(from), tm = byId(to)
   for (const p of to || []) if (!fm.has(p.id)) return tt('Add note “{t}”', { t: (p.title || tt('Untitled')).slice(0, 24) })
   for (const p of from || []) if (!tm.has(p.id)) return tt('Delete note “{t}”', { t: (p.title || tt('Untitled')).slice(0, 24) })
@@ -13,13 +16,13 @@ function undoDescribeStep(from, to) {
     const fp = fm.get(tp.id)
     if (!fp) continue
     if ((fp.title || '') !== (tp.title || '')) return tt('Rename note to “{t}”', { t: (tp.title || tt('Untitled')).slice(0, 24) })
-    const fb = new Map((fp.blocks || []).map((b) => [b.id, b]))
-    for (const b of tp.blocks || []) if (!fb.has(b.id)) return b.type === 'todo' ? tt('Add to-do “{t}”', { t: undoClip(b.html) }) : tt('Add block “{t}”', { t: undoClip(b.html || b.caption) })
-    const tb = new Map((tp.blocks || []).map((b) => [b.id, b]))
-    for (const b of fp.blocks || []) if (!tb.has(b.id)) return b.type === 'todo' ? tt('Delete to-do “{t}”', { t: undoClip(b.html) }) : tt('Delete block “{t}”', { t: undoClip(b.html || b.caption) })
+    const fb = new Map((fp.blocks || []).filter((b) => b && b.id).map((b) => [b.id, b]))
+    for (const b of tp.blocks || []) if (b && b.id && !String(b.id).includes('@') && !fb.has(b.id)) return b.type === 'todo' ? tt('Add to-do “{t}”', { t: undoClip(b.html) }) : tt('Add block “{t}”', { t: undoClip(b.html || b.caption) })
+    const tb = new Map((tp.blocks || []).filter((b) => b && b.id).map((b) => [b.id, b]))
+    for (const b of fp.blocks || []) if (b && b.id && !String(b.id).includes('@') && !tb.has(b.id)) return b.type === 'todo' ? tt('Delete to-do “{t}”', { t: undoClip(b.html) }) : tt('Delete block “{t}”', { t: undoClip(b.html || b.caption) })
     for (const b of tp.blocks || []) {
       const o = fb.get(b.id)
-      if (!o || b.id.includes('@')) continue // Synced-copy ids differ per place; the head block carries the same edit
+      if (!o || !b.id || String(b.id).includes('@')) continue // Synced-copy ids differ per place; the head block carries the same edit
       if (b.type === 'todo' && !!b.checked !== !!o.checked) return b.checked ? tt('Tick to-do “{t}”', { t: undoClip(b.html) }) : tt('Untick to-do “{t}”', { t: undoClip(b.html) })
       if (b.type !== o.type) return tt('Change block “{t}”', { t: undoClip(b.html || o.html) })
       if (JSON.stringify(b.props || null) !== JSON.stringify(o.props || null)) return tt('Change properties')

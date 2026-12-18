@@ -313,7 +313,7 @@ const DOC = {
   await page.click('.ws-name')
   await page.click('.menu .item:has-text("Export")')
   await page.selectOption('.modal .x-row:nth-child(1) select', 'pdf')
-  ok(await page.evaluate(() => document.querySelectorAll('.modal .x-row')[3].hidden), 'Dialog: CSV options hidden in PDF')
+  ok(await page.evaluate(() => [...document.querySelectorAll('.modal .x-row')].find((r) => r.textContent.includes('Databases as CSV'))?.hidden), 'Dialog: CSV options hidden in PDF')
   await page.selectOption('.modal .x-row:nth-child(2) select', 'subtree')
   await page.click('.modal .acts button.primary')
   await page.waitForFunction(() => window.__printed === 1)

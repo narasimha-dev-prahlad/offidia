@@ -497,7 +497,7 @@ async function notionFetchAsset1(C, url, key0, kind, label, quiet) {
           const reader = res.body.getReader(), parts = []
           let total = 0
           for (;;) { const { done, value } = await reader.read(); if (done) break; total += value.length; if (total > NOTION_FILE_MAX) { ctl.abort(); break } parts.push(value) }
-          b = total > NOTION_FILE_MAX ? null : new Blob(parts)
+          b = total > NOTION_FILE_MAX ? null : new Blob(parts, { type: (res.headers.get('Content-Type') || '').split(';')[0].trim() })
         } else b = await res.blob()
         C.live = true
         if (!b || b.size > NOTION_FILE_MAX) { msg = tt("{label} — left out because it's too large ({size}; the limit is {max})", { label, size: fmtBytes(b ? b.size : len), max: fmtBytes(NOTION_FILE_MAX) }); return null }

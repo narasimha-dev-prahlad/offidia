@@ -12,6 +12,7 @@ function dtInit() {
   // Digits come via keypress, arrows/Backspace via keydown: note them so typed changes are recognized (dtTyped)
   document.addEventListener('keydown', dtKeyNote, true)
   document.addEventListener('keypress', dtKeyNote, true)
+  document.addEventListener('input', dtKeyNote, true) // Segment commits can lag the keypress (IME): input events extend the typed window
   // Chromium only: other browsers open their own window when the field is pressed, overlapping this one
   if (!(window.CSS && CSS.supports && CSS.supports('selector(::-webkit-calendar-picker-indicator)'))) return
   document.documentElement.classList.add('dt-app')

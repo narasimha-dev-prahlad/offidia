@@ -89,4 +89,15 @@ async function routeOpenAI(page, handler) {
   })
 }
 
-module.exports = { routeOpenAI, toChat, toResponses }
+/** CommandCode is plain Chat Completions: pass the request through in Chat shape (handler sees _api: 'chat'). */
+async function routeCommandCode(page, handler) {
+  await page.route('https://api.commandcode.ai/provider/v1/chat/completions', async (route) => {
+    const req = route.request()
+    if (req.method() !== 'POST') return handler(route)
+    const body = JSON.parse(req.postData() || '{}')
+    const fake = { method: () => req.method(), headers: () => req.headers(), url: () => req.url(), postData: () => JSON.stringify({ ...body, _api: 'chat' }) }
+    return handler({ request: () => fake, fulfill: (o) => route.fulfill(o), abort: (e) => route.abort(e) })
+  })
+}
+
+module.exports = { routeOpenAI, routeCommandCode, toChat, toResponses }

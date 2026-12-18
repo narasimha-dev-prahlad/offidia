@@ -3,7 +3,7 @@
 // databases (button properties · automations · sub-items · row templates · move/duplicate rows · view settings · CSV).
 // The provider is intercepted and returns pre-scripted tool calls in turn (no network).
 const H = require('./lib/harness'), { ok, eq } = H
-const { routeOpenAI } = require('./lib/openai-route')
+const { routeCommandCode } = require('./lib/openai-route')
 const KEY = 'sk-test-openai-1234567890abcd'
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
 ;(async () => {
@@ -12,13 +12,13 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   const doc = () => page.evaluate(() => window.offidia.doc())
   const pages = async () => (await doc()).pages
   const pageOf = async (id) => (await pages()).find((p) => p.id === id)
-  await page.evaluate((k) => localStorage.setItem('offidia:ai-providers', JSON.stringify({ openai: { key: k } })), KEY)
+  await page.evaluate((k) => localStorage.setItem('offidia:ai-providers', JSON.stringify({ commandcode: { key: k } })), KEY)
   await page.route('https://img.example.org/**', (route) => route.fulfill({ status: 200, headers: { 'content-type': 'image/png', 'access-control-allow-origin': '*' }, body: PNG }))
 
   const reqs = []
   let queue = [], seq = 0
   const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type', 'access-control-allow-methods': 'GET, POST, OPTIONS' }
-  await routeOpenAI(page, async (route) => {
+  await routeCommandCode(page, async (route) => {
     const req = route.request()
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors })
     reqs.push(JSON.parse(req.postData() || '{}'))

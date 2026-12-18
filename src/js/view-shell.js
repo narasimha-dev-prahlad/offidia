@@ -283,8 +283,8 @@ function sideNarrowInit() {
     document.body.style.removeProperty('--side-ov')
     if (nowNarrow) {
       sidePeekHide(false)
-      document.body.classList.add('side-hidden') // Crossing wide->narrow keeps the open note visible (boot landing still starts at the sidebar root)
-      try { history.replaceState({ offidiaNote: 1 }, '', '#p/' + S.pageId) } catch {}
+      const st = document.body.classList.contains('side-hidden') ? { offidiaNote: 1 } : { offidiaRoot: 1 }
+      try { history.replaceState(st, '', '#p/' + S.pageId) } catch {}
     } else {
       document.body.classList.toggle('side-hidden', !!lsGet('offidia:side-hidden', false))
       try { history.replaceState(null, '', '#p/' + S.pageId) } catch {}

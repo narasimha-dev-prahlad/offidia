@@ -30,6 +30,8 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Calendar;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -204,6 +206,7 @@ public class UsagePollService extends Service {
         if (base.isEmpty() || docId.isEmpty()) return;
         if (token.isEmpty()) { token = freshToken(prefs); if (token == null || token.isEmpty()) return; }
         String knownRev = prefs.getString("sync_rev", "");
+        String pendingRev = ""; // Committed only after the full doc parses: a commit-then-fail would 304 forever
         HttpURLConnection pc = null;
         try {
             pc = (HttpURLConnection) new URL(base + "/api/docs/" + docId + "/meta-rev").openConnection();
@@ -214,7 +217,7 @@ public class UsagePollService extends Service {
             if (code == 304) { fetchIntervalMs = Math.min(900000L, fetchIntervalMs * 2); return; }
             if (code == 401 || code == 403) { String nt = freshToken(prefs); if (nt == null || nt.isEmpty()) { prefs.edit().remove("sync_token").apply(); return; } token = nt; }
             else if (code != 200) return;
-            else { JSONObject meta = new JSONObject(readBody(pc)); String nr = meta.optString("rev", ""); if (!nr.isEmpty() && !nr.equals(knownRev)) prefs.edit().putString("sync_rev", nr).commit(); }
+            else { JSONObject meta = new JSONObject(readBody(pc)); String nr = meta.optString("rev", ""); if (!nr.isEmpty()) pendingRev = nr; }
         } catch (Exception ignored) { return; } finally { if (pc != null) pc.disconnect(); }
         HttpURLConnection con = null;
         try {
@@ -237,6 +240,7 @@ public class UsagePollService extends Service {
             JSONObject doc = new JSONObject(readBody(con)).optJSONObject("doc");
             if (doc == null) return;
             fetchIntervalMs = 60000;
+            if (!pendingRev.isEmpty() && !pendingRev.equals(knownRev)) prefs.edit().putString("sync_rev", pendingRev).commit();
             prefs.edit().putString("timed_json", extractTimed(doc, now).toString()).commit();
             JSONArray fresh = extractRules(doc);
             Set<String> oldFps = new HashSet<>();
@@ -258,6 +262,7 @@ public class UsagePollService extends Service {
     /** All timed reminders (structured page/block, not triggers) with times still relevant: stored locally so due checks run between fetches without network. */
     private static JSONArray extractTimed(JSONObject doc, long now) throws Exception {
         JSONArray out = new JSONArray();
+        Set<String> timedKeys = new HashSet<>();
         JSONArray pages = doc.optJSONArray("pages");
         if (pages == null) return out;
         Set<String> arch = new HashSet<>();
@@ -270,33 +275,95 @@ public class UsagePollService extends Service {
             String pid = p.optString("id", "");
             if (arch.contains(pid)) continue;
             String title = p.optString("title", "");
-            addTimed(out, p.optJSONObject("remind"), pid, "", title, "", now);
+            addTimed(out, p.optJSONObject("remind"), pid, "", title, "", now, timedKeys);
             JSONArray blocks = p.optJSONArray("blocks");
             if (blocks == null) continue;
             for (int j = 0; j < blocks.length(); j++) {
                 JSONObject b = blocks.optJSONObject(j);
                 if (b == null) continue;
                 if ("todo".equals(b.optString("type", "")) && b.optBoolean("checked", false)) continue;
-                addTimed(out, b.optJSONObject("remind"), pid, b.optString("id", ""), title, stripHtml(b.optString("html", "")), now);
+                addTimed(out, b.optJSONObject("remind"), pid, b.optString("id", ""), title, stripHtml(b.optString("html", "")), now, timedKeys);
+                addChipTimed(out, pid, b.optString("id", ""), title, b.optString("html", ""), now, timedKeys);
+                addChipTimed(out, pid, b.optString("id", ""), title, b.optString("caption", ""), now, timedKeys);
+                JSONArray rows = b.optJSONArray("rows");
+                if (rows != null) for (int ri = 0; ri < rows.length(); ri++) { JSONArray row = rows.optJSONArray(ri); if (row == null) continue; for (int ci = 0; ci < row.length(); ci++) { Object cell = row.opt(ci); if (cell instanceof String) addChipTimed(out, pid, b.optString("id", ""), title, (String) cell, now, timedKeys); } }
             }
         }
         return out;
     }
 
-    private static void addTimed(JSONArray out, JSONObject rm, String pid, String bid, String title, String html, long now) throws Exception {
+    private static void addTimed(JSONArray out, JSONObject rm, String pid, String bid, String title, String html, long now, Set<String> seenKeys) throws Exception {
+        addTimedOccurrences(out, rm, pid, bid, title, html, now, seenKeys);
+    }
+
+    /** Structured timed reminder: latest past occurrence (inside the announce window) + next future one, so repeating reminders fire in background too. */
+    private static void addTimedOccurrences(JSONArray out, JSONObject rm, String pid, String bid, String title, String html, long now, Set<String> seenKeys) throws Exception {
         if (rm == null || rm.optJSONObject("trigger") != null) return;
-        String iso = rm.optString("date", "");
+        String iso = rm.optString("date", ""), rmStr = rm.optString("rm", "0");
         if (iso.isEmpty()) return;
-        long at = remindAtMs(iso, rm.optString("rm", "0"));
-        if (at <= 0 || now - at > 40 * 60000L) return; // Entries older than the announce window can never fire
-        String key = (bid.isEmpty() ? "page:" + pid : bid) + "|" + iso + "|" + rm.optString("rm", "0") + "|due";
-        JSONObject r = new JSONObject();
-        String txt = rm.optString("txt", "");
-        r.put("key", key); r.put("fp", key); r.put("at", at);
-        r.put("title", title.isEmpty() ? "Offidia" : title);
-        r.put("txt", clip60(!txt.isEmpty() ? txt : html));
-        r.put("pageId", pid); r.put("blockId", bid);
-        out.put(r);
+        long baseAt = remindAtMs(iso, rmStr);
+        if (baseAt <= 0) return;
+        String repeat = rm.optString("repeat", ""), until = rm.optString("repeatUntil", "");
+        List<String> occs = new ArrayList<>();
+        if (repeat.isEmpty()) occs.add(iso);
+        else {
+            if (!until.isEmpty() && iso.substring(0, 10).compareTo(until) > 0) return;
+            int y = Integer.parseInt(iso.substring(0, 4)), mo = Integer.parseInt(iso.substring(5, 7)), d = Integer.parseInt(iso.substring(8, 10));
+            boolean hasT = iso.length() > 10;
+            int hh = hasT ? Integer.parseInt(iso.substring(11, 13)) : 9, mi = hasT ? Integer.parseInt(iso.substring(14, 16)) : 0;
+            Calendar base = Calendar.getInstance();
+            base.set(y, mo - 1, d, hh, mi, 0); base.set(Calendar.MILLISECOND, 0);
+            long diffD = (now - baseAt) / 86400000L;
+            Calendar nowCal = Calendar.getInstance(); nowCal.setTimeInMillis(now);
+            long k = "daily".equals(repeat) ? diffD : "weekly".equals(repeat) ? diffD / 7 : (nowCal.get(Calendar.YEAR) - y) * 12L + (nowCal.get(Calendar.MONTH) + 1 - mo);
+            k = Math.max(0, k - 2);
+            for (int i = 0; i < 12; i++, k++) {
+                Calendar c = (Calendar) base.clone();
+                if ("daily".equals(repeat)) c.add(Calendar.DAY_OF_YEAR, (int) k);
+                else if ("weekly".equals(repeat)) c.add(Calendar.WEEK_OF_YEAR, (int) k);
+                else c.add(Calendar.MONTH, (int) k); // From the anchor each time: Jan 31 -> Feb 28 -> Mar 31, no drift
+                String occIso = String.format(Locale.US, "%04d-%02d-%02d", c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH)) + (hasT ? String.format(Locale.US, "T%02d:%02d", c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE)) : "");
+                if (!until.isEmpty() && occIso.substring(0, 10).compareTo(until) > 0) break;
+                long at = remindAtMs(occIso, rmStr);
+                if (at <= now) { occs.clear(); if (now - at <= 40 * 60000L) occs.add(occIso); }
+                else { occs.add(occIso); break; }
+            }
+        }
+        for (String occIso : occs) {
+            long at = remindAtMs(occIso, rmStr);
+            if (at <= 0 || now - at > 40 * 60000L) continue;
+            String key = (bid.isEmpty() ? "page:" + pid : bid) + "|" + occIso + "|" + rmStr + "|due";
+            if (seenKeys != null && !seenKeys.add(key)) continue;
+            JSONObject r = new JSONObject();
+            String txt = rm.optString("txt", "");
+            r.put("key", key); r.put("fp", key); r.put("at", at);
+            r.put("title", title.isEmpty() ? "Offidia" : title);
+            r.put("txt", clip60(!txt.isEmpty() ? txt : html));
+            r.put("pageId", pid); r.put("blockId", bid);
+            out.put(r);
+        }
+    }
+
+    /** Timed date chips (data-remind without data-trigger) in block html/caption/table cells: same sources as JS collectReminders. */
+    private static void addChipTimed(JSONArray out, String pid, String bid, String title, String html, long now, Set<String> seenKeys) throws Exception {
+        if (html == null || !html.contains("data-remind")) return;
+        Matcher m = Pattern.compile("<time[^>]*data-date=\"([^\"]+)\"[^>]*>").matcher(html);
+        Pattern pRm = Pattern.compile("data-remind=\"([^\"]*)\"");
+        Pattern pTxt = Pattern.compile("data-txt=\"([^\"]*)\"");
+        while (m.find()) {
+            String tag = m.group(0);
+            if (tag.contains("data-trigger")) continue;
+            Matcher mr = pRm.matcher(tag);
+            if (!mr.find()) continue;
+            String rmStr = mr.group(1);
+            if (!Arrays.asList("0", "5m", "10m", "15m", "30m", "1h", "2h", "1d", "2d", "1w").contains(rmStr)) continue;
+            String iso = m.group(1);
+            if (remindAtMs(iso, rmStr) <= 0) continue;
+            Matcher mt = pTxt.matcher(tag);
+            JSONObject rm = new JSONObject();
+            rm.put("date", iso); rm.put("rm", rmStr); rm.put("txt", mt.find() ? mt.group(1) : "");
+            addTimedOccurrences(out, rm, pid, bid, title, stripHtml(html), now, seenKeys);
+        }
     }
 
     /** Fire timed reminders that came due since the last fetch, from the locally stored list (no network). Once per key (announced), Done/Snooze respected in both key forms. */

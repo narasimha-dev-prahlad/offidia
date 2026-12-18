@@ -69,7 +69,7 @@ const H = require('./lib/harness'), { ok } = H
   ok(await selectionStyle('.page .txt[contenteditable]') === 'text', 'document editor text remains selectable')
   await page.click('.topbar .remind-btn')
   ok(await n('.side-foot') === 0, 'sidebar has no separate footer button list')
-  ok((await txt('.inbox-menu .item')).includes('No reminders'), 'inbox is available with no reminders')
+  ok((await txt('.xp')).some((t) => t.includes('No reminders')), 'inbox is available with no reminders')
   await esc()
   await page.click('.ws-name')
   const importIcon = page.locator('.doc-menu .item:has-text("Import…") svg')

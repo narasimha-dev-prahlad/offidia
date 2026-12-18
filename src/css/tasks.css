@@ -1,5 +1,5 @@
 /* ---- Tasks (tasks.js): every page's to-do blocks ---- */
-.modal.xp.tasks{width:80vw;height:80vh;max-width:calc(100% - 20px);max-height:calc(100% - 20px)} /* 화면의 80%(가장자리 여백은 많아야 10%) */
+.modal.xp.tasks{width:80vw;height:80vh;max-width:calc(100% - 20px);max-height:calc(100% - 20px)} /* 80% of the screen (at most 10% margin each side) */
 .tasks-ro{color:var(--muted)}
 .tasks-list{display:flex;flex-direction:column;gap:10px}
 .tasks-group{display:flex;flex-direction:column}

@@ -1,7 +1,7 @@
 // Dangerous-link hardening: hidden-character scheme tricks blocked, every legitimate shape kept byte-identical.
 const H = require('./lib/harness'), { ok, fails } = H
 ;(async () => {
-  const { browser, page, errs: errors } = await H.open({ kind: 'empty+hook', name: 'test.html', timeout: 30000, ignore: /ERR_NAME_NOT_RESOLVED/ }) // Remote PDF iframe tries to load example.com in the sandbox-less test page
+  const { browser, page, errs: errors } = await H.open({ kind: 'empty+hook', name: 'test.html', timeout: 30000, ignore: /ERR_NAME_NOT_RESOLVED|status of 404/ }) // Remote PDF iframe tries to load example.com in the sandbox-less test page
   await page.evaluate(() => { delete window.showSaveFilePicker })
   await page.waitForSelector('.page-title')
   const ev = (s) => page.evaluate((x) => window.__ev(x), s)

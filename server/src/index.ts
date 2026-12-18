@@ -24,14 +24,16 @@ const PAGE_MAX_BYTES = 15 * 1024 * 1024;
 const ASSET_MAX_BYTES = 64 * 1024 * 1024;
 // Upload buffering holds a full body per request: cap concurrent stores so parallel 64 MB uploads cannot OOM a small instance. Excess waits briefly, then 429 (client save pacer retries).
 let assetActive = 0;
-const assetWaiters: Array<() => void> = [];
+const assetWaiters: Array<{ resolve: (ok: boolean) => void; timer: ReturnType<typeof setTimeout> }> = [];
 async function acquireAssetSlot(): Promise<boolean> {
   if (assetActive < 2) { assetActive++; return true; }
   if (assetWaiters.length >= 4) return false;
-  await new Promise<void>((resolve) => assetWaiters.push(resolve));
-  return true; // slot handed over by releaseAssetSlot (count unchanged)
+  return new Promise<boolean>((resolve) => { // Bounded wait: a holder can block minutes in R2; queued waiters time out to 429 instead of hanging forever
+    const w = { resolve, timer: setTimeout(() => { const i = assetWaiters.indexOf(w); if (i >= 0) assetWaiters.splice(i, 1); resolve(false); }, 30000) };
+    assetWaiters.push(w);
+  });
 }
-function releaseAssetSlot(): void { const next = assetWaiters.shift(); if (next) next(); else assetActive--; }
+function releaseAssetSlot(): void { const next = assetWaiters.shift(); if (next) { clearTimeout(next.timer); next.resolve(true); } else assetActive--; } // slot handed over (count unchanged) or freed
 const HASH_RE = /^[0-9a-f]{64}$/;
 const FCM_SA_PATH_RAW = process.env.FCM_SERVICE_ACCOUNT_PATH || '~/.config/offidia/firebase-service-account.json';
 const FCM_SERVICE_ACCOUNT_PATH = FCM_SA_PATH_RAW === '~' ? homedir() : FCM_SA_PATH_RAW.startsWith('~/') ? homedir() + FCM_SA_PATH_RAW.slice(1) : FCM_SA_PATH_RAW;
@@ -265,7 +267,7 @@ function cleanRemindServer(v: unknown): { date: string; rm: string; txt: string;
   if (!p) return null;
   const rm = typeof v.rm === 'string' && v.rm in RM_MIN ? v.rm : '0';
   const out: { date: string; rm: string; txt: string; repeat?: string; repeatUntil?: string } = { date: v.date as string, rm, txt: typeof v.txt === 'string' ? v.txt.trim().slice(0, 200) : '' };
-  if (typeof (v as any).repeat === 'string' && ['daily', 'weekly', 'monthly'].includes((v as any).repeat)) { out.repeat = (v as any).repeat; if (parseRemindDate((v as any).repeatUntil)) out.repeatUntil = String((v as any).repeatUntil).slice(0, 10); }
+  if (typeof (v as any).repeat === 'string' && ['daily', 'weekly', 'monthly'].includes((v as any).repeat)) { out.repeat = (v as any).repeat; if (parseRemindDate((v as any).repeatUntil) && String((v as any).repeatUntil).slice(0, 10) >= String(out.date).slice(0, 10)) out.repeatUntil = String((v as any).repeatUntil).slice(0, 10); }
   return out;
 }
 // Latest occurrence at/before now plus the next one (mirrors client remindOccurrences; claim ids dedupe sends per occurrence)
@@ -281,17 +283,19 @@ function serverOccurrences(rem: { date: string; rm: string; repeat?: string; rep
     return `${y}-${pad(mo)}-${pad(d)}${suf}`;
   };
   const atOf = (iso: string): number => { const q = parseRemindDate(iso); return q ? Date.UTC(q.y, q.mo - 1, q.d, q.h ?? 9, q.mi ?? 0) - (RM_MIN[rem.rm] ?? 0) * 60000 : NaN; };
+  if (rem.repeatUntil && rem.date.slice(0, 10) > rem.repeatUntil) return []; // Ended before it started
   const diffD = Math.floor((nowMs - atOf(rem.date)) / 864e5);
-  let k = Math.max(0, (rem.repeat === 'daily' ? diffD : rem.repeat === 'weekly' ? Math.floor(diffD / 7) : Math.floor(diffD / 30)) - 2);
+  const nowD = new Date(nowMs);
+  let k = Math.max(0, (rem.repeat === 'daily' ? diffD : rem.repeat === 'weekly' ? Math.floor(diffD / 7) : (nowD.getUTCFullYear() - base.y) * 12 + (nowD.getUTCMonth() + 1 - base.mo)) - 2); // Calendar month diff, not /30
   const out: Array<{ date: string }> = [];
-  for (let i = 0; i < 8; i++, k++) {
+  for (let i = 0; i < 12; i++, k++) {
     const iso = occIso(k);
     if (rem.repeatUntil && iso.slice(0, 10) > rem.repeatUntil) break;
     const at = atOf(iso);
     if (at <= nowMs) { out.length = 0; if (nowMs - at < 30 * 864e5) out.push({ date: iso }); }
     else { out.push({ date: iso }); break; }
   }
-  return out.length ? out : [{ date: rem.date }];
+  return out;
 }
 function extractRemindersFromPageData(data: any, docId: string): PushRem[] {
   void docId;
@@ -382,7 +386,7 @@ async function tickPushReminders() {
         if (!p) continue;
         const atMs = Date.UTC(p.y, p.mo - 1, p.d, p.h ?? 9, p.mi ?? 0) - offset * 60000 - (RM_MIN[r.rm] ?? 0) * 60000;
         if (!(now - 600000 <= atMs && atMs <= now)) continue;
-        const claimId = sha256Str(`${owner}|${r.docId}|${r.key}|${atMs}|${r.txt || ''}|${sha256Str(String(tok.token))}`);
+        const claimId = sha256Str(`${owner}|${r.docId}|${r.key}|${sha256Str(String(tok.token))}`); // Key carries the occurrence date: stable across text edits and offset/DST re-registration inside the send window
         try { await PushSent.create({ _id: claimId, createdAt: new Date() }); } catch { continue; }
         sends++;
         const res = await sendPush(String(tok.token), { title: r.title || 'Offidia', body: r.txt || r.title || 'Reminder', data: { pageId: r.pageId, blockId: r.blockId, docId: r.docId, key: r.key } });
@@ -487,10 +491,10 @@ async function storageUsage(): Promise<{ bytes: number; objects: number }> {
   }
 }
 if (r2Enabled) StorageUsage.findById('r2').lean().then((d) => { if (!d) return storageUsage(); }).catch((e) => console.error('storage usage seed failed:', String(e).slice(0, 200)));
-async function assetPut(hash: string, buf: Buffer, mime: string, opts?: { skipHeadCheck?: boolean }): Promise<void> {
+async function assetPut(hash: string, buf: Buffer, mime: string, opts?: { skipHeadCheck?: boolean; alreadyCounted?: boolean }): Promise<void> {
   if (r2Enabled) {
     try {
-      if (await r2Put(hash, buf, mime, opts)) await StorageUsage.findByIdAndUpdate('r2', { $inc: { bytes: buf.length, objects: 1 }, $set: { updatedAt: new Date() } }, { upsert: true }).lean().catch(() => {});
+      if (await r2Put(hash, buf, mime, opts) && !opts?.alreadyCounted) await StorageUsage.findByIdAndUpdate('r2', { $inc: { bytes: buf.length, objects: 1 }, $set: { updatedAt: new Date() } }, { upsert: true }).lean().catch(() => {}); // alreadyCounted: HEAD was inconclusive, the object may pre-exist; the hourly reconcile recounts
       return;
     }
     catch (e) { console.error('r2 put failed, falling back to GridFS:', String(e).slice(0, 300)); }
@@ -1106,7 +1110,7 @@ const app = new Elysia()
         chunks.push(buf);
       }
       if (hasher.digest('hex') !== params.hash) fail(400, 'VALIDATION_ERROR', 'Asset bytes do not match hash');
-      await assetPut(params.hash, Buffer.concat(chunks, size), mime, { skipHeadCheck: pres === null }); // pres null = route already HEADed R2 (inconclusive): no second HEAD, PUT is idempotent on content-addressed keys
+      await assetPut(params.hash, Buffer.concat(chunks, size), mime, { skipHeadCheck: pres === null, alreadyCounted: pres === null }); // pres null = route already HEADed R2 (inconclusive): no second HEAD, PUT is idempotent on content-addressed keys
       await AssetMeta.findByIdAndUpdate(params.hash, { $set: { mime, size } }, { upsert: true }).lean();
       return { ok: true, hash: params.hash, size };
     } finally { releaseAssetSlot(); }

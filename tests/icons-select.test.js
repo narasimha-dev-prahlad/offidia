@@ -26,55 +26,34 @@ const H = require('./lib/harness'), { ok } = H
   ok(xs.length >= 5 && xs.every((x) => x != null && Math.abs(x - xs[0]) <= 1), 'Properties menu: Action Text Starts with position matches', xs)
   ok(await ev(() => [...document.querySelectorAll('.dbpop .acts .pb .bi')].every((s) => s.querySelector('svg.icn'))), 'Properties menu: Icons cell is SVG')
 
-  // ---- Type select field: click opens app menu, current value checked, choosing fires change ----
-  const sel = '.dbpop select'
-  ok(await ev((s) => document.querySelector(s).classList.contains('has-ic'), sel), 'Closed type field also has Icons')
-  await page.click(sel)
-  await page.waitForSelector('.menu.menu-sel')
-  const m = await ev(() => {
-    const items = [...document.querySelectorAll('.menu-sel .item')]
-    return { n: items.length, icons: items.filter((i) => i.querySelector('.ic svg.icn')).length,
-      checked: items.filter((i) => i.getAttribute('aria-checked') === 'true').map((i) => i.querySelector('.lb').textContent),
-      glyph: items.some((i) => /[◉☰◔📅☑🔗☏🕒Σ⇄⌕📎▸№]/u.test(i.textContent)) }
-  })
-  ok(m.n > 10 && m.icons === m.n, 'Type list: every row has SVG Icons', m)
-  ok(m.checked.length === 1 && m.checked[0] === 'Date', 'Type list: current value (Date) is checked', m.checked)
-  ok(!m.glyph, 'Type list: no Symbols Text mixed in', m)
-  ok(await ev(() => { const a = document.querySelector('.menu-sel'), b = document.querySelector('.dbpop'); return +getComputedStyle(a).zIndex > +getComputedStyle(b).zIndex }), 'Type list appears above the popover')
-  await page.click('.menu-sel .item:has-text("Text")')
+  // ---- Type change panel: Change type button opens the option list, current type pressed, choosing converts ----
+  await page.click('.dbpop .property-type-change')
+  await page.waitForSelector('.dbpop .property-type-option')
+  const opts = await ev(() => [...document.querySelectorAll('.dbpop .property-type-option')].map((b) => ({ type: b.dataset.type, pressed: b.getAttribute('aria-pressed'), icon: !!b.querySelector('svg.icn'), label: b.textContent.trim() })))
+  ok(opts.length > 10 && opts.every((o) => o.icon), 'Type panel: every option has an SVG icon', opts.length)
+  ok(opts.filter((o) => o.pressed === 'true').map((o) => o.type).join() === 'date', 'Type panel: current type (date) is pressed', opts.filter((o) => o.pressed === 'true'))
+  ok(!opts.some((o) => /[◉☰◔📅☑🔗☏]/u.test(o.label)), 'Type panel: no glyph text in options', opts.map((o) => o.label).slice(0, 4))
+  await page.click('.dbpop .property-type-option[data-type="text"]')
   await sleep(80)
-  ok((await doc()).pages.find((p) => p.id === db).db.props.find((p) => p.id === 'c-help-date').type === 'text', 'Choosing from the list changes the type')
-  ok(!(await page.$('.menu-sel')), 'Choosing closes the list')
+  ok((await doc()).pages.find((p) => p.id === db).db.props.find((p) => p.id === 'c-help-date').type === 'text', 'Choosing from the panel changes the type')
+  ok(!(await page.$('.dbpop .property-type-option')), 'Choosing closes the panel')
   ok(!!(await page.$('.dbpop')), 'Popover stays as is')
-  await page.selectOption(sel, 'date'); await sleep(80) // restore
 
-  // ---- Keyboard: Enter opens, arrows + Enter choose, Esc closes only the list ----
+  // ---- Keyboard: Enter on Change type opens the panel, Enter on an option chooses, Esc closes the popover ----
   await page.keyboard.press('Escape'); await sleep(60)
   await page.click('.db-th[data-prop="c-help-date"]')
-  await page.waitForSelector(sel)
-  ok(await ev((s) => document.querySelector(s).value, sel) === 'date', 'Type field reopened after restoring is Date', await ev((s) => document.querySelector(s).value, sel))
-  await page.focus(sel)
-  await page.keyboard.press('Enter')
-  ok(!!(await page.waitForSelector('.menu.menu-sel').catch(() => null)), 'Enter opens it')
-  await page.keyboard.press('Escape'); await sleep(60)
-  ok(!(await page.$('.menu-sel')) && !!(await page.$('.dbpop')), 'Esc closes only the list')
-  await page.focus(sel)
-  await page.keyboard.press('Alt+ArrowDown')
-  await page.waitForSelector('.menu.menu-sel')
-  await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); await sleep(80)
-  ok((await doc()).pages.find((p) => p.id === db).db.props.find((p) => p.id === 'c-help-date').type === 'checkbox', 'Arrows + Enter select the next type (Checkbox)', (await doc()).pages.find((p) => p.id === db).db.props.find((p) => p.id === 'c-help-date').type)
-  await page.selectOption(sel, 'date'); await sleep(80) // restore
-  await page.keyboard.press('Escape'); await sleep(60)
+  await page.waitForSelector('.dbpop .property-type-change')
+  await page.focus('.dbpop .property-type-change')
+  await page.keyboard.press('Enter'); await sleep(60)
+  ok(!!(await page.$('.dbpop .property-type-option[data-type="text"]')), 'Enter opens the type panel')
+  await page.focus('.dbpop .property-type-option[data-type="date"]')
+  await page.keyboard.press('Enter'); await sleep(80)
+  ok((await doc()).pages.find((p) => p.id === db).db.props.find((p) => p.id === 'c-help-date').type === 'date', 'Enter on the date option restores the type')
 
-  // ---- Clicking again closes it · selectOption (automation) still works ----
-  await page.click('.db-th[data-prop="c-help-date"]')
-  await page.waitForSelector(sel)
-  await page.click(sel); await page.waitForSelector('.menu.menu-sel')
-  await page.click(sel); await sleep(60)
-  ok(!(await page.$('.menu-sel')), 'Clicking the open field again closes it')
-  await page.selectOption(sel, 'number'); await sleep(80)
-  ok((await doc()).pages.find((p) => p.id === db).db.props.find((p) => p.id === 'c-help-date').type === 'number', 'selectOption also changes it')
-  await page.selectOption(sel, 'date'); await sleep(80) // restore
+  // ---- Clicking Change type again closes the panel ----
+  await page.click('.dbpop .property-type-change'); await page.waitForSelector('.dbpop .property-type-option')
+  await page.click('.dbpop .property-type-change'); await sleep(60)
+  ok(!(await page.$('.dbpop .property-type-option')), 'Clicking Change type again closes the panel')
   await page.keyboard.press('Escape'); await sleep(60)
 
   // ---- Select field inside a dialog: list above the dialog, Esc closes only the list ----

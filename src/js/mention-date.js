@@ -312,11 +312,11 @@ function findRemindItem(key) {
   const k = remindBaseKey(key) // Native timed notifications suffix their key with |due
   return RM.all.find((r) => r.key === k || r.key === key) || collectAppTriggers().find((r) => r.key === k || r.key === key) || null
 }
-function nativeClearRemind(keys) { try { const np = window.Capacitor?.Plugins?.OffidiaNative; if (np && typeof np.clearRemindState === 'function') np.clearRemindState({ keys: [...new Set(keys.filter(Boolean))] }).catch(() => {}) } catch { /* native bridge unavailable */ } }
+function nativeMarkRemindDone(keys) { try { const np = window.Capacitor?.Plugins?.OffidiaNative; if (np && typeof np.markRemindDone === 'function') np.markRemindDone({ keys: [...new Set(keys.filter(Boolean))] }).catch(() => {}) } catch { /* native bridge unavailable */ } } // JS Done sets native done_ flags: clearing them would let the background poller refire
 function doneRemindItem(r) {
   if (!r) return
   if (typeof stopSpeaking === 'function') stopSpeaking()
-  nativeClearRemind([r.key, r.fp]) // In-app Done also drops native done_/snooze_ flags so the background poller cannot resurrect it
+  nativeMarkRemindDone([r.key, r.fp]) // In-app Done also marks the native timed store done so the background poller cannot refire it
   let blk = null
   try { const q = pageById(r.pageId); blk = r.blockId && q ? blockById(r.blockId, q) : null } catch { blk = null }
   if (blk && blk.type === 'todo') { commit(() => { const q = pageById(r.pageId), b = q && blockById(r.blockId, q); if (b) b.checked = true }); clearRemindSnoozeAlert(r.key); return } // To-do Done = ticked forever; a repeating timed to-do reminder is checked too (repeat applies to plain timed reminders)
@@ -364,18 +364,20 @@ function remindOccurrences(rem, now = Date.now()) {
     else { const t = new Date(ay, am - 1 + k, 1); y = t.getFullYear(); m = t.getMonth() + 1; d = Math.min(ad, new Date(y, m, 0).getDate()) }
     return `${y}-${pad2(m)}-${pad2(d)}${suf}`
   }
+  if (rem.repeatUntil && rem.date.slice(0, 10) > rem.repeatUntil.slice(0, 10)) return [] // Ended before it started: no occurrence ever fires
   const diffD = Math.floor((now - baseAt) / 864e5)
-  let k = rem.repeat === 'daily' ? diffD : rem.repeat === 'weekly' ? Math.floor(diffD / 7) : Math.floor(diffD / 30)
+  const nowD = new Date(now)
+  let k = rem.repeat === 'daily' ? diffD : rem.repeat === 'weekly' ? Math.floor(diffD / 7) : (nowD.getFullYear() - ay) * 12 + (nowD.getMonth() + 1 - am) // Calendar month diff, not /30 (drifts over long spans)
   k = Math.max(0, k - 2)
   const out = []
-  for (let i = 0; i < 10; i++, k++) {
+  for (let i = 0; i < 12; i++, k++) {
     const iso = occIso(k)
     if (rem.repeatUntil && iso.slice(0, 10) > rem.repeatUntil.slice(0, 10)) break
     const at = remindAt(iso, rem.rm).getTime()
     if (at <= now) { out.length = 0; if (now - at < 30 * 864e5) out.push({ iso, at }) }
     else { out.push({ iso, at }); break }
   }
-  return out.length ? out : [{ iso: rem.date, at: baseAt }]
+  return out.length ? out : []
 }
 /** [{ key, pageId, blockId, iso, rm, at, text }] — chronological */
 function collectReminders() {
@@ -415,11 +417,11 @@ function collectAppTriggers() {
   const clip60 = (s) => { const t = str(s).replace(/\s+/g, ' ').trim(); return t.length > 60 ? t.slice(0, 60) + '…' : t }
   for (const p of S.doc.pages) if (!p.tpl && !tplEd.has(p.id) && !arch.has(p.id)) {
     const pr = typeof cleanRemind === 'function' ? cleanRemind(p.remind) : null
-    if (pr && pr.trigger) { const sig = `page:${p.id}|${pr.trigger.pkg}|${pr.txt || ''}`; if (!dup.has(sig)) { dup.add(sig); out.push({ key: `page:${p.id}|trig:${pr.trigger.pkg}`, pageId: p.id, blockId: null, pkg: pr.trigger.pkg, txt: pr.txt || '', speak: pr.speak !== false, loud: pr.loud !== false, text: pr.txt || '', notBefore: pr.date ? remindAt(pr.date, pr.rm).getTime() : 0 }) } }
+    if (pr && pr.trigger) { const sig = `${pr.trigger.pkg}|${pr.date || ''}|${clip60(pr.txt || '').toLowerCase()}`; if (!dup.has(sig)) { dup.add(sig); out.push({ key: `page:${p.id}|trig:${pr.trigger.pkg}`, pageId: p.id, blockId: null, pkg: pr.trigger.pkg, txt: pr.txt || '', speak: pr.speak !== false, loud: pr.loud !== false, text: pr.txt || '', notBefore: pr.date ? remindAt(pr.date, pr.rm).getTime() : 0 }) } }
     for (const b of p.blocks || []) {
       if (b.type === 'todo' && b.checked) continue
       const tr = typeof cleanRemind === 'function' ? cleanRemind(b.remind) : null
-      if (tr && tr.trigger) { const bt = htmlToText(b.html || ''); const dt2 = tr.txt || bt; const sig = `${tr.date || ''}|${tr.trigger.pkg}|${dt2}`; if (!dup.has(sig)) { dup.add(sig); out.push({ key: `block:${b.id}|trig:${tr.trigger.pkg}`, pageId: p.id, blockId: b.id, pkg: tr.trigger.pkg, txt: tr.txt || '', speak: tr.speak !== false, loud: tr.loud !== false, text: clip60(dt2), notBefore: tr.date ? remindAt(tr.date, tr.rm).getTime() : 0 }) } }
+      if (tr && tr.trigger) { const bt = htmlToText(b.html || ''); const dt2 = tr.txt || bt; const sig = `${tr.trigger.pkg}|${tr.date || ''}|${clip60(dt2).toLowerCase()}`; if (!dup.has(sig)) { dup.add(sig); out.push({ key: `block:${b.id}|trig:${tr.trigger.pkg}`, pageId: p.id, blockId: b.id, pkg: tr.trigger.pkg, txt: tr.txt || '', speak: tr.speak !== false, loud: tr.loud !== false, text: clip60(dt2), notBefore: tr.date ? remindAt(tr.date, tr.rm).getTime() : 0 }) } }
       for (const html of blockHtmls(b)) {
         if (typeof html !== 'string' || !html.includes('data-trigger')) continue
         const d = INERT.createElement('div')
@@ -430,7 +432,7 @@ function collectAppTriggers() {
           if (!iso || !tpkg) continue
           const rm = validRemind(t.getAttribute('data-remind'), iso) || '0'
           const ctxt = (t.getAttribute('data-txt') || '').trim()
-          const sig = `${iso}|${tpkg}|${ctxt || (d.textContent || '')}`; if (dup.has(sig)) continue; dup.add(sig)
+          const sig = `${tpkg}|${iso}|${clip60(ctxt || (d.textContent || '')).toLowerCase()}`; if (dup.has(sig)) continue; dup.add(sig)
           if (remindSnoozedUntil(`chip:${p.id}|${iso}|trig:${tpkg}`) === -1) continue // Legacy page-scoped key done forever before block-scoped keys
           out.push({ key: `chip:${b.id}|${iso}|trig:${tpkg}`, pageId: p.id, blockId: b.id, pkg: tpkg, txt: ctxt, speak: t.getAttribute('data-speak') !== '0', loud: t.getAttribute('data-loud') !== '0', text: clip60(ctxt || (d.textContent || '')), notBefore: remindAt(iso, rm).getTime() })
         }
@@ -451,7 +453,7 @@ function checkReminders() {
   // Browser notification only once per reminder
   let changed = false
   for (const r of RM.due) {
-    if (seen[r.key]) { if (!RM.alertAt[r.key]) RM.alertAt[r.key] = now; continue }
+    if (seen[r.key]) { if (!RM.alertAt[r.key]) { RM.alertAt[r.key] = now; alertChanged = true } continue }
     seen[r.key] = 'n'; RM.alertAt[r.key] = now; alertChanged = true
     changed = true
     if (r.loud !== false && 'Notification' in window && Notification.permission === 'granted') {
@@ -528,7 +530,7 @@ function markReminderTree() {
 }
 function ackReminders(keys) {
   if (typeof stopSpeaking === 'function') stopSpeaking()
-  nativeClearRemind(keys)
+  nativeMarkRemindDone(keys)
   const seen = lsGet(remindSeenKey(), {}) || {}
   for (const k of keys) { seen[k] = 'a'; delete RM.alertAt[remindBaseKey(k)]; delete RM.alertAt[k] }
   persistAlertAt()

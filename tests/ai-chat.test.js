@@ -1,7 +1,7 @@
 // AI chat (button at bottom right · Ctrl+J): like Notion AI chat, asks about the current page as context, draws as it arrives, and adds to the page.
 // The provider address is intercepted and returns fake SSE responses (no network).
 const H = require('./lib/harness'), { ok, eq } = H
-const { routeOpenAI } = require('./lib/openai-route')
+const { routeCommandCode } = require('./lib/openai-route')
 const KEY = 'sk-test-openai-1234567890abcd'
 ;(async () => {
   const { browser, page, errs } = await H.open({ kind: 'empty+hook', edit: true, ignore: /ERR_NAME_NOT_RESOLVED|ERR_INTERNET_DISCONNECTED|ERR_FILE_NOT_FOUND|status of 40[01]/ })
@@ -15,7 +15,7 @@ const KEY = 'sk-test-openai-1234567890abcd'
   let reply = { kind: 'sse', chunks: ['Hello'] }, hold = null
   const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type', 'access-control-allow-methods': 'GET, POST, OPTIONS' }
   const sse = (chunks) => ': OPENROUTER PROCESSING\n\n' + chunks.map((c) => `data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: c } }] })}\n\n`).join('') + 'data: [DONE]\n\n'
-  await routeOpenAI(page, async (route) => {
+  await routeCommandCode(page, async (route) => {
     const req = route.request()
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors })
     const body = JSON.parse(req.postData() || '{}')
@@ -35,11 +35,11 @@ const KEY = 'sk-test-openai-1234567890abcd'
   }
 
   // ---- Button · no key ----
-  const fab = await page.evaluate(() => { const b = document.querySelector('.ai-fab'); if (!b) return null; const r = b.getBoundingClientRect(); return { right: innerWidth - r.right, bottom: innerHeight - r.bottom, w: r.width } })
-  ok(fab && fab.right < 30 && fab.bottom < 30 && fab.w >= 32, 'fab: round AI button sits at the bottom right', fab)
-  await page.click('.ai-fab')
+  const fab = await page.evaluate(() => { const b = document.querySelector('.ai-top-btn'); if (!b) return null; const r = b.getBoundingClientRect(); return { w: r.width, pressed: b.getAttribute('aria-pressed') } })
+  ok(fab && fab.w >= 32, 'topbar: round AI button sits in the top bar', fab)
+  await page.click('.ai-top-btn')
   await page.waitForSelector('.ai-panel.ai-float')
-  ok(await page.evaluate(() => getComputedStyle(document.querySelector('.ai-fab')).display === 'none'), 'fab: hidden while the chat is open')
+  ok(await page.evaluate(() => document.querySelector('.ai-top-btn')?.getAttribute('aria-pressed') === 'true'), 'topbar button: pressed while the chat is open')
   ok(await page.evaluate(() => document.activeElement && document.activeElement.classList.contains('ai-input')), 'open: focus goes to the message box')
   ok((await n('.ai-nokey')) === 1, 'no key: panel explains a provider key is needed')
   eq('no key: suggestions for this page', await page.evaluate(() => [...document.querySelectorAll('.ai-sug span')].map((s) => s.textContent)),
@@ -49,10 +49,10 @@ const KEY = 'sk-test-openai-1234567890abcd'
   await page.click('.ai-sug:has-text("Summarize")')
   await page.waitForSelector('.modal.ai-modal')
   ok(true, 'no key: sending opens the provider settings')
-  await page.fill('.ai-prov[data-provider="openai"] .ai-key', KEY)
+  await page.fill('.ai-prov[data-provider="commandcode"] .ai-key', KEY)
   await page.click('.modal .acts button.primary')
   await page.waitForSelector('.modal.ai-modal', { state: 'detached' })
-  ok((await n('.ai-nokey')) === 0 && /GPT 5 Mini/.test(await page.locator('.ai-model-btn').textContent()), 'after setup: notice gone, default model shown', await page.locator('.ai-model-btn').textContent())
+  ok((await n('.ai-nokey')) === 0 && /DeepSeek V4\.1 Flash/.test(await page.locator('.ai-model-btn').textContent()), 'after setup: notice gone, default model shown', await page.locator('.ai-model-btn').textContent())
 
   // ---- Context chip ----
   eq('context: current page chip', await page.evaluate(() => [...document.querySelectorAll('.ai-chip.cur .ai-pt')].map((e) => e.textContent)), ['Getting started'])
@@ -62,7 +62,7 @@ const KEY = 'sk-test-openai-1234567890abcd'
   await page.click('.ai-sug:has-text("Summarize")')
   await waitDone(1)
   const r1 = last()
-  eq('request: model, stream, bearer key', [r1.body.model, r1.body.stream, r1.auth], ['gpt-5-mini', true, 'Bearer ' + KEY])
+  eq('request: model, stream, bearer key', [r1.body.model, r1.body.stream, r1.auth], ['deepseek/deepseek-v4.1-flash', true, 'Bearer ' + KEY])
   eq('request: system + user', r1.body.messages.map((m) => m.role), ['system', 'user'])
   eq('request: user text', r1.body.messages[1].content, 'Summarize this note.')
   const sys = r1.body.messages[0].content
@@ -76,7 +76,7 @@ const KEY = 'sk-test-openai-1234567890abcd'
   ok(md.links.some(([t, href, tg]) => href === 'https://example.com' && tg === '_blank') && !md.links.some(([, href]) => /^javascript:/i.test(href || '')), 'render: safe links open in a new tab, javascript: dropped', md.links)
   eq('user bubble shows the question', await page.locator('.ai-u .ai-bubble').first().textContent(), 'Summarize this note.')
   ok(/Getting started/.test(await page.locator('.ai-u .ai-uctx').first().textContent()), 'user message shows its context page')
-  ok(/GPT 5 Mini/.test(await page.locator('.ai-a .ai-who').first().textContent()), 'answer shows model name only')
+  ok(/DeepSeek V4\.1 Flash/.test(await page.locator('.ai-a .ai-who').first().textContent()), 'answer shows model name only')
   eq('title: first question', await page.locator('.ai-title span').textContent(), 'Summarize this note.')
   const saved = await chats()
   ok(saved && saved.length === 1 && saved[0].messages.length === 2 && saved[0].messages[1].content.includes('First'), 'history: chat saved per document in localStorage', saved)
@@ -201,13 +201,13 @@ const KEY = 'sk-test-openai-1234567890abcd'
   // serialize() captures the whole file including app code, so suggestion wording is included: treat as text only the test wrote
   const leak = await page.evaluate(() => [JSON.stringify(window.offidia.doc()), window.offidia.serialize()].some((t) => ['Second answer', 'Question to stop', 'Reply received without streaming', 'Error Test'].some((x) => t.includes(x))))
   ok(!leak, 'no leak: chats are not stored in the document or the file')
-  ok(reqs.length > 0 && reqs.map((r) => r.body._api).every((a) => a === 'responses'), 'OpenAI requests go through the Responses API', [...new Set(reqs.map((r) => r.body._api))])
+  ok(reqs.length > 0 && reqs.map((r) => r.body._api).every((a) => a === 'chat'), 'CommandCode requests go through Chat Completions', [...new Set(reqs.map((r) => r.body._api))])
   ok(!errs.length, 'no console errors', errs.slice(0, 5))
 
   // ---- Dark screen ----
   const D = await H.open({ name: 'dark.html', colorScheme: 'dark' })
-  await D.page.evaluate((k) => localStorage.setItem('offidia:ai-providers', JSON.stringify({ openai: { key: k } })), KEY)
-  await D.page.click('.ai-fab'); await D.page.waitForSelector('.ai-panel')
+  await D.page.evaluate((k) => localStorage.setItem('offidia:ai-providers', JSON.stringify({ commandcode: { key: k } })), KEY)
+  await D.page.click('.ai-top-btn'); await D.page.waitForSelector('.ai-panel')
   await D.page.waitForTimeout(300)
   const look = await D.page.evaluate(() => ({ box: getComputedStyle(document.querySelector('.ai-compose')).backgroundColor, fg: getComputedStyle(document.querySelector('.ai-panel')).color }))
   const lum = (c) => (c.match(/\d+/g) || []).slice(0, 3).reduce((a, b) => a + +b, 0)

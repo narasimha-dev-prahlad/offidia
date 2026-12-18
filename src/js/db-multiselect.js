@@ -203,7 +203,7 @@ function openBulkValue(propId, rect) {
       const put = () => { if (DATE_RE.test(inp.value)) apply((row, q) => setPropVal(row, q, inp.value + (end.value && end.value > inp.value ? '/' + end.value : ''))) }
       // Calendar pick applies at once; typed values apply on Enter (typing fires change per segment: year "0002" must not hit every row)
       inp.addEventListener('change', (e) => { if (!dtTyped(e)) put() })
-      for (const x of [inp, end]) x.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); put() } })
+      for (const x of [inp, end]) { x.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); put() } }); x.addEventListener('blur', () => put()) } // Blur applies too: a typed date is never silently dropped
       box.append(inp, h('label', { class: 'row to' }, h('span', { class: 'lb' }, tt('End (optional)')), end, popBtn(tt('Apply range'), put)), popBtn(tt('Today'), () => apply((row, q) => setPropVal(row, q, ymd(new Date())))))
     } else {
       box.append(textInput(tt('Type a value and press Enter'), (val) => apply((row, q) => setPropVal(row, q, q.type === 'title' ? val : fromText(q, val)))))

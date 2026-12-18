@@ -37,7 +37,7 @@ function exportSet(scope, cur = curPage(), linked = false) {
   const tplEd = tplEditIds() // Template-editing pages are excluded from a full export (only when that page is open for export)
   const arch = archivedIds() // Archived pages are out of a full export (the root page itself still exports: page·subtree scopes below)
   if (scope === 'all') return noTpl(S.doc.pages).filter((p) => (!tplEd.has(p.id) || tplEd.has(cur.id)) && (!arch.has(p.id) || p === cur))
-  const set = scope === 'subtree' ? noTpl([cur, ...pageDescendants(cur.id).filter((q) => !arch.has(q.id))]) : [cur]
+  const set = scope === 'subtree' ? noTpl([cur, ...pageDescendants(cur.id).filter((q) => !arch.has(q.id) || cur.archived)]) : [cur] // An explicitly chosen archived root exports its subtree too
   return linked ? [...set, ...exportLinked(set)] : set
 }
 /** "Linked pages too": other pages the set points to via mentions (a[data-page]) and page-link blocks. One level only — pages those point to stay as text. Row templates, template-edit and archived pages excluded (unless already in set). Order = first mention; dialog preview and real export share this list. */
@@ -341,7 +341,7 @@ function exportHtmlDoc(title, body) {
 function exportBuild(o) {
   const root = exportRoot(o), set = exportSet(o.scope, root, o.linked)
   const csvOnly = new Set() // Exporting "this page" only: databases on this page get just CSV beside them
-  if (o.scope === 'page' && o.csv) for (const b of root.blocks) { const d = b.type === 'database' ? dbPageOf(b.db) : null; if (d && !set.includes(d)) { set.push(d); csvOnly.add(d.id) } }
+  if (o.scope === 'page' && o.csv) for (const b of root.blocks) { const d = b.type === 'database' ? dbPageOf(b.db) : null; if (d && !set.includes(d) && !archivedIds().has(d.id)) { set.push(d); csvOnly.add(d.id) } } // Archived databases stay out even as CSV pull-ins
   const ids = new Set(set.map((p) => p.id))
   const path = new Map(), stem = new Map(), taken = new Set()
   const place = (p, dir) => {
@@ -381,11 +381,11 @@ function exportBuild(o) {
 // Writing a new document takes the doc-split.js road: pristineShell shell, offidiaSubset cleanup — mentions/links to pages not included become text, sub-page rows drop, relations to a database not included keep the linked row's title text. Fresh docId, so it never mixes with this document's working copy. Trash and version history are not included.
 /** Pages to include: set + databases placed on those pages (and linked-view sources) with their rows · row templates · sub-pages. A row without its database becomes a stub (properties · views only) so its properties stay visible. -> { ids, stubs } */
 function exportDocIds(set) {
-  const ids = new Set(), dbs = new Set(), stubs = new Set(), todo = []
+  const ids = new Set(), dbs = new Set(), stubs = new Set(), todo = [], arch = archivedIds(), chosen = new Set(set.map((p) => p.id))
   const add = (p) => { if (p && !ids.has(p.id)) { ids.add(p.id); todo.push(p) } }
   const addDb = (id) => {
     const d = dbPageOf(id)
-    if (!d || dbs.has(d.id)) return
+    if (!d || dbs.has(d.id) || (arch.has(d.id) && !chosen.has(d.id))) return // Archived databases are not pulled in whole (offidiaSubset would strip the flag and ship them live)
     dbs.add(d.id)
     add(d)
     for (const q of pageDescendants(d.id)) add(q)
@@ -399,7 +399,7 @@ function exportDocIds(set) {
       if (Array.isArray(b.views)) for (const v of b.views) if (isObj(v) && v.db) addDb(v.db)
     }
   }
-  for (const id of ids) { const p = pageById(id); if (isRowPage(p) && !ids.has(p.parent)) stubs.add(p.parent) }
+  for (const id of ids) { const p = pageById(id); if (p && isRowPage(p) && !ids.has(p.parent) && !(arch.has(p.parent) && !chosen.has(p.parent))) stubs.add(p.parent) } // No stub for an archived parent DB: even its schema/title stays out
   return { ids, stubs }
 }
 /** The document to export as an offidia file (cleaned document object). Title · first page = root page; full workspace keeps this document's (with page templates). */
@@ -525,7 +525,7 @@ function openExportDialog(pageId) {
     linkedRow, linkedBox,
     imagesRow, csvRow, note)
   modal({ title: tt('Export'), body, actions: [{ label: tt('Cancel') }, { label: tt('Export'), primary: true, run: () => {
-    lsSet(EXPORT_KEY, { format: format.value, scope: one && saved.scope === 'all' ? 'all' : scope.value, images: images.checked, csvMd: csvOn.md, csvHtml: csvOn.html, linked: wantLinked })
+    lsSet(EXPORT_KEY, { format: format.value, scope: scope.value, images: images.checked, csvMd: csvOn.md, csvHtml: csvOn.html, linked: wantLinked }) // Always the chosen scope (pick() already fell back for the page-menu list)
     return { format: format.value, scope: scope.value, images: images.checked, csv: !!csvOn[format.value], page: cur.id, linked: scope.value !== 'all' && linked.checked }
   } }] }).then((o) => { if (o) runExport(o) })
 }

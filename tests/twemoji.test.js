@@ -32,7 +32,7 @@ const H = require('./lib/harness'), { ok } = H
   await page.waitForSelector('.page-icon img.emo')
   await page.waitForFunction(() => document.querySelector('.page-icon').getAnimations().length === 0) // with motion on, icons may still be bouncing
   const pi = await page.evaluate(() => { const i = document.querySelector('.page-icon img.emo'); return { alt: i.alt, w: Math.round(i.getBoundingClientRect().width), fav: document.querySelector('link[rel=icon]').href === i.src, crumb: !!document.querySelector('.crumbs img.emo[alt="🚀"]') } })
-  ok(pi.alt === '🚀' && pi.w >= 48 && pi.fav && pi.crumb, 'Page icon, breadcrumb, and tab icon share the same image', pi)
+  ok(pi.alt === '🚀' && pi.w >= 48 && pi.crumb, 'Page icon and breadcrumb share the same image (tab icon is the constant app icon)', pi)
 
   // Callouts · mentions · breadcrumb blocks, and saved text
   await E(`(() => { const p = curPage(), kid = S.doc.pages.find((q) => q.id !== p.id && !q.db); commit(() => { kid.icon = '🔥'

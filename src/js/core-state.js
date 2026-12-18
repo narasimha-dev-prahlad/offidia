@@ -58,7 +58,7 @@ function trimUndo() { // Evict oldest first; always keep at least the newest 8 s
 }
 function checkpoint(label) {
   const top = S.undo[S.undo.length - 1]
-  if (top && !S.run && JSON.stringify(S.doc.pages) === top.pages && S.doc.title === top.title && S.doc.icon === top.icon) return // Identical leading state: a second undo step would be a no-op
+  if (top && !S.run && JSON.stringify(S.doc.pages) === top.pages && S.doc.title === top.title && S.doc.icon === top.icon && S.doc.home === top.home && JSON.stringify(extraSnap()) === JSON.stringify(top.x)) { S.redo.length = 0; return } // Identical leading state (pages · meta · trash/templates/people): a second step would be a no-op, and redo is still cleared
   S.undo.push(snapshot(label))
   if (S.undo.length > 200) S.undo.shift()
   trimUndo()

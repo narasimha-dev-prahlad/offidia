@@ -91,7 +91,7 @@ function openTasks(tab) {
     editing = null
     if (isDraft(bid)) { st.draft = null; el.closest('.task-row')?.remove(); input.focus(); return }
     const t = taskLive(pid, bid)
-    el.innerHTML = t ? t.b.html || '' : ''
+    el.innerHTML = t ? sanitizeInline(t.b.html || '') : ''
     el.blur()
   }
   window.addEventListener('keydown', onEsc, true)
@@ -120,7 +120,7 @@ function openTasks(tab) {
     })
     const txt = h('span', { class: 'task-txt', spellcheck: 'false' })
     if (edit) { // Editable even while searching (display keeps the original text)
-      txt.innerHTML = b.html || ''
+      txt.innerHTML = sanitizeInline(b.html || '')
       txt.contentEditable = 'true'
       txt.dataset.ph = tt('To-do')
       txt.addEventListener('focus', () => { editing = { el: txt, pid, bid, base: sanitizeInline(txt.innerHTML) } })
@@ -131,7 +131,7 @@ function openTasks(tab) {
       })
     } else {
       const s = taskText(b)
-      if (terms.length) txt.append(...markTerms(s, terms)); else txt.innerHTML = b.html || ''
+      if (terms.length) txt.append(...markTerms(s, terms)); else txt.innerHTML = sanitizeInline(b.html || '')
       if (!s) txt.dataset.ph = tt('To-do')
     }
     return h('div', { class: 'xp-row task-row' + (b.checked ? ' done' : ''), dataset: { id: bid, page: pid } },

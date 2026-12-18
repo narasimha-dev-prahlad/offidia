@@ -11,6 +11,7 @@ const PREFS_EXCLUDE = [
   (k) => k === 'offidia:fcm-token', // Per-device push registration, mirrors to prefs by default
   (k) => k === 'offidia:last-doc', // The notebook last opened in this browser: differs per device
   (k) => k === 'offidia:meta-asr-key', // Voice key is a server-owned secret (encrypted per account), never a pref
+  (k) => k === 'offidia:region', // Date format is decided per browser at boot (UI_LOCALE frozen); a synced value would only apply next load
 ]
 const prefsSyncable = (k) => !PREFS_EXCLUDE.some((f) => f(k))
 function prefsStrip(key, v) {
