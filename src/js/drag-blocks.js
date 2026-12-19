@@ -6,8 +6,10 @@ let BD = null
 function onHandleDown(e) {
   if (e.button !== 0 || S.mode !== 'edit' || !gutterId) return
   e.preventDefault()
+  const pid = e.pointerId
   const st = { id: gutterId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, started: false, target: null, fromRight: ui.gutter.dataset.side === 'right' }
   const move = (ev) => {
+    if (ev.pointerId !== pid) return
     st.x = ev.clientX
     st.y = ev.clientY
     if (!st.started) { if (Math.hypot(st.x - st.x0, st.y - st.y0) < 4) return; beginBlockDrag(st) }
@@ -20,8 +22,8 @@ function onHandleDown(e) {
     window.removeEventListener('keydown', key, true)
     if (st.started) endBlockDrag(st, ok)
   }
-  const up = () => { const dragged = st.started; done(true); if (!dragged) handleClick(st.id) }
-  const cancel = () => done(false)
+  const up = (ev) => { if (ev.pointerId !== pid) return; const dragged = st.started; done(true); if (!dragged) handleClick(st.id) }
+  const cancel = (ev) => { if (ev.pointerId === pid) done(false) }
   const key = (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); done(false) } }
   window.addEventListener('pointermove', move)
   window.addEventListener('pointerup', up)

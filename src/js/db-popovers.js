@@ -964,9 +964,9 @@ function openViewSettings(dbId, viewId, anchor, initialSection = '') {
         box.append(entry('group', 'rows-3', tt('Group'), gp ? gp.name + (sp ? ' › ' + sp.name : '') : '',
           () => openGroupPop(dbId, viewId, origin)))
       }
-      box.append(h('div', { class: 'sec vsettings-section' }, tt('Data source settings')),
-        S.pageId !== dbId ? entry('source', 'database', tt('Database'), dbp.title, () => { closePop(); go(dbId) }, false) : null,
-        entry('properties', 'list', labels.properties, '', () => select('properties', '.vsettings-back')),
+      box.append(h('div', { class: 'sec vsettings-section' }, tt('Data source settings')))
+      if (S.pageId !== dbId) box.append(entry('source', 'database', tt('Database'), dbp.title, () => { closePop(); go(dbId) }, false))
+      box.append(entry('properties', 'list', labels.properties, '', () => select('properties', '.vsettings-back')),
         entry('automation', 'zap', tt('Automations'), '', () => openAutomations(dbId, origin)))
       hierSettingsRows(box, dbId, viewId, at) // Subitems . dependencies
     }

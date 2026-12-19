@@ -127,7 +127,7 @@ function keepTabScroll(tabs, key) {
       if (on) {
         const t = tabs.getBoundingClientRect(), o = on.getBoundingClientRect()
         if (o.left < t.left) tabs.scrollLeft -= t.left - o.left + 8
-        else if (o.right > t.right) tabs.scrollLeft += o.right - t.right + 8
+        else if (o.right > t.right) tabs.scrollLeft += Math.max(0, Math.min(o.right - t.right + 8, o.left - t.left))
       }
       DB_TAB_SCROLL.set(key, tabs.scrollLeft)
     }

@@ -3,11 +3,13 @@
 function dbDrag(e, { ghost, locate, drop, click }) {
   if (e.button !== 0 || e.target.closest('input,a,button:not(.db-rh)')) return
   e.preventDefault()
+  const pid = e.pointerId
   const x0 = e.clientX, y0 = e.clientY, scroller = e.target.closest('.scroller') // Side the drag started on (may be the screen behind the side pane if one is open)
   let on = false, gh = null, target = null, lx = x0, ly = y0
   const line = h('div', { class: 'db-drop-line', hidden: true })
   const relocate = () => { target = locate(lx, ly, line) }
   const move = (ev) => {
+    if (ev.pointerId !== pid) return
     lx = ev.clientX; ly = ev.clientY
     if (!on) {
       if (Math.abs(lx - x0) + Math.abs(ly - y0) < 5) return
@@ -29,9 +31,9 @@ function dbDrag(e, { ghost, locate, drop, click }) {
     document.body.classList.remove('db-dragging')
     for (const el of document.querySelectorAll('.db .drop-on')) el.classList.remove('drop-on')
   }
-  const up = (ev) => { end(); if (!on) { if (click) click(ev); return } if (target) drop(target) }
+  const up = (ev) => { if (ev.pointerId !== pid) return; end(); if (!on) { if (click) click(ev); return } if (target) drop(target) }
   const key = (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); target = null; on = true; end() } }
-  const cancel = () => { target = null; end() } // Browser took the gesture (scroll): clean up, drop nothing
+  const cancel = (ev) => { if (ev.pointerId !== pid) return; target = null; end() } // Browser took the gesture (scroll): clean up, drop nothing
   window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', cancel); window.addEventListener('keydown', key, true)
 }
 function showLine(line, rect, y) { line.hidden = false; Object.assign(line.style, { left: rect.left + 'px', top: Math.round(y - 1) + 'px', width: rect.width + 'px' }) }

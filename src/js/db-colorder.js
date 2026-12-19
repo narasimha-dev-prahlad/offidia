@@ -59,10 +59,12 @@ function propOrderRow(label, dbId, viewId, propId) {
   grip.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return
     e.preventDefault(); e.stopPropagation()
+    const pid = e.pointerId
     const box = label.parentNode
     let target = null
     const clear = () => { for (const r of box.querySelectorAll('.ptog')) r.classList.remove('drop-before', 'drop-after') }
     const move = (ev) => {
+      if (ev.pointerId !== pid) return
       clear(); target = null
       const rows = Array.from(box.querySelectorAll('.ptog'))
       let ref = rows[rows.length - 1], after = true
@@ -72,8 +74,8 @@ function propOrderRow(label, dbId, viewId, propId) {
       target = { ref: ref.dataset.prop, after }
     }
     const cleanup = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', cancel); label.classList.remove('dragging'); clear() }
-    const up = () => { cleanup(); if (target) popCommit(() => moveCol(dbId, viewId, propId, target.ref, target.after)) }
-    const cancel = () => { target = null; cleanup() } // Touch cancel never commits a stale drop target
+    const up = (ev) => { if (ev.pointerId !== pid) return; cleanup(); if (target) popCommit(() => moveCol(dbId, viewId, propId, target.ref, target.after)) }
+    const cancel = (ev) => { if (ev.pointerId !== pid) return; target = null; cleanup() } // Touch cancel never commits a stale drop target
     label.classList.add('dragging')
     window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', cancel)
   })

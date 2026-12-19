@@ -357,5 +357,32 @@ const swipe = (page, pts) => page.evaluate((points) => {
     ok(!/\bnull\b/.test(r.tipText), 'null guard: empty-rows chart tooltip shows no null text', r.tipText)
   }
 
+  // ---- View settings on DB page has no literal null; narrow tab bar keeps active tab icon unclipped ----
+  {
+    const T = await setup()
+    const { page } = T
+    await page.waitForFunction(() => !document.querySelector('#splash'))
+    const r = await page.evaluate(() => {
+      offidia.setMode('edit')
+      const dbp = S.doc.pages.find((p) => p.db)
+      if (!dbp) return { skip: true }
+      go(dbp.id)
+      const view = activeView(dbp)
+      const tab = document.querySelector('.db-tab.on')
+      openViewSettings(dbp.id, view.id, tab)
+      const popText = (document.querySelector('.dbpop.view-settings') || {}).textContent || ''
+      const tabs = document.querySelector('.db-tabs')
+      const icon = tab && tab.querySelector('.vi')
+      const clipped = tabs && icon ? icon.getBoundingClientRect().left < tabs.getBoundingClientRect().left - 1 : false
+      closePop()
+      return { popText, clipped }
+    })
+    if (!r.skip) {
+      ok(!/\bnull\b/.test(r.popText), 'db view settings on DB page shows no literal null', r.popText.slice(0, 160))
+      ok(!r.clipped, 'db active tab icon is not clipped on left edge at 375px')
+    }
+    await T.browser.close()
+  }
+
   await H.closeAll()
 })()
