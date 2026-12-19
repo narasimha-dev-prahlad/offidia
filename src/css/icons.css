@@ -66,7 +66,7 @@ select.has-ic{background-image:var(--sel-ic)!important;background-repeat:no-repe
 .fmtbar button .icn.dd{width:12px;height:12px;margin-left:3px;vertical-align:-1px;opacity:.7}
 .db-sbox span{display:grid;place-items:center}
 .db-sbox span .icn,.db-tools .db-auto .icn{width:16px;height:16px}
-.db-tools .db-auto{display:inline-flex;align-items:center;gap:3px}
+@media (min-width:901px){.db-tools .db-auto{display:inline-flex;align-items:center;gap:3px}}
 /* Comment box in page discussion: icon before the placeholder text */
 .cm-compose.has-ic{position:relative}
 .cm-compose .cm-ic{position:absolute;left:9px;top:8px;display:grid;color:var(--faint);pointer-events:none}

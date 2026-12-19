@@ -77,9 +77,12 @@ function renderDbBar(dbp, view, edit, lk = '', inline = false) {
   const autoBtn = autoBarButton(dbp, edit)
   const bar = h('div', { class: 'db-bar' + ((DBUI.query.get(dbp.id) || '') ? ' db-searching' : '') })
   const openBarMenu = (btn) => {
-    const items = [
-      { label: tt('Search'), icon: svgIcon('search'), action: () => { bar.classList.add('db-searching'); const inp = sbox.querySelector('.db-search'); if (inp) { inp.focus(); inp.select() } } },
-    ]
+    const items = []
+    if (edit) {
+      items.push({ label: tt('New'), icon: svgIcon('plus'), action: () => newRowFromBar(dbp.id, view.id) })
+      items.push({ label: tt('New from template'), icon: svgIcon('file-text'), action: () => openTemplateMenu(dbp.id, view.id, btn) })
+    }
+    items.push({ label: tt('Search'), icon: svgIcon('search'), action: () => { bar.classList.add('db-searching'); const inp = sbox.querySelector('.db-search'); if (inp) { inp.focus(); inp.select() } } })
     if (edit) {
       items.push({ label: tt('Filter'), icon: svgIcon('list-filter'), action: () => {
         if (!view.filters.length) { DBUI.filterChips.delete(key); openFilterPop(dbp.id, view.id, btn) }
@@ -91,7 +94,6 @@ function renderDbBar(dbp, view, edit, lk = '', inline = false) {
     }
     if (autoBtn) items.push({ label: tt('Automations'), icon: svgIcon('zap'), action: () => openAutomations(dbp.id, btn) })
     items.push({ label: tt('View settings'), icon: svgIcon('settings'), action: () => openViewSettings(dbp.id, view.id, btn) })
-    if (edit) items.push({ label: tt('Templates'), icon: svgIcon('file-text'), action: () => openTemplateMenu(dbp.id, view.id, btn) })
     if (inline) items.push({ label: tt('Open as full note'), icon: svgIcon('maximize-2'), action: () => { location.hash = '#p/' + dbp.id } })
     openMenu(btn.getBoundingClientRect(), items)
   }

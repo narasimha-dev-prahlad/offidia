@@ -379,6 +379,75 @@ const swipe = (page, pts) => page.evaluate((points) => {
     })
     ok(!/\bnull\b/.test(r.popText), 'db view settings on DB page shows no literal null', r.popText.slice(0, 160))
     ok(!r.clipped, 'db active tab icon is not clipped on left edge at 375px')
+
+    // Mobile DB table layout: full-bleed (even with fullWidth), no sticky gut/ck, compact ... menu, bigger fonts, per-column pin & width stepper
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(150)
+    await page.evaluate(() => {
+      document.querySelector('.page.db-page')?.classList.add('full-width')
+    })
+    await page.waitForSelector('.db-table .db-thead')
+    const m = await page.evaluate(() => {
+      const pageEl = document.querySelector('.page.db-page')
+      const tbl = document.querySelector('.db-table')
+      const tr = tbl.querySelector('.db-tr[data-row]')
+      const gut = tr && tr.querySelector('.db-gut:not(.db-ck)')
+      const ck = tr && tr.querySelector('.db-gut.db-ck')
+      const td = tr && tr.querySelector('.db-td')
+      const tab = document.querySelector('.db-tab')
+      const tools = document.querySelector('.db-tools')
+      const vis = (sel) => { const el = tools.querySelector(sel); return !!el && getComputedStyle(el).display !== 'none' }
+      return {
+        pagePadL: parseFloat(getComputedStyle(pageEl).paddingLeft),
+        pagePadR: parseFloat(getComputedStyle(pageEl).paddingRight),
+        tblL: Math.round(tbl.getBoundingClientRect().left),
+        tblR: Math.round(tbl.getBoundingClientRect().right),
+        vw: innerWidth,
+        gutPos: gut ? getComputedStyle(gut).position : '',
+        ckPos: ck ? getComputedStyle(ck).position : '',
+        gutOrd: gut ? parseInt(getComputedStyle(gut).order, 10) : 0,
+        ckOrd: ck ? parseInt(getComputedStyle(ck).order, 10) : 0,
+        tdFont: td ? parseFloat(getComputedStyle(td).fontSize) : 0,
+        tabFont: tab ? parseFloat(getComputedStyle(tab).fontSize) : 0,
+        autoVis: vis('.db-auto'),
+        newVis: vis('.db-new'),
+        newMoreVis: vis('.db-new-more'),
+        menuVis: vis('.db-bar-menu'),
+      }
+    })
+    eq('mobile db-page fullWidth: zero side padding', [m.pagePadL, m.pagePadR], [0, 0])
+    eq('mobile db-table: edge-to-edge full width', [m.tblL, m.tblR], [0, m.vw])
+    eq('mobile db-table: gut and checkbox non-sticky', [m.gutPos, m.ckPos], ['static', 'static'])
+    ok(m.gutOrd >= 98 && m.ckOrd > m.gutOrd, 'mobile db-table: handle and checkbox placed at end', m)
+    ok(m.tdFont >= 15 && m.tabFont >= 15, 'mobile db-table: larger readable font sizes', m)
+    ok(!m.autoVis && !m.newVis && !m.newMoreVis && m.menuVis, 'mobile db-bar: hides Auto/New/arrow, shows only ... menu', m)
+    await page.click('.db-bar-menu')
+    await page.waitForSelector('.menu')
+    const menuText = await page.evaluate(() => document.querySelector('.menu').textContent)
+    ok(menuText.includes('New') && menuText.includes('New from template'), 'mobile ... menu includes New and New from template', menuText)
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(100)
+    // Per-column pin & width stepper in column menu
+    const colTh = page.locator('.db-thead .db-th[data-prop]').nth(1)
+    const colId = await colTh.getAttribute('data-prop')
+    const wBefore = await colTh.evaluate((el) => el.offsetWidth)
+    await colTh.click()
+    await page.waitForSelector('.dbpop .db-colw')
+    await page.click('.dbpop button:has-text("Pin this column")')
+    await page.waitForTimeout(100)
+    const pinState = await page.evaluate((id) => ({
+      frozenCount: document.querySelectorAll('.db-thead .db-th.frozen').length,
+      frozenId: document.querySelector('.db-thead .db-th.frozen')?.dataset.prop || '',
+    }), colId)
+    ok(pinState.frozenCount === 1 && pinState.frozenId === colId, 'per-column pin freezes only that column', pinState)
+    await page.click('.dbpop .db-colw button[aria-label="Wider"]')
+    await page.waitForTimeout(100)
+    const wAfter = await page.locator(`.db-thead .db-th[data-prop="${colId}"]`).evaluate((el) => el.offsetWidth)
+    ok(wAfter >= wBefore + 20, 'column width stepper increases width', { wBefore, wAfter })
+    await page.click('.dbpop button:has-text("Unpin column")')
+    await page.waitForTimeout(100)
+    const unpinCount = await page.evaluate(() => document.querySelectorAll('.db-thead .db-th.frozen').length)
+    eq('unpin removes frozen class', unpinCount, 0)
     await T.browser.close()
   }
 

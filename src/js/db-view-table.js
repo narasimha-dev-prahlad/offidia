@@ -33,20 +33,21 @@ function tableView(dbp, view, rows, edit) {
   if (edit && !groupHasAdd(wrap, grouped)) wrap.append(h('div', { class: 'db-add-row', onclick: () => addRow(dbp.id, view.id, { edit: true }) }, ico(tt('+ New')))) // Present per group when grouped
   wrap.append(calcRow(dbp, view, props, rows, edit))
   const lastFrozen = orderedProps(dbp, view).findIndex((p) => p.id === view.freezeCol)
-  if (lastFrozen >= 0) {
-    const frozen = new Set(orderedProps(dbp, view).slice(0, lastFrozen + 1).map((p) => p.id))
-    const frozenCount = props.filter((p) => frozen.has(p.id)).length
+  const pinned = new Set(Array.isArray(view.pinnedCols) ? view.pinnedCols : [])
+  if (lastFrozen >= 0) for (const p of orderedProps(dbp, view).slice(0, lastFrozen + 1)) pinned.add(p.id)
+  if (pinned.size) {
     let left = 0
-    const offsets = props.slice(0, frozenCount).map((p) => {
-      const offset = left
-      left += colW(view, p)
-      return offset
-    })
+    const pinIdx = []
+    for (let i = 0; i < props.length; i++) {
+      if (!pinned.has(props[i].id)) continue
+      pinIdx.push([i, left])
+      left += colW(view, props[i])
+    }
     for (const tr of wrap.querySelectorAll('.db-tr')) {
       const cells = Array.from(tr.children).filter((el) => el.matches('.db-td, .db-th, .db-tf'))
-      for (const [index, offset] of offsets.entries()) {
+      for (const [index, offset] of pinIdx) {
         const cell = cells[index]
-        if (!cell) break
+        if (!cell) continue
         cell.classList.add('frozen')
         cell.style.setProperty('--freeze-left', offset + 'px')
       }

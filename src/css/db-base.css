@@ -30,11 +30,20 @@
 .db-tools>.db-new:hover{background:var(--accent);filter:brightness(1.08)}
 .db-tools>.db-bar-menu{display:none}
 @media (max-width:900px){
-  .page.db-page{padding:24px 0 max(45dvh,220px) 0}
+  .scroller .page.db-page,.page.db-page{padding:24px 0 max(45dvh,220px) 0}
   .page.db-page>.page-head,.page.db-page>.db>.db-head,.page.db-page>.db>.db-bar,.page.db-page>.db>.db-chips,.page.db-page>.page-title,.page.db-page>.page-meta,.page.db-page>.page-icon,.page.db-page>.page-cover,.page.db-page>.db-props,.page.db-page>.backlinks,.page.db-page>.cm-page{padding-left:16px;padding-right:16px}
-  .db-bar{flex-wrap:nowrap;gap:6px}
-  .db-tools>.db-filter,.db-tools>.db-sort,.db-tools>.db-auto,.db-tools>.db-sbox,.db-tools>.db-full,.db-tools>.db-more,.db-tools>.db-new-more{display:none}
-  .db-tools>.db-bar-menu{display:grid}
+  .db{font-size:15px}
+  .db-bar{flex-wrap:nowrap;gap:6px;min-height:44px}
+  .db-tab{font-size:15px;padding:9px 10px}
+  .db-tab .vi .icn{width:17px;height:17px}
+  .db-bar .db-tools>.db-filter,.db-bar .db-tools>.db-sort,.db-bar .db-tools>.db-auto,.db-bar .db-tools>.db-sbox,.db-bar .db-tools>.db-full,.db-bar .db-tools>.db-more,.db-bar .db-tools>.db-new,.db-bar .db-tools>.db-new-more{display:none}
+  .db-tools>.db-bar-menu{display:grid;width:36px;height:36px}
+  .db-tools>.db-bar-menu>svg{width:18px;height:18px}
+  .db-chip{font-size:14px;padding:3px 12px}
+  .db-count{font-size:13.5px;padding:8px 12px}
+  .db-add-row{font-size:15px;padding:9px 12px}
+  .db-empty{font-size:15px;padding:16px 12px}
+  .pill{font-size:14px;line-height:22px;padding:0 7px}
   .db-bar.db-searching>.db-tabs,.db-bar.db-searching>.db-tools>button{display:none}
   .db-bar.db-searching>.db-tools{flex:1;min-width:0}
   .db-bar.db-searching>.db-tools>.db-sbox{display:flex;flex:1;min-width:0;border:1px solid var(--line);background:var(--bg)}

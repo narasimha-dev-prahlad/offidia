@@ -27,6 +27,11 @@
 .dbpop .row .lb:has(.bi){width:auto;white-space:nowrap}
 .dbpop .row select{flex:1}
 .dbpop .acts{display:flex;flex-direction:column;border-top:1px solid var(--line);margin-top:6px;padding-top:4px}
+.db-colw{display:flex;align-items:center;gap:4px;padding:4px 6px}
+.db-colw .lb{flex:1;color:var(--muted);font-size:13px}
+.db-colw button{border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:5px;min-width:28px;height:28px;padding:0 6px;cursor:pointer;font:inherit;font-size:13px}
+.db-colw button:hover{background:var(--hover)}
+.db-colw .val{min-width:44px;text-align:center;font-size:13px;font-variant-numeric:tabular-nums;color:var(--fg)}
 .dbpop .pb{border:0;background:none;text-align:left;padding:5px 6px;border-radius:5px;cursor:pointer;font-size:14px}
 .dbpop .pb:hover{background:var(--hover)}
 .dbpop .pb.danger{color:var(--danger)}

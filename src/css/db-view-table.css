@@ -54,21 +54,27 @@ body.db-resizing,body.db-resizing *{cursor:col-resize!important;user-select:none
 .db-table.selable .frozen{left:calc(48px + var(--freeze-left))}
 .db-table .db-tr>.frozen{box-shadow:inset 0 0 0 100vmax transparent}
 .db-table .db-tr.sel>.frozen{background:var(--bg);box-shadow:inset 0 0 0 100vmax var(--sel)}
-/* Mobile: full-bleed edge-to-edge table, row icons (drag handle + checkbox) pinned at the end (right). */
+/* Mobile: full-bleed edge-to-edge table, no sticky floating row icons (drag handle + checkbox sit non-sticky at the end). */
 @media (max-width:900px){
   .db-table,.db-table.selable{margin-left:0;margin-right:0;width:100%}
   .page:not(.db-page) .db-table,.page:not(.db-page) .db-table.selable{margin-left:-16px;margin-right:-16px;width:calc(100% + 32px)}
   .db-table>.db-add-row,.db-table>.db-count,.db-table>.db-empty,.db-table.selable>.db-add-row,.db-table.selable>.db-count,.db-table.selable>.db-empty{margin-left:12px}
   .db-table.selable .db-gh,.db-table.selable .db-grp.sub>.db-gh{padding-left:12px}
   .db-table.selable .db-grp .db-add-row{margin-left:12px;left:0}
-  .db-table .db-tr>.db-th:first-of-type,.db-table .db-tr>.db-td:first-of-type{padding-left:12px}
+  .db-th,.db-td{min-height:42px;padding:8px 10px;font-size:15px}
+  .db-th{font-size:14.5px}
+  .db-th .pi{font-size:14px}
+  .db-th .rz{width:14px;right:-7px;touch-action:none}
+  .db-td{line-height:24px}
+  .db-table .db-tr[data-row]{contain-intrinsic-height:auto 42px}
+  .db-table .db-tr[data-row]>.db-td{height:42px}
+  .db-table.has-wrap .db-tr[data-row]>.db-td{height:auto}
   .db-table .frozen,.db-table.selable .frozen{left:var(--freeze-left)}
   .db-table .db-thead::after{order:96}
   .db-table .db-thead>.db-th.add{order:97}
-  .db-table .db-tr>.db-gut:not(.db-ck){order:98;position:sticky;right:0;left:auto;border-left:1px solid var(--line);background:var(--bg)}
-  .db-table.selable .db-tr>.db-gut:not(.db-ck){right:22px}
-  .db-table.selable .db-tr>.db-gut.db-ck{order:99;position:sticky;right:0;left:auto;background:var(--bg)}
-  .db-table .db-thead>.db-gut:not(.db-ck){border-left:0}
+  .db-table .db-tr>.db-gut:not(.db-ck){order:98;position:static;right:auto;left:auto;border-left:0;background:transparent}
+  .db-table.selable .db-tr>.db-gut:not(.db-ck){right:auto}
+  .db-table.selable .db-tr>.db-gut.db-ck{order:99;position:static;right:auto;left:auto;background:transparent}
   .db-table .db-tr .db-rh{color:var(--faint)}
   .db-table .db-ck input{opacity:.65}
   .db-table .db-ck input:checked{opacity:1}

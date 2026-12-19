@@ -24,6 +24,8 @@ function orderInsert(dbId, viewId, propId, refId, after) {
 function normalizeViewExtras(out, ids) {
   if (Array.isArray(out.wrapCols)) out.wrapCols = [...new Set(out.wrapCols.filter((id) => ids.has(id)))]
   if (!Array.isArray(out.wrapCols) || !out.wrapCols.length) delete out.wrapCols
+  if (Array.isArray(out.pinnedCols)) out.pinnedCols = [...new Set(out.pinnedCols.filter((id) => ids.has(id)))]
+  if (!Array.isArray(out.pinnedCols) || !out.pinnedCols.length) delete out.pinnedCols
   delete out.statusChecks
   if (!ids.has(out.freezeCol)) delete out.freezeCol
   if (Array.isArray(out.order)) { const seen = new Set(); out.order = out.order.filter((x) => ids.has(x) && !seen.has(x) && seen.add(x)) }

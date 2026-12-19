@@ -447,11 +447,22 @@ function openPropMenu(dbId, propId, anchor, viewId) {
             v.wrapCols = cols.includes(propId) ? cols.filter((id) => id !== propId) : [...cols, propId]
             if (!v.wrapCols.length) delete v.wrapCols
           })),
+          action('pin', view.pinnedCols?.includes(propId) ? tt('Unpin column') : tt('Pin this column'), () => popCommit(() => {
+            const v = viewOf(dbId, viewId), cols = Array.isArray(v.pinnedCols) ? v.pinnedCols : []
+            v.pinnedCols = cols.includes(propId) ? cols.filter((id) => id !== propId) : [...cols, propId]
+            if (!v.pinnedCols.length) delete v.pinnedCols
+          })),
           action('pin', view.freezeCol === propId ? tt('Unfreeze column') : tt('Freeze up to this column'), () => popCommit(() => {
             const v = viewOf(dbId, viewId)
             if (v.freezeCol === propId) delete v.freezeCol
             else v.freezeCol = propId
-          })))
+          })),
+          h('div', { class: 'db-colw' },
+            h('span', { class: 'lb' }, tt('Width')),
+            h('button', { type: 'button', title: tt('Narrower'), 'aria-label': tt('Narrower'), onclick: () => popCommit(() => { const v = viewOf(dbId, viewId); v.widths[propId] = Math.max(60, colW(v, P()) - 20) }) }, '−'),
+            h('span', { class: 'val' }, `${colW(view, p)}px`),
+            h('button', { type: 'button', title: tt('Wider'), 'aria-label': tt('Wider'), onclick: () => popCommit(() => { const v = viewOf(dbId, viewId); v.widths[propId] = Math.min(800, colW(v, P()) + 20) }) }, '+'),
+            view.widths[propId] ? h('button', { type: 'button', title: tt('Reset width'), 'aria-label': tt('Reset width'), onclick: () => popCommit(() => { const v = viewOf(dbId, viewId); delete v.widths[propId] }) }, '↺') : null))
       }
     }
     acts.append(popBtn(tt('← Insert left'), () => insertProp(dbId, propId, 0, viewId)), popBtn(tt('→ Insert right'), () => insertProp(dbId, propId, 1, viewId)))

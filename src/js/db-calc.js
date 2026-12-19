@@ -118,6 +118,10 @@ function dbViewFix(db, v) {
     v.wrapCols = v.wrapCols.filter((id) => byId.has(id))
     if (!v.wrapCols.length) delete v.wrapCols
   }
+  if (v.pinnedCols) {
+    v.pinnedCols = v.pinnedCols.filter((id) => byId.has(id))
+    if (!v.pinnedCols.length) delete v.pinnedCols
+  }
   // A formula/rollup result type is known only by computing a row's value. While the document is loading (a DB not yet in S.doc) it cannot be known, so that property's conditions and calculations are left as-is.
   const live = !!(S.doc && Array.isArray(S.doc.pages) && S.doc.pages.some((d) => d.db && d.db.props === db.props))
   const unsure = (p) => !live && (p.type === 'formula' || p.type === 'rollup')
