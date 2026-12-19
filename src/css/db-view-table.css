@@ -78,5 +78,6 @@ body.db-resizing,body.db-resizing *{cursor:col-resize!important;user-select:none
   .db-table{scrollbar-width:none}
   .db-table::-webkit-scrollbar{display:none}
   .db-table .db-th.add{display:none}
-  .db-table .db-tr>.db-rh{order:99}
+  .db-table .db-tr>.db-rh{order:99;border-right:1px solid var(--line);border-radius:0}
+  .db-table .db-tr>.db-gut:not(.db-ck):not(.db-rh){display:none}
 }
