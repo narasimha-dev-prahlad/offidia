@@ -115,6 +115,7 @@ const ok = H.check
   p = await cur(); ok('Link cover', p.cover === 'https://example.invalid/a.png' && p.coverPos === undefined)
   await page.keyboard.press('Control+z')
   p = await cur(); ok('Undo restores the cover', /^asset:/.test(p.cover) && p.coverPos > 50)
+  ok('Page head with cover+icon: stacked (block)', (await page.evaluate(() => getComputedStyle(document.querySelector('.page-head')).display)) === 'block')
   await page.hover('figure.page-cover')
   await page.click('.cover-tools button:has-text("Remove")')
   await page.waitForSelector('figure.page-cover', { state: 'hidden', timeout: 2000 }).catch(() => {}) // with motion on, it hides after collapsing
@@ -122,6 +123,8 @@ const ok = H.check
   // Page head (no cover active here): title · icon share --title-fs, head is a flex row
   const headFs = await page.evaluate(() => ({ title: getComputedStyle(document.querySelector('.page-title')).fontSize, icon: getComputedStyle(document.querySelector('.page-icon')).fontSize, head: getComputedStyle(document.querySelector('.page-head')).display, cover: document.querySelector('.page').classList.contains('has-cover') }))
   ok('Page head: title · icon 32px, head flex, no cover', headFs.title === '32px' && headFs.icon === '32px' && headFs.head === 'flex' && !headFs.cover, headFs)
+  const peekFs = await page.evaluate(() => { const w = document.createElement('div'); w.className = 'peek'; w.innerHTML = '<div class="page"><h1 class="page-title">x</h1></div>'; document.body.append(w); const fs = getComputedStyle(w.querySelector('.page-title')).fontSize; w.remove(); return fs })
+  ok('Peek page title 28px', peekFs === '28px', peekFs)
   await page.keyboard.press('Control+z')
 
   // ---- Icons ----
