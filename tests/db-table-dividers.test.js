@@ -1,4 +1,4 @@
-// DB table dividers: header ::after spacer removed, gutter + calc footer bottom borders present.
+// DB table dividers: every row ::after spacer spans full width, gutter + calc footer bottom borders present.
 'use strict'
 const { ok, boot, full } = require('./lib/db-full-env')
 ;(async () => {
@@ -12,15 +12,20 @@ const { ok, boot, full } = require('./lib/db-full-env')
     const tf = document.querySelector('.db-calc .db-tf')
     const th = head && head.querySelector('.db-th')
     const after = head ? getComputedStyle(head, '::after') : null
+    const rowEl = document.querySelector('.db-tr[data-row]')
+    const rowAfter = rowEl ? getComputedStyle(rowEl, '::after') : null
     return {
       afterContent: after ? after.content : null,
+      afterBorder: after ? after.borderBottomWidth : null,
+      rowAfterBorder: rowAfter ? rowAfter.borderBottomWidth : null,
       gutBorder: gut ? getComputedStyle(gut).borderBottomWidth : null,
       rowGutBorder: rowGut ? getComputedStyle(rowGut).borderBottomWidth : null,
       thBorder: th ? getComputedStyle(th).borderBottomWidth : null,
       tfBorder: tf ? getComputedStyle(tf).borderBottomWidth : null,
     }
   })
-  ok(s.afterContent === 'none', 'thead ::after spacer removed', s)
+  ok(s.afterContent === '""' && s.afterBorder === '1px', 'thead row spacer full-width border', s)
+  ok(s.rowAfterBorder === '1px', 'data row spacer full-width border', s)
   ok(s.gutBorder === '1px', 'header gutter bottom border', s)
   ok(s.rowGutBorder === '1px', 'row gutter bottom border', s)
   ok(s.thBorder === '1px', 'header cell bottom border kept', s)

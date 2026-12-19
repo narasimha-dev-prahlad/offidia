@@ -146,7 +146,7 @@
     setInp(rowLabel('Prefix').querySelector('input'), 'TASK'); await sleep(30)
     E('closePop()')
     ok('ids assigned', ['r1', 'r2', 'r3'].map((r) => cell('T', r, idId).textContent), ['TASK-1', 'TASK-2', 'TASK-3'])
-    click($('.db-table > .db-add-row', T())); await sleep(40)
+    click($('.db-bar-menu', T())); await sleep(40); click([...document.querySelectorAll('.menu .item')].find((e) => e.textContent.trim() === 'New')); await sleep(40)
     document.activeElement.blur(); await sleep(30)
     const rowsT = () => D().pages.filter((p) => p.parent === 'T')
     ok('new row id', rowsT().map((r) => r.props[idId]), [1, 2, 3, 4])

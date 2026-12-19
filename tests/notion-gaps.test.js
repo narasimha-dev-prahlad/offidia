@@ -173,7 +173,7 @@ const ENEX = `<?xml version="1.0" encoding="UTF-8"?>
   // Page-added trigger + disabling
   await ev(() => { const d = window.offidia.doc(); d.pages.find((p) => p.id === 'db1').db.automations.push({ id: 'a2', name: 'New task', trigger: { type: 'add' }, actions: [{ prop: 'tx', value: 'Auto Memo' }] }); window.offidia.loadDoc(d); location.hash = '#p/home' })
   await page.waitForTimeout(80)
-  await page.click(`${dbRoot} .db-new`)
+  await page.click(`${dbRoot} .db-bar-menu`); await page.locator('.menu .item:text-is("New")').click()
   await page.keyboard.press('Escape')
   await page.waitForTimeout(80)
   let rows = (await doc()).pages.filter((p) => p.parent === 'db1')
@@ -185,7 +185,7 @@ const ENEX = `<?xml version="1.0" encoding="UTF-8"?>
   await page.waitForTimeout(60)
   ok((await pageOf('db1')).db.automations.find((a) => a.id === 'a2').off === true, 'Automations: turn off save')
   await page.keyboard.press('Escape')
-  await page.click(`${dbRoot} .db-new`)
+  await page.click(`${dbRoot} .db-bar-menu`); await page.locator('.menu .item:text-is("New")').click()
   await page.keyboard.press('Escape')
   await page.waitForTimeout(80)
   rows = (await doc()).pages.filter((p) => p.parent === 'db1')

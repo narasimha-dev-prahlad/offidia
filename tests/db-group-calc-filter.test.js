@@ -117,7 +117,7 @@ const doc = {
   await page.evaluate(() => { const d = window.offidia.doc(); const v = d.pages.find((p) => p.id === 'db1').db.views[0]; delete v.filterOp; v.filters = [{ prop: 'c-st', op: 'is', value: 's2' }, { group: 'or', items: [{ prop: 'c-ck', op: 'checked', value: '' }, { prop: 'c-t', op: 'is', value: 'zzz' }] }, { group: 'and', items: [{ prop: 'c-t', op: 'contains', value: 'app' }] }]; window.offidia.loadDoc(d) })
   await page.waitForTimeout(100)
   ok(await rowCount() === 1, 'st=in progress AND (ck OR zzz) AND (contains app) → 1: ' + await rowCount())
-  await page.click('.db-new'); await page.waitForTimeout(100)
+  await page.click('.db-bar-menu'); await page.locator('.menu .item:text-is("New")').click(); await page.waitForTimeout(100)
   let d = await D(); let nr = d.pages.filter((p) => p.parent === 'db1').find((p) => !/^r\d$/.test(p.id))
   ok(nr && nr.props['c-st'] === 's2' && nr.props['c-t'] === 'app' && !nr.props['c-ck'], 'prefill only AND conds ' + JSON.stringify(nr && nr.props))
   await page.keyboard.press('Escape')

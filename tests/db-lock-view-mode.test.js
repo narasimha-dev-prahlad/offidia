@@ -56,7 +56,7 @@ const { ok, info, boot, full } = require('./lib/db-full-env')
   // Chart settings
   await setView('v7'); await page.locator('.db-more').click(); await w8(120); ok(!(await J(`!!document.querySelector('.dbpop [data-kind]')`)), 'locked: chart settings hidden'); await closeAll()
   // Templates: new template blocked
-  await page.locator('.db-new-more').click(); await w8(120); await page.locator('.dbpop .pb').filter({ hasText: 'New template' }).click(); await w8(150)
+  await page.locator('.db-bar-menu').click(); await page.locator('.menu .item:text-is("New from template")').click(); await w8(120); await page.locator('.dbpop .pb').filter({ hasText: 'New template' }).click(); await w8(150)
   ok(!(await J(`dbTemplates(dbPageOf('D')).length`)), 'locked: new template blocked'); await closeAll()
   // Subitem·dependency settings popover
   await E(`openSubPop('D', 'v1', document.querySelector('.db-more'))`); await w8(120)

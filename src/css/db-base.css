@@ -28,7 +28,7 @@
 .db-tools>.db-tool-icon:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .db-tools>.db-new{background:var(--accent);color:#fff;font-weight:500;margin-left:4px}
 .db-tools>.db-new:hover{background:var(--accent);filter:brightness(1.08)}
-.db-tools>.db-bar-menu{display:none}
+.db-tools>.db-new,.db-tools>.db-new-more{display:none}
 @media (max-width:900px){
   .scroller .page.db-page,.page.db-page{padding:24px 0 max(45dvh,220px) 0}
   .page.db-page>.page-head,.page.db-page>.db>.db-head,.page.db-page>.db>.db-bar,.page.db-page>.db>.db-chips,.page.db-page>.page-title,.page.db-page>.page-meta,.page.db-page>.page-icon,.page.db-page>.page-cover,.page.db-page>.db-props,.page.db-page>.backlinks,.page.db-page>.cm-page{padding-left:16px;padding-right:16px}

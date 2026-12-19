@@ -418,7 +418,7 @@ const swipe = (page, pts) => page.evaluate((points) => {
     eq('mobile db-page fullWidth: zero side padding', [m.pagePadL, m.pagePadR], [0, 0])
     eq('mobile db-table: edge-to-edge full width', [m.tblL, m.tblR], [0, m.vw])
     eq('mobile db-table: gut and checkbox non-sticky', [m.gutPos, m.ckPos], ['static', 'static'])
-    ok(m.gutOrd >= 98 && m.ckOrd > m.gutOrd, 'mobile db-table: handle and checkbox placed at end', m)
+    ok(m.gutOrd === 0 && m.ckOrd === 0, 'mobile db-table: handle and checkbox at row start', m)
     ok(m.tdFont >= 15 && m.tabFont >= 15, 'mobile db-table: larger readable font sizes', m)
     ok(!m.autoVis && !m.newVis && !m.newMoreVis && m.menuVis, 'mobile db-bar: hides Auto/New/arrow, shows only ... menu', m)
     await page.click('.db-bar-menu')

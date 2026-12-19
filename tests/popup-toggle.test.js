@@ -60,7 +60,10 @@ const DOC = {
   await twice('DB View settings', '.db-more')
   await twice('DB Add view', '.db-tab.add')
   await twice('DB current view tab', '.db-tab.on')
-  await twice('DB Templates', '.db-new-more')
+  await press('.db-bar-menu')
+  await page.click('.menu .item:text-is("New from template")'); await sleep(60)
+  ok(await open(), 'DB Templates: opens from bar menu New from template')
+  await reset()
 
   // Even when a menu item reopens a menu in place (a toggle item), the opening button closes that menu
   await press('button[title="More"]')
