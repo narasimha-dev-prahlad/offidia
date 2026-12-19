@@ -425,7 +425,7 @@ const swipe = (page, pts) => page.evaluate((points) => {
     })
     eq('mobile db-page fullWidth: zero side padding', [m.pagePadL, m.pagePadR], [0, 0])
     eq('mobile db-table: edge-to-edge full width', [m.tblL, m.tblR], [0, m.vw])
-    eq('mobile db-table: handle sticky-right, no checkbox column by default', [m.gutPos, m.ckPos], ['sticky', ''])
+    eq('mobile db-table: handle static at row end, no checkbox column by default', [m.gutPos, m.ckPos], ['static', ''])
     ok(m.gutOrd === 1 && m.ckOrd === 0, 'mobile db-table: handle at row end (last, after filler), checkbox absent', m)
     ok(m.headGutDisp === 'none' && Math.abs(m.headFirstX - m.bodyFirstX) <= 1.5, 'mobile db-table: head spacer hidden, head/body first column aligned', m)
     ok(m.calcFirstX < 0 || Math.abs(m.calcFirstX - m.bodyFirstX) <= 1.5, 'mobile db-table: calc row first column aligned', m)

@@ -13,6 +13,7 @@ const { ok, info, boot, big, full } = require('./lib/db-full-env')
   await t.load(B, '#p/H')
   await E(`openRow('r5', { dbId: 'D', viewId: 'v1' })`); await w8(400)
   ok(await J(`!!PEEK && S.pageId === 'r5' && PEEK.hostSc.scrollHeight > PEEK.hostSc.clientHeight + 500 && ui.scroller.scrollHeight > ui.scroller.clientHeight + 500`), 'peek open, both sides scrollable')
+  await E(`document.querySelector('.peek-host .db-table').scrollLeft = document.querySelector('.peek-host .db-table').scrollWidth`); await w8(150) // Handle sits at row end: scroll it into view first
   await page.locator('.peek-host .db-tr[data-row="r3"]').hover()
   const hnd = await t.center('.peek-host .db-tr[data-row="r3"] .db-rh')
   const hostBox = await page.locator('.peek-host').boundingBox()

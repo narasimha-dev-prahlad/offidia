@@ -1,4 +1,4 @@
-// Database check: vertical · horizontal scroll position kept after a commit in a long table/list, sticky handle cell while scrolling horizontally, dragging rows
+// Database check: vertical · horizontal scroll position kept after a commit in a long table/list, non-sticky handle cell at row end while scrolling horizontally, dragging rows
 const { ok, info, boot, big } = require('./lib/db-full-env')
 ;(async () => {
   const t = await boot({ w: 1100, h: 800 })
@@ -28,6 +28,13 @@ const { ok, info, boot, big } = require('./lib/db-full-env')
   await E(`document.querySelector('.db-table').scrollLeft = 300`); await w8(150)
   const g = await J(`(() => { const tb = document.querySelector('.db-table').getBoundingClientRect(), tr = Array.from(document.querySelectorAll('.db-tr[data-row]')).find((r) => { const b = r.getBoundingClientRect(); return b.top > 200 && b.top < 600 }); const gb = tr.querySelector('.db-gut').getBoundingClientRect(); return [tb.left, gb.left] })()`)
   ok(g[1] < g[0] - 100, 'spacer gutter scrolls away (non-sticky), content-visibility', g)
+  // Handle: static at row end — off-screen at scrollLeft 0, visible only at scroll end
+  await E(`document.querySelector('.db-table').scrollLeft = 0`); await w8(150)
+  const hr = await J(`(() => { const tb = document.querySelector('.db-table'), rh = document.querySelector('.db-tr[data-row="r400"] .db-rh'); const t = tb.getBoundingClientRect(), h = rh.getBoundingClientRect(); return [getComputedStyle(rh).position, Math.round(t.right), Math.round(h.left), Math.round(h.right)] })()`)
+  ok(hr[0] === 'static' && hr[2] > hr[1], 'drag handle static, off-screen right before scrolling to row end', hr)
+  await E(`document.querySelector('.db-table').scrollLeft = document.querySelector('.db-table').scrollWidth`); await w8(150)
+  const hr2 = await J(`(() => { const tb = document.querySelector('.db-table'), rh = document.querySelector('.db-tr[data-row="r400"] .db-rh'); const t = tb.getBoundingClientRect(), h = rh.getBoundingClientRect(); return [Math.round(t.left), Math.round(t.right), Math.round(h.left), Math.round(h.right)] })()`)
+  ok(hr2[2] >= hr2[0] && hr2[3] <= hr2[1] + 1, 'drag handle visible at scroll end', hr2)
   // Drag a row (an on-screen row → another on-screen row)
   await E(`commit(() => { delete dbPageOf('D').db.subitems })`); await w8(300)
   await E(`document.querySelector('.db-table').scrollLeft = 0; document.querySelector('.db-tr[data-row="r400"]').scrollIntoView({ block: 'center' })`); await w8(300)

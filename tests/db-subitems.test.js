@@ -18,7 +18,7 @@ const { ok, mkDoc, boot } = require('./lib/db-env')
   await page.keyboard.press('Escape'); await page.waitForTimeout(50)
   ok(await order() === 'A0 B0 C0 D0 E0 F0', 'all roots at depth 0', await order())
   // Drag a row over another: B → sub-item of A
-  const h = async (id) => T.center(`.db-tr[data-row="${id}"] .db-rh`)
+  const h = async (id) => { await page.evaluate((r) => { const el = document.querySelector(`.db-tr[data-row="${r}"] .db-rh`), tb = el && el.closest('.db-table'); if (tb) tb.scrollLeft = tb.scrollWidth }, id); await page.waitForTimeout(80); return T.center(`.db-tr[data-row="${id}"] .db-rh`) } // Handle sits at row end: scroll it into view first
   const mid = async (id) => { const c = await T.center(`.db-tr[data-row="${id}"] .db-td.title`); return c }
   await page.hover('.db-tr[data-row="r2"]')
   await T.drag(await h('r2'), await mid('r1'))
