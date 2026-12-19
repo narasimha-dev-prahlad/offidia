@@ -30,7 +30,7 @@ function tableView(dbp, view, rows, edit) {
   }
   const grouped = groupedBody(dbp, view, rows, edit, wrap, mkRow, { foot: (rs) => hasCalc(view) && calcRow(dbp, view, props, rs, edit, 'grp') })
   if (!rows.length) wrap.append(h('div', { class: 'db-empty' }, dbRows(dbp).length ? tt('No matching rows') : tt('No rows')))
-  wrap.append(calcRow(dbp, view, props, rows, edit))
+  if (hasCalc(view)) wrap.append(calcRow(dbp, view, props, rows, edit))
   const lastFrozen = orderedProps(dbp, view).findIndex((p) => p.id === view.freezeCol)
   const pinned = new Set(Array.isArray(view.pinnedCols) ? view.pinnedCols : [])
   if (lastFrozen >= 0) for (const p of orderedProps(dbp, view).slice(0, lastFrozen + 1)) pinned.add(p.id)

@@ -13,7 +13,7 @@ const doc = {
   pages: [
     { id: 'home', title: 'Home', parent: null, blocks: [{ id: 'b1', type: 'p', html: 'hi' }, { id: 'bo', type: 'database', db: 'db1' },
       { id: 'bl', type: 'database', db: 'db1', views: [
-        V('lv1', 'table'),
+        V('lv1', 'table', { calc: { 'c-n': 'sum' }, rowChecks: true }),
         V('lv2', 'chart', { chart: { kind: 'bar', x: 'c-st', y: 'count' } }),
         V('lv3', 'timeline', { date: 'c-d', timeline: { unit: 'day', cols: [] } }),
         V('lv4', 'form'),
@@ -30,7 +30,7 @@ const doc = {
         { id: 'c-d', name: 'Date', type: 'date' },
         { id: 'c-ck', name: 'OK', type: 'checkbox' },
         { id: 'c-t', name: 'Memo', type: 'text' }],
-      views: [V('v1', 'table', { group: 'c-st', calc: { 'c-n': 'sum' } })] } },
+      views: [V('v1', 'table', { group: 'c-st', calc: { 'c-n': 'sum' }, rowChecks: true })] } },
     ...[
       ['r1', 'A', { 'c-st': 's1', 'c-tag': ['t1'], 'c-n': 100, 'c-d': D0(0), 'c-ck': true, 'c-t': 'apple' }],
       ['r2', 'B', { 'c-st': 's2', 'c-tag': ['t1', 't2'], 'c-n': 250, 'c-d': D0(2), 'c-t': 'banana' }],

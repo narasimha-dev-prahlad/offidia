@@ -18,7 +18,7 @@ const doc = {
         { id: 'c-ck', name: 'OK', type: 'checkbox' },
         { id: 'c-t', name: 'Memo', type: 'text' }],
       views: [
-        { id: 'v1', name: 'Table', type: 'table', sorts: [], filters: [{ prop: 'c-n', op: 'gt', value: 0 }], hidden: [], widths: {} },
+        { id: 'v1', name: 'Table', type: 'table', sorts: [], filters: [{ prop: 'c-n', op: 'gt', value: 0 }], hidden: [], widths: {}, calc: { 'c-n': 'count_all' } },
         { id: 'v2', name: 'Board', type: 'board', group: 'c-st', sorts: [], filters: [], hidden: [], widths: {} },
         { id: 'v3', name: 'List', type: 'list', sorts: [], filters: [], hidden: [], widths: {} },
         { id: 'v4', name: 'Gallery', type: 'gallery', sorts: [], filters: [], hidden: [], widths: {} },

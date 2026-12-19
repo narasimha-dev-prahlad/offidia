@@ -17,7 +17,7 @@ const DOC = { format: 'offidia/notes', version: 1, docId: 'test-w06', title: 'T'
     { id: 'c4', type: 'p', html: 'see <a href="#p/pD" data-page="pD">Delta</a>' },
   ] },
   { id: 'pD', title: 'Delta', icon: '', parent: 'pC', blocks: [{ id: 'd1', type: 'p', html: 'delta body' }] },
-  { id: 'db1', title: 'Tasks', icon: '', parent: 'pA', blocks: [], db: { props: [{ id: 'title', name: 'Name', type: 'title' }, { id: 'n', name: 'N', type: 'number' }], views: [{ id: 'v1', name: 'Table', type: 'table', calc: { n: 'sum' } }] } },
+  { id: 'db1', title: 'Tasks', icon: '', parent: 'pA', blocks: [], db: { props: [{ id: 'title', name: 'Name', type: 'title' }, { id: 'n', name: 'N', type: 'number' }], views: [{ id: 'v1', name: 'Table', type: 'table', calc: { n: 'sum' }, rowChecks: true }] } },
   { id: 'r1', title: 'row1', icon: '', parent: 'db1', props: { n: 1 }, blocks: [] },
   { id: 'r2', title: 'row2', icon: '', parent: 'db1', props: { n: 2 }, blocks: [] },
   { id: 'r3', title: 'row3', icon: '', parent: 'db1', props: { n: 4 }, blocks: [] },

@@ -35,7 +35,8 @@
 .editing .db-list.grouped .db-li,.editing .db-gallery-g .db-gcard{touch-action:none}
 .db-gallery-g{padding:4px 0}
 .db-gallery-g>.db-gcard.add{min-height:44px;margin-top:10px}
-.db-tf{flex:none;min-height:32px;padding:6px 8px;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px;color:var(--muted);user-select:none;border-bottom:1px solid var(--line)}
+.db-tf{flex:none;min-height:32px;padding:6px 8px;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px;color:var(--muted);user-select:none;border-bottom:1px solid var(--line);border-right:1px solid var(--line)}
+.db-tr>.db-tf:last-child{border-right:0}
 .db-tf .cl{color:var(--faint);font-size:11px;margin-right:6px}
 .db-tf b{font-weight:500;color:var(--fg);font-variant-numeric:tabular-nums}
 .db-tf .ch{color:var(--faint);opacity:0}

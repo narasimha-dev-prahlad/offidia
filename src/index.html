@@ -22,6 +22,8 @@
     It must directly follow the document block (only whitespace/newlines between) to be read.
     One block per asset, so a file can hold several GB.
   - A database is a page with a "db" field ({props, views}); its child pages are rows (values in each row's "props").
+    A table view may carry "calc" {propId: calculation} for the footer Calculate row (absent = no footer row)
+    and "rowChecks":true to show the row-checkbox column in edit mode (absent = hidden).
     An inline database {"type":"database","db":pageId} block shows the same page.
     Per-type extra fields: formula {expr}, relation {db, pair?} (value = array of row ids), rollup {rel, target, calc}, button {label, action}, ID {prefix, next} (value = number),
     file value = [{name, src, type?, size?}], date-range value = "start/end" (e.g. "2026-12-01/2026-12-05"), status option group = "todo"|"doing"|"done".

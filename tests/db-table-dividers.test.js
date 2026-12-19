@@ -30,5 +30,17 @@ const { ok, boot, full } = require('./lib/db-full-env')
   ok(s.rowGutBorder === '1px', 'row gutter bottom border', s)
   ok(s.thBorder === '1px', 'header cell bottom border kept', s)
   ok(s.tfBorder === '1px', 'calc footer bottom border', s)
+  const frame = await t.page.evaluate(() => {
+    const row = document.querySelector('.db-tr[data-row]'), head = document.querySelector('.db-table .db-thead')
+    const cs = (el, p) => el ? getComputedStyle(el)[p] : null
+    return { rowLeft: cs(row, 'borderLeftWidth'), rowRight: cs(row, 'borderRightWidth'), headTop: cs(head, 'borderTopWidth'), tfRight: cs(document.querySelector('.db-calc .db-tf[data-prop]'), 'borderRightWidth') }
+  })
+  ok(frame.rowLeft === '1px' && frame.rowRight === '1px' && frame.headTop === '1px', 'outer frame: row left+right, head top', frame)
+  ok(frame.tfRight === '1px', 'calc cell right divider', frame)
+  const bare = full(); const bv = bare.pages.find((p) => p.id === 'D').db.views.find((v) => v.id === 'v1'); delete bv.calc; delete bv.rowChecks
+  await t.load(bare, '#p/D')
+  await t.page.waitForSelector('.db-table .db-thead')
+  ok((await t.page.locator('.db-table .db-calc').count()) === 0, 'no calc set: no Calculate footer row')
+  ok((await t.page.locator('.db-table .db-ck').count()) === 0, 'rowChecks absent: no checkbox column')
   await t.done()
 })().catch((e) => { console.error(e); process.exit(2) })

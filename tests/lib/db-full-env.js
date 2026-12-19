@@ -22,7 +22,7 @@ const full = () => ({ format: 'offidia/notes', version: 1, docId: 'qa3', title: 
         { id: 'url', name: 'URL', type: 'url' }, { id: 'ct', name: 'Created', type: 'created_time' },
         { id: 'pp', name: 'Parent item', type: 'relation', db: 'D', pair: 'cp' }, { id: 'cp', name: 'Child item', type: 'relation', db: 'D', pair: 'pp' },
         { id: 'bp', name: 'Preceding item', type: 'relation', db: 'D', pair: 'sp' }, { id: 'sp', name: 'Following item', type: 'relation', db: 'D', pair: 'bp' }],
-      views: [{ id: 'v1', name: 'Table', type: 'table', subOpen: ['r1'] }, { id: 'v2', name: 'Board', type: 'board', group: 'st' }, { id: 'v3', name: 'Gallery', type: 'gallery', cover: 'fl' }, { id: 'v4', name: 'List', type: 'list' },
+      views: [{ id: 'v1', name: 'Table', type: 'table', subOpen: ['r1'], calc: { num: 'sum' }, rowChecks: true }, { id: 'v2', name: 'Board', type: 'board', group: 'st' }, { id: 'v3', name: 'Gallery', type: 'gallery', cover: 'fl' }, { id: 'v4', name: 'List', type: 'list' },
         { id: 'v5', name: 'Calendar', type: 'calendar', date: 'dt' }, { id: 'v6', name: 'Timeline', type: 'timeline', date: 'dt', timeline: { unit: 'day', cols: ['st', 'fx', 'btn'] } },
         { id: 'v7', name: 'Chart', type: 'chart', chart: { kind: 'bar', x: 'st', y: 'num', agg: 'sum', group: 'sel' } }, { id: 'v8', name: 'Form', type: 'form' },
         { id: 'v9', name: 'Group table', type: 'table', group: 'st', calc: { num: 'sum' } }] } },

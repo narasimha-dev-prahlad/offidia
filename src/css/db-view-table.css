@@ -1,8 +1,8 @@
 /* Table */
 .db-table{overflow-x:auto;margin-left:-26px;padding-bottom:2px}
 .db-table>.db-add-row,.db-table>.db-count,.db-table>.db-empty{margin-left:26px}
-.db-tr{display:flex;position:relative;width:fit-content;min-width:100%}
-.db-thead{color:var(--muted)}
+.db-tr{display:flex;position:relative;width:fit-content;min-width:100%;border-left:1px solid var(--line);border-right:1px solid var(--line)}
+.db-thead{color:var(--muted);border-top:1px solid var(--line)}
 @media screen{.db-table .db-tr::after{content:'';flex:1;border-bottom:1px solid var(--line)}}
 .db-gut{flex:none;width:26px;position:sticky;left:0;z-index:3;background:var(--bg);border-bottom:1px solid var(--line)}
 .db-th,.db-td{flex:none;min-height:34px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:6px 8px;position:relative}

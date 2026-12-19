@@ -29,7 +29,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
           { id: 'c-score', name: 'Rating', type: 'number' },
           { id: 'c-date', name: 'Started', type: 'date' },
         ],
-        views: [{ id: 'v-table', name: 'Table', type: 'table' }, { id: 'v-board', name: 'Board', type: 'board', group: 'c-state' }, { id: 'v-cal', name: 'Calendar', type: 'calendar', date: 'c-date' }],
+        views: [{ id: 'v-table', name: 'Table', type: 'table', rowChecks: true }, { id: 'v-board', name: 'Board', type: 'board', group: 'c-state' }, { id: 'v-cal', name: 'Calendar', type: 'calendar', date: 'c-date' }],
       } },
       { id: 'p-book1', title: 'The Science of Cooking', icon: '🍳', parent: 'p-books', props: { 'c-state': 'o-doing', 'c-tags': ['o-sci'], 'c-score': 4, 'c-date': '2026-12-11' }, blocks: [B('r1', 'p', 'The row is Page.')] },
       { id: 'p-book2', title: 'Walking Slowly', icon: '', parent: 'p-books', props: { 'c-state': 'o-done', 'c-tags': ['o-essay'], 'c-score': 5 }, blocks: [] },

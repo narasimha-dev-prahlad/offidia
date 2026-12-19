@@ -7,7 +7,7 @@ const mkDoc = () => ({ format: 'offidia/notes', version: 1, docId: 'test-doc', t
   { id: 'pH', title: 'Host', icon: '', parent: null, blocks: [{ id: 'b1', type: 'p', html: 'hello' }, { id: 'b2', type: 'database', db: 'pD' }] },
   { id: 'pD', title: 'Tasks', icon: '', parent: 'pH', blocks: [], db: {
     props: [{ id: 'title', name: 'Name', type: 'title' }, { id: 'st', name: 'Status', type: 'status', options: ST }, { id: 'dt', name: 'Date', type: 'date' }, { id: 'num', name: 'Score', type: 'number' }],
-    views: [{ id: 'v1', name: 'Table', type: 'table' }, { id: 'v2', name: 'List', type: 'list' }, { id: 'v3', name: 'Board', type: 'board', group: 'st' }, { id: 'v4', name: 'Timeline', type: 'timeline', date: 'dt', timeline: { unit: 'day', cols: [] } }, { id: 'v5', name: 'Gallery', type: 'gallery' }] } },
+    views: [{ id: 'v1', name: 'Table', type: 'table', rowChecks: true }, { id: 'v2', name: 'List', type: 'list' }, { id: 'v3', name: 'Board', type: 'board', group: 'st' }, { id: 'v4', name: 'Timeline', type: 'timeline', date: 'dt', timeline: { unit: 'day', cols: [] } }, { id: 'v5', name: 'Gallery', type: 'gallery' }] } },
   { id: 'r1', title: 'A', icon: '', parent: 'pD', blocks: [], props: { st: 'o1', dt: '2026-12-01/2026-12-03', num: 1 } },
   { id: 'r2', title: 'B', icon: '', parent: 'pD', blocks: [], props: { st: 'o2', dt: '2026-12-04/2026-12-05', num: 2 } },
   { id: 'r3', title: 'C', icon: '', parent: 'pD', blocks: [], props: { st: 'o3', dt: '2026-12-07', num: 3 } },

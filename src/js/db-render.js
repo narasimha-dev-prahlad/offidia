@@ -92,6 +92,10 @@ function renderDbBar(dbp, view, edit, lk = '', inline = false) {
       items.push({ label: tt('Sort'), icon: svgIcon('arrow-left-right'), action: () => {
         const sb = tools.querySelector('.db-sort'); if (sb) toggleDbChips(sb, '.db-sort-rules', DBUI.sortChips, key)
       } })
+      if (view.type === 'table') {
+        items.push({ label: tt('Add property'), icon: svgIcon('plus'), action: () => addProp(dbp.id, btn, view.id) })
+        items.push({ label: tt('Row checkboxes'), icon: svgIcon('list-checks'), checked: !!view.rowChecks, action: () => dbCommit(() => { const v = viewOf(dbp.id, view.id); if (!v) return; if (v.rowChecks) { delete v.rowChecks; clearRowSel() } else v.rowChecks = true }) })
+      }
     }
     if (autoBtn) items.push({ label: tt('Automations'), icon: svgIcon('zap'), action: () => openAutomations(dbp.id, btn) })
     items.push({ label: tt('View settings'), icon: svgIcon('settings'), action: () => openViewSettings(dbp.id, view.id, btn) })

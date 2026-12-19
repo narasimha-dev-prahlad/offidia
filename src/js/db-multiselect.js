@@ -11,7 +11,7 @@ function animateRowCheck(check) {
 }
 /** After drawing the view body: add a checkbox column to the table and paint the selected rows. */
 function decorateDbBody(body, dbp, view, edit) {
-  if (edit && body.classList.contains('db-table')) {
+  if (edit && view.rowChecks && body.classList.contains('db-table')) {
     body.classList.add('selable')
     const head = body.querySelector('.db-thead')
     if (head) {
