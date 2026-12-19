@@ -37,15 +37,16 @@ self.addEventListener('fetch', (e) => {
     e.respondWith((async () => {
       const c = await caches.open(INDEX_CACHE)
       const cached = isShell ? await c.match('/') : null
+      const cachedCopy = cached ? cached.clone() : null
       const revalidate = (async () => {
         try {
           const res = await fetch(req)
-          if (res.ok && isShell) {
+          if (res.ok && !res.redirected && isShell) {
             let changed = false
             let version = ''
             let build = ''
-            if (cached) {
-              const oldTxt = await cached.clone().text().catch(() => '')
+            if (cachedCopy) {
+              const oldTxt = await cachedCopy.text().catch(() => '')
               const newTxt = await res.clone().text().catch(() => '')
               const buildRe = /window\.__OFFIDIA_BUILD\s*=\s*"([^"]+)"/
               const verRe = /const APP_VERSION = '([^']+)'/
@@ -54,11 +55,11 @@ self.addEventListener('fetch', (e) => {
               build = newB
               version = (verRe.exec(newTxt) || [])[1] || ''
               if (oldB && newB) changed = oldB !== newB
-              else if (cached.headers.get('etag') && res.headers.get('etag')) changed = cached.headers.get('etag') !== res.headers.get('etag')
+              else if (cachedCopy.headers.get('etag') && res.headers.get('etag')) changed = cachedCopy.headers.get('etag') !== res.headers.get('etag')
               else changed = !!oldTxt && !!newTxt && oldTxt !== newTxt
             }
             await c.put('/', res.clone())
-            if (cached && changed) {
+            if (cachedCopy && changed) {
               const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
               for (const client of clients) client.postMessage({ type: 'OFFIDIA_UPDATE_READY', version, build })
             }

@@ -623,10 +623,7 @@ async function mongoSwitchDoc(targetId) {
       const chats = await mongoApi(`/api/chats/${encodeURIComponent(targetId)}`)
       if (chats && Array.isArray(chats.chats) && chats.chats.length) lsSet('offidia:ai-chats:' + targetId, chats.chats)
     } catch { /* Keep chats in the local cache */ }
-    const preloadDocId = targetId
-    void Promise.resolve().then(() => mongoPreloadAssets()).then(() => {
-      if (S.doc && S.doc.docId === preloadDocId && Object.keys(MONGO.assetUrls).length && typeof renderAll === 'function') renderAll()
-    }).catch(() => {})
+    await mongoPreloadAssets()
     renderAll(); setHash(S.pageId, true)
     if (MONGO.draftPending || loaded.localApplied) {
       MONGO.draftPending = false

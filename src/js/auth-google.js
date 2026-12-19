@@ -89,6 +89,7 @@ async function googleSignOut() {
 }
 /** Ask the server whether the current Google account is allowed. False = 403 (account signed out, blocked email remembered). Other errors throw. */
 async function authVerifyAllowed() {
+  AUTH.docsList = null
   AUTH.notAllowed = true // Suppress mongoFetch 403 toast/sign-out; outcome handled here
   try {
     AUTH.docsList = await mongoApi('/api/docs')

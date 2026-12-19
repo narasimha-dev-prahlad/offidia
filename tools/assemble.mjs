@@ -148,12 +148,6 @@ void window.offidiaDesktop.start({
   if (!out.includes('window.offidiaDesktop.start({')) throw new Error('Desktop entry was not inserted')
   return inlineDesktop ? out.replace('<script src="desktop.js"></script>', '<script>\n' + String(desktopSource).replace(/<\/script>/gi, '<\\/script>') + '\n</script>') : out
 }
-/** Inject window.__OFFIDIA_VERSION / window.__OFFIDIA_BUILD before </head> if not already present (served web/OTA HTML). */
-export function webBuildMeta(html, version, build) {
-  if (html.includes('window.__OFFIDIA_BUILD')) return html
-  const tag = `<script>window.__OFFIDIA_VERSION = ${JSON.stringify(version)}</script>\n<script>window.__OFFIDIA_BUILD = ${JSON.stringify(build)}</script>\n`
-  return html.includes('</head>') ? html.replace('</head>', () => tag + '</head>') : tag + html
-}
 /** OTA manifest for a bundle text: full sha256 + byte size, so clients verify before the native install re-verifies. */
 export function otaManifest(version, build, otaText, extra = {}) {
   const buf = Buffer.from(String(otaText))
