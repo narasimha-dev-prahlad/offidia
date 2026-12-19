@@ -2,6 +2,11 @@
 
 A note app in one built HTML file. **Canonical frontend is `src/` at the repo root: edit `src/` only for frontend work; backend is `server/` (unchanged); `offidia.html` and `www/` are build outputs (gitignored). Promoted from the former `agent-native/` folder on 2026-12-17 (user decision); the legacy root tree and the `mobile/` app were deleted in the same move — git history holds them.** Never read/edit a whole built file — find the part below, open that one small file, rebuild.
 
+## Git workflow (main only)
+
+- **Always work directly on `main`.** Do not create new branches or separate git worktrees (`git worktree add`). Commit and push directly to `origin/main`.
+- Do not run full builds repeatedly just to merge or commit; use `OFFIDIA_FAST=1` when a build check is needed.
+
 ## Build & test
 
 ```bash
