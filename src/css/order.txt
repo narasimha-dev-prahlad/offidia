@@ -50,6 +50,7 @@ db-filter-group-calc.css
 code-syntax.css
 mentions.css
 todo-remind.css
+block-calendar.css
 people.css
 backlinks.css
 comments.css

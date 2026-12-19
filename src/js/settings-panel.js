@@ -14,6 +14,9 @@ function openSettingsPop(anchor) {
   const stLock = h('input', { type: 'checkbox', dataset: { setting: 'single-text-lock' },
     checked: lsGet('offidia:single-text-lock', false) === true ? true : null,
     onchange: (e) => { lsSet('offidia:single-text-lock', e.target.checked ? true : null); stPaint(); clearBlockSel(); hideGutter(); renderPage() } })
+  const remSpeak = h('input', { type: 'checkbox', dataset: { setting: 'remind-speak' },
+    checked: (typeof remindSpeakOn === 'function' ? remindSpeakOn() : true) ? true : null,
+    onchange: (e) => { lsSet(typeof RM_SPEAK_KEY === 'string' ? RM_SPEAK_KEY : 'offidia:remind-speak', e.target.checked ? null : false) } })
   function stPaint() { // The lock disables the global toggle and shows it off without clearing the stored pref
     st.disabled = lsGet('offidia:single-text-lock', false) === true
     st.checked = !st.disabled && lsGet('offidia:single-text', false) === true
@@ -154,7 +157,7 @@ function openSettingsPop(anchor) {
   }).catch(() => { /* Offline: keep the approximate line */ })
   const body = h('div', { class: 'x-form set-form' },
     sec('palette', tt('Appearance'), h('div', { class: 'set-seg' }, themeBtns)),
-    sec('sparkles', tt('Features'), h('label', { class: 'x-row set-row' }, tt('Double-click to edit'), dbl), h('label', { class: 'x-row set-row' }, tt('Single text'), st), h('label', { class: 'x-row set-row' }, tt('Disable single text everywhere'), stLock)),
+    sec('sparkles', tt('Features'), h('label', { class: 'x-row set-row' }, tt('Double-click to edit'), dbl), h('label', { class: 'x-row set-row' }, tt('Single text'), st), h('label', { class: 'x-row set-row' }, tt('Disable single text everywhere'), stLock), h('label', { class: 'x-row set-row' }, tt('Speak reminders aloud (TTS)'), remSpeak)),
     sec('mic', tt('Voice'), voiceKey, voiceNote),
     sec('file-text', tt('Transcription (Gemini)'), transcribeModel, h('div', { class: 'set-seg' }, geminiModeBtns), transcribeHint, geminiRows[0], geminiRows[1], geminiState),
     sec('download', tt('App'), h('div', { class: 'x-row set-install-row' }, installBtn, installState)),

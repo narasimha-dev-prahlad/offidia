@@ -353,7 +353,50 @@ function extractRemindersFromPageData(data: any, docId: string): PushRem[] {
   const visitBlock = (b: any) => {
     if (!isObj(b)) return;
     const blockId = typeof b.id === 'string' ? b.id : '';
-    if (!(b.checked === true && b.type === 'todo')) {
+    if (b.type === 'calendar' && Array.isArray(b.items)) {
+      const pad2s = (n: number) => String(n).padStart(2, '0');
+      const dayStr = (ms: number) => { const d = new Date(ms); return `${d.getUTCFullYear()}-${pad2s(d.getUTCMonth() + 1)}-${pad2s(d.getUTCDate())}`; };
+      const nowMs = Date.now();
+      // Cover UTC-12..UTC+14 plus lead-time offsets up to 1w (rm:'1w')
+      const candDays = Array.from({ length: 11 }, (_, i) => dayStr(nowMs + (i - 1) * 864e5));
+      const calItemMatches = (it: any, ds: string): boolean => {
+        if (!isObj(it) || !parseRemindDate(it.start)) return false;
+        const sDay = String(it.start).slice(0, 10);
+        if (ds < sDay) return false;
+        if (it.repeat === 'once' || !it.repeat) return ds === sDay;
+        if (typeof it.until === 'string' && parseRemindDate(it.until) && ds > String(it.until).slice(0, 10)) return false;
+        if (it.repeat === 'daily') return true;
+        const [sy, sm, sd] = sDay.split('-').map(Number);
+        const [y, m, d] = ds.split('-').map(Number);
+        if (it.repeat === 'weekly') {
+          const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+          if (Array.isArray(it.days) && it.days.length) {
+            const validDays = it.days.filter((x: unknown) => typeof x === 'number' && Number.isInteger(x) && x >= 0 && x <= 6);
+            if (validDays.length) return validDays.includes(dow);
+          }
+          return dow === new Date(Date.UTC(sy, sm - 1, sd)).getUTCDay();
+        }
+        if (it.repeat === 'monthly') return d === Math.min(sd, new Date(Date.UTC(y, m, 0)).getUTCDate());
+        return false;
+      };
+      for (const it of b.items) {
+        if (!isObj(it)) continue;
+        const iid = typeof it.id === 'string' ? it.id : '';
+        const itTitle = typeof it.title === 'string' ? it.title.trim().slice(0, 200) : '';
+        if (!iid || !itTitle) continue;
+        const rm = typeof it.rm === 'string' && it.rm in RM_MIN ? it.rm : '0';
+        const time = typeof it.time === 'string' && /^\d{2}:\d{2}$/.test(it.time) ? it.time : '';
+        const note = typeof it.note === 'string' ? it.note.trim().slice(0, 200) : '';
+        const txt = note ? `${itTitle} — ${note}`.slice(0, 200) : itTitle;
+        for (const ds of candDays) {
+          if (!calItemMatches(it, ds)) continue;
+          if (isObj(it.done) && (it.done as any)[ds] === true) continue;
+          const date = time ? `${ds}T${time}` : ds;
+          if (!parseRemindDate(date)) continue;
+          push({ key: `cal:${blockId}|${iid}|${ds}|${rm}`, date, rm, txt, title: typeof b.title === 'string' && b.title.trim() ? b.title.trim() : title, pageId, blockId });
+        }
+      }
+    } else if (!(b.checked === true && b.type === 'todo')) {
       const br = cleanRemindServer(b.remind);
       if (br) for (const occ of serverOccurrences(br, Date.now())) push({ key: `block:${blockId}|${occ.date}|${br.rm}`, date: occ.date, rm: br.rm, txt: br.txt || title, title, pageId, blockId });
       walkStrings(b, (s) => {

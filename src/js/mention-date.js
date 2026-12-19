@@ -288,7 +288,13 @@ const RM = { all: [], due: [], trig: [], sig: '', timer: 0, tick: 0, alertAt: {}
 const remindSeenKey = () => 'offidia:remind-seen:' + S.doc.docId
 const remindSpokenKey = () => 'offidia:remind-spoken:' + S.doc.docId // Spoken-once map (remind-speech.js); same per-doc sync behaviour as seen
 const remindSnoozeKey = () => 'offidia:remind-snooze:' + S.doc.docId // {key: untilMs}; -1 = done forever (app-open Done on non-to-do)
-function remindSnoozedUntil(key) { const m = lsGet(remindSnoozeKey(), {}) || {}; const v = m[key]; return Number.isFinite(v) ? v : 0 }
+function remindSnoozedUntil(key) {
+  const m = lsGet(remindSnoozeKey(), {}) || {}
+  const v = m[key]
+  if (Number.isFinite(v)) return v
+  const bk = remindBaseKey(key) // Structured block reminders end in |todo; snoozeReminders stores base key
+  return Number.isFinite(m[bk]) ? m[bk] : 0
+}
 function remindSnoozed(key, now = Date.now()) { const u = remindSnoozedUntil(key); return u === -1 || u > now }
 function setRemindSnooze(map) { lsSet(remindSnoozeKey(), Object.keys(map).length ? map : null) }
 const remindBaseKey = (k) => String(k || '').replace(/\|(due|todo)$/, '') // Native timed keys carry a |due suffix (JS block keys carry |todo)
@@ -300,11 +306,13 @@ function clearRemindSnoozeAlert(key) { const kb = remindBaseKey(key), sm = lsGet
 function snoozeReminders(keys, ms = 600000) {
   if (!keys.length) return
   const until = Date.now() + ms
-  const ks = keys.map(remindBaseKey)
-  const sm = lsGet(remindSnoozeKey(), {}) || {}; ks.forEach((k) => { sm[k] = until }); setRemindSnooze(sm)
+  const ks = [...new Set(keys.flatMap((k) => [k, remindBaseKey(k)]).filter(Boolean))]
+  const baseKs = [...new Set(keys.map(remindBaseKey).filter(Boolean))]
+  const sm = lsGet(remindSnoozeKey(), {}) || {}; baseKs.forEach((k) => { sm[k] = until }); setRemindSnooze(sm)
   const seen = lsGet(remindSeenKey(), {}) || {}; ks.forEach((k) => delete seen[k]); lsSet(remindSeenKey(), Object.keys(seen).length ? seen : null)
   const spoken = lsGet(remindSpokenKey(), {}) || {}; ks.forEach((k) => delete spoken[k]); lsSet(remindSpokenKey(), Object.keys(spoken).length ? spoken : null)
   ks.forEach((k) => delete RM.alertAt[k])
+  persistAlertAt()
   if (typeof stopSpeaking === 'function') stopSpeaking()
   RM.sig = ''; checkReminders(); renderTree()
 }
@@ -317,6 +325,10 @@ function doneRemindItem(r) {
   if (!r) return
   if (typeof stopSpeaking === 'function') stopSpeaking()
   nativeMarkRemindDone([r.key, r.fp]) // In-app Done also marks the native timed store done so the background poller cannot refire it
+  if (r.cal && typeof calMarkDone === 'function') {
+    if (calMarkDone(r.pageId, r.cal.blockId, r.cal.itemId, r.cal.date)) { clearRemindSnoozeAlert(r.key); persistAlertAt(); RM.sig = ''; checkReminders(); return }
+    clearRemindSnoozeAlert(r.key); ackReminders([r.key]); return // Locked/missing calendar note: silence this occurrence locally without mutating locked note
+  } // Calendar item Done ticks ONLY that date, keeping future occurrences alive
   let blk = null
   try { const q = pageById(r.pageId); blk = r.blockId && q ? blockById(r.blockId, q) : null } catch { blk = null }
   if (blk && blk.type === 'todo') { commit(() => { const q = pageById(r.pageId), b = q && blockById(r.blockId, q); if (b) b.checked = true }); clearRemindSnoozeAlert(r.key); return } // To-do Done = ticked forever; a repeating timed to-do reminder is checked too (repeat applies to plain timed reminders)
@@ -387,6 +399,7 @@ function collectReminders() {
     const pr = typeof cleanRemind === 'function' ? cleanRemind(p.remind) : null // Page reminder: whole note·todo page
     if (pr && !pr.trigger) for (const occ of remindOccurrences(pr)) out.push({ key: `page:${p.id}|${occ.iso}|${pr.rm}`, pageId: p.id, blockId: null, iso: occ.iso, rm: pr.rm, at: occ.at, txt: pr.txt || '', speak: pr.speak !== false, loud: pr.loud !== false, text: '', repeat: pr.repeat || null }) // Trigger reminders belong to the native app-open path (FR-20)
     for (const b of p.blocks || []) {
+      if (b.type === 'calendar' && typeof calRemindersForBlock === 'function') { out.push(...calRemindersForBlock(p, b)); continue }
       if (b.type === 'todo' && b.checked) continue // Finished todos disable both chip and structured reminders
       const tr = typeof cleanRemind === 'function' ? cleanRemind(b.remind) : null // Any block type (checked todos already skipped above)
       if (tr && !tr.trigger) { const bt = htmlToText(b.html || '').replace(/\s+/g, ' ').trim(); const dt2 = tr.txt || bt; for (const occ of remindOccurrences(tr)) { if (dup.has(`${occ.iso}|${tr.rm}|${bt}`)) continue; dup.add(`${occ.iso}|${tr.rm}|${bt}`); out.push({ key: `${b.id}|${occ.iso}|${tr.rm}|todo`, pageId: p.id, blockId: b.id, iso: occ.iso, rm: tr.rm, at: occ.at, txt: tr.txt || '', speak: tr.speak !== false, loud: tr.loud !== false, text: dt2.length > 60 ? dt2.slice(0, 60) + '…' : dt2, repeat: tr.repeat || null }) } }
@@ -481,12 +494,13 @@ function checkReminders() {
     if (spChanged) lsSet(remindSpokenKey(), Object.keys(spoken).length ? spoken : null)
   }
   const alive = new Set([...RM.all.map((r) => r.key), ...RM.trig.map((r) => r.key)])
-  for (const k of Object.keys(seen)) if (!alive.has(k)) { delete seen[k]; changed = true }
+  const aliveBase = new Set([...alive].map(remindBaseKey))
+  for (const k of Object.keys(seen)) if (!alive.has(k) && !aliveBase.has(k)) { delete seen[k]; changed = true }
   if (changed) lsSet(remindSeenKey(), Object.keys(seen).length ? seen : null)
-  for (const k of Object.keys(RM.alertAt)) if (!alive.has(k)) { delete RM.alertAt[k]; alertChanged = true }
+  for (const k of Object.keys(RM.alertAt)) if (!alive.has(k) && !aliveBase.has(k)) { delete RM.alertAt[k]; alertChanged = true }
   if (alertChanged) persistAlertAt()
   const smNow = lsGet(remindSnoozeKey(), {}) || {}; let smChanged = false
-  for (const k of Object.keys(smNow)) if (!alive.has(k)) { delete smNow[k]; smChanged = true }
+  for (const k of Object.keys(smNow)) if (!alive.has(k) && !aliveBase.has(k)) { delete smNow[k]; smChanged = true }
   if (smChanged) setRemindSnooze(smNow)
   const snoozedN = Object.values(smNow).filter((u) => u === -1 || u > now).length
   const sig = RM.due.map((r) => r.key).join(',') + '#' + RM.all.length + '#' + RM.all.filter((r) => r.at > now).length + '#' + snoozedN + '#' + ymd(new Date())

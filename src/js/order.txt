@@ -101,6 +101,7 @@ db-create.js
 ai-agent-db.js
 ai-agent-more.js
 assistant-bridge.js
+ai-agent-calendar.js
 assistant-share.js
 code-highlight.js
 block-code.js
@@ -109,6 +110,7 @@ mention-page.js
 remind-speech.js
 mention-date.js
 todo-remind.js
+block-calendar.js
 backlinks.js
 block-extra-common.js
 block-table.js

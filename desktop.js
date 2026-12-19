@@ -16,11 +16,21 @@ window.offidiaDesktop = (() => {
   const hashId = (key) => { let h = 0; for (const c of String(key)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return (h % 2147483000) + 1 }
   let fired = {}
   try { fired = JSON.parse(localStorage.getItem('offidia:desk-remind-fired') || '{}') } catch { /* fresh map */ }
+  if (!fired || typeof fired !== 'object' || Array.isArray(fired)) fired = {}
   async function rescheduleLocal() {
     if (!renderer || !renderer.reminders) return
     try {
       const now = Date.now()
-      const list = renderer.reminders().filter((r) => r && Number.isFinite(r.at) && r.at <= now && r.at > now - 600000 && r.loud !== false && !fired[r.key])
+      const all = renderer.reminders() || []
+      const alive = new Set(all.map((r) => r && r.key).filter(Boolean))
+      for (const k of Object.keys(fired)) if (!alive.has(k)) delete fired[k]
+      const list = all.filter((r) => {
+        if (!r || !Number.isFinite(r.at) || r.at > now || r.loud === false) return false
+        if (now - r.at >= 30 * 864e5) return false
+        const prev = Number(fired[r.key]) || 0
+        if (!prev) return r.at > now - 600000 // First alert: avoid stale wake-from-sleep storms older than 10 min
+        return now - prev >= 600000 // Loud repeat every 10 min until ticked/snoozed
+      })
       for (const r of list.slice(0, 8)) {
         fired[r.key] = now
         try { await invoke('remind_notify', { title: '\u{1F514} ' + (r.pageTitle || 'Offidia'), body: r.text || '', key: r.key }) } catch { /* notification denied */ }
@@ -66,7 +76,7 @@ window.offidiaDesktop = (() => {
         if (ev && ev.listen) await ev.listen('remind:action', onAct)
       } catch { /* events unavailable */ }
       document.addEventListener('visibilitychange', () => { if (!document.hidden) void rescheduleLocal() })
-      setInterval(() => { if (!document.hidden) void rescheduleLocal() }, 60000)
+      setInterval(() => { void rescheduleLocal() }, 60000)
       void rescheduleLocal()
     },
   }

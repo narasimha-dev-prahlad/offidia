@@ -281,6 +281,7 @@ public class UsagePollService extends Service {
             for (int j = 0; j < blocks.length(); j++) {
                 JSONObject b = blocks.optJSONObject(j);
                 if (b == null) continue;
+                if ("calendar".equals(b.optString("type", ""))) { addCalendarTimed(out, pid, b, title, now, timedKeys); continue; }
                 if ("todo".equals(b.optString("type", "")) && b.optBoolean("checked", false)) continue;
                 addTimed(out, b.optJSONObject("remind"), pid, b.optString("id", ""), title, stripHtml(b.optString("html", "")), now, timedKeys);
                 addChipTimed(out, pid, b.optString("id", ""), title, b.optString("html", ""), now, timedKeys);
@@ -341,6 +342,85 @@ public class UsagePollService extends Service {
             r.put("txt", clip60(!txt.isEmpty() ? txt : html));
             r.put("pageId", pid); r.put("blockId", bid);
             out.put(r);
+        }
+    }
+
+    /** Task calendar block items: skip dates ticked done, emit due items inside the 40-min background announce window. */
+    private static void addCalendarTimed(JSONArray out, String pid, JSONObject b, String pageTitle, long now, Set<String> seenKeys) throws Exception {
+        JSONArray items = b.optJSONArray("items");
+        if (items == null) return;
+        String bid = b.optString("id", "");
+        String calTitle = b.optString("title", "").trim();
+        String title = !calTitle.isEmpty() ? calTitle : (pageTitle.isEmpty() ? "Offidia" : pageTitle);
+        Calendar calNow = Calendar.getInstance();
+        calNow.setTimeInMillis(now);
+        // Cover lead-time offsets up to 1w (rm:'1w') plus timezone drift
+        String[] days = new String[10];
+        for (int i = -1; i <= 8; i++) {
+            Calendar c = (Calendar) calNow.clone();
+            c.add(Calendar.DAY_OF_YEAR, i);
+            days[i + 1] = String.format(Locale.US, "%04d-%02d-%02d", c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH));
+        }
+        Set<String> validRms = new HashSet<>(java.util.Arrays.asList("0", "5m", "10m", "15m", "30m", "1h", "2h", "1d", "2d", "1w"));
+        for (int idx = 0; idx < items.length(); idx++) {
+            JSONObject it = items.optJSONObject(idx);
+            if (it == null) continue;
+            String iid = it.isNull("id") ? "" : it.optString("id", "");
+            String itTitle = it.isNull("title") ? "" : it.optString("title", "").trim();
+            String start = it.isNull("start") ? "" : it.optString("start", "");
+            if (iid.isEmpty() || itTitle.isEmpty() || !start.matches("^\\d{4}-\\d{2}-\\d{2}$")) continue;
+            String time = it.isNull("time") ? "" : it.optString("time", "");
+            if (time.length() > 0 && !time.matches("^\\d{2}:\\d{2}$")) time = "";
+            String until = it.isNull("until") ? "" : it.optString("until", "");
+            String repeat = it.isNull("repeat") ? "once" : it.optString("repeat", "once");
+            String rmRaw = it.isNull("rm") ? "0" : it.optString("rm", "0");
+            String rmStr = validRms.contains(rmRaw) ? rmRaw : "0";
+            String note = it.isNull("note") ? "" : it.optString("note", "").trim();
+            JSONObject done = it.optJSONObject("done");
+            JSONArray wd = it.optJSONArray("days");
+            int sDow;
+            int sd;
+            try {
+                int sy = Integer.parseInt(start.substring(0, 4)), smo = Integer.parseInt(start.substring(5, 7));
+                sd = Integer.parseInt(start.substring(8, 10));
+                Calendar sCal = Calendar.getInstance();
+                sCal.setLenient(false);
+                sCal.set(sy, smo - 1, sd, 0, 0, 0);
+                sCal.set(Calendar.MILLISECOND, 0);
+                sDow = sCal.get(Calendar.DAY_OF_WEEK) - 1;
+            } catch (Exception ignored) { continue; }
+            for (String ds : days) {
+                if (ds.compareTo(start.substring(0, 10)) < 0) continue;
+                if (done != null && done.optBoolean(ds, false)) continue;
+                boolean match = false;
+                if ("once".equals(repeat) || repeat.isEmpty()) match = ds.equals(start.substring(0, 10));
+                else if (until.isEmpty() || ds.compareTo(until) <= 0) {
+                    int y = Integer.parseInt(ds.substring(0, 4)), mo = Integer.parseInt(ds.substring(5, 7)), d = Integer.parseInt(ds.substring(8, 10));
+                    Calendar dc = Calendar.getInstance(); dc.set(y, mo - 1, d, 0, 0, 0); dc.set(Calendar.MILLISECOND, 0);
+                    if ("daily".equals(repeat)) match = true;
+                    else if ("weekly".equals(repeat)) {
+                        int dow = dc.get(Calendar.DAY_OF_WEEK) - 1;
+                        if (wd != null && wd.length() > 0) { for (int w = 0; w < wd.length(); w++) if (wd.optInt(w, -1) == dow) { match = true; break; } }
+                        else match = dow == sDow;
+                    } else if ("monthly".equals(repeat)) {
+                        int maxD = dc.getActualMaximum(Calendar.DAY_OF_MONTH);
+                        match = d == Math.min(sd, maxD);
+                    }
+                }
+                if (!match) continue;
+                String iso = time.length() == 5 ? ds + "T" + time : ds;
+                long at = remindAtMs(iso, rmStr);
+                if (at <= 0 || now - at > 40 * 60000L) continue;
+                String key = "cal:" + bid + "|" + iid + "|" + ds + "|" + rmStr + "|due";
+                if (seenKeys != null && !seenKeys.add(key)) continue;
+                JSONObject r = new JSONObject();
+                String txt = note.isEmpty() ? itTitle : itTitle + " — " + note;
+                r.put("key", key); r.put("fp", key); r.put("at", at);
+                r.put("title", title);
+                r.put("txt", clip60(txt));
+                r.put("pageId", pid); r.put("blockId", bid);
+                out.put(r);
+            }
         }
     }
 
