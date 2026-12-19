@@ -80,4 +80,10 @@ body.db-resizing,body.db-resizing *{cursor:col-resize!important;user-select:none
   .db-table .db-th.add{display:none}
   .db-table .db-tr>.db-rh{order:99;border-right:1px solid var(--line);border-radius:0}
   .db-table .db-tr>.db-gut:not(.db-ck):not(.db-rh){display:none}
+  .db .db-table .db-gh{padding-left:0}
+  .db .db-table.selable .db-gh{padding-left:22px}
+  .db .db-table .db-grp.sub>.db-gh{padding-left:18px}
+  .db .db-table.selable .db-grp.sub>.db-gh{padding-left:40px}
+  .db .db-table .db-grp .db-add-row{margin-left:0;left:0}
+  .db .db-table.selable .db-grp .db-add-row{margin-left:22px;left:22px}
 }

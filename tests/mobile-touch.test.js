@@ -396,6 +396,7 @@ const swipe = (page, pts) => page.evaluate((points) => {
       const td = tr && tr.querySelector('.db-td')
       const headGut = tbl.querySelector('.db-thead > .db-gut:not(.db-ck):not(.db-rh)')
       const headFirst = tbl.querySelector('.db-thead .db-th[data-prop]')
+      const calcFirst = tbl.querySelector('.db-calc .db-tf[data-prop]')
       const tab = document.querySelector('.db-tab')
       const tools = document.querySelector('.db-tools')
       const vis = (sel) => { const el = tools.querySelector(sel); return !!el && getComputedStyle(el).display !== 'none' }
@@ -411,6 +412,8 @@ const swipe = (page, pts) => page.evaluate((points) => {
         headGutDisp: headGut ? getComputedStyle(headGut).display : '',
         headFirstX: headFirst ? headFirst.getBoundingClientRect().left : 0,
         bodyFirstX: td ? td.getBoundingClientRect().left : 0,
+        calcFirstX: calcFirst ? calcFirst.getBoundingClientRect().left : -1,
+        gutBorderR: gut ? getComputedStyle(gut).borderRightWidth : '',
         ckOrd: ck ? parseInt(getComputedStyle(ck).order, 10) : 0,
         tdFont: td ? parseFloat(getComputedStyle(td).fontSize) : 0,
         tabFont: tab ? parseFloat(getComputedStyle(tab).fontSize) : 0,
@@ -425,6 +428,8 @@ const swipe = (page, pts) => page.evaluate((points) => {
     eq('mobile db-table: gut non-sticky, no checkbox column by default', [m.gutPos, m.ckPos], ['static', ''])
     ok(m.gutOrd === 99 && m.ckOrd === 0, 'mobile db-table: handle at row end (last), checkbox absent', m)
     ok(m.headGutDisp === 'none' && Math.abs(m.headFirstX - m.bodyFirstX) <= 1.5, 'mobile db-table: head spacer hidden, head/body first column aligned', m)
+    ok(m.calcFirstX < 0 || Math.abs(m.calcFirstX - m.bodyFirstX) <= 1.5, 'mobile db-table: calc row first column aligned', m)
+    ok(m.gutBorderR === '1px', 'mobile db-table: handle right frame', m)
     ok(m.tdFont >= 15 && m.tabFont >= 15, 'mobile db-table: larger readable font sizes', m)
     ok(!m.autoVis && !m.newVis && !m.newMoreVis && m.menuVis, 'mobile db-bar: hides Auto/New/arrow, shows only ... menu', m)
     await page.click('.db-bar-menu')
