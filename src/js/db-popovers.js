@@ -12,7 +12,7 @@ function renderRowProps(row, dbp, edit) {
         h('span', { class: 'pi' }, typeIcon(p.type)), h('span', { class: 'pn' }, p.name)), v))
   }
   hierRowPanel(box, row, dbp, edit)
-  if (edit) box.append(h('div', { class: 'db-prop-add', onclick: (e) => addProp(dbp.id, e.currentTarget, null) }, ico(tt('+ Add a property'))))
+  if (edit) box.append(h('div', { class: 'db-prop-add', onclick: (e) => addProp(dbp.id, e.currentTarget, null) }, ico(tt('+ Add a column'))))
   return box
 }
 

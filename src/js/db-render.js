@@ -93,7 +93,7 @@ function renderDbBar(dbp, view, edit, lk = '', inline = false) {
         const sb = tools.querySelector('.db-sort'); if (sb) toggleDbChips(sb, '.db-sort-rules', DBUI.sortChips, key)
       } })
       if (view.type === 'table') {
-        items.push({ label: tt('Add property'), icon: svgIcon('plus'), action: () => addProp(dbp.id, btn, view.id) })
+        items.push({ label: tt('Add column'), icon: svgIcon('plus'), action: () => addProp(dbp.id, btn, view.id) })
         items.push({ label: tt('Row checkboxes'), icon: svgIcon('list-checks'), checked: !!view.rowChecks, action: () => dbCommit(() => { const v = viewOf(dbp.id, view.id); if (!v) return; if (v.rowChecks) { delete v.rowChecks; clearRowSel() } else v.rowChecks = true }) })
       }
     }

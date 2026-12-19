@@ -8,6 +8,7 @@
   const setSel = (sel, v) => { sel.value = v; sel.dispatchEvent(new Event('change', { bubbles: true })) }
   const setInp = (inp, v) => { inp.focus(); inp.value = v; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })) }
   const rowLabel = (text) => $$('.dbpop .row').find((r) => r.querySelector('.lb') && r.querySelector('.lb').textContent === text)
+  const addColumn = async (root) => { click($('.db-bar-menu', root)); await sleep(40); click($$('.menu .item').find((e) => e.textContent.trim() === 'Add column')); await sleep(40) }
   const D = () => window.offidia.doc(), pg = (id) => D().pages.find((p) => p.id === id)
   const propByName = (dbId, name) => pg(dbId).db.props.find((p) => p.name === name)
   const T = () => $('.db[data-db="T"]')
@@ -16,7 +17,7 @@
     E('go("h")'); await sleep(50)
     const relId = propByName('T', 'Project').id, idId = propByName('T', 'Number').id
     // ---- F. Files
-    click($('.db-th.add', T())); await sleep(30)
+    await addColumn(T())
     setInp($('.dbpop .pname'), 'Attachment')
     click($('.dbpop .property-type-change'))
     click($('.dbpop .property-type-option[data-type="files"]')); await sleep(30)

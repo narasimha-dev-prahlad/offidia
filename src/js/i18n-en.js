@@ -1516,7 +1516,7 @@ I18N.en = {
   'New from template': 'New from template',
   'Count {n}': 'Count {n}',
   'Filter': 'Filter',
-  'Add property': 'Add property',
+  'Add column': 'Add column',
   'Row checkboxes': null,
   'Automations': 'Automations',
   'View settings': 'View settings',
@@ -1725,7 +1725,7 @@ I18N.en = {
   'Drag onto another row to add a dependency (this item → that item)': 'Drag onto another row to add a dependency (this item → that item)',
 
   // db-popovers.js
-  '+ Add a property': '+ Add a property',
+  '+ Add a column': '+ Add a column',
   'Search for an option or create one': 'Search for an option or create one',
   'Edit option': 'Edit option',
   'Create': 'Create',
@@ -2218,7 +2218,6 @@ I18N.en = {
   'Use the first column as a header': 'Use the first column as a header',
   'Click: row menu\nDrag: move row': 'Click: row menu\nDrag: move row',
   'Click: column menu\nDrag: move column': 'Click: column menu\nDrag: move column',
-  'Add column': 'Add column',
   '<b>Click</b> to add a new column<br><b>Drag</b> to add or remove columns.': '<b>Click</b> to add a new column<br><b>Drag</b> to add or remove columns.',
   '<b>Click</b> to add a new row<br><b>Drag</b> to add or remove rows.': '<b>Click</b> to add a new row<br><b>Drag</b> to add or remove rows.',
   'Add row and column': 'Add row and column',
@@ -2440,6 +2439,7 @@ I18N.en = {
   'Update {version} is ready — tap to update': 'Update {version} is ready — tap to update',
   'You’re on the latest version.': 'You’re on the latest version.',
   'Update {version}': 'Update {version}',
+  'Update ready': null,
   'New version {version} — click to update': 'New version {version} — click to update',
   'New version {version}': 'New version {version}',
   'Couldn’t save your draft, so the update was not applied': 'Couldn’t save your draft, so the update was not applied',

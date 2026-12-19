@@ -10,6 +10,7 @@
   const setSel = (sel, v) => { sel.value = v; sel.dispatchEvent(new Event('change', { bubbles: true })) }
   const setInp = (inp, v) => { inp.focus(); inp.value = v; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })) }
   const rowLabel = (text) => $$('.dbpop .row').find((r) => r.querySelector('.lb') && r.querySelector('.lb').textContent === text)
+  const addColumn = async (root) => { click($('.db-bar-menu', root)); await sleep(40); click($$('.menu .item').find((e) => e.textContent.trim() === 'Add column')); await sleep(40) }
   const D = () => window.offidia.doc(), pg = (id) => D().pages.find((p) => p.id === id)
   const propByName = (dbId, name) => pg(dbId).db.props.find((p) => p.name === name)
   const T = () => $('.db[data-db="T"]'), Pd = () => $('.db[data-db="P"]')
@@ -18,7 +19,7 @@
     E('go("h")'); await sleep(50)
     ok('two dbs rendered', $$('.db').length, 2)
     // ---- A. Relations: add a property → type → target → two-way
-    click($('.db-th.add', T())); await sleep(30)
+    await addColumn(T())
     ok('prop menu open', !!$('.dbpop .pname'), true)
     setInp($('.dbpop .pname'), 'Project')
     click($('.dbpop .property-type-change'))
@@ -62,7 +63,7 @@
     // ---- B. Rollups
     E(`commit(() => { const d = dbPageOf('P'); d.db.props.push({ id: 'pn', name: 'Budget', type: 'number', format: 'number' }, { id: 'pd', name: 'Deadline', type: 'date' }, { id: 'pc', name: 'Approval', type: 'checkbox' }); pageById('p1').props.pn = 100; pageById('p1').props.pd = '2026-11-01'; pageById('p1').props.pc = true; pageById('${gamma.id}').props.pn = 50; pageById('${gamma.id}').props.pd = '2026-12-25/2026-12-31' })`)
     await sleep(30)
-    click($('.db-th.add', T())); await sleep(30)
+    await addColumn(T())
     setInp($('.dbpop .pname'), 'Budget total')
     click($('.dbpop .property-type-change'))
     click($('.dbpop .property-type-option[data-type="rollup"]')); await sleep(30)
@@ -97,7 +98,7 @@
     E('undo()'); await sleep(30)
     ok('fx undo', cell('T', 'r1', 'f1').textContent, '50')
     // ---- D. Buttons
-    click($('.db-th.add', T())); await sleep(30)
+    await addColumn(T())
     setInp($('.dbpop .pname'), 'Mark as done')
     click($('.dbpop .property-type-change'))
     click($('.dbpop .property-type-option[data-type="button"]')); await sleep(30)
@@ -138,7 +139,7 @@
     ok('row page has button + rel', [!!$('.db-props button.db-btn'), $$('.db-props a.db-rel').length], [true, 2])
     E('go("h")'); await sleep(40)
     // ---- E. ID
-    click($('.db-th.add', T())); await sleep(30)
+    await addColumn(T())
     setInp($('.dbpop .pname'), 'Number')
     click($('.dbpop .property-type-change'))
     click($('.dbpop .property-type-option[data-type="unique_id"]')); await sleep(30)

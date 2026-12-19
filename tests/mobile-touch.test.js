@@ -436,7 +436,7 @@ const swipe = (page, pts) => page.evaluate((points) => {
     await page.waitForSelector('.menu')
     const menuText = await page.evaluate(() => document.querySelector('.menu').textContent)
     ok(menuText.includes('New') && menuText.includes('New from template'), 'mobile ... menu includes New and New from template', menuText)
-    ok(menuText.includes('Add property') && menuText.includes('Row checkboxes'), 'mobile ... menu includes Add property and Row checkboxes', menuText)
+    ok(menuText.includes('Add column') && menuText.includes('Row checkboxes') && !menuText.includes('Add property'), 'mobile ... menu includes Add column and Row checkboxes', menuText)
     await page.keyboard.press('Escape')
     await page.waitForTimeout(100)
     // Per-column pin & width stepper in column menu

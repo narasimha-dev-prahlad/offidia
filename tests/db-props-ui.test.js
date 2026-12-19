@@ -26,8 +26,8 @@ const ok = H.eq
     const T = async () => (await doc()).pages.find((p) => p.id === 'T')
     if (!dark) {
       ok('1.3.0 status groups inferred', (await T()).db.props[3].options.map((o) => o.group), ['todo', 'doing', 'done'])
-      // Add a property → equation
-      await page.click('.db-th.add')
+      // Add column (bar ... menu) → equation
+      await page.click('.db-bar-menu'); await page.locator('.menu .item:has-text("Add column")').click()
       await page.waitForSelector('.dbpop .pname')
       await page.keyboard.type('Sum')
       await page.keyboard.press('Enter')
@@ -58,8 +58,8 @@ const ok = H.eq
       await page.click('.dbpop label.row >> text=Include time')
       ok('range + time', (await doc()).pages.find((p) => p.id === 'r1').props.d, '2026-12-08T09:00/2026-12-11T09:00')
       await page.keyboard.press('Escape')
-      // Add a property → relation (own DB) → pick rows
-      await page.click('.db-th.add')
+      // Add column (bar ... menu) → relation (own DB) → pick rows
+      await page.click('.db-bar-menu'); await page.locator('.menu .item:has-text("Add column")').click()
       await page.waitForSelector('.dbpop .pname')
       await page.click('.dbpop .property-type-change')
       await page.click('.dbpop .property-type-option[data-type="relation"]')

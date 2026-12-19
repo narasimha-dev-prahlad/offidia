@@ -47,8 +47,8 @@ select.has-ic{background-image:var(--sel-ic)!important;background-repeat:no-repe
 /* Database */
 .db-tab .vi{display:grid;place-items:center;font-size:inherit}
 .db-tab .vi .icn{width:16px;height:16px}
-.db-tab.add,.db-full,.db-th.add{display:inline-grid;place-items:center}
-.db-tab.add .icn,.db-th.add .icn,.db-full .icn{width:16px;height:16px}
+.db-tab.add,.db-full{display:inline-grid;place-items:center}
+.db-tab.add .icn,.db-full .icn{width:16px;height:16px}
 .pi{display:inline-grid;place-items:center}
 .pi .icn{width:15px;height:15px}
 .dbpop .oi .ck .icn,.dbpop .oi .oe .icn{width:15px;height:15px}

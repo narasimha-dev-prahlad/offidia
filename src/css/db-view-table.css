@@ -12,7 +12,6 @@
 .editing .db-th:hover{background:var(--hover)}
 .db-th .pi,.db-prop .k .pi,.dbpop .pi{font-size:12px;color:var(--faint);width:16px;text-align:center;flex:none}
 .db-th .pn{overflow:hidden;text-overflow:ellipsis;min-width:0}
-.db-th.add{width:44px;justify-content:center;color:var(--faint);cursor:pointer;font-size:16px}
 .db-table>.db-add-row{width:fit-content}
 .db-th .rz{position:absolute;right:-4px;top:0;bottom:0;width:8px;cursor:col-resize;z-index:2}
 .db-th .rz:hover{background:var(--accent);opacity:.45}
@@ -68,7 +67,6 @@ body.db-resizing,body.db-resizing *{cursor:col-resize!important;user-select:none
   .db-table .db-tr[data-row]>.db-td{height:42px}
   .db-table.has-wrap .db-tr[data-row]>.db-td{height:auto}
   .db-table .frozen,.db-table.selable .frozen{left:var(--freeze-left)}
-  .db-table .db-thead>.db-th.add{order:97}
   .db-table .db-tr>.db-gut:not(.db-ck){position:static;right:auto;left:auto;border-left:0;background:transparent}
   .db-table.selable .db-tr>.db-gut:not(.db-ck){right:auto}
   .db-table.selable .db-tr>.db-gut.db-ck{position:static;right:auto;left:auto;background:transparent}
@@ -77,7 +75,6 @@ body.db-resizing,body.db-resizing *{cursor:col-resize!important;user-select:none
   .db-table .db-ck input:checked{opacity:1}
   .db-table{scrollbar-width:none}
   .db-table::-webkit-scrollbar{display:none}
-  .db-table .db-th.add{display:none}
   .db-table .db-tr>.db-rh{order:99;border-right:1px solid var(--line);border-radius:0}
   .db-table .db-tr>.db-gut:not(.db-ck):not(.db-rh){display:none}
   .db .db-table .db-gh{padding-left:0}

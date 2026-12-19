@@ -21,7 +21,7 @@ const { ok, info, boot, full } = require('./lib/db-full-env')
   await setView('v1')
   ok(await J(`document.querySelector('.db').classList.contains('locked')`), 'db root has locked class')
   await page.locator('.db-th[data-prop="num"]').click(); await w8(120); ok(!(await J(`!!document.querySelector('.dbpop')`)), 'locked: prop menu blocked'); await same('locked: th click')
-  await fc('.db-th.add'); await w8(120); await same('locked: add prop')
+  await fc('.db-bar-menu'); await w8(100); const acItem = page.locator('.menu .item:has-text("Add column")'); if (await acItem.count()) await acItem.first().click(); await w8(120); await same('locked: add column')
   for (const b of ['.db-filter', '.db-sort', '.db-group']) { await fc(b); await w8(100); ok(!(await J(`!!document.querySelector('.dbpop')`)), 'locked: ' + b + ' pop blocked'); await closeAll() }
   await fc('.db-tab.add'); await w8(100); ok(!(await popOpen()), 'locked: add view blocked'); await same('locked: add view')
   await page.locator('.db-more').click(); await w8(120); ok(await J(`!!document.querySelector('.dbpop .vpop') && !document.querySelector('.dbpop .vname') && !document.querySelector('.dbpop .layouts')`), 'locked: settings read-only'); info('locked settings buttons', await J(`Array.from(document.querySelectorAll('.dbpop .pb')).map((b) => b.textContent)`)); await closeAll()

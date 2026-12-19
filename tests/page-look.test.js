@@ -332,7 +332,7 @@ const ok = H.check
   await page.click('.menu .item:has-text("Lock database")')
   await page.keyboard.press('Escape')
   ok('DB Locked Show', (await page.textContent('.lock-badge')).includes('Database locked'))
-  ok('Add property (+) hidden', !(await page.isVisible('.db-th.add')) && !(await page.isVisible('.db-tab.add')) && !(await page.isVisible('.db-filter')))
+  ok('Add column (+) gone, locked tools hidden', !(await page.locator('.db-th.add').count()) && !(await page.isVisible('.db-tab.add')) && !(await page.isVisible('.db-filter')))
   await page.click('.db-th >> nth=0')
   ok('Properties menu blocked', !(await page.locator('.dbpop').count()))
   const propsBefore = (await cur()).db.props.length
@@ -347,7 +347,7 @@ const ok = H.check
   await shot('db-locked')
   await page.keyboard.press('Escape')
   await page.click('.lock-badge')
-  await page.waitForSelector('.db-th.add')
+  await page.click('.db-bar-menu'); await page.waitForSelector('.menu .item:has-text("Add column")'); await page.keyboard.press('Escape')
   ok('DB lock released', true)
   // Cover on gallery cards
   await page.evaluate((id) => { const d = window.offidia.doc(); const db = d.pages.find((x) => x.id === id); db.db.views.push({ id: 'v-gal', name: 'Gallery', type: 'gallery' }); const row = d.pages.find((x) => x.parent === id); row.cover = 'preset:sunset'; window.offidia.loadDoc(d) }, DBP)

@@ -14,7 +14,6 @@ function tableView(dbp, view, rows, edit) {
     if (edit) bindColDrag(th, dbp.id, view.id, p.id)
     head.append(th)
   }
-  if (edit) head.append(h('div', { class: 'db-th add', title: tt('Add property'), onclick: (e) => addProp(dbp.id, e.currentTarget, view.id) }, svgIcon('plus')))
   wrap.append(head)
   const mkRow = (r) => {
     // The left handle column sticks in place while scrolling sideways (sticky)
