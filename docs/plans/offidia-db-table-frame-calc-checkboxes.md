@@ -1,6 +1,6 @@
 ---
 title: Offidia DB table frame, calc row, row checkboxes — implementation plan
-status: approved
+status: done
 date: 2026-12-19
 project: offidia
 spec: docs/plans/offidia-db-table-frame-calc-checkboxes-prd.md

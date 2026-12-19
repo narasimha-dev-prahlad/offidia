@@ -33,10 +33,12 @@ const { ok, boot, full } = require('./lib/db-full-env')
   const frame = await t.page.evaluate(() => {
     const row = document.querySelector('.db-tr[data-row]'), head = document.querySelector('.db-table .db-thead')
     const cs = (el, p) => el ? getComputedStyle(el)[p] : null
-    return { rowLeft: cs(row, 'borderLeftWidth'), rowRight: cs(row, 'borderRightWidth'), headTop: cs(head, 'borderTopWidth'), tfRight: cs(document.querySelector('.db-calc .db-tf[data-prop]'), 'borderRightWidth') }
+    const tds = row ? [...row.querySelectorAll('.db-td')] : []
+    return { rowLeft: cs(row, 'borderLeftWidth'), rowRight: cs(row, 'borderRightWidth'), headTop: cs(head, 'borderTopWidth'), tfRight: cs(document.querySelector('.db-calc .db-tf[data-prop]'), 'borderRightWidth'), lastRight: tds.length ? cs(tds[tds.length - 1], 'borderRightWidth') : null }
   })
-  ok(frame.rowLeft === '1px' && frame.rowRight === '1px' && frame.headTop === '1px', 'outer frame: row left+right, head top', frame)
+  ok(frame.rowLeft === '1px' && frame.headTop === '1px', 'outer frame: row left, head top (right frame = last cell + filler shadow)', frame)
   ok(frame.tfRight === '1px', 'calc cell right divider', frame)
+  ok(frame.lastRight === '1px', 'last data cell right divider (row case)', frame)
   const bare = full(); const bv = bare.pages.find((p) => p.id === 'D').db.views.find((v) => v.id === 'v1'); delete bv.calc; delete bv.rowChecks
   await t.load(bare, '#p/D')
   await t.page.waitForSelector('.db-table .db-thead')
