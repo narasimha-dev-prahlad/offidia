@@ -45,7 +45,7 @@ function bindColDrag(th, dbId, viewId, propId) {
       ghost: () => { const d = dbPageOf(dbId), p = d && propById(d, propId); return p ? p.name : '' },
       locate: (x, y, line) => {
         const ths = Array.from(table.querySelectorAll('.db-thead .db-th[data-prop]'))
-        if (!ths.length) { line.hidden = true; return null }
+        if (!ths.length || !table.isConnected) { line.hidden = true; return null } // Table re-rendered mid-drag: captured table is detached, drop nothing
         const tb0 = table.getBoundingClientRect()
         const frozen = ths.filter((t) => t.classList.contains('frozen')).map((t) => [t, t.getBoundingClientRect()]).sort((a, b) => a[1].left - b[1].left)
         const stack = []

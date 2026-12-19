@@ -2,10 +2,11 @@
 /** Drag with the pointer. Releasing without moving more than 5px is a click. locate(x, y, line) returns where to drop and shows it. */
 function dbDrag(e, { ghost, locate, drop, click }) {
   if (e.button !== 0 || e.target.closest('input,a,button:not(.db-rh)')) return
+  if (!document.body.classList.contains('db-dragging')) document.querySelectorAll('.db-drop-line,.db-ghost').forEach((el) => el.remove()) // Sweep orphan line/ghost from a gesture whose pointerup never arrived
   e.preventDefault()
   const pid = e.pointerId
   const x0 = e.clientX, y0 = e.clientY, scroller = e.target.closest('.scroller') // Side the drag started on (may be the screen behind the side pane if one is open)
-  let on = false, gh = null, target = null, lx = x0, ly = y0
+  let on = false, gh = null, target = null, capEl = null, lx = x0, ly = y0
   const line = h('div', { class: 'db-drop-line', hidden: true })
   const relocate = () => { target = locate(lx, ly, line) }
   const move = (ev) => {
@@ -15,6 +16,7 @@ function dbDrag(e, { ghost, locate, drop, click }) {
       if (Math.abs(lx - x0) + Math.abs(ly - y0) < 5) return
       on = true
       closePop(); closeMenu()
+      try { e.target.setPointerCapture && e.target.setPointerCapture(pid); capEl = e.target } catch {} // Capture: pointerup reaches us even when released outside the window
       gh = h('div', { class: 'db-ghost' }, ghost())
       document.body.append(gh, line)
       document.body.classList.add('db-dragging')
@@ -24,7 +26,8 @@ function dbDrag(e, { ghost, locate, drop, click }) {
     autoScrollAt(ly, relocate, scroller)
   }
   const end = () => {
-    window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', cancel); window.removeEventListener('keydown', key, true); window.removeEventListener('lostpointercapture', lost); window.removeEventListener('blur', blur)
+    window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', cancel); window.removeEventListener('keydown', key, true); window.removeEventListener('lostpointercapture', lost); window.removeEventListener('blur', blur); window.removeEventListener('scroll', onScroll, true); document.removeEventListener('visibilitychange', onVis); window.removeEventListener('pagehide', onHide)
+    if (capEl) { try { capEl.releasePointerCapture(pid) } catch {} capEl = null }
     stopAutoScroll()
     if (gh) gh.remove()
     line.remove()
@@ -36,7 +39,10 @@ function dbDrag(e, { ghost, locate, drop, click }) {
   const cancel = (ev) => { if (ev.pointerId !== pid) return; target = null; end() } // Browser took the gesture (scroll): clean up, drop nothing
   const lost = (ev) => { if (ev.pointerId !== pid) return; target = null; end() }
   const blur = () => { target = null; end() }
-  window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', cancel); window.addEventListener('keydown', key, true); window.addEventListener('lostpointercapture', lost); window.addEventListener('blur', blur)
+  const onScroll = () => { if (on) relocate() } // Table/page scrolled under a stationary pointer: fixed-position line must follow
+  const onVis = () => { if (document.hidden) { target = null; end() } }
+  const onHide = () => { target = null; end() }
+  window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', cancel); window.addEventListener('keydown', key, true); window.addEventListener('lostpointercapture', lost); window.addEventListener('blur', blur); window.addEventListener('scroll', onScroll, true); document.addEventListener('visibilitychange', onVis); window.addEventListener('pagehide', onHide)
 }
 function showLine(line, rect, y) { line.hidden = false; Object.assign(line.style, { left: rect.left + 'px', top: Math.round(y - 1) + 'px', width: rect.width + 'px' }) }
 function onRowHandle(e, dbId, viewId, rowId, tr) {
