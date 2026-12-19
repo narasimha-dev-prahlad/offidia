@@ -43,6 +43,7 @@ const FCM_SA_PATH_RAW = process.env.FCM_SERVICE_ACCOUNT_PATH || '~/.config/offid
 const FCM_SERVICE_ACCOUNT_PATH = FCM_SA_PATH_RAW === '~' ? homedir() : FCM_SA_PATH_RAW.startsWith('~/') ? homedir() + FCM_SA_PATH_RAW.slice(1) : FCM_SA_PATH_RAW;
 const FCM_PROJECT_ID_ENV = process.env.FCM_PROJECT_ID || '';
 const SECRET_ENV = process.env.OFFIDIA_SECRET_KEY || '';
+const READ_TOKEN_ENV = process.env.OFFIDIA_READ_TOKEN || ''; // GET-only service token for the local offidia MCP (mcp-router); unset = gate inert
 
 if (AUTH_MODE === 'partial') {
   console.error('Refusing to start: FIREBASE_PROJECT_ID and ALLOWED_EMAILS must be set together.');
@@ -937,7 +938,10 @@ const app = new Elysia()
       if (!peekAsrTicket(url.searchParams.get('ticket') || '')) return new Response(JSON.stringify({ error: { code: 'UNAUTHORIZED', message: 'Unauthorized' } }), { status: 401, headers: { 'content-type': 'application/json', connection: 'close', ...COOP } }); // connection:close so a browser WS reject fires close at once
       return;
     }
-    if (AUTH_MODE === 'firebase' && !presigned) {
+    const readGiven = READ_TOKEN_ENV && (request.method === 'GET' || request.method === 'HEAD') && !url.pathname.startsWith('/api/asr/') ? (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '') : '';
+    const readOk = !!readGiven && timingSafeEqual(createHash('sha256').update(readGiven).digest(), createHash('sha256').update(READ_TOKEN_ENV).digest());
+    if (readOk) ownerByRequest.set(request, 'mcp-read');
+    if (AUTH_MODE === 'firebase' && !presigned && !readOk) {
       const given = (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
       const verified = given ? await verifyIdToken(given) : null;
       if (!verified || !verified.verified) {

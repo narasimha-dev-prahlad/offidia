@@ -8,7 +8,7 @@ function tableView(dbp, view, rows, edit) {
   const head = h('div', { class: 'db-tr db-thead' }, h('div', { class: 'db-gut' }))
   for (const p of props) {
     const th = h('div', { class: 'db-th', style: `width:${colW(view, p)}px`, dataset: { prop: p.id }, title: edit ? tt('Click to edit property') : p.name,
-      onclick: (e) => { if (edit && Date.now() - resizedAt > 300 && !e.target.classList.contains('rz')) openPropMenu(dbp.id, p.id, e.currentTarget, view.id) } },
+      onclick: (e) => { if (edit && Date.now() - resizedAt > 300 && !(e.target.closest && e.target.closest('.rz'))) openPropMenu(dbp.id, p.id, e.currentTarget, view.id) } },
     h('span', { class: 'pi' }, typeIcon(p.type)), h('span', { class: 'pn' }, p.name))
     if (edit) th.append(h('div', { class: 'rz', onpointerdown: (e) => startResize(e, dbp.id, view.id, p.id, th) }))
     if (edit) bindColDrag(th, dbp.id, view.id, p.id)
@@ -77,13 +77,18 @@ function startResize(e, dbId, viewId, propId, th) {
   const cells = root.querySelectorAll(`:is(.db-th, .db-td, .db-tf)[data-prop="${CSS.escape(propId)}"]`)
   let w = w0
   const move = (ev) => { w = Math.max(60, Math.min(800, w0 + ev.clientX - x0)); for (const c of cells) c.style.width = w + 'px' }
-  const up = () => {
-    window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up)
+  const cleanup = () => {
+    window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', cancel); window.removeEventListener('blur', cancel); window.removeEventListener('lostpointercapture', lost)
     document.body.classList.remove('db-resizing')
+  }
+  const up = () => {
+    cleanup()
     resizedAt = Date.now()
     if (w !== w0) dbCommit(() => { const v = viewOf(dbId, viewId); if (v) v.widths[propId] = Math.round(w) })
   }
+  const cancel = () => { cleanup(); resizedAt = Date.now(); for (const c of cells) c.style.width = w0 + 'px' } // Scroll/blur took the gesture: restore widths, commit nothing
+  const lost = (ev) => { if (ev.pointerId !== e.pointerId) return; cancel() }
   document.body.classList.add('db-resizing')
-  window.addEventListener('pointermove', move); window.addEventListener('pointerup', up)
+  window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', cancel); window.addEventListener('blur', cancel); window.addEventListener('lostpointercapture', lost)
 }
 

@@ -6,6 +6,7 @@
 #   OFFIDIA_SECRET_KEY  (voice key at-rest encryption; generate: openssl rand -hex 32)
 #   OFFIDIA_META_ASR_KEY / OFFIDIA_GEMINI_KEYS  (optional server-side ASR defaults; per-account Settings keys win)
 #   OFFIDIA_CC_KEY  (built-in CommandCode key; per-account Settings key wins)
+#   OFFIDIA_READ_TOKEN  (read-only MCP service token; GET-only, /api/asr/ excluded)
 # Single instance only: push dedupe relies on the Mongo PushSent claim (server/src/index.ts push tick) and SSE fan-out is process-local; do not scale out without rechecking both.
 services:
   - type: web
@@ -37,4 +38,6 @@ services:
       - key: OFFIDIA_GEMINI_KEYS
         sync: false
       - key: OFFIDIA_CC_KEY
+        sync: false
+      - key: OFFIDIA_READ_TOKEN
         sync: false

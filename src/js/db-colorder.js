@@ -36,15 +36,25 @@ function normalizeViewExtras(out, ids) {
 /** Drag the table header to change column order */
 function bindColDrag(th, dbId, viewId, propId) {
   th.addEventListener('pointerdown', (e) => {
-    if (e.target.classList.contains('rz') || viewLocked(dbId, viewId)) return
+    if (viewLocked(dbId, viewId)) return
+    if (e.target.closest && e.target.closest('.rz')) return // .rz own pointerdown starts resize
+    const r = th.getBoundingClientRect()
+    if (e.clientX >= r.right - 12) { startResize(e, dbId, viewId, propId, th); return } // 12px edge zone left of .rz: resize, never reorder
     const table = th.closest('.db-table')
     dbDrag(e, {
       ghost: () => { const d = dbPageOf(dbId), p = d && propById(d, propId); return p ? p.name : '' },
       locate: (x, y, line) => {
         const ths = Array.from(table.querySelectorAll('.db-thead .db-th[data-prop]'))
-        if (!ths.length) return null
-        let ref = ths[ths.length - 1], after = true
-        for (const t of ths) { const b = t.getBoundingClientRect(); if (x < b.left + b.width / 2) { ref = t; after = false; break } }
+        if (!ths.length) { line.hidden = true; return null }
+        const frozen = ths.filter((t) => t.classList.contains('frozen'))
+        const stack = []
+        let stackRight = -Infinity
+        for (const t of frozen.map((t) => [t, t.getBoundingClientRect()]).sort((a, b) => a[1].left - b[1].left)) { if (stack.length && t[1].left > stackRight + 1) break; stack.push(t[0]); stackRight = Math.max(stackRight, t[1].right) }
+        let pool = stack.length && x < stackRight ? stack : ths.filter((t) => !t.classList.contains('frozen'))
+        if (!pool.length) pool = ths
+        let ref = pool[pool.length - 1], after = true
+        for (const t of pool) { const b = t.getBoundingClientRect(); if (x < b.left + b.width / 2) { ref = t; after = false; break } }
+        if (!after && stack.length && !ref.classList.contains('frozen') && ref.getBoundingClientRect().left < stackRight) { ref = stack[stack.length - 1]; after = true } // Target hides under the frozen stack: line + drop go at the stack's right edge
         const b = ref.getBoundingClientRect(), tb = table.getBoundingClientRect()
         line.hidden = false
         Object.assign(line.style, { left: Math.round((after ? b.right : b.left) - 2) + 'px', top: b.top + 'px', width: '3px', height: Math.max(b.height, Math.min(tb.bottom, innerHeight) - b.top) + 'px' })

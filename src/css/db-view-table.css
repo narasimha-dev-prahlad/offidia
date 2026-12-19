@@ -14,7 +14,7 @@
 .db-th .pi,.db-prop .k .pi,.dbpop .pi{font-size:12px;color:var(--faint);width:16px;text-align:center;flex:none}
 .db-th .pn{overflow:hidden;text-overflow:ellipsis;min-width:0}
 .db-table>.db-add-row{width:fit-content}
-.db-th .rz{position:absolute;right:-4px;top:0;bottom:0;width:8px;cursor:col-resize;z-index:2}
+.db-th .rz{position:absolute;right:-7px;top:0;bottom:0;width:14px;cursor:col-resize;z-index:2;touch-action:none}
 .db-th .rz:hover{background:var(--accent);opacity:.45}
 body.db-resizing,body.db-resizing *{cursor:col-resize!important;user-select:none!important}
 .db-td{white-space:nowrap;text-overflow:ellipsis;line-height:22px}

@@ -49,6 +49,19 @@ const dropAll = () => { for (const dbName of dbs) { try { spawnSync(process.env.
   }
   g.bot.kill('SIGTERM'); await sleep(300)
 
+  // ---- Read token: GET-only service token, never a write or ASR-key pass ----
+  const rt = spawnServer({ FIREBASE_PROJECT_ID: 'test-project', ALLOWED_EMAILS: 'alice@example.com', OFFIDIA_READ_TOKEN: 'test-secret' }, 'readtoken')
+  const rtr = await rt.ready
+  ok(!!rtr.base, 'readtoken: server starts')
+  if (rtr.base) {
+    eq('readtoken: valid token GET is 200', (await rt.api(rtr.base, '/api/docs', { headers: { authorization: 'Bearer test-secret' } })).status, 200)
+    eq('readtoken: no token is 401', (await rt.api(rtr.base, '/api/docs')).status, 401)
+    eq('readtoken: wrong token is 401', (await rt.api(rtr.base, '/api/docs', { headers: { authorization: 'Bearer wrong' } })).status, 401)
+    eq('readtoken: token POST is 401', (await rt.api(rtr.base, '/api/docs', { method: 'POST', headers: { authorization: 'Bearer test-secret', 'content-type': 'application/json' }, body: '{}' })).status, 401)
+    eq('readtoken: token cannot read ASR gemini key', (await rt.api(rtr.base, '/api/asr/gemini-key', { headers: { authorization: 'Bearer test-secret' } })).status, 401)
+  }
+  rt.bot.kill('SIGTERM'); await sleep(300)
+
   // ---- Partial Google config: refuse to start (exit 2 before ready) ----
   const p1 = spawnServer({ FIREBASE_PROJECT_ID: 'test-project' }, 'partial1')
   eq('partial: project without allowlist exits 2', (await p1.ready).exited, 2)
