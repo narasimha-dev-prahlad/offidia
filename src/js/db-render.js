@@ -83,6 +83,7 @@ function renderDbBar(dbp, view, edit, lk = '', inline = false) {
       items.push({ label: tt('New from template'), icon: svgIcon('file-text'), action: () => openTemplateMenu(dbp.id, view.id, btn) })
     }
     items.push({ label: tt('Search'), icon: svgIcon('search'), action: () => { bar.classList.add('db-searching'); const inp = sbox.querySelector('.db-search'); if (inp) { inp.focus(); inp.select() } } })
+    items.push({ label: tt('Count {n}', { n: viewRows(dbp, view, DBUI.query.get(dbp.id) || '').length }), off: true })
     if (edit) {
       items.push({ label: tt('Filter'), icon: svgIcon('list-filter'), action: () => {
         if (!view.filters.length) { DBUI.filterChips.delete(key); openFilterPop(dbp.id, view.id, btn) }

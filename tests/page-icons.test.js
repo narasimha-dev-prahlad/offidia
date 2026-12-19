@@ -72,7 +72,7 @@ const ev = (page, code) => page.evaluate((c) => window.__ev(c), code)
     const fav = document.querySelector('link[rel=icon]').getAttribute('href')
     return { big: big && big.dataset.c, bigSize: big && Math.round(big.getBoundingClientRect().width), side: !!side, fav, favColor: decodeURIComponent(fav).includes('stroke="#337ea9"') }
   })
-  ok(look.big === 'blue' && look.bigSize >= 50, 'render: page header draws the line icon big and blue', look)
+  ok(look.big === 'blue' && look.bigSize >= 28, 'render: page header draws the line icon big and blue', look)
   ok(look.side, 'render: sidebar draws it too', look)
   ok(look.fav.includes('191919') && !look.favColor, 'render: tab icon is the constant app icon', look)
 

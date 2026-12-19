@@ -923,6 +923,7 @@ function openViewSettings(dbId, viewId, anchor, initialSection = '') {
       section ? headerButton('vsettings-back', tt('Previous'), 'arrow-left', () => select('', `[data-setting="${section}"]`)) : null,
       h('span', null, labels[section] || tt('View settings')),
       headerButton('vsettings-close', tt('Close'), 'x', closePop)))
+    box.append(h('div', { class: 'sec' }, tt('Count {n}', { n: viewRows(dbp, view, DBUI.query.get(dbp.id) || '').length })))
     if (edit && section === 'layout') {
       box.append(h('div', { class: 'layouts' }, Object.entries(VIEW_TYPES).map(([t, d]) => h('button', { class: 'lay' + (t === view.type ? ' on' : ''), type: 'button', onmousedown: (e) => e.preventDefault(),
         onclick: () => popCommit(() => { const v = viewOf(dbId, viewId); if (v.name === VIEW_TYPES[v.type].label) v.name = d.label; v.type = t; ensureViewDeps(dbPageOf(dbId).db, v) }) }, h('span', null, uiIcon(d.icon)), d.label))))

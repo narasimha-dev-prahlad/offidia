@@ -119,6 +119,9 @@ const ok = H.check
   await page.click('.cover-tools button:has-text("Remove")')
   await page.waitForSelector('figure.page-cover', { state: 'hidden', timeout: 2000 }).catch(() => {}) // with motion on, it hides after collapsing
   p = await cur(); ok('Cover removed', !p.cover && p.coverPos === undefined && !(await page.isVisible('figure.page-cover')))
+  // Page head (no cover active here): title · icon share --title-fs, head is a flex row
+  const headFs = await page.evaluate(() => ({ title: getComputedStyle(document.querySelector('.page-title')).fontSize, icon: getComputedStyle(document.querySelector('.page-icon')).fontSize, head: getComputedStyle(document.querySelector('.page-head')).display, cover: document.querySelector('.page').classList.contains('has-cover') }))
+  ok('Page head: title · icon 32px, head flex, no cover', headFs.title === '32px' && headFs.icon === '32px' && headFs.head === 'flex' && !headFs.cover, headFs)
   await page.keyboard.press('Control+z')
 
   // ---- Icons ----

@@ -68,9 +68,10 @@ fs.copyFileSync(SRC, COPY)
   // Property deletion B
   await page.locator('.dbpop .pb:has-text("Delete property")').click(); await page.waitForTimeout(100)
   v = await V(); ok(!v.group && !v.subGroup && !v.subGroupCfg && !v.calc, 'group/sub/calc cleaned after prop delete ' + JSON.stringify(v))
-  ok(await page.locator('.db-count').count() === 1, 'count line back')
+  ok(await page.locator('.db-table .db-count').count() === 0, 'no bottom count line')
   // View settings → grouping button, switch layout to board
   await page.locator('.db-more').click(); await page.screenshot({ path: H.tmp('vs.png') })
+  ok((await page.locator('.dbpop').textContent()).includes('Count 1'), 'count in view settings')
   await page.click('.dbpop [data-setting="layout"]')
   await page.locator('.dbpop .lay:has-text("Board")').click(); await page.waitForTimeout(100)
   v = await V(); ok(v.type === 'board' && v.group, 'board gets a group prop ' + v.group)

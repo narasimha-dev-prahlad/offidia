@@ -53,7 +53,6 @@ function tableView(dbp, view, rows, edit) {
       }
     }
   }
-  if (!hasCalc(view)) wrap.append(h('div', { class: 'db-count' }, tt('Count {n}', { n: rows.length })))
   const title = props.find((p) => p.type === 'title')
   const titleHead = title && Array.from(head.children).find((th) => th.dataset.prop === title.id)
   if (titleHead) {

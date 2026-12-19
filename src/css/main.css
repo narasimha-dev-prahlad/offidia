@@ -35,10 +35,12 @@ body.side-hidden .topbar{padding-left:calc(var(--topbar-h) + var(--sal))}
    Floating windows (menus · popups · lightboxes, etc.) are all attached to body, so they are not trapped by it */
 .scroller{flex:1;overflow:auto;position:relative;isolation:isolate;overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch;scroll-padding-top:24px;scroll-padding-bottom:56px}
 body.kb-open #app{height:var(--vv-h,100dvh)}
-.page{max-width:780px;margin:0 auto;padding:64px 72px 40vh}
-.page-icon{font-size:64px;line-height:1.1;width:fit-content;border-radius:6px;cursor:default;margin-bottom:6px}
+.page{--title-fs:32px;max-width:780px;margin:0 auto;padding:64px 72px 40vh}
+.page-icon{font-size:var(--title-fs);line-height:1;width:fit-content;border-radius:6px;cursor:default;margin:0;flex:none;margin-top:calc(var(--title-fs)*.1)}
 .editing .page-icon{cursor:pointer}
 .editing .page-icon:hover{background:var(--hover)}
-.page-title{font-size:40px;font-weight:700;line-height:1.2;outline:none;margin:4px 0 14px;word-break:break-word}
+.page-head{display:flex;flex-wrap:wrap;align-items:flex-start;column-gap:12px}
+.page-head>.page-meta,.page-head>.backlinks{flex-basis:100%}
+.page-title{font-size:var(--title-fs);font-weight:700;line-height:1.2;outline:none;margin:4px 0 14px;word-break:break-word;flex:1;min-width:0}
 .page-title:empty::before{content:attr(data-ph);color:var(--faint)}
 .page-meta{font-size:12px;color:var(--faint);margin:-8px 0 18px}

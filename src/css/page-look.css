@@ -45,7 +45,9 @@
 .page-cover .cover-hint{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(0,0,0,.5);color:#fff;font-size:13px;padding:5px 12px;border-radius:5px;pointer-events:none;white-space:nowrap}
 .scroller .page.has-cover{padding-top:18px}
 .scroller .page.has-cover.has-icon{padding-top:0}
-.page.has-cover .page-icon{margin-top:-38px;position:relative;z-index:1}
+/* Cover overlap keeps the stacked layout: icon above title, not beside it */
+.page.has-cover.has-icon .page-head{display:block}
+.page.has-cover .page-icon{margin-top:calc(var(--title-fs)*-.6);position:relative;z-index:1}
 .page.f-serif{font-family:Lyon-Text,Georgia,"Noto Serif KR","Nanum Myeongjo",AppleMyungjo,Batang,"Background",serif}
 html:lang(ja) .page.f-serif{font-family:Lyon-Text,Georgia,"Noto Serif JP","Source Han Serif JP","Hiragino Mincho ProN","Yu Mincho",YuMincho,"MS PMincho","Noto Serif KR","Nanum Myeongjo",AppleMyungjo,Batang,serif}
 html:lang(zh) .page.f-serif{font-family:Lyon-Text,Georgia,"Noto Serif SC","Source Han Serif SC","Songti SC",SimSun,"Noto Serif KR","Nanum Myeongjo",AppleMyungjo,Batang,serif}
