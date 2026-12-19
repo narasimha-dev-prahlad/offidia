@@ -1,0 +1,29 @@
+// DB table dividers: header ::after spacer removed, gutter + calc footer bottom borders present.
+'use strict'
+const { ok, boot, full } = require('./lib/db-full-env')
+;(async () => {
+  const t = await boot({ w: 1500, h: 900 })
+  await t.load(full(), '#p/D')
+  await t.page.waitForSelector('.db-table .db-thead')
+  const s = await t.page.evaluate(() => {
+    const head = document.querySelector('.db-table .db-thead')
+    const gut = head && head.querySelector('.db-gut')
+    const rowGut = document.querySelector('.db-tr[data-row] .db-gut')
+    const tf = document.querySelector('.db-calc .db-tf')
+    const th = head && head.querySelector('.db-th')
+    const after = head ? getComputedStyle(head, '::after') : null
+    return {
+      afterContent: after ? after.content : null,
+      gutBorder: gut ? getComputedStyle(gut).borderBottomWidth : null,
+      rowGutBorder: rowGut ? getComputedStyle(rowGut).borderBottomWidth : null,
+      thBorder: th ? getComputedStyle(th).borderBottomWidth : null,
+      tfBorder: tf ? getComputedStyle(tf).borderBottomWidth : null,
+    }
+  })
+  ok(s.afterContent === 'none', 'thead ::after spacer removed', s)
+  ok(s.gutBorder === '1px', 'header gutter bottom border', s)
+  ok(s.rowGutBorder === '1px', 'row gutter bottom border', s)
+  ok(s.thBorder === '1px', 'header cell bottom border kept', s)
+  ok(s.tfBorder === '1px', 'calc footer bottom border', s)
+  await t.done()
+})().catch((e) => { console.error(e); process.exit(2) })

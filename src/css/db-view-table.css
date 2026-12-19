@@ -3,8 +3,7 @@
 .db-table>.db-add-row,.db-table>.db-count,.db-table>.db-empty{margin-left:26px}
 .db-tr{display:flex;position:relative;width:fit-content;min-width:100%}
 .db-thead{color:var(--muted)}
-.db-thead::after{content:'';flex:1;border-bottom:1px solid var(--line)}
-.db-gut{flex:none;width:26px;position:sticky;left:0;z-index:3;background:var(--bg)}
+.db-gut{flex:none;width:26px;position:sticky;left:0;z-index:3;background:var(--bg);border-bottom:1px solid var(--line)}
 .db-th,.db-td{flex:none;min-height:34px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:6px 8px;position:relative}
 .db-td{overflow:hidden}
 .db-tr>.db-th:last-child,.db-tr>.db-td:last-child{border-right:0}
@@ -70,7 +69,6 @@ body.db-resizing,body.db-resizing *{cursor:col-resize!important;user-select:none
   .db-table .db-tr[data-row]>.db-td{height:42px}
   .db-table.has-wrap .db-tr[data-row]>.db-td{height:auto}
   .db-table .frozen,.db-table.selable .frozen{left:var(--freeze-left)}
-  .db-table .db-thead::after{order:96}
   .db-table .db-thead>.db-th.add{order:97}
   .db-table .db-tr>.db-gut:not(.db-ck){order:98;position:static;right:auto;left:auto;border-left:0;background:transparent}
   .db-table.selable .db-tr>.db-gut:not(.db-ck){right:auto}
