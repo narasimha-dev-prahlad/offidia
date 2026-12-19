@@ -95,6 +95,7 @@ const { ok, info, boot, big, full } = require('./lib/db-full-env')
   await w8(200)
   await E(`setSideHidden(true)`) // Narrow entry lands on the sidebar root by design; opening the note (as a tap would) shows the table
   const measure = () => J(`(() => { const tb = document.querySelector('.db[data-db="D"] .db-table'), a = tb.getBoundingClientRect(); const rows = Array.from(tb.querySelectorAll('.db-tr')); const head = Array.from(tb.querySelectorAll('.db-thead .db-th')).filter((c) => c.offsetWidth).map((c) => c.getBoundingClientRect().left); const r1 = Array.from(tb.querySelector('.db-tr[data-row="r1"]').querySelectorAll('.db-td')).map((c) => c.getBoundingClientRect().left); const last = tb.querySelector('.db-thead .db-th[data-prop="url"]').getBoundingClientRect(); return { cols: head.length, over: tb.scrollWidth - tb.clientWidth, maxRight: Math.max(...rows.map((r) => r.getBoundingClientRect().right)), right: a.right, vw: innerWidth, aligned: head.length >= r1.length && r1.every((x, i) => Math.abs(x - head[i]) <= 1.5), lastRight: last.right, lastW: last.width, docOver: document.documentElement.scrollWidth - innerWidth } })()`)
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('.db-thead > .db-gut:not(.db-ck)')).display === 'none') // narrow layout settled (spacer hidden ≤900px) before baseline measure
   const scr = await measure()
   ok(scr.cols >= 9 && scr.over > 500, 'screen: the table is much wider than the page (scrolls sideways)', scr)
   await page.emulateMedia({ media: 'print' }); await w8(300)

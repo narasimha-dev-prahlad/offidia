@@ -146,10 +146,12 @@ const doc = {
   ok(nr && nr.props['c-st'] === 's3', 'new row in group preset')
   // Drag r1 (s1) → the s3 group
   const dragTo = async (fromSel, toSel, dy = 0) => {
+    await page.evaluate((sel) => { const el = document.querySelector(sel), tb = el && el.closest('.db-table'); if (tb) tb.scrollLeft = tb.scrollWidth }, fromSel); await page.waitForTimeout(80) // Handle sits at row end: scroll it into view first
     const a = await page.locator(fromSel).first().boundingBox(), b = await page.locator(toSel).first().boundingBox()
+    const vw = page.viewportSize().width, tx = Math.max(10, Math.min(b.x + Math.min(b.width / 2, 200), vw - 10))
     await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2); await page.mouse.down()
     await page.mouse.move(a.x + a.width / 2 + 8, a.y + a.height / 2 + 8, { steps: 3 })
-    await page.mouse.move(b.x + Math.min(b.width / 2, 200), b.y + b.height / 2 + dy, { steps: 6 })
+    await page.mouse.move(tx, b.y + b.height / 2 + dy, { steps: 6 })
     await page.waitForTimeout(50); if (process.env.OFFIDIA_SHOT) { await page.screenshot({ path: H.dir + '/drag' + (global.dn = (global.dn || 0) + 1) + '.png' }); console.log('drag', global.dn, fromSel, JSON.stringify(a), JSON.stringify(b), await page.evaluate(() => [document.querySelectorAll('.db-ghost').length, document.querySelectorAll('.drop-on').length])) }
     await page.mouse.up(); await page.waitForTimeout(100)
   }

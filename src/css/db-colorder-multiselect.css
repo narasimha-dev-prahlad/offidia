@@ -6,7 +6,6 @@
 .db-ck{width:22px;display:grid;place-items:center}
 .db-ck input{width:14px;height:14px;margin:0;accent-color:var(--accent);cursor:pointer;opacity:0}
 .db-tr:hover .db-ck input,.db-table.has-sel .db-ck input,.db-ck input:checked,.db-ck input:focus-visible{opacity:1}
-.db-table.selable .db-gut:not(.db-ck){left:22px}
 .db-tr.sel>.db-td{background:var(--sel)}
 .db-card.sel,.db-gcard.sel,.db-cal .ev.sel{box-shadow:0 0 0 2px var(--accent)}
 .db-li.sel{background:var(--sel)}
