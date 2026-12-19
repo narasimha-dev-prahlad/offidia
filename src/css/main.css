@@ -33,7 +33,8 @@ body.side-hidden .topbar{padding-left:calc(var(--topbar-h) + var(--sal))}
 /* The body scroll box is a stacking context (isolation). Without it, because each block has isolation, blocks end up in the document topmost stacking context, and
    separately composited video · iframes may paint above the drawer · peek sidebar or its overlay, depending on the browser (especially mobile Safari).
    Floating windows (menus · popups · lightboxes, etc.) are all attached to body, so they are not trapped by it */
-.scroller{flex:1;overflow:auto;position:relative;isolation:isolate;overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch}
+.scroller{flex:1;overflow:auto;position:relative;isolation:isolate;overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch;scroll-padding-top:24px;scroll-padding-bottom:56px}
+body.kb-open #app{height:var(--vv-h,100dvh)}
 .page{max-width:780px;margin:0 auto;padding:64px 72px 40vh}
 .page-icon{font-size:64px;line-height:1.1;width:fit-content;border-radius:6px;cursor:default;margin-bottom:6px}
 .editing .page-icon{cursor:pointer}

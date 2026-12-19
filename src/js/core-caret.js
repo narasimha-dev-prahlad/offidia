@@ -40,6 +40,21 @@ function visibleBox() {
   if (!vv) return box
   return { top: Math.max(box.top, vv.offsetTop), bottom: Math.min(box.bottom, vv.offsetTop + vv.height), left: box.left, right: box.right }
 }
+/** Keep the active caret (or focused editable) visible inside the scroller above any soft keyboard. */
+function ensureCaretVisible(el = null, pad = 44) {
+  if (!ui.scroller) return
+  const box = visibleBox()
+  if (!box || box.bottom <= box.top) return
+  const c = caretRect()
+  let r = c && (c.height || c.top || c.bottom) ? c : null
+  if (!r) {
+    const t = el || editableOf(document.activeElement)
+    if (!t || !ui.page.contains(t)) return
+    r = t.getBoundingClientRect()
+  }
+  if (r.top < box.top + pad) ui.scroller.scrollTop -= (box.top + pad - r.top)
+  else if (r.bottom > box.bottom - pad) ui.scroller.scrollTop += (r.bottom - (box.bottom - pad))
+}
 function setCaret(el, offset) {
   el.focus({ preventScroll: true })
   const sel = getSelection()
@@ -49,8 +64,7 @@ function setCaret(el, offset) {
   r.collapse(true)
   sel.removeAllRanges()
   sel.addRange(r)
-  const rect = el.getBoundingClientRect(), box = visibleBox()
-  if (rect.top < box.top + 40 || rect.bottom > box.bottom - 40) el.scrollIntoView({ block: 'nearest' })
+  ensureCaretVisible(el, 40)
 }
 function captureCaret() {
   const sel = getSelection()

@@ -67,9 +67,35 @@ function bindEvents() {
     if (!BD) hideGutter()
     if (fmtEl && !fmtLink) updateFmt()
   }, { passive: true })
-  let fmtFrame = 0
+  let fmtFrame = 0, vvPrevH = visualViewport ? visualViewport.height : innerHeight
+  const syncKbViewport = () => {
+    const vv = visualViewport
+    if (!vv) return
+    const kb = Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop))
+    const open = kb > 60
+    document.body.classList.toggle('kb-open', open)
+    if (open) {
+      document.documentElement.style.setProperty('--kb-h', kb + 'px')
+      document.documentElement.style.setProperty('--vv-h', Math.round(vv.height) + 'px')
+    } else {
+      document.documentElement.style.removeProperty('--kb-h')
+      document.documentElement.style.removeProperty('--vv-h')
+    }
+    const shrunk = vv.height < vvPrevH - 40
+    vvPrevH = vv.height
+    if (shrunk && S.mode === 'edit') {
+      const ae = editableOf(document.activeElement)
+      if (ae && ui.page.contains(ae)) requestAnimationFrame(() => ensureCaretVisible(ae, 44))
+    }
+  }
   document.addEventListener('selectionchange', () => { cancelAnimationFrame(fmtFrame); fmtFrame = requestAnimationFrame(updateFmt) })
-  visualViewport?.addEventListener('resize', () => { hideGutter(); cancelAnimationFrame(fmtFrame); fmtFrame = requestAnimationFrame(updateFmt) }) // Soft keyboard shrinks the visual viewport: keep the format bar on screen, drop the gutter
+  visualViewport?.addEventListener('resize', () => { syncKbViewport(); hideGutter(); cancelAnimationFrame(fmtFrame); fmtFrame = requestAnimationFrame(updateFmt) }) // Soft keyboard shrinks the visual viewport: keep the format bar & caret on screen, drop the gutter
+  visualViewport?.addEventListener('scroll', syncKbViewport)
+  ui.page.addEventListener('focusin', (e) => {
+    if (S.mode !== 'edit') return
+    const ae = editableOf(e.target)
+    if (ae) setTimeout(() => ensureCaretVisible(ae, 44), 260) // Catch keyboards that finish animating after focus
+  })
   document.addEventListener('mousedown', (e) => {
     if (menu && !menu.el.contains(e.target) && e.target !== blockCmd?.input) closeMenu()
     if (fmtEl && fmtLink && !fmtEl.contains(e.target)) hideFmt()
