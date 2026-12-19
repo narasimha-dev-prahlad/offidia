@@ -71,7 +71,7 @@ const H = require('./lib/harness'), { ok, eq } = H
   await openSecMenu('pages')
   let items = await menuItems()
   eq('Page Section options', items.map((i) => i.t), ['Sort', 'Show', 'Move up', 'Move down', 'Hide from sidebar'])
-  ok(items[3].off && !items[2].off, 'Last section: Move down is off')
+  ok(items[3].off && items[2].off, 'Only sidebar section: Move up and down are off')
   ok(await ev(() => document.querySelector('.side-label[data-sec="pages"] .sl-menu').getAttribute('aria-expanded')) === 'true', 'Head row stays on while its menu is open')
   await pick('Sort')
   items = await menuItems()

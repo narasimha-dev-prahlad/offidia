@@ -133,7 +133,7 @@ const errs = []
   await page.click('.tree .tnode[data-id="p-demo"]', { button: 'right' })
   ok(await ev(() => [...document.querySelectorAll('.menu .item')].map((e) => e.textContent.trim()).filter((t) => /Add sub-note|Add folder|Copy link|Open in new tab/.test(t)).length === 4), 'view-mode context menu has sub-note · folder · copy link · open in new tab')
   await page.keyboard.press('Escape')
-  for (const selector of ['.tree .tnode[data-id="p-demo"]', '.side-top .tnode:not([data-fav])']) {
+  for (const selector of ['.tree .tnode[data-id="p-demo"]']) { // Recent sidebar section removed; no .side-top rows in this fixture
     const row = page.locator(selector).first()
     const currentPage = await cur()
     await row.hover()
