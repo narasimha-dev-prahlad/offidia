@@ -75,19 +75,22 @@ function startResize(e, dbId, viewId, propId, th) {
   e.preventDefault(); e.stopPropagation()
   const x0 = e.clientX, w0 = th.offsetWidth, root = th.closest('.db-table')
   const cells = root.querySelectorAll(`:is(.db-th, .db-td, .db-tf)[data-prop="${CSS.escape(propId)}"]`)
+  const pid = e.pointerId
+  const mine = (ev) => pid === undefined || !ev.pointerId || ev.pointerId === pid // A second touch must not hijack/commit/cancel this resize (synthetic events without pointerId pass)
   let w = w0
-  const move = (ev) => { w = Math.max(60, Math.min(800, w0 + ev.clientX - x0)); for (const c of cells) c.style.width = w + 'px' }
+  const move = (ev) => { if (!mine(ev)) return; w = Math.max(60, Math.min(800, w0 + ev.clientX - x0)); for (const c of cells) c.style.width = w + 'px' }
   const cleanup = () => {
     window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', cancel); window.removeEventListener('blur', cancel); window.removeEventListener('lostpointercapture', lost)
     document.body.classList.remove('db-resizing')
   }
-  const up = () => {
+  const up = (ev) => {
+    if (!mine(ev)) return
     cleanup()
     resizedAt = Date.now()
     if (w !== w0) dbCommit(() => { const v = viewOf(dbId, viewId); if (v) v.widths[propId] = Math.round(w) })
   }
-  const cancel = () => { cleanup(); resizedAt = Date.now(); for (const c of cells) c.style.width = w0 + 'px' } // Scroll/blur took the gesture: restore widths, commit nothing
-  const lost = (ev) => { if (ev.pointerId !== e.pointerId) return; cancel() }
+  const cancel = (ev) => { if (ev && !mine(ev)) return; cleanup(); resizedAt = Date.now(); for (const c of cells) c.style.width = w0 + 'px' } // Scroll/blur took the gesture: restore widths, commit nothing
+  const lost = (ev) => { if (!mine(ev)) return; cancel() }
   document.body.classList.add('db-resizing')
   window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', cancel); window.addEventListener('blur', cancel); window.addEventListener('lostpointercapture', lost)
 }

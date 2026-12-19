@@ -46,15 +46,20 @@ function bindColDrag(th, dbId, viewId, propId) {
       locate: (x, y, line) => {
         const ths = Array.from(table.querySelectorAll('.db-thead .db-th[data-prop]'))
         if (!ths.length) { line.hidden = true; return null }
-        const frozen = ths.filter((t) => t.classList.contains('frozen'))
+        const tb0 = table.getBoundingClientRect()
+        const frozen = ths.filter((t) => t.classList.contains('frozen')).map((t) => [t, t.getBoundingClientRect()]).sort((a, b) => a[1].left - b[1].left)
         const stack = []
         let stackRight = -Infinity
-        for (const t of frozen.map((t) => [t, t.getBoundingClientRect()]).sort((a, b) => a[1].left - b[1].left)) { if (stack.length && t[1].left > stackRight + 1) break; stack.push(t[0]); stackRight = Math.max(stackRight, t[1].right) }
-        let pool = stack.length && x < stackRight ? stack : ths.filter((t) => !t.classList.contains('frozen'))
+        for (const [t, b] of frozen) {
+          if (!stack.length && b.left - tb0.left > 64) break // Pinned column still in flow (not stuck at left edge): no stack, it stays a normal target
+          if (stack.length && b.left > stackRight + 1) break
+          stack.push(t); stackRight = Math.max(stackRight, b.right)
+        }
+        let pool = stack.length && x < stackRight ? stack : ths.filter((t) => !stack.includes(t))
         if (!pool.length) pool = ths
         let ref = pool[pool.length - 1], after = true
         for (const t of pool) { const b = t.getBoundingClientRect(); if (x < b.left + b.width / 2) { ref = t; after = false; break } }
-        if (!after && stack.length && !ref.classList.contains('frozen') && ref.getBoundingClientRect().left < stackRight) { ref = stack[stack.length - 1]; after = true } // Target hides under the frozen stack: line + drop go at the stack's right edge
+        if (!after && stack.length && !stack.includes(ref) && ref.getBoundingClientRect().left < stackRight) { ref = stack[stack.length - 1]; after = true } // Target hides under the frozen stack: line + drop go at the stack's right edge
         const b = ref.getBoundingClientRect(), tb = table.getBoundingClientRect()
         line.hidden = false
         Object.assign(line.style, { left: Math.round((after ? b.right : b.left) - 2) + 'px', top: b.top + 'px', width: '3px', height: Math.max(b.height, Math.min(tb.bottom, innerHeight) - b.top) + 'px' })
