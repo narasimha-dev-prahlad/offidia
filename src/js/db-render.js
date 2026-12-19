@@ -73,6 +73,30 @@ function renderDbBar(dbp, view, edit, lk = '', inline = false) {
   }, svgIcon(icon))
   const filtersOpen = DBUI.filterChips.get(key) ?? !!view.filters.length
   const sortsOpen = DBUI.sortChips.get(key) ?? !!view.sorts.length
+  const sbox = searchBox(dbp)
+  const autoBtn = autoBarButton(dbp, edit)
+  const bar = h('div', { class: 'db-bar' + ((DBUI.query.get(dbp.id) || '') ? ' db-searching' : '') })
+  const openBarMenu = (btn) => {
+    const items = [
+      { label: tt('Search'), icon: svgIcon('search'), action: () => { bar.classList.add('db-searching'); const inp = sbox.querySelector('.db-search'); if (inp) { inp.focus(); inp.select() } } },
+    ]
+    if (edit) {
+      items.push({ label: tt('Filter'), icon: svgIcon('list-filter'), action: () => {
+        if (!view.filters.length) { DBUI.filterChips.delete(key); openFilterPop(dbp.id, view.id, btn) }
+        else { const fb = tools.querySelector('.db-filter'); if (fb) toggleDbChips(fb, '.db-filter-rules', DBUI.filterChips, key) }
+      } })
+      items.push({ label: tt('Sort'), icon: svgIcon('arrow-left-right'), action: () => {
+        const sb = tools.querySelector('.db-sort'); if (sb) toggleDbChips(sb, '.db-sort-rules', DBUI.sortChips, key)
+      } })
+    }
+    if (autoBtn) items.push({ label: tt('Automations'), icon: svgIcon('zap'), action: () => openAutomations(dbp.id, btn) })
+    items.push({ label: tt('View settings'), icon: svgIcon('settings'), action: () => openViewSettings(dbp.id, view.id, btn) })
+    if (edit) items.push({ label: tt('Templates'), icon: svgIcon('file-text'), action: () => openTemplateMenu(dbp.id, view.id, btn) })
+    if (inline) items.push({ label: tt('Open as full note'), icon: svgIcon('maximize-2'), action: () => { location.hash = '#p/' + dbp.id } })
+    openMenu(btn.getBoundingClientRect(), items)
+  }
+  const sInput = sbox.querySelector('.db-search')
+  if (sInput) sInput.addEventListener('blur', () => { if (!sInput.value) bar.classList.remove('db-searching') })
   const tools = h('div', { class: 'db-tools' },
     edit && toolButton('db-filter', tt('Filter'), 'list-filter', view.filters.length,
       (e) => {
@@ -82,13 +106,15 @@ function renderDbBar(dbp, view, edit, lk = '', inline = false) {
       }, { 'aria-expanded': view.filters.length ? String(filtersOpen) : null }),
     edit && toolButton('db-sort', tt('Sort'), 'arrow-left-right', view.sorts.length,
       (e) => toggleDbChips(e.currentTarget, '.db-sort-rules', DBUI.sortChips, key), { 'aria-expanded': String(sortsOpen) }),
-    autoBarButton(dbp, edit),
-    searchBox(dbp),
+    autoBtn,
+    sbox,
     inline && h('a', { class: 'db-full db-tool-icon', href: '#p/' + dbp.id, title: tt('Open as full note'), 'aria-label': tt('Open as full note') }, svgIcon('maximize-2')),
     toolButton('db-more', tt('View settings'), 'settings', false, (e) => openViewSettings(dbp.id, view.id, e.currentTarget)),
+    toolButton('db-bar-menu', tt('Table options'), 'ellipsis', false, (e) => openBarMenu(e.currentTarget)),
     edit && h('button', { class: 'db-new', onclick: () => newRowFromBar(dbp.id, view.id) }, tt('New')),
     edit && h('button', { class: 'db-new-more', title: tt('Templates'), 'aria-label': tt('Templates'), onclick: (e) => openTemplateMenu(dbp.id, view.id, e.currentTarget) }, svgIcon('chevron-down')))
-  return h('div', { class: 'db-bar' }, tabs, tools)
+  bar.append(tabs, tools)
+  return bar
 }
 /** When view tabs overflow: keep the horizontal position across redraws, and scroll the current view's tab into view when hidden. Screen state, not stored in the document. */
 const DB_TAB_SCROLL = new Map() // View set key (linked block id or DB id) -> scrollLeft
