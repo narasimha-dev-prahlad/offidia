@@ -134,5 +134,17 @@ const uiState = (page) => page.evaluate(() => {
     await T.browser.close()
   }
 
+  // ---- Web SW update ready: sets UPD.web, shows badge, leaves UPD.ota untouched ----
+  {
+    const T = await setup({ auto: false })
+    const st = await T.page.evaluate(() => window.__ev(`(() => { UPD.ota = null; UPD.web = { version: '9.9.9', build: 'webbuild1' }; renderUpdateBadge(); const badge = document.querySelector('.topbar .upd-badge'); return { web: UPD.web && UPD.web.version, ota: UPD.ota, hidden: !badge || badge.hidden, text: badge ? badge.textContent : '', menu: updMenuItem() && updMenuItem().label } })()`))
+    eq('web update: UPD.web set', st.web, '9.9.9')
+    eq('web update: UPD.ota untouched', st.ota, null)
+    eq('web update: badge visible', st.hidden, false)
+    ok(st.text.includes('9.9.9'), 'web update: badge shows version', st.text)
+    ok(!!st.menu, 'web update: menu item shown', st.menu)
+    await T.browser.close()
+  }
+
   await H.closeAll()
 })()

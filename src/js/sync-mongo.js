@@ -483,7 +483,10 @@ async function mongoFinishLoad(assembled, docId, deferBaselines = false) {
     for (const u of Object.values(MONGO.assetUrls)) URL.revokeObjectURL(u)
     MONGO.assetUrls = {}
     mongoApplyBaselines(baselines)
-    await mongoPreloadAssets()
+    const preloadDocId = docId
+    void Promise.resolve().then(() => mongoPreloadAssets()).then(() => {
+      if (S.doc && S.doc.docId === preloadDocId && Object.keys(MONGO.assetUrls).length && typeof renderAll === 'function') renderAll()
+    }).catch(() => {})
   }
   return { normalized, afterDraft, localApplied, baselines }
 }
@@ -492,10 +495,12 @@ async function mongoBootDoc(embedded, retried403 = false) {
   try {
     if (!MONGO.on && !(await mongoProbe())) return null // Boot pre-check may already have probed this page load
     if (!(await authGateIfNeeded())) return null
-    const list = await mongoApi('/api/docs')
+    const cachedList = AUTH.docsList; AUTH.docsList = null
+    const [list, defDoc] = await Promise.all([
+      cachedList ? Promise.resolve(cachedList) : mongoApi('/api/docs'),
+      mongoApi('/api/prefs/global').then((g) => { const v = g && g.data && g.data[DEFAULT_DOC_KEY]; return (typeof v === 'string' && v) ? v : '' }).catch(() => lsGet(DEFAULT_DOC_KEY, '')), // Server global prefs are authoritative when reachable; local key is fallback
+    ])
     const docs = list.docs || []
-    let defDoc = '' // Server global prefs are authoritative when reachable; the local key is only the fallback when the peek fails
-    try { const g = await mongoApi('/api/prefs/global'); const v = g && g.data && g.data[DEFAULT_DOC_KEY]; if (typeof v === 'string' && v) defDoc = v } catch { defDoc = lsGet(DEFAULT_DOC_KEY, '') }
     const lastDoc = lsGet(LAST_DOC_KEY, '')
     MONGO.docId = defDoc && docs.some((d) => d.docId === defDoc) ? defDoc
       : lastDoc && docs.some((d) => d.docId === lastDoc) ? lastDoc
@@ -515,10 +520,10 @@ async function mongoBootDoc(embedded, retried403 = false) {
     const { normalized, afterDraft } = loaded
     mongoAdoptHandle()
     lsSet(LAST_DOC_KEY, MONGO.docId)
-    try {
-      const chats = await mongoApi(`/api/chats/${encodeURIComponent(MONGO.docId)}`)
-      if (chats && Array.isArray(chats.chats) && chats.chats.length) lsSet('offidia:ai-chats:' + MONGO.docId, chats.chats)
-    } catch { /* Keep chats in the local cache */ }
+    const chatDocId = MONGO.docId
+    void mongoApi(`/api/chats/${encodeURIComponent(chatDocId)}`).then((chats) => {
+      if (chats && Array.isArray(chats.chats) && chats.chats.length) lsSet('offidia:ai-chats:' + chatDocId, chats.chats)
+    }).catch(() => { /* Keep chats in the local cache */ })
     try {
       const savedLang = lsGet('offidia:lang', null)
       if (savedLang && savedLang !== UI_LANG && !sessionStorage.getItem('offidia:lang-reload')) {
@@ -618,7 +623,10 @@ async function mongoSwitchDoc(targetId) {
       const chats = await mongoApi(`/api/chats/${encodeURIComponent(targetId)}`)
       if (chats && Array.isArray(chats.chats) && chats.chats.length) lsSet('offidia:ai-chats:' + targetId, chats.chats)
     } catch { /* Keep chats in the local cache */ }
-    await mongoPreloadAssets()
+    const preloadDocId = targetId
+    void Promise.resolve().then(() => mongoPreloadAssets()).then(() => {
+      if (S.doc && S.doc.docId === preloadDocId && Object.keys(MONGO.assetUrls).length && typeof renderAll === 'function') renderAll()
+    }).catch(() => {})
     renderAll(); setHash(S.pageId, true)
     if (MONGO.draftPending || loaded.localApplied) {
       MONGO.draftPending = false

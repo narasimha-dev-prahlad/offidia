@@ -40,6 +40,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import crypto from 'node:crypto'
+import zlib from 'node:zlib'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { MARK, VERSION_RE, DOC_OPEN, DOC_CLOSE, assemble, appVersion, revisionCount, mobileHtml, desktopHtml, otaManifest } from './assemble.mjs'
@@ -252,7 +253,8 @@ else {
   if (path.resolve(outDir) === root) { /* desktop single-file in repo root: assets would pollute root, skip */ }
   else {
     const h = crypto.createHash('sha256')
-    for (const f of ['manifest.webmanifest', 'sw.js', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png']) { const s0 = path.join(pwaDir, f); if (fs.existsSync(s0)) h.update(f).update(fs.readFileSync(s0)) } // Hash the PWA payload itself: an icon/manifest-only change must still bump VERSION
+    h.update(built.html)
+    for (const f of ['manifest.webmanifest', 'sw.js', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png']) { const s0 = path.join(pwaDir, f); if (fs.existsSync(s0)) h.update(f).update(fs.readFileSync(s0)) } // Hash app + PWA payload: any JS/CSS/HTML/icon/manifest change bumps VERSION
     const stamp = h.digest('hex').slice(0, 12)
     for (const f of ['manifest.webmanifest', 'sw.js', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png']) {
       const s = path.join(pwaDir, f)
@@ -264,34 +266,48 @@ else {
   }
 }
 
-// Mobile OTA bundle beside the output: www/mobile/ota.html (self-contained shell, starter document from
-// built.html — a preserved local document must never leak into a bundle served to every account) + ota.json
-// manifest with full sha256. The Dockerfile stage 1 runs this same build, so the server image carries both.
+// Mobile + Desktop OTA bundles beside the output: stripped of unused starter doc.json (bootDoc/checkDoc
+// handle empty doc safely). Also emit www/web/ota.json and pre-compressed .gz/.br siblings.
 if (!opt.noOta) {
+  const writeCompressed = (filePath, text) => {
+    const buf = Buffer.from(text)
+    fs.writeFileSync(filePath + '.gz', zlib.gzipSync(buf, { level: 6 }))
+    fs.writeFileSync(filePath + '.br', zlib.brotliCompressSync(buf, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 } }))
+  }
+  let otaBaseHtml
+  try { otaBaseHtml = assemble(opt.src, '', { version }).html } catch (e) { die(e.message) }
   const vp = path.join(root, 'viewer.js')
   if (!fs.existsSync(vp)) die('viewer.js missing (mobile OTA entry).')
   const mobileDir = path.join(root, 'www', 'mobile')
   fs.mkdirSync(mobileDir, { recursive: true })
-  const build = crypto.createHash('sha256').update(built.html).update(fs.readFileSync(vp, 'utf8')).digest('hex').slice(0, 12) // Includes viewer.js: a shell-only change must still read as a new build
+  const viewerSrc = fs.readFileSync(vp, 'utf8')
+  const build = crypto.createHash('sha256').update(otaBaseHtml).update(viewerSrc).digest('hex').slice(0, 12) // Includes viewer.js: a shell-only change must still read as a new build
   let ota
-  try { ota = mobileHtml(built.html, fs.readFileSync(vp, 'utf8'), version, build, true) } catch (e) { die(e.message) }
-  fs.writeFileSync(path.join(mobileDir, 'ota.html'), ota)
+  try { ota = mobileHtml(otaBaseHtml, viewerSrc, version, build, true) } catch (e) { die(e.message) }
+  const mPath = path.join(mobileDir, 'ota.html')
+  fs.writeFileSync(mPath, ota)
+  writeCompressed(mPath, ota)
   fs.writeFileSync(path.join(mobileDir, 'ota.json'), JSON.stringify(otaManifest(version, build, ota, { minNative: process.env.OFFIDIA_MIN_NATIVE || '' })) + '\n')
   console.log(`OTA bundle: www/mobile/ota.html (${Buffer.byteLength(ota)} bytes, build ${build})`)
-}
 
-// Desktop OTA bundle beside the output: www/desktop/ota.html (desktopHtml over built.html, whose document is
-// always the starter src/doc.json — same guard as the mobile bundle above) + ota.json with minDesktopShell gate.
-if (!opt.noOta) {
   const dp = path.join(root, 'desktop.js')
   if (!fs.existsSync(dp)) die('desktop.js missing (desktop OTA entry).')
   const desktopSrc = fs.readFileSync(dp, 'utf8')
   const desktopDir = path.join(root, 'www', 'desktop')
   fs.mkdirSync(desktopDir, { recursive: true })
-  const dBuild = crypto.createHash('sha256').update(built.html).update(desktopSrc).digest('hex').slice(0, 12)
+  const dBuild = crypto.createHash('sha256').update(otaBaseHtml).update(desktopSrc).digest('hex').slice(0, 12)
   let dOta
-  try { dOta = desktopHtml(built.html, desktopSrc, version, dBuild, true) } catch (e) { die(e.message) }
-  fs.writeFileSync(path.join(desktopDir, 'ota.html'), dOta)
+  try { dOta = desktopHtml(otaBaseHtml, desktopSrc, version, dBuild, true) } catch (e) { die(e.message) }
+  const dPath = path.join(desktopDir, 'ota.html')
+  fs.writeFileSync(dPath, dOta)
+  writeCompressed(dPath, dOta)
   fs.writeFileSync(path.join(desktopDir, 'ota.json'), JSON.stringify(otaManifest(version, dBuild, dOta, { minNative: process.env.OFFIDIA_MIN_NATIVE_DESKTOP || '', minDesktopShell: process.env.OFFIDIA_MIN_DESKTOP_SHELL || '', url: '/api/desktop/bundle' })) + '\n')
   console.log(`Desktop OTA bundle: www/desktop/ota.html (${Buffer.byteLength(dOta)} bytes, build ${dBuild})`)
+
+  const webDir = path.join(root, 'www', 'web')
+  fs.mkdirSync(webDir, { recursive: true })
+  const webBuild = crypto.createHash('sha256').update(built.html).digest('hex').slice(0, 12)
+  fs.writeFileSync(path.join(webDir, 'ota.json'), JSON.stringify(otaManifest(version, webBuild, built.html, { url: '/' })) + '\n')
+  writeCompressed(opt.out, out)
+  console.log(`Web OTA manifest: www/web/ota.json (build ${webBuild})`)
 }

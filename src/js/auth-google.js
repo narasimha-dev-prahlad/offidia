@@ -2,7 +2,7 @@
 // AUTH.mode comes from /api/health: firebase (Google allowlist) | loopback (sync-mongo.js probe; local tests/dev server without auth env).
 // Browsers use Firebase Auth popup (redirect fallback when popup is blocked); Android uses the OffidiaAuth native plugin (android/).
 try { localStorage.removeItem('offidia:server-token') } catch { /* Ignore */ }
-const AUTH = { mode: null, email: '', user: null, mods: null, ready: null, redirect: null, redirectError: '', signInPromise: null, notAllowed: false, notAllowedEmail: '' }
+const AUTH = { mode: null, email: '', user: null, mods: null, ready: null, redirect: null, redirectError: '', signInPromise: null, notAllowed: false, notAllowedEmail: '', docsList: null }
 const BLOCKED_KEY = 'offidia:blocked-email' // sessionStorage: last Google account the server rejected (403)
 function blockedEmail() { try { return sessionStorage.getItem(BLOCKED_KEY) || '' } catch { return '' } }
 function setBlockedEmail(em) { try { em ? sessionStorage.setItem(BLOCKED_KEY, em) : sessionStorage.removeItem(BLOCKED_KEY) } catch { /* Ignore */ } }
@@ -84,20 +84,20 @@ async function googleSignOut() {
   if (p) { await p.signOut(); const r = await p.getCurrentUser().catch(() => null); if (r && r.email) throw new Error('Google sign-out failed') }
   else { const m = await fbAuthMods(); await m.signOut(m.auth); if (m.auth.currentUser) throw new Error('Google sign-out failed') }
   if (typeof mongoSseStop === 'function') mongoSseStop()
-  AUTH.user = null; AUTH.email = ''
+  AUTH.user = null; AUTH.email = ''; AUTH.docsList = null
   try { for (const k of Object.keys(localStorage)) if (k.startsWith('offidia:cache:') || k.startsWith('offidia:draft:') || k.startsWith('offidia:ai-chats:')) localStorage.removeItem(k) } catch { /* Ignore */ } // No notebook content of the signed-out account may survive on this device
 }
 /** Ask the server whether the current Google account is allowed. False = 403 (account signed out, blocked email remembered). Other errors throw. */
 async function authVerifyAllowed() {
   AUTH.notAllowed = true // Suppress mongoFetch 403 toast/sign-out; outcome handled here
   try {
-    await mongoApi('/api/docs')
+    AUTH.docsList = await mongoApi('/api/docs')
     AUTH.notAllowed = false; AUTH.notAllowedEmail = ''; setBlockedEmail('')
     return true
   } catch (e) {
     AUTH.notAllowed = false
     if (e && e.status === 403) {
-      AUTH.notAllowed = true; AUTH.notAllowedEmail = AUTH.email || blockedEmail(); setBlockedEmail(AUTH.notAllowedEmail)
+      AUTH.docsList = null; AUTH.notAllowed = true; AUTH.notAllowedEmail = AUTH.email || blockedEmail(); setBlockedEmail(AUTH.notAllowedEmail)
       await googleSignOut().catch(() => {}) // Blocked outcome stands even if sign-out itself fails; the gate (and boot cache guard) key on blockedEmail
       return false
     }

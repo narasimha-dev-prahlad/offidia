@@ -23,7 +23,7 @@ const UPDATE_RETRY = 30 * 60e3 // Delay before retry after network check failure
 const UPDATE_API = 'https://api.github.com/repos/' + UPDATE_REPO + '/releases/latest'
 const UPDATE_PAGE = 'https://github.com/' + UPDATE_REPO + '/releases'
 const updateRawUrl = (tag) => 'https://raw.githubusercontent.com/' + UPDATE_REPO + '/' + encodeURIComponent(tag) + '/offidia.html'
-const UPD = { info: null, checking: null, timer: 0, tried: 0, busy: false, ota: null } // ota: mobile OTA update ready {version, build} (viewer.js)
+const UPD = { info: null, checking: null, timer: 0, tried: 0, busy: false, ota: null, web: null, swBound: false } // ota: mobile OTA update ready {version, build} (viewer.js); web: SW update ready
 
 // ---- Version ----
 /** '1.2.3' · 'v1.2.3-beta.1' → { n: [1, 2, 3], pre: 'beta.1' }. null for unknown shapes */
@@ -49,6 +49,17 @@ function updError(name, message) { const e = new Error(message); e.name = name; 
 function updInit() {
   const otaH = otaHost()
   if (otaH) { otaH.onUpdate?.((meta) => otaPending(meta)); renderUpdateBadge(); void otaBoot(); return } // App updates arrive by OTA (ota-client.js), not by replacing this file
+  if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem(OTA_SES_KEY)) otaRestoreSession()
+  if (!UPD.swBound && location.protocol.startsWith('http') && !MONGO.noServer && navigator.serviceWorker && typeof navigator.serviceWorker.addEventListener === 'function') {
+    UPD.swBound = true
+    navigator.serviceWorker.addEventListener('message', (e) => {
+      const d = e && e.data
+      if (!d || d.type !== 'OFFIDIA_UPDATE_READY') return
+      if (d.build && window.__OFFIDIA_BUILD && d.build === window.__OFFIDIA_BUILD) return
+      UPD.web = { version: d.version || '', build: d.build || '' }
+      renderUpdateBadge()
+    })
+  }
   const saved = lsGet(UPDATE_KEY, null)
   UPD.info = isObj(saved) ? saved : null
   renderUpdateBadge()
@@ -125,7 +136,22 @@ async function updManualCheck() {
 function renderUpdateBadge() {
   const el = ui.updBadge
   if (!el) return
-  if (!otaHost()) { el.hidden = true; if (ui.sideUpdBtn) ui.sideUpdBtn.hidden = true; return } // Plain web: GitHub/file updater stays suppressed; app badge below is OTA-only
+  if (!otaHost()) {
+    if (UPD.web) {
+      el.hidden = false
+      const label = UPD.web.version ? tt('Update {version}', { version: UPD.web.version }) : tt('Update ready')
+      el.title = UPD.web.version ? tt('Update {version} is ready — tap to update', { version: UPD.web.version }) : tt('Update ready')
+      el.setAttribute('aria-label', el.title)
+      el.replaceChildren(svgIcon('arrow-up'), h('span', null, label))
+      if (ui.sideUpdBtn) {
+        ui.sideUpdBtn.hidden = false
+        const v = ui.sideUpdBtn.querySelector('.side-upd-ver')
+        if (v) v.textContent = UPD.web.version || ''
+      }
+      return
+    }
+    el.hidden = true; if (ui.sideUpdBtn) ui.sideUpdBtn.hidden = true; return
+  } // Plain web: GitHub/file updater stays suppressed; app badge below is OTA-only
   if (UPD.ota) {
     el.hidden = false
     el.title = tt('Update {version} is ready — tap to update', { version: UPD.ota.version })
@@ -149,7 +175,31 @@ function renderUpdateBadge() {
 /** Tap on the top badge: OTA update in the app, file update dialog everywhere else */
 function updBadgeClick() {
   if (otaHost() && UPD.ota) void applyMobileOta()
+  else if (!otaHost() && UPD.web) void applyWebUpdate()
   else openUpdateDialog()
+}
+/** Apply a staged web update by flushing/draft-acking edits, saving session state, then reloading. */
+async function applyWebUpdate() {
+  if (UPD.busy || !UPD.web) return false
+  UPD.busy = true
+  try {
+    endRun()
+    let settled = false
+    for (let attempt = 0; attempt < 3 && !settled; attempt++) {
+      if (dirty()) { try { await Promise.race([flush(), new Promise((r) => setTimeout(r, 10000))]) } catch { /* Fall through to the draft */ } }
+      if (dirty() || F.conflict || F.error) {
+        const revBefore = S.rev
+        if (!(await mongoDraftPutAck(10000))) { toast(tt('Couldn’t save your draft, so the update was not applied'), 4000); return false }
+        if (S.rev !== revBefore) continue
+      }
+      settled = true
+    }
+    if (!settled) { toast(tt('Couldn’t save your draft, so the update was not applied'), 4000); return false }
+    try { sessionStorage.setItem(OTA_SES_KEY, JSON.stringify({ ...otaCaptureState(), targetBuild: UPD.web.build || '' })) } catch { /* Ignore */ }
+    S.reloading = true
+    location.reload()
+    return true
+  } finally { UPD.busy = false }
 }
 /** Apply a staged OTA update now. Edits must be MongoDB-acknowledged first (flush, then server draft PUT); an unacked draft aborts the reload and keeps the badge pending. */
 async function applyMobileOta() {
@@ -179,7 +229,7 @@ async function applyMobileOta() {
 }
 /** Settings row in ⋯ menu */
 function updMenuItem() {
-  if (!otaHost()) return null // Plain web: no update entries (GitHub updater suppressed)
+  if (!otaHost()) return UPD.web ? { label: tt('Update now'), icon: 'arrow-up', hint: UPD.web.version || '', action: () => void applyWebUpdate() } : null // Plain web: no GitHub update entries
   if (UPD.ota) return { label: tt('Update now'), icon: 'arrow-up', hint: UPD.ota.version, action: () => void applyMobileOta() }
   const i = updAvailable()
   return i ? { label: tt('Update to the new version…'), icon: 'arrow-up', hint: APP_VERSION + ' → ' + i.version, action: () => openUpdateDialog() }

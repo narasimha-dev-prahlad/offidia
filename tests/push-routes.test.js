@@ -58,6 +58,15 @@ const json = (method, obj) => ({ method, headers: { 'content-type': 'application
     eq('push: sw.js no-cache', sw.headers.get('cache-control'), 'no-cache')
     const icon = await fetch(r.base + '/icon-192.png')
     eq('push: icon-192 200', icon.status, 200)
+
+    const rootGz = await fetch(r.base + '/', { headers: { 'accept-encoding': 'gzip' } })
+    eq('root: GET / gzip 200', rootGz.status, 200)
+    eq('root: content-encoding gzip', rootGz.headers.get('content-encoding'), 'gzip')
+    eq('root: vary Accept-Encoding', rootGz.headers.get('vary'), 'Accept-Encoding')
+    const etag = rootGz.headers.get('etag')
+    ok(!!etag, 'root: etag present', etag)
+    const root304 = await fetch(r.base + '/', { headers: { 'if-none-match': etag || '' } })
+    eq('root: If-None-Match returns 304', root304.status, 304)
   }
 })().catch((e) => { H.bump('exception: ' + (e && e.stack || e)) }).finally(async () => {
   try { bot.kill('SIGTERM') } catch { /* ignore */ }

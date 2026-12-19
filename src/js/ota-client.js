@@ -126,7 +126,13 @@ async function otaSseStart() {
         let i
         while ((i = buf.indexOf('\n\n')) >= 0) {
           const block = buf.slice(0, i); buf = buf.slice(i + 2)
-          if (block.startsWith('event: version') || block.startsWith('event: hello')) void otaCheck()
+          if (block.startsWith('event: version')) void otaCheck()
+          else if (block.startsWith('event: hello')) {
+            const m = /^data:\s*(.+)$/m.exec(block)
+            let data = null
+            if (m) { try { data = JSON.parse(m[1]) } catch { /* Ignore */ } }
+            if (!(data && data.build && window.__OFFIDIA_BUILD && data.build === window.__OFFIDIA_BUILD)) void otaCheck()
+          }
         }
       }
     } catch { /* Reconnect below unless stopped */ }

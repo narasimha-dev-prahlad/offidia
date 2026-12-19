@@ -4,7 +4,7 @@ import { Elysia, t } from 'elysia';
 import mongoose from 'mongoose';
 import { GridFSBucket, ObjectId } from 'mongodb';
 import { constants, createCipheriv, createDecipheriv, createHash, createHmac, createSign, randomBytes, timingSafeEqual, verify as cryptoVerify, X509Certificate, type KeyObject } from 'node:crypto';
-import { existsSync, readFileSync, watch } from 'node:fs';
+import { existsSync, readFileSync, statSync, watch } from 'node:fs';
 import { homedir } from 'node:os';
 import { r2Enabled, r2Bucket, r2Has, r2Put, r2Get, r2ListUsage } from './r2.ts';
 import { mintAsrTicket, peekAsrTicket, consumeAsrTicket, asrProxySession, transcribeWithGemini, AsrHttpError, GEMINI_LIVE_MODELS } from './asr.ts';
@@ -23,6 +23,7 @@ const OTA_MANIFEST_PATH = process.env.OFFIDIA_OTA_MANIFEST_PATH || new URL('../.
 const OTA_BUNDLE_PATH = process.env.OFFIDIA_OTA_BUNDLE_PATH || new URL('../../www/mobile/ota.html', import.meta.url).pathname; // Mobile OTA shell bundle (auth-gated: built html may embed the built-in AI key)
 const DESKTOP_OTA_MANIFEST_PATH = process.env.OFFIDIA_DESKTOP_OTA_MANIFEST_PATH || new URL('../../www/desktop/ota.json', import.meta.url).pathname; // Desktop OTA bundle manifest (tools/build.mjs)
 const DESKTOP_OTA_BUNDLE_PATH = process.env.OFFIDIA_DESKTOP_OTA_BUNDLE_PATH || new URL('../../www/desktop/ota.html', import.meta.url).pathname; // Desktop OTA shell bundle (auth-gated, same key concern as mobile)
+const WEB_OTA_MANIFEST_PATH = process.env.OFFIDIA_WEB_MANIFEST_PATH || new URL('../../www/web/ota.json', import.meta.url).pathname; // Web OTA manifest (tools/build.mjs)
 const PAGE_MAX_BYTES = 15 * 1024 * 1024;
 const ASSET_MAX_BYTES = 64 * 1024 * 1024;
 // Upload buffering holds a full body per request: cap concurrent stores so parallel 64 MB uploads cannot OOM a small instance. Excess waits briefly, then 429 (client save pacer retries).
@@ -625,6 +626,7 @@ function makeOtaChannel(label: string, manifestPath: string, bundlePath: string,
 }
 const appCh = makeOtaChannel('No mobile build published', OTA_MANIFEST_PATH, OTA_BUNDLE_PATH, '/api/app/bundle');
 const deskCh = makeOtaChannel('No desktop build published', DESKTOP_OTA_MANIFEST_PATH, DESKTOP_OTA_BUNDLE_PATH, '/api/desktop/bundle');
+const webCh = makeOtaChannel('No web build published', WEB_OTA_MANIFEST_PATH, HTML_PATH, '/');
 function readOtaManifest(ch: OtaChannel): any {
   try {
     const j = JSON.parse(readFileSync(ch.manifestPath, 'utf8'));
@@ -802,13 +804,52 @@ const corsFor = (request: Request): Record<string, string> => {
   const origin = request.headers.get('origin') || '';
   return ALLOWED_ORIGINS.has(origin) ? { 'access-control-allow-origin': origin, vary: 'Origin' } : {};
 };
-function otaManifestHandler(ch: OtaChannel) {
-  if (!ch.manifest) fail(503, 'OTA_UNAVAILABLE', ch.label);
-  return ch.manifest;
+const ifNoneMatch = (hdr: string | null, etag: string): boolean => {
+  if (!hdr) return false;
+  const norm = (s: string) => s.trim().replace(/^W\//, '');
+  const target = norm(etag);
+  return hdr.split(',').some((p) => p.trim() === '*' || norm(p) === target);
+};
+type HtmlCacheEntry = { key: string; etag: string; raw: Buffer; gz: Buffer; br: Buffer | null };
+const htmlCache = new Map<string, HtmlCacheEntry>();
+function compressedHtmlResponse(filePath: string, request: Request, cacheControl: string): Response {
+  const st = statSync(filePath);
+  const key = `${st.mtimeMs}:${st.size}`;
+  let entry = htmlCache.get(filePath);
+  if (!entry || entry.key !== key) {
+    const raw = readFileSync(filePath);
+    const gzPath = filePath + '.gz';
+    const brPath = filePath + '.br';
+    const gz = (existsSync(gzPath) && statSync(gzPath).mtimeMs >= st.mtimeMs) ? readFileSync(gzPath) : Buffer.from(Bun.gzipSync(raw));
+    const br = (existsSync(brPath) && statSync(brPath).mtimeMs >= st.mtimeMs) ? readFileSync(brPath) : null;
+    const etag = `W/"${createHash('sha256').update(raw).digest('hex').slice(0, 16)}"`;
+    entry = { key, etag, raw, gz, br };
+    htmlCache.set(filePath, entry);
+  }
+  const baseHeaders: Record<string, string> = { etag: entry.etag, 'cache-control': cacheControl, vary: 'Accept-Encoding' };
+  if (ifNoneMatch(request.headers.get('if-none-match'), entry.etag)) {
+    return new Response(null, { status: 304, headers: baseHeaders });
+  }
+  const ae = (request.headers.get('accept-encoding') || '').toLowerCase();
+  if (ae.includes('br') && entry.br) {
+    return new Response(entry.br, { headers: { ...baseHeaders, 'content-type': 'text/html; charset=utf-8', 'content-encoding': 'br' } });
+  }
+  if (ae.includes('gzip')) {
+    return new Response(entry.gz, { headers: { ...baseHeaders, 'content-type': 'text/html; charset=utf-8', 'content-encoding': 'gzip' } });
+  }
+  return new Response(entry.raw, { headers: { ...baseHeaders, 'content-type': 'text/html; charset=utf-8' } });
 }
-function otaBundleHandler(ch: OtaChannel) {
+function otaManifestHandler(ch: OtaChannel, request: Request) {
+  if (!ch.manifest) fail(503, 'OTA_UNAVAILABLE', ch.label);
+  const etag = `"${ch.key.replace(/[^A-Za-z0-9._-]/g, '_')}"`;
+  if (ifNoneMatch(request.headers.get('if-none-match'), etag)) {
+    return new Response(null, { status: 304, headers: { ...corsFor(request), etag, 'cache-control': 'no-cache' } });
+  }
+  return new Response(JSON.stringify(ch.manifest), { headers: { ...corsFor(request), 'content-type': 'application/json; charset=utf-8', etag, 'cache-control': 'no-cache' } });
+}
+function otaBundleHandler(ch: OtaChannel, request: Request) {
   if (!existsSync(ch.bundlePath)) fail(404, 'NOT_FOUND', ch.label);
-  return new Response(Bun.file(ch.bundlePath), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+  return compressedHtmlResponse(ch.bundlePath, request, 'no-store');
 }
 function otaEventsHandler(ch: OtaChannel, request: Request) {
   if (ch.subs.size >= 64) return new Response(JSON.stringify({ error: { code: 'TOO_MANY_SUBSCRIBERS', message: 'Too many live connections' } }), { status: 429, headers: { 'content-type': 'application/json', ...corsFor(request), ...COOP } });
@@ -924,14 +965,14 @@ const app = new Elysia()
   .get('/favicon.ico', () => new Response(null, { status: 204 }))
   .get('/health', () => ({ ok: true }))
   .get('/api/health', () => ({ ok: true, auth: AUTH_MODE === 'firebase', mode: AUTH_MODE, service: 'offidia' }))
-  .get('/', () => Bun.file(HTML_PATH))
-  .get('/login', () => Bun.file(HTML_PATH)) // Boot at /login renders only the Google sign-in gate (boot.js), then redirects to /
-  .get('/offidia.html', () => Bun.file(HTML_PATH))
-  .get('/login/', () => Bun.file(HTML_PATH))
-  .get('/agent-native', () => Bun.file(WEB_HTML_PATH))
-  .get('/agent-native/', () => Bun.file(WEB_HTML_PATH))
+  .get('/', ({ request }: any) => compressedHtmlResponse(HTML_PATH, request, 'no-cache'))
+  .get('/login', ({ request }: any) => compressedHtmlResponse(HTML_PATH, request, 'no-cache')) // Boot at /login renders only the Google sign-in gate (boot.js), then redirects to /
+  .get('/offidia.html', ({ request }: any) => compressedHtmlResponse(HTML_PATH, request, 'no-cache'))
+  .get('/login/', ({ request }: any) => compressedHtmlResponse(HTML_PATH, request, 'no-cache'))
+  .get('/agent-native', ({ request }: any) => compressedHtmlResponse(WEB_HTML_PATH, request, 'no-cache'))
+  .get('/agent-native/', ({ request }: any) => compressedHtmlResponse(WEB_HTML_PATH, request, 'no-cache'))
   .get('/manifest.webmanifest', () => new Response(Bun.file(new URL('../../pwa/manifest.webmanifest', import.meta.url)), { headers: { 'content-type': 'application/manifest+json', 'cache-control': 'public, max-age=3600' } }))
-  .get('/sw.js', async () => { const f = Bun.file(new URL('../../pwa/sw.js', import.meta.url)); const txt = await f.text(); const stamp = createHash('sha256').update(txt).digest('hex').slice(0, 12); return new Response(txt.replace(/const VERSION = '[^']*'/, `const VERSION = 'offidia-pwa-${stamp}'`), { headers: { 'content-type': 'text/javascript', 'cache-control': 'no-cache' } }); })
+  .get('/sw.js', async () => { const f = Bun.file(new URL('../../pwa/sw.js', import.meta.url)); const txt = await f.text(); const stamp = createHash('sha256').update(txt + '|' + webCh.key).digest('hex').slice(0, 12); return new Response(txt.replace(/const VERSION = '[^']*'/, `const VERSION = 'offidia-pwa-${stamp}'`), { headers: { 'content-type': 'text/javascript', 'cache-control': 'no-cache' } }); })
   .get('/icon-192.png', () => new Response(Bun.file(new URL('../../pwa/icon-192.png', import.meta.url)), { headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400' } }))
   .get('/icon-512.png', () => new Response(Bun.file(new URL('../../pwa/icon-512.png', import.meta.url)), { headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400' } }))
   .get('/icon-maskable-512.png', () => new Response(Bun.file(new URL('../../pwa/icon-maskable-512.png', import.meta.url)), { headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400' } }))
@@ -1006,12 +1047,14 @@ const app = new Elysia()
     request.signal.addEventListener('abort', () => { try { ctl?.close(); } catch { /* closed */ } done(); });
     return new Response(stream, { headers: { ...corsFor(request), 'content-type': 'text/event-stream', 'cache-control': 'no-cache, no-transform', 'x-accel-buffering': 'no' } });
   })
-  .get('/api/app/manifest', () => otaManifestHandler(appCh))
-  .get('/api/app/bundle', () => otaBundleHandler(appCh))
+  .get('/api/app/manifest', ({ request }: any) => otaManifestHandler(appCh, request))
+  .get('/api/app/bundle', ({ request }: any) => otaBundleHandler(appCh, request))
   .get('/api/app/events', ({ request }: any) => otaEventsHandler(appCh, request))
-  .get('/api/desktop/manifest', () => otaManifestHandler(deskCh))
-  .get('/api/desktop/bundle', () => otaBundleHandler(deskCh))
+  .get('/api/desktop/manifest', ({ request }: any) => otaManifestHandler(deskCh, request))
+  .get('/api/desktop/bundle', ({ request }: any) => otaBundleHandler(deskCh, request))
   .get('/api/desktop/events', ({ request }: any) => otaEventsHandler(deskCh, request))
+  .get('/api/web/manifest', ({ request }: any) => otaManifestHandler(webCh, request))
+  .get('/api/web/events', ({ request }: any) => otaEventsHandler(webCh, request))
   .put('/api/docs/:id/meta', async ({ params, body }: any) => {
     const meta = body.meta || {};
     const setFields: Record<string, unknown> = {
@@ -1456,14 +1499,14 @@ app.listen({ hostname: HOST, port: PORT }, () => {
   const port = (app.server as any)?.port ?? PORT;
   console.log(`OFFIDIA_READY ${port}`);
   startPushScheduler();
-  startOtaWatchCh(appCh); startOtaWatchCh(deskCh);
+  startOtaWatchCh(appCh); startOtaWatchCh(deskCh); startOtaWatchCh(webCh);
 });
 
 const shutdown = async () => {
   stopPushScheduler();
   for (const subs of docSubscribers.values()) for (const c of subs) { try { c.close(); } catch { /* closed */ } }
   docSubscribers.clear();
-  for (const ch of [appCh, deskCh]) { for (const c of ch.subs) { try { c.close(); } catch { /* closed */ } } ch.subs.clear(); if (ch.pollTimer) clearInterval(ch.pollTimer); }
+  for (const ch of [appCh, deskCh, webCh]) { for (const c of ch.subs) { try { c.close(); } catch { /* closed */ } } ch.subs.clear(); if (ch.pollTimer) clearInterval(ch.pollTimer); }
   try { app.stop(); } catch { /* already stopped */ }
   await mongoose.disconnect();
   process.exit(0);

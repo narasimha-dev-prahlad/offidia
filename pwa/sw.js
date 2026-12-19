@@ -33,15 +33,43 @@ self.addEventListener('fetch', (e) => {
   try { url = new URL(req.url) } catch { return }
   if (url.origin !== self.location.origin) return
   if (req.mode === 'navigate' || req.destination === 'document') {
+    const isShell = url.pathname === '/' || url.pathname === '/index.html' || url.pathname === '/offidia.html'
     e.respondWith((async () => {
-      try {
-        const res = await fetch(req)
-        if (res.ok && (url.pathname === '/' || url.pathname === '/index.html' || url.pathname === '/offidia.html')) { const c = await caches.open(INDEX_CACHE); await c.put('/', res.clone()) }
-        return res
-      } catch {
-        const c = await caches.open(INDEX_CACHE)
-        return (await c.match('/')) || (await caches.match('/offidia.html')) || (await caches.match('/index.html')) || Response.error()
-      }
+      const c = await caches.open(INDEX_CACHE)
+      const cached = isShell ? await c.match('/') : null
+      const revalidate = (async () => {
+        try {
+          const res = await fetch(req)
+          if (res.ok && isShell) {
+            let changed = false
+            let version = ''
+            let build = ''
+            if (cached) {
+              const oldTxt = await cached.clone().text().catch(() => '')
+              const newTxt = await res.clone().text().catch(() => '')
+              const buildRe = /window\.__OFFIDIA_BUILD\s*=\s*"([^"]+)"/
+              const verRe = /const APP_VERSION = '([^']+)'/
+              const oldB = (buildRe.exec(oldTxt) || [])[1] || ''
+              const newB = (buildRe.exec(newTxt) || [])[1] || ''
+              build = newB
+              version = (verRe.exec(newTxt) || [])[1] || ''
+              if (oldB && newB) changed = oldB !== newB
+              else if (cached.headers.get('etag') && res.headers.get('etag')) changed = cached.headers.get('etag') !== res.headers.get('etag')
+              else changed = !!oldTxt && !!newTxt && oldTxt !== newTxt
+            }
+            await c.put('/', res.clone())
+            if (cached && changed) {
+              const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+              for (const client of clients) client.postMessage({ type: 'OFFIDIA_UPDATE_READY', version, build })
+            }
+          }
+          return res
+        } catch {
+          return cached || (await caches.match('/offidia.html')) || (await caches.match('/index.html')) || Response.error()
+        }
+      })()
+      if (cached) { e.waitUntil(revalidate.then(() => {})); return cached }
+      return revalidate
     })())
     return
   }

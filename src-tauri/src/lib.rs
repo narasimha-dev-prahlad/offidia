@@ -237,7 +237,7 @@ fn serve(shared: Arc<Shared>, listener: TcpListener) {
             let raw_path = parts.next().unwrap_or("/");
             let path_only = raw_path.split('?').next().unwrap_or("/");
             let write_resp = |stream: &mut std::net::TcpStream, status: &str, ctype: &str, body: &[u8], head_only: bool| {
-                let header = format!("HTTP/1.1 {status}\r\ncontent-type: {ctype}\r\ncontent-length: {}\r\ncache-control: no-store\r\nconnection: close\r\n\r\n", body.len());
+                let header = format!("HTTP/1.1 {status}\r\ncontent-type: {ctype}\r\ncontent-length: {}\r\ncache-control: no-cache\r\nconnection: close\r\n\r\n", body.len());
                 let _ = stream.write_all(header.as_bytes());
                 if !head_only { let _ = stream.write_all(body); }
                 let _ = stream.flush();
