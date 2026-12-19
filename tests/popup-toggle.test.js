@@ -61,7 +61,7 @@ const DOC = {
   await twice('DB Add view', '.db-tab.add')
   await twice('DB current view tab', '.db-tab.on')
   await press('.db-bar-menu')
-  await page.click('.menu .item:text-is("New from template")'); await sleep(60)
+  await page.click('.menu .item:has-text("New from template")'); await sleep(60)
   ok(await open(), 'DB Templates: opens from bar menu New from template')
   await reset()
 

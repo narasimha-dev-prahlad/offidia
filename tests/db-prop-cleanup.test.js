@@ -26,7 +26,7 @@ const { ok, info, boot, full } = require('./lib/db-full-env')
   const viaMenu = async (v, label) => {
     await setView(v)
     const before = new Set(await J(`dbRows(dbPageOf('D')).map((r) => r.id)`))
-    await page.locator('.db-bar-menu').first().click(); await page.locator('.menu .item:text-is("New from template")').click(); await w8(150)
+    await page.locator('.db-bar-menu').first().click(); await page.locator('.menu .item:has-text("New from template")').click(); await w8(150)
     await page.locator('.dbpop .tpop .pb.grow, .dbpop .tpop .acts .pb').filter({ hasText: label }).first().click(); await w8(300)
     const id = (await J(`dbRows(dbPageOf('D')).map((r) => r.id)`)).find((x) => !before.has(x))
     const r = id && await t.pg(id)

@@ -339,7 +339,7 @@ const ok = H.check
   await page.click('.db-more')
   ok('View settings are read-only', (await page.locator('.dbpop').count()) === 1 && !(await page.locator('.dbpop .vname').count()))
   await page.keyboard.press('Escape')
-  await page.click('.db-bar-menu'); await page.locator('.menu .item:text-is("New")').click()
+  await page.click('.db-bar-menu'); await page.locator('.menu .item:has-text("New")').first().click()
   await page.waitForTimeout(200)
   await page.keyboard.type('Lock new row in between'); await page.keyboard.press('Enter')
   const d2 = await doc()
