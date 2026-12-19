@@ -35,7 +35,7 @@ function bindEvents() {
     hideGutter() // Typing: the gutter must never sit next to the caret while text is being entered
     if (e.inputType === 'historyUndo') { e.preventDefault(); undo() }
     else if (e.inputType === 'historyRedo') { e.preventDefault(); redo() }
-    else preInput = captureCaret()
+    else if (!onBeforeInputKey(e)) preInput = captureCaret()
   })
   ui.scroller.addEventListener('mousedown', onScrollerMouseDown)
   ui.scroller.addEventListener('mousemove', onScrollerMove)

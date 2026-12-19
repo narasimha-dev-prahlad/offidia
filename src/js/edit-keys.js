@@ -104,7 +104,7 @@ function onEnter(e, el, b) {
     e.preventDefault()
     if (e.shiftKey || e.ctrlKey || e.metaKey) { const nb = newBlock('p'); commit(() => insertAfter(b.id, nb), { focus: [nb.id, 0] }) }
     else codeInsert(el, b, '\n', { indent: true })
-    return
+    return true
   }
   if (e.shiftKey) {
     const tail = el.textContent.slice(caretOffset(el))
@@ -124,6 +124,8 @@ function onEnter(e, el, b) {
     }
     return
   }
+  const sel = getSelection()
+  if (!sel.rangeCount || !el.contains(sel.focusNode)) return
   e.preventDefault()
   if (slash) closeSlash()
   const text = el.textContent
@@ -131,16 +133,15 @@ function onEnter(e, el, b) {
   if (LIST_TYPES.has(b.type) && !text.trim() && !el.querySelector('br')) {
     if (canShift(b.id, -1)) commit(() => shiftIndent(b.id, -1), { focus: [b.id, 0] })
     else commit(() => convertBlock(b, 'p'), { focus: [b.id, 0] })
-    return
+    return true
   }
-  const sel = getSelection()
   const cur = sel.getRangeAt(0)
   // Enter at the very start of a non-empty block: insert an empty block above, caret stays
   if (cur.collapsed && caretOffset(el) === 0 && text) {
     const nb = newBlock(LIST_TYPES.has(b.type) && b.type !== 'toggle' ? b.type : 'p')
     setIndent(nb, indentOf(b))
     commit(() => insertBlocksAt(blockIndex(b.id), [nb]), { focus: [b.id, 0] })
-    return
+    return true
   }
   if (!cur.collapsed) cur.deleteContents()
   const tail = document.createRange()
@@ -160,6 +161,7 @@ function onEnter(e, el, b) {
       blocks.splice(end, 0, nb)
     } else insertAfter(b.id, nb, { asChild })
   }, { focus: [nb.id, 0] })
+  return true
 }
 function edgeLineBreak(el, end) {
   if (!el.querySelector('br')) return null
@@ -178,51 +180,85 @@ function edgeLineBreak(el, end) {
 }
 function onBackspace(e, el, b) {
   const sel = getSelection()
-  if (!sel.isCollapsed || caretOffset(el) !== 0 || edgeLineBreak(el, false)) return
+  if (!sel.rangeCount || !sel.isCollapsed || !el.contains(sel.focusNode) || caretOffset(el) !== 0 || edgeLineBreak(el, false)) return false
   if (b.type === 'code') {
-    if (el.textContent) return
+    if (el.textContent) return false
     e.preventDefault()
     commit(() => convertBlock(b, 'p'), { focus: [b.id, 0] })
-    return
+    return true
   }
   e.preventDefault()
-  if (b.type !== 'p' && isRich(b.type)) { commit(() => convertBlock(b, 'p'), { focus: [b.id, 0] }); return }
-  if (canShift(b.id, -1)) { commit(() => shiftIndent(b.id, -1), { focus: [b.id, 0] }); return }
+  if (b.type !== 'p' && isRich(b.type)) { commit(() => convertBlock(b, 'p'), { focus: [b.id, 0] }); return true }
+  if (canShift(b.id, -1)) { commit(() => shiftIndent(b.id, -1), { focus: [b.id, 0] }); return true }
   const prevId = visibleNeighbor(b.id, -1)
   if (!prevId) {
     if (!el.textContent && curPage().blocks.length > 1) commit(() => removeBlock(b.id), { focus: ['title', 'end'] })
     else focusEditable('title', 'end')
-    return
+    return true
   }
   const pb = blockById(prevId)
   if (BLOCK_DEFS[pb.type]) { // Blocks like tables and formulas are selected before deleting (press again to delete)
     if (!el.textContent && curPage().blocks.length > 1 && subtreeEnd(curPage().blocks, blockIndex(b.id)) === blockIndex(b.id) + 1) commit(() => removeBlock(b.id))
     selectBlocks([pb.id])
-    return
+    return true
   }
-  if (!isRich(pb.type) && pb.type !== 'code') { commit(() => removeBlock(pb.id), { focus: [b.id, 0] }); return }
+  if (!isRich(pb.type) && pb.type !== 'code') { commit(() => removeBlock(pb.id), { focus: [b.id, 0] }); return true }
   const prevEl = editableEl(pb.id)
   if (pb.type === 'code') {
     if (!el.textContent) commit(() => removeBlock(b.id), { focus: [pb.id, 'end'] })
     else focusEditable(pb.id, 'end')
-    return
+    return true
   }
   const off = prevEl ? prevEl.textContent.length : 0
   commit(() => { pb.html = sanitizeInline((pb.html || '') + (b.html || '')); removeBlock(b.id) }, { focus: [pb.id, off] })
+  return true
 }
 function onDelete(e, el, b) {
   const sel = getSelection()
   const off = caretOffset(el)
-  if (!sel.isCollapsed || b.type === 'code' || el.textContent.slice(off).replace(/^\u200b$/, '') !== '') return
+  if (!sel.rangeCount || !sel.isCollapsed || !el.contains(sel.focusNode) || b.type === 'code' || el.textContent.slice(off).replace(/^\u200b$/, '') !== '') return false
   const br = edgeLineBreak(el, true)
-  if (br) { e.preventDefault(); domEdit(el, () => br.remove()); return }
+  if (br) { e.preventDefault(); domEdit(el, () => br.remove()); return true }
   const nextId = visibleNeighbor(b.id, 1)
-  if (!nextId) return
+  if (!nextId) return false
   const nb = blockById(nextId)
   e.preventDefault()
-  if (BLOCK_DEFS[nb.type]) { selectBlocks([nb.id]); return }
-  if (!isRich(nb.type)) { if (nb.type !== 'code') commit(() => removeBlock(nb.id), { focus: [b.id, off] }); return }
+  if (BLOCK_DEFS[nb.type]) { selectBlocks([nb.id]); return true }
+  if (!isRich(nb.type)) { if (nb.type !== 'code') commit(() => removeBlock(nb.id), { focus: [b.id, off] }); return true }
   commit(() => { b.html = sanitizeInline((b.html || '') + (nb.html || '')); removeBlock(nb.id) }, { focus: [b.id, off] })
+  return true
+}
+/** Soft-keyboard (Android Gboard) fallback: keydown arrives with keyCode 229, so handle block-boundary edits on beforeinput. */
+function onBeforeInputKey(e) {
+  if (S.mode !== 'edit' || pageLocked()) return false
+  const t = e.inputType
+  if (t !== 'deleteContentBackward' && t !== 'deleteContentForward' && t !== 'insertParagraph') return false
+  const tr = e.getTargetRanges && e.getTargetRanges()
+  if (tr && tr.length && !tr[0].collapsed) return false // Let IME delete a non-empty range (e.g. Bengali conjunct)
+  const el = editableOf(e.target)
+  if (!el || !el.isContentEditable || menu) return false
+  const key = el.dataset.edit
+  if (!key) return false
+  if (key === 'title') {
+    if (t === 'insertParagraph') { titleKeydown({ key: 'Enter', preventDefault: () => e.preventDefault() }, el); return e.defaultPrevented }
+    return false
+  }
+  const [id, part] = key.split(':')
+  if (part) {
+    if (part === 'caption' && t === 'insertParagraph') {
+      const b = blockById(id)
+      if (b) { e.preventDefault(); const nb = newBlock('p'); commit(() => insertAfter(b.id, nb), { focus: [nb.id, 0] }); return true }
+    }
+    return false
+  }
+  const b = blockById(id)
+  if (!b) return false
+  if (t === 'deleteContentBackward') {
+    if (undoAutoText(el)) { e.preventDefault(); return true }
+    return onBackspace(e, el, b)
+  }
+  if (t === 'deleteContentForward') return onDelete(e, el, b)
+  return !!onEnter({ key: 'Enter', shiftKey: false, ctrlKey: false, metaKey: false, preventDefault: () => e.preventDefault() }, el, b)
 }
 function onTab(e, el, b) {
   e.preventDefault()
