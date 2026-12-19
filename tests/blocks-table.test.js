@@ -117,6 +117,57 @@ const { open, check, fails } = require('./lib/blocks-env')
     bl = await blocks(); check('insert column keeps width with its column', bl[0].colW && bl[0].colW[0] === null && Math.abs(bl[0].colW[1] - want) <= 2, bl[0].colW)
     await page.keyboard.press('Control+z'); await page.keyboard.press('Control+z')
     bl = await blocks(); check('undo width', !bl[0].colW, bl[0].colW)
+    // Viewer zoom: resize line, handles, and drag width stay aligned at zoom != 100%
+    const zoomRows = [
+      ['Provider', 'Model', 'Model ID', 'Price', 'ZDR', 'Catch / Requirement'],
+      ['TeraRouter.xyz', 'DeepSeek V4.1 Flash 1214', '<code>deepseek-v4.1-flash-1214:free</code>', 'Free', "Don't know", 'Minimum points required'],
+      ['OrcaRouter.ai', 'DeepSeek V4.1 Flash 1214', '<code>deepseek/deepseek-v4.1-flash-1214-free</code>', 'Free', 'No', '—'],
+    ]
+    await load([{ id: 'tz', type: 'table', hrow: true, rows: zoomRows }])
+    for (const z of [0.85, 1.25]) {
+      await page.evaluate((zv) => { document.querySelector('.main').style.setProperty('--viewer-zoom', zv); document.querySelector('.tbl-scroll').scrollLeft = 0 }, z)
+      const c2 = await (await page.$('.tbl tr:first-child > :nth-child(3)')).boundingBox()
+      const c1 = await (await page.$('.tbl tr:first-child > :nth-child(2)')).boundingBox()
+      const tb = await (await page.$('.tbl')).boundingBox()
+      await page.mouse.move(c1.x + c1.width / 2, c1.y + c1.height / 2)
+      const chb = await (await page.$('.tbl-ch')).boundingBox()
+      const rhb = await (await page.$('.tbl-rh')).boundingBox()
+      check(`zoom ${z}: ch aligned`, Math.abs((chb.x + chb.width / 2) - (c1.x + c1.width / 2)) <= 2, { ch: chb.x + chb.width / 2, c1: c1.x + c1.width / 2 })
+      check(`zoom ${z}: rh aligned`, Math.abs((rhb.y + rhb.height / 2) - (c1.y + c1.height / 2)) <= 2, { rh: rhb.y + rhb.height / 2, c1: c1.y + c1.height / 2 })
+      const scBox = await (await page.$('.tbl-scroll')).boundingBox()
+      const colIdx = (c2.x + c2.width) <= scBox.x + scBox.width ? 2 : 1
+      const target = await (await page.$(`.tbl tr:first-child > :nth-child(${colIdx + 1})`)).boundingBox()
+      const wBefore = await page.$eval(`.tbl tr:first-child > :nth-child(${colIdx + 1})`, (e) => Math.round(e.getBoundingClientRect().width / (e.currentCSSZoom || 1)))
+      await page.mouse.move(target.x + target.width - 1, target.y + 12)
+      check(`zoom ${z}: border shows resize line`, await page.$eval('.tbl-rz', (e) => !e.hidden))
+      const rzbZ = await (await page.$('.tbl-rz')).boundingBox()
+      check(`zoom ${z}: resize line aligned on border`, Math.abs((rzbZ.x + rzbZ.width / 2) - (target.x + target.width)) <= 1.5, { rz: rzbZ.x + rzbZ.width / 2, edge: target.x + target.width })
+      check(`zoom ${z}: resize line matches table height`, Math.abs(rzbZ.y - tb.y) <= 1.5 && Math.abs(rzbZ.height - tb.height) <= 1.5, { rz: [rzbZ.y, rzbZ.height], tb: [tb.y, tb.height] })
+      const dragPx = 60
+      await page.mouse.down()
+      await page.mouse.move(target.x + target.width - 1 + dragPx, target.y + 12, { steps: 6 })
+      await page.mouse.up()
+      const blZ = await blocks()
+      const wantZ = Math.round(wBefore + dragPx / z)
+      check(`zoom ${z}: drag border sets unzoomed width`, blZ[0].colW && Math.abs(blZ[0].colW[colIdx] - wantZ) <= 3, { got: blZ[0].colW && blZ[0].colW[colIdx], want: wantZ })
+      await page.keyboard.press('Control+z')
+    }
+    // Blur mid-resize restores width and clears resizing class
+    await page.evaluate(() => { document.querySelector('.main').style.setProperty('--viewer-zoom', 0.85) })
+    const b0 = await (await page.$('.tbl tr:first-child > :nth-child(1)')).boundingBox()
+    await page.mouse.move(b0.x + b0.width - 1, b0.y + 12)
+    await page.mouse.down()
+    await page.mouse.move(b0.x + b0.width - 1 + 50, b0.y + 12, { steps: 4 })
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+    await page.mouse.up()
+    const blBlur = await blocks()
+    check('blur mid-resize cancels without saving', !blBlur[0].colW && await page.evaluate(() => !document.body.classList.contains('tbl-resizing')), blBlur[0].colW)
+    // Scroll hides resize line when scrolling table horizontally
+    await page.evaluate(() => { document.querySelector('.main').style.setProperty('--viewer-zoom', 1) })
+    const s0 = await (await page.$('.tbl tr:first-child > :nth-child(1)')).boundingBox()
+    await page.mouse.move(s0.x + s0.width - 1, s0.y + 12)
+    await page.evaluate(() => { const sc = document.querySelector('.tbl-scroll'); sc.scrollLeft = 80; sc.dispatchEvent(new Event('scroll')) })
+    check('horizontal scroll hides resize line', await page.$eval('.tbl-rz', (e) => e.hidden))
     // Save round-trip
     const round = await page.evaluate(() => { const t = window.offidia.docText(); const ok = window.offidia.loadDoc(t); return ok && window.offidia.docText() === t.replace(/"modified": "[^"]*"/, (m) => m) })
     const t1 = await page.evaluate(() => window.offidia.docText().replace(/"(modified|updated)":\s*"[^"]*",?/g, ''))

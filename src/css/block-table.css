@@ -19,8 +19,8 @@
 .tbl-add-row{left:0;right:26px;bottom:2px;height:16px;cursor:row-resize}
 .tbl-add-both{right:2px;bottom:2px;width:16px;height:16px;border-radius:50%;font-size:11px;cursor:nwse-resize}
 /* Column-width handle: a vertical line over the cell boundary (block-table.js tblResizeDown) */
-.tbl-rz{position:absolute;z-index:4;width:8px;cursor:col-resize;touch-action:none}
-.tbl-rz::after{content:'';position:absolute;left:3px;top:0;bottom:0;width:2px;border-radius:1px;background:var(--accent);opacity:.8}
+.tbl-rz{position:absolute;z-index:4;width:12px;cursor:col-resize;touch-action:none}
+.tbl-rz::after{content:'';position:absolute;left:5px;top:0;bottom:0;width:2px;border-radius:1px;background:var(--accent);opacity:.8}
 body.tbl-resizing-col,body.tbl-resizing-col *{cursor:col-resize!important}
 body.tbl-resizing-row,body.tbl-resizing-row *{cursor:row-resize!important}
 body.tbl-resizing-both,body.tbl-resizing-both *{cursor:nwse-resize!important}

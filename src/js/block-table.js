@@ -71,16 +71,17 @@ function tblOptionItems(id) {
 }
 /** Edit tools: row/col handles (click menu, drag move), +edge bars, cell menu             */
 let tblDragging = false
+const tblZoom = (el) => (el.currentCSSZoom > 0 ? el.currentCSSZoom : (el.offsetWidth > 0 ? el.getBoundingClientRect().width / el.offsetWidth : 1))
 function tblControls(b, wrap, table) {
-  const id = b.id
+  const id = b.id, sc = table.parentElement
   const rh = h('div', { class: 'tbl-h tbl-rh', title: tt('Click: row menu\nDrag: move row'), hidden: true }, svgIcon('grip-vertical'))
   const ch = h('div', { class: 'tbl-h tbl-ch', title: tt('Click: column menu\nDrag: move column'), hidden: true }, svgIcon('grip-horizontal'))
   let cur = [0, 0] // Pointed row/col 
   const place = (td) => {
-    const w = wrap.getBoundingClientRect(), q = td.getBoundingClientRect(), t = table.getBoundingClientRect()
+    const z = tblZoom(wrap), w = wrap.getBoundingClientRect(), q = td.getBoundingClientRect(), t = table.getBoundingClientRect()
     cur = [+td.dataset.r, +td.dataset.c]
-    Object.assign(rh.style, { left: Math.max(0, t.left - w.left) - 7 + 'px', top: q.top - w.top + q.height / 2 - 11 + 'px' })
-    Object.assign(ch.style, { left: Math.max(0, Math.min(w.width - 28, q.left - w.left + q.width / 2 - 14)) + 'px', top: t.top - w.top - 7 + 'px' })
+    Object.assign(rh.style, { left: Math.max(0, (t.left - w.left) / z) - 7 + 'px', top: (q.top - w.top + q.height / 2) / z - 11 + 'px' })
+    Object.assign(ch.style, { left: Math.max(0, Math.min(w.width / z - 28, (q.left - w.left + q.width / 2) / z - 14)) + 'px', top: (t.top - w.top) / z - 7 + 'px' })
     rh.hidden = ch.hidden = false
   }
   const cellOf = (e) => { const td = e.target.closest ? e.target.closest('th,td') : null; return td && table.contains(td) ? td : null }
@@ -101,17 +102,20 @@ function tblControls(b, wrap, table) {
   const rzAt = (x) => {
     const cell = table.rows[0] && table.rows[0].cells[x]
     if (!cell) { rz.hidden = true; rzCol = -1; return }
-    const w = wrap.getBoundingClientRect(), q = cell.getBoundingClientRect(), t = table.getBoundingClientRect()
+    const z = tblZoom(wrap), w = wrap.getBoundingClientRect(), q = cell.getBoundingClientRect(), t = table.getBoundingClientRect(), s = sc.getBoundingClientRect()
+    if (!tblDragging && (q.right < s.left - 1 || q.right > s.right + 1)) { rz.hidden = true; rzCol = -1; return }
     rzCol = x
-    Object.assign(rz.style, { left: q.right - w.left - 4 + 'px', top: t.top - w.top + 'px', height: t.height + 'px' })
+    Object.assign(rz.style, { left: (q.right - w.left) / z - 6 + 'px', top: (t.top - w.top) / z + 'px', height: t.height / z + 'px' })
     rz.hidden = false
   }
   table.addEventListener('mousemove', (e) => {
     if (tblDragging) return
+    const hit = 6 * tblZoom(wrap)
     const cells = table.rows[0] ? Array.from(table.rows[0].cells) : []
-    const x = cells.findIndex((c) => Math.abs(e.clientX - c.getBoundingClientRect().right) <= 4)
+    const x = cells.findIndex((c) => Math.abs(e.clientX - c.getBoundingClientRect().right) <= hit)
     if (x >= 0) rzAt(x); else if (!rz.matches(':hover')) rz.hidden = true
   })
+  sc.addEventListener('scroll', () => { if (!tblDragging) rz.hidden = true })
   wrap.addEventListener('mouseleave', () => { if (!tblDragging) rz.hidden = true })
   rz.addEventListener('pointerdown', (e) => tblResizeDown(e, id, rzCol, table, () => rzAt(rzCol)))
   wrap.append(rh, ch, rz, tblAddBar(id, table, 'col'), tblAddBar(id, table, 'row'), tblAddBar(id, table, 'both'))
@@ -123,34 +127,47 @@ function tblResizeDown(e, id, x, table, follow) {
   hideTip()
   const cells = Array.from(table.rows, (r) => r.cells[x]).filter(Boolean)
   if (!cells.length) return
+  const z = tblZoom(table)
   const orig = cells.map((c) => c.getAttribute('style'))
-  const w0 = Math.round(cells[0].getBoundingClientRect().width), x0 = e.clientX
-  let w = w0
+  const w0 = Math.round(cells[0].getBoundingClientRect().width / z), x0 = e.clientX
+  const pid = e.pointerId, cap = e.currentTarget
+  let w = w0, ended = false
   tblDragging = true
   document.body.classList.add('tbl-resizing', 'tbl-resizing-col')
+  try { if (pid != null && cap && cap.setPointerCapture) cap.setPointerCapture(pid) } catch {}
+  const mine = (ev) => pid == null || ev.pointerId == null || ev.pointerId === pid
   const move = (ev) => {
-    w = Math.round(Math.max(TBL_MIN_W, Math.min(TBL_MAX_W, w0 + ev.clientX - x0)))
+    if (!mine(ev)) return
+    w = Math.round(Math.max(TBL_MIN_W, Math.min(TBL_MAX_W, w0 + (ev.clientX - x0) / z)))
     for (const c of cells) Object.assign(c.style, { width: w + 'px', minWidth: w + 'px', maxWidth: w + 'px' })
     follow()
   }
   const done = (ok) => {
+    if (ended) return
+    ended = true
     window.removeEventListener('pointermove', move)
     window.removeEventListener('pointerup', up)
     window.removeEventListener('pointercancel', cancel)
+    window.removeEventListener('blur', blur)
     window.removeEventListener('keydown', esc, true)
+    if (cap) cap.removeEventListener('lostpointercapture', cancel)
+    try { if (pid != null && cap && cap.hasPointerCapture && cap.hasPointerCapture(pid)) cap.releasePointerCapture(pid) } catch {}
     tblDragging = false
     document.body.classList.remove('tbl-resizing', 'tbl-resizing-col')
     if (ok && Math.abs(w - w0) >= 2) { tblEdit(id, (t) => { const cw = t.colW || (t.colW = t.rows[0].map(() => null)); cw[x] = w }); return }
     cells.forEach((c, i) => { if (orig[i] == null) c.removeAttribute('style'); else c.setAttribute('style', orig[i]) })
     follow()
   }
-  const up = () => done(true)
-  const cancel = () => done(false)
+  const up = (ev) => { if (mine(ev)) done(true) }
+  const cancel = (ev) => { if (mine(ev)) done(false) }
+  const blur = () => done(false)
   const esc = (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); done(false) } }
   window.addEventListener('pointermove', move)
   window.addEventListener('pointerup', up)
   window.addEventListener('pointercancel', cancel)
+  window.addEventListener('blur', blur)
   window.addEventListener('keydown', esc, true)
+  if (cap) cap.addEventListener('lostpointercapture', cancel)
 }
 // ＋ bars (Notion-like): click adds, drag adds/removes cols·rows ----                 
 // Drag previews only (add empties, hide deletes); release commits model (1 undo)
