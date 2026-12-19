@@ -39,7 +39,7 @@ function bindColDrag(th, dbId, viewId, propId) {
     if (viewLocked(dbId, viewId)) return
     if (e.target.closest && e.target.closest('.rz')) return // .rz own pointerdown starts resize
     const r = th.getBoundingClientRect()
-    if (e.clientX >= r.right - 12) { startResize(e, dbId, viewId, propId, th); return } // 12px edge zone left of .rz: resize, never reorder
+    if (e.clientX >= r.right - 32) { startResize(e, dbId, viewId, propId, th); return } // 32px edge strip left of .rz: resize, never reorder (header center/text still drags to reorder)
     const table = th.closest('.db-table')
     dbDrag(e, {
       ghost: () => { const d = dbPageOf(dbId), p = d && propById(d, propId); return p ? p.name : '' },

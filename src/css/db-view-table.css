@@ -14,7 +14,7 @@
 .db-th .pi,.db-prop .k .pi,.dbpop .pi{font-size:12px;color:var(--faint);width:16px;text-align:center;flex:none}
 .db-th .pn{overflow:hidden;text-overflow:ellipsis;min-width:0}
 .db-table>.db-add-row{width:fit-content}
-.db-th .rz{position:absolute;right:-7px;top:0;bottom:0;width:14px;cursor:col-resize;z-index:2;touch-action:none}
+.db-th .rz{position:absolute;right:-16px;top:0;bottom:0;width:32px;cursor:col-resize;z-index:2;touch-action:none}
 .db-th .rz:hover{background:var(--accent);opacity:.45}
 body.db-resizing,body.db-resizing *{cursor:col-resize!important;user-select:none!important}
 .db-td{white-space:nowrap;text-overflow:ellipsis;line-height:22px}
@@ -62,7 +62,7 @@ body.db-resizing,body.db-resizing *{cursor:col-resize!important;user-select:none
   .db-th,.db-td{min-height:42px;padding:8px 10px;font-size:15px}
   .db-th{font-size:14.5px}
   .db-th .pi{font-size:14px}
-  .db-th .rz{width:14px;right:-7px;touch-action:none}
+  .db-th .rz{width:24px;right:-12px;touch-action:none}
   .db-td{line-height:24px}
   .db-table .db-tr[data-row]{contain-intrinsic-height:auto 42px}
   .db-table .db-tr[data-row]>.db-td{height:42px}
