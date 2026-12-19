@@ -39,6 +39,7 @@ select.has-ic{background-image:var(--sel-ic)!important;background-repeat:no-repe
 
 /* Block handle · toggle */
 .gutter .g-add .icn{width:18px;height:18px}
+.gutter .g-remind .icn{width:15px;height:15px}
 .gutter .g-handle .icn{width:16px;height:16px}
 .blk .marker>.icn.tri{display:block;margin:0;width:12px;height:12px}
 .md-poster .play .icn{width:24px;height:24px;color:#fff}

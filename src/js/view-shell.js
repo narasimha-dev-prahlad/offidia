@@ -53,6 +53,7 @@ function buildShell() {
   ui.page = h('article', { class: 'page' })
   ui.gutter = h('div', { class: 'gutter', hidden: true },
     h('button', { class: 'g-add', tabindex: '-1', title: tt('Click: add a block below\nAlt+click: add above'), onmousedown: (e) => e.preventDefault(), onclick: onGutterAdd }, svgIcon('plus')),
+    h('button', { class: 'g-remind', type: 'button', tabindex: '-1', title: tt('Set reminder'), 'aria-label': tt('Set reminder'), onmousedown: (e) => e.preventDefault(), onclick: onGutterRemind }, svgIcon('bell')),
     h('div', { class: 'g-handle', title: tt('Drag to move\nClick to open menu'), onpointerdown: onHandleDown }, svgIcon('grip-vertical')))
   ui.scroller = h('div', { class: 'scroller' }, ui.page, ui.gutter)
     ui.main = h('main', { class: 'main' },
