@@ -49,13 +49,14 @@ import { i18nReport } from './i18n.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const args = process.argv.slice(2)
-const opt = { src: path.join(root, 'src'), out: path.join(root, 'offidia.html'), check: false, keepDoc: false, resetDoc: false }
+const opt = { src: path.join(root, 'src'), out: path.join(root, 'offidia.html'), check: false, keepDoc: false, resetDoc: false, noOta: false }
 const FAST = !!process.env.OFFIDIA_FAST // Skip check-only scans (decl/icons/emoji/i18n); output identical, default build still verifies
 for (let i = 0; i < args.length; i++) {
   const a = args[i]
   if (a === '--check') opt.check = true
   else if (a === '--keep-doc') opt.keepDoc = true
   else if (a === '--reset-doc') opt.resetDoc = true
+  else if (a === '--no-ota') opt.noOta = true
   else if (a === '--out') opt.out = path.resolve(args[++i])
   else if (a === '--src') opt.src = path.resolve(args[++i])
   else die(`Unknown option: ${a}`, 2)
@@ -250,12 +251,14 @@ else {
   fs.mkdirSync(outDir, { recursive: true })
   if (path.resolve(outDir) === root) { /* desktop single-file in repo root: assets would pollute root, skip */ }
   else {
-    let stamp = 0; for (const f of ['manifest.webmanifest', 'sw.js', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png']) { const s0 = path.join(pwaDir, f); if (fs.existsSync(s0)) for (const byte of fs.readFileSync(s0)) stamp = (stamp * 31 + byte) >>> 0 } // Hash the PWA payload itself: an icon/manifest-only change must still bump VERSION
+    const h = crypto.createHash('sha256')
+    for (const f of ['manifest.webmanifest', 'sw.js', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png']) { const s0 = path.join(pwaDir, f); if (fs.existsSync(s0)) h.update(f).update(fs.readFileSync(s0)) } // Hash the PWA payload itself: an icon/manifest-only change must still bump VERSION
+    const stamp = h.digest('hex').slice(0, 12)
     for (const f of ['manifest.webmanifest', 'sw.js', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png']) {
       const s = path.join(pwaDir, f)
       if (!fs.existsSync(s)) continue
       const dest = path.join(outDir, f)
-      if (f === 'sw.js') fs.writeFileSync(dest, fs.readFileSync(s, 'utf8').replace(/const VERSION = '[^']*'/, `const VERSION = 'offidia-pwa-${stamp.toString(36)}'`))
+      if (f === 'sw.js') fs.writeFileSync(dest, fs.readFileSync(s, 'utf8').replace(/const VERSION = '[^']*'/, `const VERSION = 'offidia-pwa-${stamp}'`))
       else fs.copyFileSync(s, dest)
     }
   }
@@ -264,7 +267,7 @@ else {
 // Mobile OTA bundle beside the output: www/mobile/ota.html (self-contained shell, starter document from
 // built.html — a preserved local document must never leak into a bundle served to every account) + ota.json
 // manifest with full sha256. The Dockerfile stage 1 runs this same build, so the server image carries both.
-{
+if (!opt.noOta) {
   const vp = path.join(root, 'viewer.js')
   if (!fs.existsSync(vp)) die('viewer.js missing (mobile OTA entry).')
   const mobileDir = path.join(root, 'www', 'mobile')
@@ -279,7 +282,7 @@ else {
 
 // Desktop OTA bundle beside the output: www/desktop/ota.html (desktopHtml over built.html, whose document is
 // always the starter src/doc.json — same guard as the mobile bundle above) + ota.json with minDesktopShell gate.
-{
+if (!opt.noOta) {
   const dp = path.join(root, 'desktop.js')
   if (!fs.existsSync(dp)) die('desktop.js missing (desktop OTA entry).')
   const desktopSrc = fs.readFileSync(dp, 'utf8')

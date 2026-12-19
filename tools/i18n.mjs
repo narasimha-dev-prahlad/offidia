@@ -27,7 +27,7 @@ const SKIP_FILES = new Set(['icons-data.js', 'twemoji-data.js', 'icon-pack-data.
 const KEYWORDS_BEFORE_REGEX = new Set(['return', 'typeof', 'case', 'do', 'else', 'in', 'of', 'new', 'delete', 'void', 'throw', 'yield', 'await', 'instanceof'])
 
 // ---- Tiny JS lexer: strings · templates · names · symbols. Comments and regexes are skipped ----
-function lex(src, from = 0, to = src.length) {
+function lex(src, from = 0, to = src.length, one = false) {
   const toks = []
   let i = from
   const last = () => toks[toks.length - 1]
@@ -65,7 +65,7 @@ function lex(src, from = 0, to = src.length) {
           while (i < to && depth) {
             const d = src[i]
             if (d === '"' || d === "'") { i++; while (i < to && src[i] !== d && src[i] !== '\n') i += src[i] === '\\' ? 2 : 1; i++; continue }
-            if (d === '`') { const sub = lex(src, i, to); const t = sub[0]; i = t ? t.e : to; continue }
+            if (d === '`') { const sub = lex(src, i, to, true); const t = sub[0]; i = t ? t.e : to; continue }
             if (d === '/' && src[i + 1] === '/') { while (i < to && src[i] !== '\n') i++; continue }
             if (d === '/' && src[i + 1] === '*') { const e = src.indexOf('*/', i + 2); i = e < 0 ? to : e + 2; continue }
             if (d === '{') depth++
@@ -81,6 +81,7 @@ function lex(src, from = 0, to = src.length) {
       parts.push([ps, i])
       i++
       toks.push({ type: 'tpl', s, e: i, raw: src.slice(s, i), parts, exprs })
+      if (one) return toks
       continue
     }
     if (c === '/' && regexOk()) {
@@ -109,7 +110,31 @@ function lex(src, from = 0, to = src.length) {
   }
   return toks
 }
-const evalLit = (raw) => vm.runInNewContext(raw)
+const SIMPLE_ESC = { n: '\n', r: '\r', t: '\t', b: '\b', f: '\f', v: '\v', '0': '\0', '\\': '\\', "'": "'", '"': '"', '`': '`' }
+function evalLit(raw) {
+  const q = raw[0]
+  if ((q !== '"' && q !== "'" && q !== '`') || raw[raw.length - 1] !== q) return vm.runInNewContext(raw)
+  const body = raw.slice(1, -1)
+  if (!body.includes('\\')) return q === '`' ? body.replace(/\r\n?/g, '\n') : body
+  if (q === '"') { try { return JSON.parse(raw) } catch { /* fall through */ } }
+  let out = ''
+  for (let i = 0; i < body.length; i++) {
+    const ch = body[i]
+    if (ch !== '\\') { out += ch; continue }
+    const n = body[++i]
+    if (n == null) throw new SyntaxError('Unterminated escape')
+    if (n === '\n') continue
+    if (n === '\r') { if (body[i + 1] === '\n') i++; continue }
+    if (n in SIMPLE_ESC) { out += SIMPLE_ESC[n]; continue }
+    if (n === 'x') { const h = body.slice(i + 1, i + 3); if (/^[0-9a-fA-F]{2}$/.test(h)) { out += String.fromCharCode(parseInt(h, 16)); i += 2; continue } }
+    if (n === 'u') {
+      if (body[i + 1] === '{') { const e = body.indexOf('}', i + 2); if (e > i + 2) { out += String.fromCodePoint(parseInt(body.slice(i + 2, e), 16)); i = e; continue } }
+      else { const h = body.slice(i + 1, i + 5); if (/^[0-9a-fA-F]{4}$/.test(h)) { out += String.fromCharCode(parseInt(h, 16)); i += 4; continue } }
+    }
+    return vm.runInNewContext(raw)
+  }
+  return q === '`' ? out.replace(/\r\n?/g, '\n') : out
+}
 /** Is toks[k] inside a console.log/warn/error/info/debug( … ) argument? */
 function inConsole(toks, k) {
   let depth = 0
@@ -127,14 +152,24 @@ function inConsole(toks, k) {
   }
   return false
 }
-const lineOf = (src, pos) => { let n = 1; for (let i = 0; i < pos; i++) if (src.charCodeAt(i) === 10) n++; return n }
+function makeLineOf(src) {
+  const starts = [0]
+  for (let i = 0; i < src.length; i++) if (src.charCodeAt(i) === 10) starts.push(i + 1)
+  return (pos) => {
+    let lo = 0, hi = starts.length - 1
+    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (starts[mid] <= pos) lo = mid; else hi = mid - 1 }
+    return lo + 1
+  }
+}
 
 /** Scan one file → { calls: [{key, line}], errors: [...], loose: [{line, text}] } */
 function scanFile(name, src) {
   const calls = [], errors = [], loose = []
   const lines = src.split('\n')
-  const ignored = (pos) => /i18n-ignore/.test(lines[lineOf(src, pos) - 1] || '')
+  const lineOf = makeLineOf(src)
+  const ignored = (pos) => /i18n-ignore/.test(lines[lineOf(pos) - 1] || '')
   const isCatalog = /^(i18n|demo)-[\w-]+\.js$/.test(name)
+  if (isCatalog) return { calls, errors, loose }
   const walk = (toks) => {
     const used = new Set()
     for (let k = 0; k < toks.length; k++) {
@@ -143,7 +178,7 @@ function scanFile(name, src) {
         const prev = toks[k - 1]
         if (prev && (prev.v === '.' || (prev.type === 'ident' && prev.v === 'function'))) continue
         const a = toks[k + 2]
-        const where = `${name}:${lineOf(src, t.s)}`
+        const where = `${name}:${lineOf(t.s)}`
         if (ignored(t.s)) continue // Wrapper passing through received source (tt inside ttParts, etc.)
         if (!a || !(a.type === 'str' || (a.type === 'tpl' && !a.exprs.length))) { errors.push(`${where}: ${t.v}()'s first argument is not a string literal`); continue }
         let key
@@ -162,7 +197,7 @@ function scanFile(name, src) {
             }
           }
         }
-        calls.push({ key: ctx ? ctx + '::' + key : key, line: lineOf(src, t.s) })
+        calls.push({ key: ctx ? ctx + '::' + key : key, line: lineOf(t.s) })
         continue
       }
       // Is tt used as a local name?
@@ -184,7 +219,7 @@ function scanFile(name, src) {
           }
           return false
         })()
-        if (decl || arrow || param) errors.push(`${name}:${lineOf(src, t.s)}: Name tt is used as a local name (the translation function tt is shadowed)`)
+        if (decl || arrow || param) errors.push(`${name}:${lineOf(t.s)}: Name tt is used as a local name (the translation function tt is shadowed)`)
       }
     }
     for (let k = 0; k < toks.length; k++) {
@@ -198,7 +233,7 @@ function scanFile(name, src) {
       if (p1 && p1.v === ':' && p2 && p2.type === 'ident' && p2.v === 'kw') continue // search keyword
       if (name === 'emoji.js' && p1 && p1.v === ',' && p2 && p2.type === 'str' && p3 && p3.v === '[') continue // [emoji, 'keyword', category]
       if (inConsole(toks, k)) continue // developer console text
-      loose.push({ line: lineOf(src, t.s), text: t.raw.length > 90 ? t.raw.slice(0, 87) + '…' : t.raw })
+      loose.push({ line: lineOf(t.s), text: t.raw.length > 90 ? t.raw.slice(0, 87) + '…' : t.raw })
     }
   }
   walk(lex(src))
