@@ -38,7 +38,7 @@ function openLibrary(sec) {
     sideSecName(key), h('small', null, String(libPages(key).length)))))
     pin.textContent = hidden[st.sec] ? tt('Add to sidebar') : tt('Hide from sidebar')
     pin.classList.toggle('primary', !!hidden[st.sec])
-    pin.hidden = st.sec === 'fav' // Favorites has no sidebar section to hide or restore
+    pin.hidden = st.sec === 'fav' || st.sec === 'recent' // Favorites · Recent have no sidebar section to hide or restore
     pin.title = hidden[st.sec] ? tt('This section is hidden from the sidebar') : ''
     const terms = input.value.trim().toLowerCase().split(/\s+/).filter(Boolean)
     let all = libPages(st.sec).filter((p) => { const t = titleOf(p).toLowerCase(); return terms.every((w) => t.includes(w)) })

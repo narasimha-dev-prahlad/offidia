@@ -50,8 +50,7 @@ const errs = []
   await page.waitForFunction(() => offidia.status().mode === 'edit')
   await page.click('.tree .tnode[data-id="p-demo"]')
   ok(await cur() === 'p-demo', 'went to demo')
-  ok((await ev(() => document.querySelector('.side-top').textContent)).includes('Recent'), 'recent section appears')
-  ok(await ev(() => [...document.querySelectorAll('.side-top .tnode')].map((n) => n.dataset.id).join()) === 'p-start', 'recent lists start (not current)')
+  ok(!(await ev(() => document.querySelector('.side-sec[data-sec="recent"]'))), 'no Recent sidebar section (lives in Library)')
   await page.keyboard.press('Control+BracketLeft')
   ok(await cur() === 'p-start', 'Ctrl+[ back')
   await page.keyboard.press('Control+BracketRight')
@@ -60,10 +59,7 @@ const errs = []
   ok(await cur() === 'p-start', 'Ctrl+Shift+U parent')
   await page.keyboard.press('Control+Shift+U')
   ok(await cur() === 'p-start', 'Ctrl+Shift+U at root no-op')
-  // fold recent
-  await page.click('.side-top .side-label:has-text("Recent")')
-  ok(await ev(() => document.querySelectorAll('.side-top .tnode').length) === 0, 'recent folds')
-  await page.click('.side-top .side-label:has-text("Recent")')
+  ok(!(await ev(() => [...document.querySelectorAll('.side-label')].some((el) => el.textContent.includes('Recent')))), 'no Recent head row to fold')
 
   // --- favorites
   await page.click('.fav-btn')

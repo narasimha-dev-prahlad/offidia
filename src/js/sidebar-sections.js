@@ -3,7 +3,7 @@
 // ↗ (open in Library) · ••• (section menu) · + (pages section: new page). The section menu has sort (pages section: manual · recently edited),
 // show count (on overflow the "See more" row goes to Library), move up · down, hide from sidebar. Hidden sections can be added back from Library.
 // Section settings and folding are remembered in this browser, not the document (a per-person sidebar — the file does not change).
-const SIDE_SECS = ['fav', 'recent', 'pages', 'archived']
+const SIDE_SECS = ['fav', 'recent', 'pages', 'archived'] // Recent has no sidebar section (lives in Library, like Favorites); still a Library tab
 const SIDE_SEC_KEY = 'offidia:side-secs' // { order: ['pages', 'fav', 'recent'], hide: { recent: true }, show: { pages: 10 }, sort: { pages: 'edited' } }
 const SIDE_FOLD_KEY = 'offidia:side-fold' // { fav: true, recent: true, pages: true } = folded
 const SIDE_SHOW_DEFAULT = { fav: 0, recent: 5, pages: 0, archived: 0 } // 0 = all
@@ -79,7 +79,7 @@ async function sideNewPage() {
 }
 function moveSideSec(key, d) {
   setSideSecs((c) => {
-    const shown = c.order.filter((k) => k !== 'fav' && !c.hide[k] && sideSecHasRows(k)) // One step among the visible sections (Favorites has no sidebar section)
+    const shown = c.order.filter((k) => k !== 'fav' && k !== 'recent' && !c.hide[k] && sideSecHasRows(k)) // One step among the visible sections (Favorites · Recent live in Library, no sidebar section)
     const other = shown[shown.indexOf(key) + d]
     if (!other) return
     c.order.splice(c.order.indexOf(key), 1)
@@ -99,7 +99,7 @@ const sideShowLabel = (n) => (n ? tt('{n} items', { n }) : tt('All'))
 /** Section menu (•••). Sort · Show reopen a picker menu in the same place */
 function openSideSecMenu(key, anchor) {
   const rect = anchor.getBoundingClientRect()
-  const c = sideSecs(), shown = c.order.filter((k) => k !== 'fav' && !c.hide[k] && sideSecHasRows(k)), i = shown.indexOf(key)
+  const c = sideSecs(), shown = c.order.filter((k) => k !== 'fav' && k !== 'recent' && !c.hide[k] && sideSecHasRows(k)), i = shown.indexOf(key)
   // Keep the header row lit while the menu is open (even when it becomes a picker menu · on the new buttons if the header was redrawn)
   const btn = () => $(`.side-label[data-sec="${key}"] .sl-menu`, ui.sideScroll)
   const sub = (items) => {
@@ -152,7 +152,7 @@ function renderSideSecs() {
   }
   const shown = []
   for (const key of c.order) {
-    if (c.hide[key] || key === 'fav') continue // Favorites lives in Library (sidebar header star), no sidebar row
+    if (c.hide[key] || key === 'fav' || key === 'recent') continue // Favorites · Recent live in Library, no sidebar section
     const box = ui.sideSec[key]
     if (key === 'pages') {
       const head = sideHead('pages'), old = box.firstElementChild

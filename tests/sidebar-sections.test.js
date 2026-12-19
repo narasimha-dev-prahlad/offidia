@@ -20,7 +20,8 @@ const H = require('./lib/harness'), { ok, eq } = H
   await page.click('.fav-btn')
   await page.click('.tree .tnode[data-id="p-demo"]'); await page.click('.fav-btn')
   await app(`pageById('p-start').updated = new Date(Date.UTC(2025, 0, 1)).toISOString()`) // Turning Favorites on changes the current page's modified time: start with the oldest page
-  eq('Sections: Recent · Pages order (Favorites lives in Library)', await secs(), ['recent', 'pages'])
+  eq('Sections: only Pages (Favorites lives in Library)', await secs(), ['pages'])
+  ok(await ev(() => !document.querySelector('.side-sec[data-sec="recent"]') && !document.querySelector('.side-label[data-sec="recent"]')), 'Recent section gone from sidebar')
   ok(await ev(() => getComputedStyle(document.querySelector('.side-scroll')).overflowY === 'auto' && [...document.querySelectorAll('.side-sec, .tree')].every((el) => getComputedStyle(el).overflowY === 'visible')), 'Sections live in one scroll area')
 
   // Head row: buttons hidden normally, appear with the background on hover
@@ -39,13 +40,6 @@ const H = require('./lib/harness'), { ok, eq } = H
   ok(await ev(() => !document.querySelector('.side-sec[data-sec="pages"] .tree') && !document.querySelector('.side-sec[data-sec="pages"] .tnode')), 'Clicking the Pages head folds the tree')
   ok(await ev(() => document.querySelector('.side-label[data-sec="pages"] .sl-name').getAttribute('aria-expanded')) === 'false', 'Folded head: aria-expanded=false')
   ok(await ev(() => JSON.parse(localStorage.getItem('offidia:side-fold')).pages === true), 'Fold state remembered')
-  // While folded, Rename in the right-click menu attaches at the clicked position, not a nonexistent tree row
-  const recentRow = await page.locator('.side-sec[data-sec="recent"] .tnode[data-id="p-start"]').boundingBox()
-  await page.mouse.click(recentRow.x + 80, recentRow.y + 15, { button: 'right' })
-  await page.click('.menu .item:has-text("Rename")')
-  const popTop = await ev(() => { const p = document.querySelector('.dbpop'); return p ? p.getBoundingClientRect().top : -1 })
-  ok(popTop > recentRow.y, 'Rename window at the clicked spot instead of the folded tree', { popTop, row: recentRow.y })
-  await page.keyboard.press('Escape')
   await page.click(head('pages'))
   ok(await ev(() => !!document.querySelector('.side-sec[data-sec="pages"] > .tree .tnode[data-id="p-start"]')), 'Clicking again unfolds the tree')
 
@@ -102,32 +96,24 @@ const H = require('./lib/harness'), { ok, eq } = H
   await openSecMenu('pages'); await pick('Show'); await pick('All')
   ok(await ev(() => !document.querySelector('.tree .side-more')) && (await treeTop()).length === 8, 'All: "More" disappears')
 
-  // Recent section: 5 by default
+  // Recent section removed from sidebar only: no sidebar section (Library tab stays, checked below)
   for (const id of ['x1', 'x2', 'x3', 'x4', 'x5', 'x6', 'x7']) await page.click(`.tree .tnode[data-id="${id}"]`)
-  const recent = await ev(() => [...document.querySelectorAll('.side-sec[data-sec="recent"] .tnode')].map((n) => n.dataset.id))
-  eq('Recent: five rows excluding the current page', recent, ['x6', 'x5', 'x4', 'x3', 'x2'])
-  ok(await ev(() => /^\d+ more$/.test(document.querySelector('.side-sec[data-sec="recent"] .side-more').textContent)), 'Recent also has "More"')
-
-  // Move up/down
-  await openSecMenu('recent')
-  ok((await menuItems())[1].off, 'Top-level section: Move up is off')
-  await pick('Move down')
-  eq('Move down: Recent moves below Pages', await secs(), ['pages', 'recent'])
-  await openSecMenu('recent'); await pick('Move up')
-  eq('Move up: Recent moves back above Pages', await secs(), ['recent', 'pages'])
-  ok(await ev(() => !!document.querySelector('.side-sec[data-sec="pages"] > .tree .tnode')), 'Tree intact in the moved Pages section')
+  ok(await ev(() => !document.querySelector('.side-sec[data-sec="recent"]')), 'Recent: still no sidebar section after visiting pages')
 
   // Hide from sidebar → undo, add back from Library
-  await openSecMenu('recent'); await pick('Hide from sidebar')
-  eq('Hide: Recent section disappears', await secs(), ['pages'])
+  await openSecMenu('pages'); await pick('Hide from sidebar')
+  eq('Hide: Pages section disappears', await secs(), [])
   ok((await ev(() => document.querySelector('.toast').textContent)).includes('add it back from Library'), 'Toast after hiding')
   await page.click('.toast .toast-act')
-  eq('Undo: back in place', await secs(), ['recent', 'pages'])
+  eq('Undo: back in place', await secs(), ['pages'])
   await openSecMenu('pages'); await pick('Hide from sidebar')
-  eq('Pages section can also be hidden', await secs(), ['recent'])
+  eq('Pages section can also be hidden', await secs(), [])
   await page.click('.side-header .tb-btn.side-lib')
   await page.waitForSelector('.modal.lib')
-  eq('Library tabs in section order', await ev(() => [...document.querySelectorAll('.lib-tabs button')].map((b) => b.dataset.sec)), ['fav', 'recent', 'pages', 'archived'])
+  eq('Library tabs in section order (Recent tab stays in Library)', await ev(() => [...document.querySelectorAll('.lib-tabs button')].map((b) => b.dataset.sec)), ['fav', 'recent', 'pages', 'archived'])
+  await page.click('.lib-tabs [data-sec="recent"]')
+  eq('Library Recent: recently viewed first (current included)', await ev(() => [...document.querySelectorAll('.lib-row')].map((r) => r.dataset.id)).then((a) => a.slice(0, 7)), ['x7', 'x6', 'x5', 'x4', 'x3', 'x2', 'x1'])
+  ok(await ev(() => document.querySelector('.lib-pin').hidden), 'Library Recent: no Hide/Add to sidebar button')
   await page.click('.lib-tabs [data-sec="pages"]')
   ok(await ev(() => document.querySelector('.lib-pin').textContent) === 'Add to sidebar', 'Hidden section tab: Add to sidebar button')
   await page.click('.lib-pin')
@@ -137,7 +123,7 @@ const H = require('./lib/harness'), { ok, eq } = H
   await page.click('.lib-row[data-id="x3"] .lib-star')
   ok(await app(`isFav(pageById('x3'))`) && await ev(() => document.querySelector('.lib-row[data-id="x3"] .lib-star').classList.contains('on')), 'Favorite via the library star')
   await page.keyboard.press('Escape')
-  eq('Re-added section back in its original place', await secs(), ['recent', 'pages'])
+  eq('Re-added section back in its original place', await secs(), ['pages'])
   await page.click('.side-header .side-fav')
   await page.waitForSelector('.modal.lib')
   ok(await ev(() => !!document.querySelector('.lib-row[data-id="x3"]')), 'Starred page listed in Library Favorites')

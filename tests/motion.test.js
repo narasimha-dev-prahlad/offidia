@@ -168,9 +168,7 @@ const DOC = {
   }, rootToggle)
   ok(reversal.inert && Math.abs(reversal.height - reversal.reversed) < 1, 'Sidebar: closing mid-transition continues from the current height', reversal)
   await page.waitForSelector('.tree .mo-tree-branch', { state: 'detached' })
-  const recentToggle = '.side-top .side-label:has-text("Recent")'
-  await treeFold('.side-top', recentToggle, { closing: true })
-  await treeFold('.side-top', recentToggle)
+  ok(!(await page.$('.side-label[data-sec="recent"]')), 'Recent section removed from sidebar')
   // Pages section: clicking the head collapses and expands the whole tree
   const pagesSec = '.side-sec[data-sec="pages"]', pagesToggle = '.side-label[data-sec="pages"]'
   await treeFold(pagesSec, pagesToggle, { closing: true })
