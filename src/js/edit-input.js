@@ -30,6 +30,13 @@ function onInput(e) {
   if (pageLocked()) return
   const el = editableOf(e.target)
   if (!el) return
+  if ((e.inputType === 'deleteContentBackward' || e.inputType === 'deleteWordBackward') && !menu && preInput && preInput.key === el.dataset.edit && preInput.offset === 0 && !el.textContent) {
+    const key = el.dataset.edit
+    if (key && key !== 'title' && !key.includes(':')) {
+      const b0 = blockById(key)
+      if (b0 && onBackspace(e, el, b0)) { preInput = null; return }
+    }
+  }
   const fmt = /^format/.test(e.inputType || '') // Formatting operations like Ctrl+B are undone separately, not mixed into the typing batch
   if (fmt) endRun()
   beginRun(el.dataset.edit) // The undo point is before this input entered the model

@@ -180,7 +180,7 @@ function edgeLineBreak(el, end) {
 }
 function onBackspace(e, el, b) {
   const sel = getSelection()
-  if (!sel.rangeCount || !sel.isCollapsed || !el.contains(sel.focusNode) || caretOffset(el) !== 0 || edgeLineBreak(el, false)) return false
+  if (!sel.rangeCount || !sel.isCollapsed || !el.contains(sel.focusNode) || caretOffset(el) !== 0 || (el.innerHTML !== '<br>' && edgeLineBreak(el, false))) return false
   if (b.type === 'code') {
     if (el.textContent) return false
     e.preventDefault()
@@ -232,7 +232,7 @@ function onDelete(e, el, b) {
 function onBeforeInputKey(e) {
   if (S.mode !== 'edit' || pageLocked()) return false
   const t = e.inputType
-  if (t !== 'deleteContentBackward' && t !== 'deleteContentForward' && t !== 'insertParagraph') return false
+  if (t !== 'deleteContentBackward' && t !== 'deleteWordBackward' && t !== 'deleteContentForward' && t !== 'insertParagraph') return false
   const tr = e.getTargetRanges && e.getTargetRanges()
   if (tr && tr.length && !tr[0].collapsed) return false // Let IME delete a non-empty range (e.g. Bengali conjunct)
   const el = editableOf(e.target)
@@ -253,7 +253,7 @@ function onBeforeInputKey(e) {
   }
   const b = blockById(id)
   if (!b) return false
-  if (t === 'deleteContentBackward') {
+  if (t === 'deleteContentBackward' || t === 'deleteWordBackward') {
     if (undoAutoText(el)) { e.preventDefault(); return true }
     return onBackspace(e, el, b)
   }

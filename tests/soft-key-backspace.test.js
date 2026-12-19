@@ -97,6 +97,63 @@ async function sendSoft(page, blockId, offset, inputType, opts = {}) {
   eq('insertParagraph split t1 into 2 todos', bs.length, 3)
   eq('new split block is todo', bs[1].type, 'todo')
 
+  // 7. deleteWordBackward on empty h3 converts it to p
+  await page.evaluate((d) => window.offidia.loadDoc(JSON.stringify(d)), DOC)
+  await page.click('.tree .tnode')
+  await page.waitForFunction(() => document.body.classList.contains('side-hidden'))
+  await page.evaluate(() => offidia.setMode('edit'))
+  await page.waitForFunction(() => offidia.status().mode === 'edit')
+  r = await sendSoft(page, 'h1', 0, 'deleteWordBackward')
+  ok(r.prevented, 'deleteWordBackward on empty h3 prevented')
+  bs = await blocks()
+  eq('deleteWordBackward converted h3 to p', bs.find((b) => b.id === 'h1').type, 'p')
+
+  // 8. Empty block containing a lone <br> with caret after <br> still deletes on soft Backspace
+  await page.evaluate(() => {
+    const el = document.querySelector('[data-edit="h1"]')
+    el.innerHTML = '<br>'
+    el.focus()
+    const r = document.createRange()
+    r.setStart(el, 1)
+    r.collapse(true)
+    const s = getSelection()
+    s.removeAllRanges()
+    s.addRange(r)
+    const ev = new InputEvent('beforeinput', { inputType: 'deleteContentBackward', bubbles: true, cancelable: true })
+    el.dispatchEvent(ev)
+  })
+  bs = await blocks()
+  eq('lone <br> empty p deleted on soft Backspace', bs.length, 2)
+
+  // 9. Input fallback deletes empty p when preInput was offset 0 and beforeinput did not prevent
+  await page.evaluate(() => {
+    const d = { format: 'offidia/notes', version: 1, docId: 'test-soft-key-2', title: 'T', home: 'p1', pages: [
+      { id: 'p1', title: 'Tasks', icon: '', parent: null, blocks: [
+        { id: 't1', type: 'todo', html: 'A' },
+        { id: 'p2', type: 'p', html: '' },
+      ] },
+    ] }
+    window.offidia.loadDoc(JSON.stringify(d))
+  })
+  await page.click('.tree .tnode')
+  await page.waitForFunction(() => document.body.classList.contains('side-hidden'))
+  await page.evaluate(() => offidia.setMode('edit'))
+  await page.waitForFunction(() => offidia.status().mode === 'edit')
+  await page.evaluate(() => {
+    const el = document.querySelector('[data-edit="p2"]')
+    el.focus()
+    const r = document.createRange()
+    r.setStart(el, 0)
+    r.collapse(true)
+    const s = getSelection()
+    s.removeAllRanges()
+    s.addRange(r)
+    preInput = { key: 'p2', offset: 0 }
+    el.dispatchEvent(new InputEvent('input', { inputType: 'deleteContentBackward', bubbles: true, cancelable: false }))
+  })
+  bs = await blocks()
+  eq('input fallback deleted empty p', bs.length, 1)
+
   ok(!errs.length, 'no console errors', errs.slice(0, 5))
   await browser.close()
   process.exit(fails() ? 1 : 0)
