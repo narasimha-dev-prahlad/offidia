@@ -11,6 +11,7 @@ function onTreePointerDown(e) {
   const preArmed = touch && node.classList.contains('tree-arm') // Armed by an earlier long-press: this gesture may move at once
   let armTimer = 0, armedNow = false
   const swallowMenu = (ev) => ev.preventDefault() // Long-press must not open the page menu mid-arm
+  const blockScroll = (ev) => { if (node.classList.contains('tree-arm')) ev.preventDefault() } // touch-action is frozen at gesture start: stop the scroll claim on touchmove so the same hold+drag gesture survives
   const begin = () => {
     if (st.started) return
     st.started = true
@@ -18,6 +19,7 @@ function onTreePointerDown(e) {
     st.line = h('div', { class: 'drop-line', hidden: true })
     document.body.append(st.ghost, st.line)
     document.body.classList.add('block-dragging')
+    if (touch) window.addEventListener('touchmove', blockScroll, { passive: false })
     closeMenu()
     treeDragUpdate(st, st.x, st.y)
   }
@@ -37,6 +39,7 @@ function onTreePointerDown(e) {
   const done = (ok) => {
     clearTimeout(armTimer)
     node.removeEventListener('contextmenu', swallowMenu)
+    window.removeEventListener('touchmove', blockScroll)
     window.removeEventListener('pointermove', move)
     window.removeEventListener('pointerup', up)
     window.removeEventListener('pointercancel', cancel)

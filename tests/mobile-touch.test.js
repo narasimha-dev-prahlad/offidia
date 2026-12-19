@@ -262,7 +262,7 @@ const swipe = (page, pts) => page.evaluate((points) => {
       const cdp = await page.context().newCDPSession(page)
       const t = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts })
       await t('touchStart', [{ x: cx, y: cy, id: 0 }])
-      for (let i = 1; i <= 6; i++) { await t('touchMove', [{ x: cx, y: cy + i * 12, id: 0 }]); await page.waitForTimeout(30) }
+      for (let i = 1; i <= 16; i++) { await t('touchMove', [{ x: cx, y: cy + i * 12, id: 0 }]); await page.waitForTimeout(30) } // 192px: first starter block is ~142px tall at 375px
       await page.waitForTimeout(150)
       await t('touchEnd', [])
       await cdp.detach()
@@ -317,10 +317,13 @@ const swipe = (page, pts) => page.evaluate((points) => {
 
   // ---- Real touch: long-press arms a sidebar page row, drag reorders the tree ----
   {
-    const T = await setup()
+    const T = await setup(async (ctx) => {
+      await ctx.addInitScript(() => { try { Object.defineProperty(window, 'showOpenFilePicker', { value: undefined, configurable: true }) } catch {} })
+    })
     const { page } = T
     await page.waitForFunction(() => !document.querySelector('#splash'))
-    await page.evaluate(() => offidia.setMode('edit'))
+    await page.evaluate(() => { offidia.setMode('edit') })
+    await page.waitForFunction(() => offidia.status().mode === 'edit')
     const rowTitles = () => page.evaluate(() => [...document.querySelectorAll('.tree .tnode[data-id] .tt')].map((e) => e.textContent))
     const before = await rowTitles()
     ok(before.length >= 2, 'sidebar touch drag: at least two page rows', before)
@@ -347,23 +350,11 @@ const swipe = (page, pts) => page.evaluate((points) => {
 
   // ---- Literal null: null title/icon data and empty chart rows never render the word null ----
   {
-    const T = await setup()
-    const { page } = T
-    await page.waitForFunction(() => !document.querySelector('#splash'))
-    const r = await page.evaluate(() => {
-      const np = newPage(null)
-      const p = { title: null, icon: null, cover: null }
-      normalizePageLook(p)
-      showChartTip({ clientX: 10, clientY: 10 }, { title: 'T', lines: [], rows: [] })
-      const tip = document.querySelector('.ch-tip')
-      const tipText = tip ? tip.textContent : '(no tip)'
-      hideChartTip()
-      return { npTitle: np.title, pTitle: p.title, pIcon: p.icon, tipText }
-    })
+    const { page } = await H.open({ kind: 'empty+hook', edit: true })
+    const r = await page.evaluate((s) => window.__ev(s), `(() => { const np = newPage(null); const p = { title: null, icon: null, cover: null }; normalizePageLook(p); showChartTip({ clientX: 10, clientY: 10 }, { title: 'T', lines: [], rows: [] }); const tipText = (document.querySelector('.ch-tip') || {}).textContent || '(no tip)'; hideChartTip(); return { npTitle: np.title, pTitle: p.title, pIcon: p.icon, tipText } })()`)
     eq('null guard: newPage(null) title coerced to empty', r.npTitle, '')
     eq('null guard: normalizePageLook coerces null title/icon to empty', [r.pTitle, r.pIcon], ['', ''])
     ok(!/\bnull\b/.test(r.tipText), 'null guard: empty-rows chart tooltip shows no null text', r.tipText)
-    await T.browser.close()
   }
 
   await H.closeAll()
