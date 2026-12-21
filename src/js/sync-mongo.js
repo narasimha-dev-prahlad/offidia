@@ -543,7 +543,7 @@ async function mongoBootDoc(embedded, retried403 = false) {
       MONGO.failMsg = tt('Sign in with Google to continue'); MONGO.down = false; MONGO.auth = true; mongoDownBanner(); return null
     }
     MONGO.failMsg = err && err.status === 403 ? tt('This Google account is not allowed') : ''
-    MONGO.down = true; MONGO.on = false; MONGO.auth = true; mongoDownBanner()
+    MONGO.down = true; MONGO.on = false; MONGO.auth = true; mongoArmRetry(); mongoDownBanner() // Probe succeeded but the load failed: keep retrying so a transient error never sticks on the splash
     return null
   }
 }

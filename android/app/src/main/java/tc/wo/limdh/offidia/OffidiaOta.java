@@ -74,6 +74,13 @@ public class OffidiaOta extends Plugin {
         return build != null && build.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,63}");
     }
 
+    /** A usable staged/active shell: directory with a non-empty index.html (Capacitor only checks that the directory exists). */
+    private static boolean hasShell(String dir) {
+        if (dir == null || dir.isEmpty()) return false;
+        File shell = new File(dir, "index.html");
+        return shell.isFile() && shell.length() > 0;
+    }
+
     private static void deleteRecursive(File f) {
         if (f == null || !f.exists()) return;
         File[] kids = f.listFiles();
@@ -101,6 +108,9 @@ public class OffidiaOta extends Plugin {
     static void bootGuard(Context ctx) {
         try {
             SharedPreferences p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            String ptr = readPointer(ctx), good = p.getString("last_good_path", "");
+            if (!ptr.isEmpty() && !hasShell(ptr)) { writePointer(ctx, null); p.edit().remove("last_good_path").commit(); } // Stale or partial OTA dir: load the APK bundle instead of a WebView error page
+            else if (!good.isEmpty() && !hasShell(good)) p.edit().remove("last_good_path").commit();
             String trial = p.getString("trial_build", "");
             if (trial.isEmpty()) return;
             if (!p.getString("trial_path", "").equals(readPointer(ctx))) { // Activate died before the pointer swap: stale trial, the running shell stays authoritative

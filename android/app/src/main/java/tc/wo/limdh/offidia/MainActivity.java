@@ -12,6 +12,9 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(OffidiaNative.class);
         registerPlugin(OffidiaOta.class);
         super.onCreate(savedInstanceState);
+        try { // Match the splash color: an unset WebView background is pure black before the HTML paints (dark theme looks like a dead screen)
+            if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().setBackgroundColor(androidx.core.content.ContextCompat.getColor(this, R.color.splash_bg));
+        } catch (Exception ignored) { }
         if (getIntent() != null) OffidiaNative.noteLaunch(getIntent().getStringExtra("pageId"));
     }
 
