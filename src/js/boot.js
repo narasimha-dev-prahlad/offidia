@@ -10,10 +10,15 @@ function initServiceWorkerAndPush() {
     })
     const cachedToken = (typeof fcmToken === 'function' && fcmToken()) || null
     // Full init (not just re-register): wires the foreground onMessage handler every load. Without it Chrome routes pushes to the open page, which silently drops them.
-    if (cachedToken && typeof Notification !== 'undefined' && Notification.permission === 'granted' && typeof fcmInit === 'function') void fcmInit().catch(() => {})
+    if (!(window.offidiaMobile || window.offidiaDesktop) && cachedToken && typeof Notification !== 'undefined' && Notification.permission === 'granted' && typeof fcmInit === 'function') void fcmInit().catch(() => {})
   } catch {}
   try {
-    if (!MONGO.noServer && location.protocol.startsWith('http') && 'serviceWorker' in navigator) { // No SW registration on plain static/WebDAV hosts that do not serve /sw.js (404 console noise)
+    const nativeShell = !!(window.offidiaMobile || window.offidiaDesktop)
+    if (nativeShell && 'serviceWorker' in navigator) { // Native shells load local assets/OTA: a stale SW cache can serve old or broken HTML after an APK/OTA update
+      navigator.serviceWorker.getRegistrations?.().then((rs) => rs.forEach((r) => r.unregister())).catch(() => {})
+      if (typeof caches !== 'undefined' && caches?.keys) caches.keys().then((ks) => ks.forEach((k) => caches.delete(k))).catch(() => {})
+    }
+    if (!nativeShell && !MONGO.noServer && location.protocol.startsWith('http') && 'serviceWorker' in navigator) { // No SW registration on plain static/WebDAV hosts that do not serve /sw.js (404 console noise)
       const reg = () => { navigator.serviceWorker.register('/sw.js').catch(() => {}) }
       if (typeof requestIdleCallback === 'function') requestIdleCallback(reg, { timeout: 4000 })
       else setTimeout(reg, 2000)

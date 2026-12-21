@@ -120,7 +120,7 @@ window.offidiaMobile = (() => {
     },
     async start(api) {
       renderer = api
-      try { await api.boot({}) } catch { /* Boot failed */ }
+      try { await api.boot({}) } catch (e) { try { window.__bootError?.(e) } catch { /* Ignore */ } }
       await App.addListener('appStateChange', ({ isActive }) => { if (isActive) { void rescheduleLocal(); void syncTriggers() } })
       await App.addListener('backButton', async ({ canGoBack }) => {
         let consumed = false

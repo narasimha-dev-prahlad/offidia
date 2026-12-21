@@ -83,6 +83,12 @@ html{background:#fff}
   <div class="sp-name">Offidia</div>
   <div class="sp-dot"><i></i><i></i><i></i></div>
 </div>
+<script>
+/* Show an uncaught boot error on the splash instead of an endless splash (old WebView syntax errors, broken bundle). */
+window.__bootError = function (err) { try { var s = document.getElementById('splash'); if (!s) return; var d = document.getElementById('splashErr') || document.createElement('div'); d.id = 'splashErr'; d.style.cssText = 'position:fixed;left:8px;right:8px;bottom:16px;z-index:99;color:#b00020;background:#fff;font:12px monospace;white-space:pre-wrap;padding:8px;border-radius:8px'; d.textContent = String((err && (err.stack || err.message)) || err || 'Error'); s.appendChild(d) } catch (x) {} };
+window.addEventListener('error', function (e) { window.__bootError(e.error || e.message); });
+window.addEventListener('unhandledrejection', function (e) { window.__bootError(e.reason); });
+</script>
 <div id="app"></div>
 <script>
 'use strict';

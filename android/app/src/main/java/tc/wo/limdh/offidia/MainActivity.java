@@ -50,7 +50,7 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
-    protected void onDestroy() {
+    public void onDestroy() {
         bootHandler.removeCallbacksAndMessages(null);
         super.onDestroy();
     }
@@ -65,10 +65,11 @@ public class MainActivity extends BridgeActivity {
         return (pkg.isEmpty() ? "WebView" : pkg) + (ver.isEmpty() ? "" : " " + ver);
     }
 
-    /** Native boot status over the WebView: visible until the page commits, and shows Retry + device/WebView info when it never loads. */
-    private void setupBootOverlay(WebView wv) {
-        ViewGroup parent = wv.getParent() instanceof ViewGroup ? (ViewGroup) wv.getParent() : null;
-        if (parent == null) return;
+    /** Create (or re-create) the native boot status overlay on top of the WebView. */
+    private boolean ensureBootOverlay(WebView wv) {
+        if (bootOverlay != null) return true;
+        ViewGroup parent = wv != null && wv.getParent() instanceof ViewGroup ? (ViewGroup) wv.getParent() : null;
+        if (parent == null) return false;
         boolean dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
         int fg = dark ? Color.parseColor("#E3E2E0") : Color.parseColor("#37352F");
         int pad = (int) (24 * getResources().getDisplayMetrics().density);
@@ -107,6 +108,12 @@ public class MainActivity extends BridgeActivity {
         lp.topMargin = pad / 2;
         bootOverlay.addView(bootRetry, lp);
         parent.addView(bootOverlay, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        return true;
+    }
+
+    /** Native boot status over the WebView: visible until the page commits, and shows Retry + device/WebView info when it never loads. */
+    private void setupBootOverlay(WebView wv) {
+        if (!ensureBootOverlay(wv)) return;
         bootAt = System.currentTimeMillis();
         Log.i(TAG, "boot: android=" + Build.VERSION.RELEASE + " " + webViewLabel() + " url=" + wv.getUrl());
         if (webViewMajor > 0 && webViewMajor < MIN_WEBVIEW_MAJOR) {
@@ -180,12 +187,12 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void showBootError(String msg) {
-        if (bootOverlay == null) return;
+        WebView wv = getBridge() != null ? getBridge().getWebView() : null;
+        if (!ensureBootOverlay(wv)) return;
         bootHandler.removeCallbacks(tick);
         bootMsg.setText(msg);
         bootRetry.setText(rendererGone ? "Reload" : "Retry");
         bootRetry.setVisibility(Button.VISIBLE);
-        WebView wv = getBridge() != null ? getBridge().getWebView() : null;
         String url = wv != null && wv.getUrl() != null ? wv.getUrl() : "";
         bootInfo.setText("Android " + Build.VERSION.RELEASE + " · " + webViewLabel() + (url.isEmpty() ? "" : "\n" + url));
     }
