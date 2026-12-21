@@ -35,7 +35,7 @@ const H = require('./lib/harness'), { ok, eq } = H
   await page.evaluate(() => { const orig = window.fetch.bind(window); window.fetch = async (u, o) => { const url = typeof u === 'string' ? u : (u && u.url) || ''; if (!url.includes('/api/ai/cc/chat/completions')) return orig(u, o); const method = (o && o.method) || 'GET'; if (method === 'OPTIONS') return new Response(null, { status: 204 }); const r = await new Promise((res, rej) => { let settled = false; const onAbort = () => { if (!settled) { settled = true; rej(new DOMException('Aborted', 'AbortError')) } }; if (o && o.signal) { if (o.signal.aborted) return onAbort(); o.signal.addEventListener('abort', onAbort, { once: true }) } window.__ccStubHandleP({ url, method, body: (o && o.body) || '' }).then((v) => { if (!settled) { settled = true; res(v) } }, rej) }); if (r && r.abort) throw new TypeError('Failed to fetch'); return new Response(r.body, { status: r.status, headers: r.headers }) } })
   await page.route('**/api/ai/cc/chat/completions', handleCC)
   const idle = () => page.waitForFunction(() => !document.querySelector('.ai-a.busy'))
-  const send = async (text) => { await page.fill('.ai-input', text); await page.press('.ai-input', 'Enter') }
+  const send = async (text) => { await page.fill('.ai-input', text); await page.click('.ai-send') }
   const toolMsgs = (body) => body.messages.filter((m) => m.role === 'tool').map((m) => ({ id: m.tool_call_id, r: JSON.parse(m.content) }))
   const stepTexts = () => page.evaluate(() => [...document.querySelectorAll('.ai-a:last-child .ai-step')].map((e) => e.className.replace('ai-step ', '') + ' | ' + e.querySelector('.ai-step-t').textContent))
 
@@ -128,7 +128,7 @@ const H = require('./lib/harness'), { ok, eq } = H
   await page.waitForSelector('.ai-ask')
   await page.click('.ai-input')
   await page.keyboard.type('TitleLeave it as is')
-  await page.keyboard.press('Enter')
+  await page.click('.ai-send')
   await idle()
   eq('deny-feedback: loop continues to the model', reqs.length, n6 + 2)
   const den6 = toolMsgs(reqs[n6 + 1]).pop()

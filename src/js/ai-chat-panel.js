@@ -2,7 +2,7 @@
 // · Opens with round button bottom-right (or Ctrl+J). Floating window (bottom-right) ↔ pinned right (body narrows, drag to resize).
 // · Header: conversation title (click: recent chats · new chat · delete) · new chat · pin/float · close.
 // · Empty chat: greeting and suggestions (summary · questions · translation · find tasks · insights). Without a key, guides to provider settings.
-// · Input: context chips (current page · pages added with @, × to remove) · multiline input (Enter to send, Shift+Enter newline, @ adds page)
+// · Input: context chips (current page · pages added with @, × to remove) · multiline input (Enter newline, send via button, @ adds page)
 //   · model button (switch between providers with keys, open settings) · edit permission button (ask before editing · auto-allow · read-only) · send/stop.
 // · Agent loop (aiRun): when model calls a tool, execute it (ai-agent.js), return result, repeat until it answers without a tool.
 //   One question answer (multiple steps) drawn as one block (.ai-a); tool calls shown as step lines (.ai-step) inside.
@@ -133,7 +133,6 @@ function aiPanelKeydown(e) {
     return
   }
   if (t === AC.p.input) {
-    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); aiSend(AC.p.input.value) }
     // Input keys not sent to document side (undo · select all blocks · delete rows …). Only Ctrl shortcuts (search · save · Ctrl+J) pass
     if (!mod || /^[zya]$/i.test(e.key)) e.stopPropagation()
   }
@@ -272,7 +271,7 @@ function aiAskEl(a) {
     add ? box('new', old ? tt('After') : tt('To be added'), add) : null,
     h('div', { class: 'ai-ask-q' }, tt('AI wants to change the document. Allow it?')),
     h('div', { class: 'ai-ask-bs' },
-      btn(tt('Allow'), 'allow', 'primary', tt('Allow this time (Enter)')),
+      btn(tt('Allow'), 'allow', 'primary', tt('Allow this time')),
       btn(tt('Allow all in this chat'), 'always', '', tt('Makes changes in this chat without asking again')),
       btn(tt('Deny'), 'deny', 'danger', tt('Deny and stop (Esc)'))),
     h('div', { class: 'ai-ask-hint' }, tt('You can undo changes with Ctrl+Z. To do it differently, write what you want below and send it.')))
@@ -334,7 +333,7 @@ function aiPaintSend() {
   if (!P.send) return
   const fb = aiFeedbackReady(), stop = !!AC.busy && !fb
   P.send.replaceChildren(stop ? svgIcon('square') : svgIcon('arrow-up'))
-  P.send.title = fb ? tt('Deny and say what to do instead (Enter)') : stop ? tt('Stop response') : tt('Send (Enter)')
+  P.send.title = fb ? tt('Deny and say what to do instead…') : stop ? tt('Stop response') : tt('Send')
   P.send.setAttribute('aria-label', P.send.title)
   P.send.classList.toggle('stop', stop)
   P.send.disabled = !AC.busy && !P.input.value.trim()

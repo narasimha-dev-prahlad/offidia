@@ -46,7 +46,7 @@ const KEY = 'sk-test-openai-1234567890abcd'
   })
   const last = () => reqs[reqs.length - 1]
   const idle = () => page.waitForFunction(() => !document.querySelector('.ai-a.busy'))
-  const send = async (text) => { await page.fill('.ai-input', text); await page.press('.ai-input', 'Enter') }
+  const send = async (text) => { await page.fill('.ai-input', text); await page.click('.ai-send') }
   const toolMsgs = (body) => body.messages.filter((m) => m.role === 'tool').map((m) => ({ id: m.tool_call_id, r: JSON.parse(m.content) }))
   const stepTexts = () => page.evaluate(() => [...document.querySelectorAll('.ai-a:last-child .ai-step')].map((e) => e.className.replace('ai-step ', '') + ' | ' + e.querySelector('.ai-step-t').textContent))
 
@@ -115,7 +115,7 @@ const KEY = 'sk-test-openai-1234567890abcd'
   await page.click('.ai-input')
   await page.keyboard.type('TitleLeave it as is and Add a Memo at the end')
   ok(/Denyand/.test(await page.getAttribute('.ai-send', 'title')) && (await n('.ai-send.stop')) === 0, 'ask: send button becomes "deny with this"')
-  await page.keyboard.press('Enter')
+  await page.click('.ai-send')
   await idle()
   eq('deny: block unchanged', plain((await pageOf(made.id)).blocks[0]), 'Agenda')
   const den = toolMsgs(reqs[nreq]).pop()

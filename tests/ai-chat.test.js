@@ -82,14 +82,17 @@ const KEY = 'sk-test-openai-1234567890abcd'
   ok(saved && saved.length === 1 && saved[0].messages.length === 2 && saved[0].messages[1].content.includes('First'), 'history: chat saved per document in localStorage', saved)
   await page.screenshot({ path: H.tmp('shot-chat-float.png') })
 
-  // ---- Ask a follow-up: past conversation goes along · Enter sends · Shift+Enter newline ----
+  // ---- Ask a follow-up: past conversation goes along · Enter newline · send button sends ----
   reply = { kind: 'sse', chunks: ['Second answer'] }
+  const reqsBefore = reqs.length
   await page.click('.ai-input')
-  await page.keyboard.type('First line'); await page.keyboard.press('Shift+Enter'); await page.keyboard.type('Second line')
-  await page.keyboard.press('Enter')
+  await page.keyboard.type('First line'); await page.keyboard.press('Enter'); await page.keyboard.type('Second line')
+  eq('follow-up: Enter added a newline', await page.inputValue('.ai-input'), 'First line\nSecond line')
+  eq('follow-up: Enter did not send', reqs.length, reqsBefore)
+  await page.click('.ai-send')
   await waitDone(2)
   eq('follow-up: history sent', last().body.messages.map((m) => m.role), ['system', 'user', 'assistant', 'user'])
-  eq('follow-up: Shift+Enter kept a newline', last().body.messages[3].content, 'First line\nSecond line')
+  eq('follow-up: Enter kept a newline', last().body.messages[3].content, 'First line\nSecond line')
 
   // ---- Ctrl+Z in the input box is not document undo ----
   const rev0 = await page.evaluate(() => window.offidia.status().rev)
@@ -108,7 +111,7 @@ const KEY = 'sk-test-openai-1234567890abcd'
   eq('@: picked page becomes a chip', await page.evaluate(() => [...document.querySelectorAll('.ai-chip .ai-pt')].map((e) => e.textContent)), ['Block tour'])
   eq('@: the typed @ is removed', await page.inputValue('.ai-input'), 'Question ')
   reply = { kind: 'sse', chunks: ['Third'] }
-  await page.keyboard.press('Enter')
+  await page.click('.ai-send')
   await waitDone(3)
   const sys3 = last().body.messages[0].content
   ok(sys3.includes('<page id="p-demo"') && !sys3.includes('<page id="p-start"'), 'context: request carries only the chosen page', sys3.slice(0, 300))
@@ -160,16 +163,16 @@ const KEY = 'sk-test-openai-1234567890abcd'
 
   // ---- Error · blocked stream · stop ----
   reply = { kind: 'error', status: 401, message: 'Incorrect API key provided' }
-  await page.fill('.ai-input', 'Error test'); await page.keyboard.press('Enter')
+  await page.fill('.ai-input', 'Error test'); await page.click('.ai-send')
   await waitDone(1)
   ok(/The key does not match or/.test(await page.locator('.ai-err').textContent()) && (await n('.ai-err .ai-link-btn')) === 1, 'error: 401 shown with a settings link', await page.locator('.ai-err').textContent())
   reply = { kind: 'nostream', text: 'Answer received without streaming' }
-  await page.fill('.ai-input', 'Without streaming'); await page.keyboard.press('Enter')
+  await page.fill('.ai-input', 'Without streaming'); await page.click('.ai-send')
   await waitDone(2)
   ok(/Answer received without streaming/.test(await page.locator('.ai-a:last-child .ai-md').textContent()) && last().body.stream === false, 'fallback: retries without streaming when the model refuses to stream')
   ok(!last().body.messages.some((m) => m.content === '' ), 'history: failed answers are not sent back')
   reply = { kind: 'hold' }
-  await page.fill('.ai-input', 'Question to stop'); await page.keyboard.press('Enter')
+  await page.fill('.ai-input', 'Question to stop'); await page.click('.ai-send')
   await page.waitForSelector('.ai-send.stop')
   ok((await n('.ai-a.busy .ai-dots')) === 1, 'streaming: typing dots while waiting')
   await page.click('.ai-send.stop')
