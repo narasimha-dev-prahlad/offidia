@@ -3,6 +3,7 @@
 // · Header: conversation title (click: recent chats · new chat · delete) · new chat · pin/float · close.
 // · Empty chat: greeting and suggestions (summary · questions · translation · find tasks · insights). Without a key, guides to provider settings.
 // · Input: context chips (current page · pages added with @, × to remove) · multiline input (Enter newline, send via button, @ adds page)
+//   · Attachments: paperclip picks images (sent to the vision model) and audio (transcribed right away with the transcribe model, text goes into the box)
 //   · model button (switch between providers with keys, open settings) · edit permission button (ask before editing · auto-allow · read-only) · send/stop.
 // · Agent loop (aiRun): when model calls a tool, execute it (ai-agent.js), return result, repeat until it answers without a tool.
 //   One question answer (multiple steps) drawn as one block (.ai-a); tool calls shown as step lines (.ai-step) inside.
@@ -10,7 +11,9 @@
 //   Typing and sending in input while asking denies and relays your words to model (model continues accordingly). Deny-only stops there.
 // · Response: drawn as it arrives. Copy · regenerate · Add to page (edit mode, after last-edited block or at page end).
 // Closing window keeps in-flight response · work going (notifies while waiting for approval). Only window shape (floating/pinned, width) remembered in this browser.
-const AC = { fab: null, el: null, open: false, mode: 'float', w: 400, chat: null, cur: true, extra: [], busy: null, lastBlock: null, live: null, frame: 0, pinned: true, perm: 'auto', p: {} }
+const AC = { fab: null, el: null, open: false, mode: 'float', w: 400, chat: null, cur: true, extra: [], busy: null, lastBlock: null, live: null, frame: 0, pinned: true, perm: 'auto', atts: [], tr: [], loading: 0, gen: 0, p: {} }
+const AI_MAX_IMAGES = 4, AI_IMAGE_MAX = 1024, AI_AUDIO_MAX_MB = 12
+const AI_AUDIO_MIME = { mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4', ogg: 'audio/ogg', oga: 'audio/ogg', webm: 'audio/webm', aac: 'audio/aac', flac: 'audio/flac' }
 const AI_NOTOOLS_NOTE = tt("This model doesn't support tool calls, so it can't read or change notes directly. To hand off tasks, switch to a model that supports tools.")
 /** Verdict if current model is known to not support tools (no tools · chat impossible). Empty if unknown or supported */
 const aiNoToolsNow = (p) => { const t = p ? aiToolSupport(p.id, aiModelOf(p)).tools : ''; return t === 'no' || t === 'nochat' ? t : '' }
@@ -101,6 +104,9 @@ function aiBuildPanel() {
   P.model = h('button', { type: 'button', class: 'ai-model-btn', title: tt('Model'), onclick: (e) => aiModelMenu(e.currentTarget) })
   P.perm = h('button', { type: 'button', class: 'ai-perm-btn', onclick: (e) => aiPermMenu(e.currentTarget) })
   P.mic = h('button', { type: 'button', class: 'ai-ib ai-mic', 'aria-label': tt('Dictate'), 'aria-pressed': 'false', onclick: aiDictToggle }, svgIcon('mic'))
+  P.file = h('input', { type: 'file', accept: 'image/*,audio/*', multiple: true, style: 'display:none', onchange: (e) => { const fs = Array.from(e.target.files || []); e.target.value = ''; aiAttachFiles(fs) } })
+  P.attach = btn(svgIcon('paperclip'), tt('Attach image or audio'), () => P.file.click(), 'ai-attach')
+  P.atts = h('div', { class: 'ai-atts' })
   P.send = h('button', { type: 'button', class: 'ai-send', onclick: () => (AC.busy && !aiFeedbackReady() ? aiStop() : aiSend(P.input.value)) })
   const rz = h('div', { class: 'ai-rz', title: tt('Drag to resize'), onpointerdown: aiResizeStart })
   AC.el = h('section', { class: 'ai-panel', role: 'dialog', 'aria-label': tt('AI chat') }, rz,
@@ -108,7 +114,7 @@ function aiBuildPanel() {
       btn(svgIcon('square-pen'), tt('New chat'), () => aiStartChat()), P.dock, btn(svgIcon('x'), tt('Close (Esc)'), aiChatClose)),
     P.list,
     h('div', { class: 'ai-compose', onmousedown: (e) => { if (e.target === e.currentTarget) { e.preventDefault(); P.input.focus() } } },
-      P.chips, P.input, h('div', { class: 'ai-cbar' }, P.model, P.perm, h('span', { class: 'ai-grow' }), P.mic, P.send)))
+      P.chips, P.atts, P.input, P.file, h('div', { class: 'ai-cbar' }, P.model, P.perm, h('span', { class: 'ai-grow' }), P.attach, P.mic, P.send)))
   P.input.addEventListener('input', (e) => {
     aiAutosize()
     aiPaintSend()
@@ -116,6 +122,7 @@ function aiBuildPanel() {
     const at = P.input.selectionStart
     if (e.data === '@' && (at < 2 || /\s/.test(P.input.value[at - 2]))) aiPickPage(P.input, at - 1)
   })
+  aiPaintAtts()
   AC.el.addEventListener('keydown', aiPanelKeydown)
   AC.el.addEventListener('focusin', aiPaintModel) // Stay correct after changing settings in ⋯ menu too
   // Clicking a context-chip page name goes to that page
@@ -217,7 +224,8 @@ function aiHelloEl() {
 }
 function aiUserEl(m) {
   const ctx = Array.isArray(m.ctx) && m.ctx.length ? h('div', { class: 'ai-uctx' }, m.ctx.map((c) => h('span', null, svgIcon('file-text'), c.title || tt('Untitled')))) : null
-  return h('div', { class: 'ai-u' }, h('div', { class: 'ai-bubble' }, m.content), ctx)
+  const imgs = Array.isArray(m.images) && m.images.length ? h('div', { class: 'ai-uimgs' }, m.images.map((u) => h('img', { src: u, alt: tt('Attached image'), loading: 'lazy' }))) : null
+  return h('div', { class: 'ai-u' }, imgs, m.content ? h('div', { class: 'ai-bubble' }, m.content) : null, ctx)
 }
 /** Answer to one question: per step (assistant message), text · tool step lines; action buttons at end */
 function aiTurnEl(items, results, last) {
@@ -336,7 +344,7 @@ function aiPaintSend() {
   P.send.title = fb ? tt('Deny and say what to do instead…') : stop ? tt('Stop response') : tt('Send')
   P.send.setAttribute('aria-label', P.send.title)
   P.send.classList.toggle('stop', stop)
-  P.send.disabled = !AC.busy && !P.input.value.trim()
+  P.send.disabled = !AC.busy && !P.input.value.trim() && !AC.atts.length
   P.input.placeholder = AC.busy && AC.busy.wait ? tt('Deny and say what to do instead…') : AI_PLACEHOLDER
 }
 /** Dictation (meta-asr.js): anchored at caret; partials replace interim text, final commits, never auto-sends */
@@ -417,25 +425,86 @@ function aiStartChat() {
   aiStop()
   AC.chat = null
   AC.cur = true; AC.extra = []; AC.perm = 'auto'
+  AC.gen++; AC.atts = []; AC.tr = []; aiPaintAtts()
   AC.p.input.value = ''; aiAutosize()
   aiRender()
   AC.p.input.focus()
 }
 function aiSend(text) {
   text = str(text).trim()
-  if (!text) return
   if (AC.busy) { // Asking: deny+relay words   
-    if (AC.busy.wait) { AC.p.input.value = ''; aiAutosize(); aiAnswer({ kind: 'deny', feedback: text }) }
+    if (AC.busy.wait && text) { AC.p.input.value = ''; aiAutosize(); aiAnswer({ kind: 'deny', feedback: text }) }
     return
   }
+  const imgs = AC.atts.map((a) => a.url)
+  if (!text && !imgs.length) return
   const p = aiProvider()
   if (!p) { aiRender(); toast(tt('Set up an AI provider key first')); aiOpenSettings(); return }
   if (!AC.chat) AC.chat = aiNewChat(AC.perm)
   const pages = aiContextPages()
-  AC.chat.messages.push({ role: 'user', content: text, at: nowIso(), ...(pages.length ? { ctx: pages.map((q) => ({ id: q.id, title: q.title || tt('Untitled') })) } : null) })
-  if (!AC.chat.title) AC.chat.title = text.replace(/\s+/g, ' ').slice(0, 60)
+  AC.chat.messages.push({ role: 'user', content: text, at: nowIso(), ...(imgs.length ? { images: imgs } : null), ...(pages.length ? { ctx: pages.map((q) => ({ id: q.id, title: q.title || tt('Untitled') })) } : null) })
+  if (!AC.chat.title) AC.chat.title = (text || tt('Image')).replace(/\s+/g, ' ').slice(0, 60)
+  AC.atts = []; aiPaintAtts()
   AC.p.input.value = ''; aiAutosize()
   void aiRun(p, pages)
+}
+/** Attachment bar: pending image thumbnails (remove ×) and audio files being transcribed */
+function aiPaintAtts() {
+  const P = AC.p
+  if (!P.atts) return
+  const thumb = (a) => h('div', { class: 'ai-att', title: a.name }, h('img', { src: a.url, alt: a.name || tt('Attached image') }),
+    h('button', { type: 'button', class: 'ai-x', title: tt('Remove'), 'aria-label': tt('Remove'), onclick: () => { AC.atts = AC.atts.filter((x) => x.id !== a.id); aiPaintAtts(); aiPaintSend() } }, svgIcon('x')))
+  const busy = (a) => h('div', { class: 'ai-att ai-att-tr', title: a.name }, svgIcon('file-text'), h('span', null, tt('Transcribing…')))
+  P.atts.replaceChildren(...AC.atts.map(thumb), ...AC.tr.map(busy))
+  P.atts.style.display = AC.atts.length || AC.tr.length ? '' : 'none'
+}
+/** Shrink an image file to a data URL the chat can send and keep */
+async function aiImageUrl(file) {
+  const raw = await readAsDataURL(file)
+  const img = new Image()
+  img.src = raw
+  await img.decode()
+  const scale = Math.min(1, AI_IMAGE_MAX / Math.max(img.naturalWidth, img.naturalHeight))
+  if (scale === 1 && raw.length < 8e5 && /^image\/(png|jpeg|webp)$/.test(file.type)) return raw
+  const c = document.createElement('canvas')
+  c.width = Math.max(1, Math.round(img.naturalWidth * scale)); c.height = Math.max(1, Math.round(img.naturalHeight * scale))
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height)
+  return c.toDataURL('image/jpeg', 0.85)
+}
+/** Paperclip: images join the message, audio files are transcribed now and the text goes into the input */
+function aiAttachFiles(files) {
+  for (const f of files) {
+    if (/^image\//.test(f.type)) {
+      if (AC.atts.length + (AC.loading || 0) >= AI_MAX_IMAGES) { toast(tt('Up to {n} images per message', { n: AI_MAX_IMAGES })); continue }
+      AC.loading++
+      const id = uid('att'), gen = AC.gen
+      aiImageUrl(f).then((url) => { if (gen !== AC.gen) return; AC.atts.push({ id, name: f.name, url }); aiPaintAtts(); aiPaintSend() })
+        .catch(() => toast(tt("Couldn't read ‘{name}’", { name: f.name })))
+        .finally(() => { AC.loading = Math.max(0, (AC.loading || 1) - 1) })
+    } else if (/^audio\//.test(f.type) || /\.(mp3|wav|m4a|ogg|oga|webm|aac|flac)$/i.test(f.name)) {
+      if (f.size > AI_AUDIO_MAX_MB * 1024 * 1024) { toast(tt('Audio file is too large (max {n} MB)', { n: AI_AUDIO_MAX_MB })); continue }
+      void aiTranscribeFile(f)
+    } else toast(tt('Only images and audio files are supported'))
+  }
+}
+async function aiTranscribeFile(file) {
+  const id = uid('tr'), gen = AC.gen
+  AC.tr.push({ id, name: file.name }); aiPaintAtts()
+  try {
+    const dataUrl = await readAsDataURL(file)
+    const b64 = String(dataUrl).split(',')[1] || ''
+    const mime = file.type || AI_AUDIO_MIME[(file.name.split('.').pop() || '').toLowerCase()] || 'audio/mpeg'
+    const text = await geminiTranscribeData({ data: b64, mimeType: mime, durationSec: 0 })
+    if (text && gen === AC.gen) {
+      const cur = AC.p.input.value
+      AC.p.input.value = (cur && !/\s$/.test(cur) ? cur + '\n' : cur) + text
+      aiAutosize(); aiPaintSend()
+    }
+  } catch (e) {
+    toast(tt("Couldn't transcribe audio") + ': ' + ((e && e.message) || ''))
+  } finally {
+    AC.tr = AC.tr.filter((x) => x.id !== id); aiPaintAtts()
+  }
 }
 /** Agent loop: ask → if a tool is called, run it and attach the result → ask again. Ends on a tool-free answer, failure · stop · denial,
  *  or AI_MAX_STEPS. Context pages are re-read each step (a tool may have changed them). */

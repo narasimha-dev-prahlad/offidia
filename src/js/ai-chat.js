@@ -7,7 +7,7 @@
 //   OpenAI models without Responses API retry via Chat Completions; stream-blocked models without stream; no-tool models without tools.
 // · History: per document (docId) in this browser localStorage. Not in files · exports.
 //   Shape: [{ id, title, created, updated, perm?, messages: [message] }]
-//   Message: { role: 'user', content, at, ctx?: [{id, title}] }
+//   Message: { role: 'user', content, at, images?: [dataUrl], ctx?: [{id, title}] }
 //         | { role: 'assistant', content, at, model?, error?, stopped?, note?, tool_calls?: [{ id, type, function: { name, arguments } }] }
 //         | { role: 'tool', tool_call_id, name, content (JSON returned to model), status, summary, detail?, page?, feedback? }
 const AI_UI_KEY = 'offidia:ai-chat-ui' // { mode: 'float'|'side', w }
@@ -51,7 +51,11 @@ function aiApiMessages(list, { reasoning = '' } = {}) {
   let lastUser = -1
   list.forEach((m, i) => { if (m.role === 'user') lastUser = i })
   list.forEach((m, i) => {
-    if (m.role === 'user') { out.push({ role: 'user', content: m.content }); return }
+    if (m.role === 'user') {
+      const imgs = Array.isArray(m.images) ? m.images.filter((u) => typeof u === 'string' && u) : []
+      out.push({ role: 'user', content: imgs.length ? [{ type: 'text', text: str(m.content) }, ...imgs.map((u) => ({ type: 'image_url', image_url: { url: u } }))] : m.content })
+      return
+    }
     if (m.role !== 'assistant') return // Tool result goes with its call
     const calls = aiCleanCalls(m.tool_calls)
     if (!calls.length && (m.error || !m.content)) return
@@ -247,7 +251,10 @@ function aiResponsesInput(messages) {
   const out = []
   for (const m of messages) {
     if (m.role === 'system') out.push({ role: 'developer', content: str(m.content) })
-    else if (m.role === 'user') out.push({ role: 'user', content: str(m.content) })
+    else if (m.role === 'user') {
+      const imgs = Array.isArray(m.images) ? m.images.filter((u) => typeof u === 'string' && u) : []
+      out.push({ role: 'user', content: imgs.length ? [{ type: 'input_text', text: str(m.content) }, ...imgs.map((u) => ({ type: 'input_image', image_url: u }))] : str(m.content) })
+    }
     else if (m.role === 'tool') out.push({ type: 'function_call_output', call_id: str(m.tool_call_id), output: str(m.content) })
     else if (m.role === 'assistant') {
       if (Array.isArray(m._items) && m._items.length) { out.push(...m._items); continue }
