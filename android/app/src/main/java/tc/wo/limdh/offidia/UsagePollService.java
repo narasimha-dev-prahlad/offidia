@@ -1,5 +1,6 @@
 package tc.wo.limdh.offidia;
 
+import android.app.AlarmManager;
 import android.app.AppOpsManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
@@ -136,6 +137,7 @@ public class UsagePollService extends Service {
         try {
             SharedPreferences prefs = getSharedPreferences(OffidiaNative.PREFS, Context.MODE_PRIVATE);
             maybeFetch(prefs);
+            maybeFetchPrefs(prefs);
             evaluateTimed(prefs); // Timed reminders fire from the locally stored list between fetches, even with app-open triggers disabled
             if (!prefs.getBoolean("enabled", false)) return;
             if (!usageGranted()) return;
@@ -146,12 +148,13 @@ public class UsagePollService extends Service {
             UsageEvents events = usm.queryEvents(now - 70000, now);
             if (events == null) return;
             String latest = null;
+            long latestTs = 0;
             UsageEvents.Event ev = new UsageEvents.Event();
             while (events.hasNextEvent()) {
                 events.getNextEvent(ev);
-                if (ev.getEventType() == UsageEvents.Event.ACTIVITY_RESUMED) latest = ev.getPackageName();
+                if (ev.getEventType() == UsageEvents.Event.ACTIVITY_RESUMED) { latest = ev.getPackageName(); latestTs = ev.getTimeStamp(); }
             }
-            if (latest == null || latest.isEmpty()) return;
+            if (latest == null || latest.isEmpty() || latestTs <= 0) return;
             java.util.List<JSONObject> matches = new java.util.ArrayList<>();
             for (int i = 0; i < rules.length(); i++) {
                 JSONObject r = rules.optJSONObject(i);
@@ -163,9 +166,11 @@ public class UsagePollService extends Service {
                 String fp = fpOf(m);
                 if (prefs.getBoolean("done_" + fp, false)) continue;
                 if (prefs.getLong("snooze_" + fp, 0) > now) continue;
-                if (now - prefs.getLong("last_" + fp, 0) < REPEAT_MS) continue;
+                if (jsAcked(prefs, m.optString("key", fp))) continue;
                 if (now < m.optLong("notBefore", 0)) continue;
-                if (!fire(m, fp)) continue; // Only remember a fire that actually reached the notification manager
+                if (latestTs <= prefs.getLong("last_" + fp, 0)) continue; // One fire per new foreground open, not per poll
+                boolean ok = m.optBoolean("force", false) ? startRing(prefs, m) : fire(m, fp);
+                if (!ok) continue; // Only remember a fire that actually reached the notification manager
                 prefs.edit().putLong("last_" + fp, now).apply();
             }
         } catch (Exception ignored) {
@@ -241,7 +246,9 @@ public class UsagePollService extends Service {
             if (doc == null) return;
             fetchIntervalMs = 60000;
             if (!pendingRev.isEmpty() && !pendingRev.equals(knownRev)) prefs.edit().putString("sync_rev", pendingRev).commit();
-            prefs.edit().putString("timed_json", extractTimed(doc, now).toString()).commit();
+            String timedJson = extractTimed(doc, now).toString();
+            prefs.edit().putString("timed_json", timedJson).commit();
+            scheduleForceAlarms(this, timedJson);
             JSONArray fresh = extractRules(doc);
             Set<String> oldFps = new HashSet<>();
             JSONArray old = new JSONArray(prefs.getString("rules_json", "[]"));
@@ -257,6 +264,59 @@ public class UsagePollService extends Service {
         } finally {
             if (con != null) con.disconnect();
         }
+    }
+
+    private volatile long lastPrefsFetchAt = 0;
+
+    /** Sync reminder confirmation/snooze state written by JS on any device (prefs). Lets Done on one phone stop the alarm on another. */
+    private void maybeFetchPrefs(SharedPreferences prefs) {
+        long now = System.currentTimeMillis();
+        if (now - lastPrefsFetchAt < 60000L) return;
+        lastPrefsFetchAt = now;
+        String base = prefs.getString("sync_base", "");
+        String docId = prefs.getString("sync_doc", "");
+        String token = prefs.getString("sync_token", "");
+        if (base.isEmpty() || docId.isEmpty()) return;
+        if (token.isEmpty()) { token = freshToken(prefs); if (token == null || token.isEmpty()) return; }
+        HttpURLConnection con = null;
+        try {
+            con = (HttpURLConnection) new URL(base + "/api/prefs/" + docId).openConnection();
+            con.setConnectTimeout(8000); con.setReadTimeout(8000); con.setRequestMethod("GET");
+            con.setRequestProperty("Authorization", "Bearer " + token);
+            int code = con.getResponseCode();
+            if (code == 401 || code == 403) {
+                String nt = freshToken(prefs);
+                if (nt == null || nt.isEmpty()) return;
+                token = nt; con.disconnect();
+                con = (HttpURLConnection) new URL(base + "/api/prefs/" + docId).openConnection();
+                con.setConnectTimeout(8000); con.setReadTimeout(8000); con.setRequestMethod("GET");
+                con.setRequestProperty("Authorization", "Bearer " + token);
+                code = con.getResponseCode();
+            }
+            if (code != 200) return;
+            JSONObject data = new JSONObject(readBody(con)).optJSONObject("data");
+            if (data == null) return;
+            JSONObject seen = data.optJSONObject("offidia:remind-seen:" + docId);
+            JSONObject snooze = data.optJSONObject("offidia:remind-snooze:" + docId);
+            prefs.edit().putString("js_seen_json", seen == null ? "{}" : seen.toString()).putString("js_snooze_json", snooze == null ? "{}" : snooze.toString()).commit();
+        } catch (Exception ignored) { } finally { if (con != null) con.disconnect(); }
+    }
+
+    /** True when JS on any device acked/snoozed this key (or its base key) through synced prefs. */
+    private static boolean jsAcked(SharedPreferences prefs, String key) {
+        if (key == null || key.isEmpty()) return false;
+        try {
+            String base = key.replaceAll("\\|(due|todo)$", "");
+            JSONObject seen = new JSONObject(prefs.getString("js_seen_json", "{}"));
+            JSONObject snooze = new JSONObject(prefs.getString("js_snooze_json", "{}"));
+            long now = System.currentTimeMillis();
+            for (String k : new String[]{key, base}) {
+                if ("a".equals(seen.optString(k, ""))) return true;
+                long u = snooze.optLong(k, 0);
+                if (u == -1 || u > now) return true;
+            }
+        } catch (Exception ignored) { }
+        return false;
     }
 
     /** All timed reminders (structured page/block, not triggers) with times still relevant: stored locally so due checks run between fetches without network. */
@@ -304,6 +364,8 @@ public class UsagePollService extends Service {
         if (iso.isEmpty()) return;
         long baseAt = remindAtMs(iso, rmStr);
         if (baseAt <= 0) return;
+        boolean force = rm.optBoolean("force", false);
+        JSONObject action = validAction(rm.optJSONObject("action"));
         String repeat = rm.optString("repeat", ""), until = rm.optString("repeatUntil", "");
         List<String> occs = new ArrayList<>();
         if (repeat.isEmpty()) occs.add(iso);
@@ -326,13 +388,13 @@ public class UsagePollService extends Service {
                 String occIso = String.format(Locale.US, "%04d-%02d-%02d", c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH)) + (hasT ? String.format(Locale.US, "T%02d:%02d", c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE)) : "");
                 if (!until.isEmpty() && occIso.substring(0, 10).compareTo(until) > 0) break;
                 long at = remindAtMs(occIso, rmStr);
-                if (at <= now) { occs.clear(); if (now - at <= 40 * 60000L) occs.add(occIso); }
+                if (at <= now) { occs.clear(); if (now - at <= (force ? 7 * 86400000L : 40 * 60000L)) occs.add(occIso); }
                 else { occs.add(occIso); break; }
             }
         }
         for (String occIso : occs) {
             long at = remindAtMs(occIso, rmStr);
-            if (at <= 0 || now - at > 40 * 60000L) continue;
+            if (at <= 0 || now - at > (force ? 7 * 86400000L : 40 * 60000L)) continue;
             String key = (bid.isEmpty() ? "page:" + pid : bid) + "|" + occIso + "|" + rmStr + "|due";
             if (seenKeys != null && !seenKeys.add(key)) continue;
             JSONObject r = new JSONObject();
@@ -341,6 +403,8 @@ public class UsagePollService extends Service {
             r.put("title", title.isEmpty() ? "Offidia" : title);
             r.put("txt", clip60(!txt.isEmpty() ? txt : html));
             r.put("pageId", pid); r.put("blockId", bid);
+            if (force) r.put("force", true);
+            if (action != null) r.put("action", action);
             out.put(r);
         }
     }
@@ -442,6 +506,9 @@ public class UsagePollService extends Service {
             Matcher mt = pTxt.matcher(tag);
             JSONObject rm = new JSONObject();
             rm.put("date", iso); rm.put("rm", rmStr); rm.put("txt", mt.find() ? mt.group(1) : "");
+            if (tag.contains("data-force=\"1\"")) rm.put("force", true);
+            JSONObject cact = chipAction(tag);
+            if (cact != null) rm.put("action", cact);
             addTimedOccurrences(out, rm, pid, bid, title, stripHtml(html), now, seenKeys);
         }
     }
@@ -461,12 +528,16 @@ public class UsagePollService extends Service {
                 JSONObject r = list.optJSONObject(i);
                 if (r == null) continue;
                 long at = r.optLong("at", 0);
-                if (at <= 0 || at > now || now - at > 40 * 60000L) continue;
+                boolean force = r.optBoolean("force", false);
+                if (at <= 0 || at > now || now - at > (force ? 7 * 86400000L : 40 * 60000L)) continue;
                 String key = r.optString("key", "");
-                if (key.isEmpty() || announced.contains(key)) continue;
+                if (key.isEmpty()) continue;
                 String base = key.endsWith("|due") ? key.substring(0, key.length() - 4) : key;
                 if (prefs.getBoolean("done_" + key, false) || prefs.getBoolean("done_" + base, false)) continue;
                 if (prefs.getLong("snooze_" + key, 0) > now || prefs.getLong("snooze_" + base, 0) > now) continue;
+                if (jsAcked(prefs, key)) continue;
+                if (force) { startRing(prefs, r); continue; }
+                if (announced.contains(key)) continue;
                 if (fireTimed(r)) { announced.add(key); dirtyAnn = true; }
             }
             if (dirtyAnn) {
@@ -477,15 +548,25 @@ public class UsagePollService extends Service {
         } catch (Exception ignored) { }
     }
 
+    private boolean startRing(SharedPreferences prefs, JSONObject r) {
+        String key = r.optString("key", ""), fp = r.optString("fp", key);
+        if (key.isEmpty()) return false;
+        if (RingService.running && (fp.equals(RingService.activeFp) || key.equals(RingService.activeKey))) return true;
+        JSONObject a = r.optJSONObject("action");
+        String ak = a == null ? "" : a.optString("kind", ""), av = a == null ? "" : a.optString("value", ""), al = a == null ? "" : a.optString("label", "");
+        RingService.start(this, key, fp, r.optString("title", "Offidia"), r.optString("txt", ""), r.optString("pageId", ""), r.optString("blockId", ""), ak, av, al);
+        return true;
+    }
+
     private boolean fireTimed(JSONObject r) {
         try {
-            Intent intent = new Intent(this, MainActivity.class);
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-            intent.putExtra("pageId", r.optString("pageId", ""));
+            JSONObject a = r.optJSONObject("action");
+            String ak = a == null ? "" : a.optString("kind", ""), av = a == null ? "" : a.optString("value", ""), al = a == null ? "" : a.optString("label", "");
+            Intent intent = actionIntent(this, ak, av, al, r.optString("pageId", ""), r.optString("blockId", ""));
             int piFlags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_IMMUTABLE : 0);
-            intent.setData(Uri.parse("offidia://note/" + r.optString("pageId", "") + "/" + r.optString("blockId", "")));
+            if (intent.getComponent() != null) intent.setData(Uri.parse("offidia://note/" + r.optString("pageId", "") + "/" + r.optString("blockId", "")));
             PendingIntent pi = PendingIntent.getActivity(this, r.optString("fp", "").hashCode(), intent, piFlags);
-            Notification n = new NotificationCompat.Builder(this, CHANNEL_HIGH)
+            NotificationCompat.Builder nb = new NotificationCompat.Builder(this, CHANNEL_HIGH)
                 .setSmallIcon(smallIcon())
                 .setContentTitle("🔔 " + r.optString("title", "Offidia"))
                 .setContentText(r.optString("txt", ""))
@@ -495,8 +576,9 @@ public class UsagePollService extends Service {
                 .setContentIntent(pi)
                 .addAction(0, "Done", actionPi(r.optString("fp", ""), "done", r))
                 .addAction(0, "Snooze", actionPi(r.optString("fp", ""), "snooze", r))
-                .setAutoCancel(true)
-                .build();
+                .setAutoCancel(true);
+            if (!ak.isEmpty() && !av.isEmpty()) nb.addAction(0, actionLabel(ak, al), pi);
+            Notification n = nb.build();
             NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm == null || !nm.areNotificationsEnabled()) return false; // Denied permission: do not mark as announced
             nm.notify(r.optString("fp", "").hashCode(), n);
@@ -541,6 +623,39 @@ public class UsagePollService extends Service {
         return s != null && s.length() >= 3 && s.length() <= 128 && s.matches("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+");
     }
 
+    private static String unescapeAttr(String s) {
+        if (s == null) return "";
+        return s.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'");
+    }
+
+    private static JSONObject validAction(JSONObject a) {
+        try {
+            if (a == null) return null;
+            String kind = a.optString("kind", ""), value = a.optString("value", "").trim();
+            if (!Arrays.asList("call", "email", "app").contains(kind) || value.isEmpty() || value.length() > 200) return null;
+            JSONObject o = new JSONObject(); o.put("kind", kind); o.put("value", value);
+            String label = a.optString("label", "").trim();
+            if (!label.isEmpty()) o.put("label", label.length() > 60 ? label.substring(0, 60) : label);
+            return o;
+        } catch (Exception e) { return null; }
+    }
+
+    private static JSONObject chipAction(String tag) {
+        try {
+            Matcher mk = Pattern.compile("data-act-kind=\"([^\"]*)\"").matcher(tag);
+            Matcher mv = Pattern.compile("data-act-val=\"([^\"]*)\"").matcher(tag);
+            if (!mk.find() || !mv.find()) return null;
+            String kind = mk.group(1), value = unescapeAttr(mv.group(1));
+            Matcher ml = Pattern.compile("data-act-label=\"([^\"]*)\"").matcher(tag);
+            String label = ml.find() ? unescapeAttr(ml.group(1)) : "";
+            if (!Arrays.asList("call", "email", "app").contains(kind) || value.isEmpty()) return null;
+            JSONObject o = new JSONObject();
+            o.put("kind", kind); o.put("value", value);
+            if (!label.isEmpty()) o.put("label", label.length() > 60 ? label.substring(0, 60) : label);
+            return o;
+        } catch (Exception e) { return null; }
+    }
+
     private static void addRule(JSONArray out, JSONObject rm, String pageId, String blockId, String title, String htmlText) throws Exception {
         if (rm == null) return;
         JSONObject trig = rm.optJSONObject("trigger");
@@ -562,6 +677,9 @@ public class UsagePollService extends Service {
         r.put("title", title);
         r.put("notBefore", notBefore);
         r.put("fp", key + "|" + (!txt.isEmpty() ? txt : text) + "|" + notBefore);
+        r.put("force", rm.optBoolean("force", false));
+        JSONObject action = validAction(rm.optJSONObject("action"));
+        if (action != null) r.put("action", action);
         out.put(r);
     }
 
@@ -597,6 +715,9 @@ public class UsagePollService extends Service {
             r.put("title", title);
             r.put("notBefore", notBefore);
             r.put("fp", key + "|" + (!strippedTxt.isEmpty() ? strippedTxt : text) + "|" + notBefore);
+            if (tag.contains("data-force=\"1\"")) r.put("force", true);
+            JSONObject cact = chipAction(tag);
+            if (cact != null) r.put("action", cact);
             out.put(r);
         }
     }
@@ -645,19 +766,19 @@ public class UsagePollService extends Service {
 
     private boolean fire(JSONObject rule, String fp) {
         try {
-            String pkg = rule.optString("pkg");
             String title = rule.optString("title", "");
             if (title.isEmpty()) title = "Offidia";
             String txt = rule.optString("txt", "");
-            Intent intent = new Intent(this, MainActivity.class);
+            JSONObject a = rule.optJSONObject("action");
+            String ak = a == null ? "" : a.optString("kind", ""), av = a == null ? "" : a.optString("value", ""), al = a == null ? "" : a.optString("label", "");
+            Intent intent = actionIntent(this, ak, av, al, rule.optString("pageId", ""), rule.optString("blockId", ""));
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-            intent.putExtra("pageId", rule.optString("pageId", ""));
-            intent.setData(Uri.parse("offidia://note/" + rule.optString("pageId", "") + "/" + rule.optString("blockId", ""))); // Unique data per block: tap intents for two reminders on one page must not collide
             int piFlags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_IMMUTABLE : 0);
+            if (intent.getComponent() != null) intent.setData(Uri.parse("offidia://note/" + rule.optString("pageId", "") + "/" + rule.optString("blockId", ""))); // Unique data per block: tap intents for two reminders on one page must not collide
             PendingIntent pi = PendingIntent.getActivity(this, fp.hashCode(), intent, piFlags);
             PendingIntent donePi = actionPi(fp, "done", rule);
             PendingIntent snoozePi = actionPi(fp, "snooze", rule);
-            Notification n = new NotificationCompat.Builder(this, CHANNEL_HIGH)
+            NotificationCompat.Builder nb = new NotificationCompat.Builder(this, CHANNEL_HIGH)
                 .setSmallIcon(smallIcon())
                 .setContentTitle(title)
                 .setContentText(txt)
@@ -668,8 +789,9 @@ public class UsagePollService extends Service {
                 .setContentIntent(pi)
                 .addAction(0, "Done", donePi)
                 .addAction(0, "Snooze", snoozePi)
-                .setAutoCancel(true)
-                .build();
+                .setAutoCancel(true);
+            if (!ak.isEmpty() && !av.isEmpty()) nb.addAction(0, actionLabel(ak, al), pi);
+            Notification n = nb.build();
             NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm == null || !nm.areNotificationsEnabled()) return false; // Denied permission: do not record a fire
             nm.notify(fp.hashCode(), n);
@@ -677,16 +799,86 @@ public class UsagePollService extends Service {
         } catch (Exception ignored) { return false; }
     }
 
+    private static String actionLabel(String kind, String label) {
+        if (label != null && !label.isEmpty()) return label;
+        return "call".equals(kind) ? "Call" : "email".equals(kind) ? "Email" : "Open";
+    }
+
     private PendingIntent actionPi(String fp, String action, JSONObject rule) {
+        return actionPi(this, fp, action, rule.optString("key", ""), rule.optString("pkg", ""), rule.optString("pageId", ""), rule.optString("blockId", ""));
+    }
+
+    static PendingIntent actionPi(Context ctx, String fp, String action, String key, String pkg, String pageId, String blockId) {
         int piFlags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_IMMUTABLE : 0);
-        Intent i = new Intent(this, RemindActionReceiver.class);
+        Intent i = new Intent(ctx, RemindActionReceiver.class);
         i.setAction("tc.wo.limdh.offidia." + action.toUpperCase() + "." + fp);
         i.putExtra("action", action);
         i.putExtra("fp", fp);
-        i.putExtra("key", rule.optString("key", ""));
-        i.putExtra("pkg", rule.optString("pkg", ""));
-        i.putExtra("pageId", rule.optString("pageId", ""));
-        return PendingIntent.getBroadcast(this, fp.hashCode(), i, piFlags);
+        i.putExtra("key", key == null ? "" : key);
+        i.putExtra("pkg", pkg == null ? "" : pkg);
+        i.putExtra("pageId", pageId == null ? "" : pageId);
+        return PendingIntent.getBroadcast(ctx, fp.hashCode(), i, piFlags);
+    }
+
+    static Intent actionIntent(Context ctx, String kind, String value, String label, String pageId, String blockId) {
+        Intent fallback = new Intent(ctx, MainActivity.class);
+        fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        fallback.putExtra("pageId", pageId == null ? "" : pageId);
+        try {
+            if ("call".equals(kind) && value != null && !value.isEmpty()) {
+                String num = value.replaceAll("[\\s()-]", "");
+                if (num.matches("\\+?\\d{3,20}")) { Intent i = new Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", num, null)); i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); return i; }
+            } else if ("email".equals(kind) && value != null && value.matches("^[^\\s@<>]+@[^\\s@<>]+\\.[^\\s@<>]{2,}$")) {
+                Intent i = new Intent(Intent.ACTION_SENDTO, Uri.fromParts("mailto", value, null)); i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); return i;
+            } else if ("app".equals(kind) && value != null && !value.isEmpty()) {
+                Intent i = ctx.getPackageManager().getLaunchIntentForPackage(value);
+                if (i != null) { i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); return i; }
+            }
+        } catch (Exception ignored) { }
+        return fallback;
+    }
+
+    static Intent ringActivityIntent(Context ctx, String key, String fp, String title, String txt, String pageId, String blockId, String actionKind, String actionValue, String actionLabel) {
+        Intent i = new Intent(ctx, RingActivity.class);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        i.putExtra("key", key == null ? "" : key); i.putExtra("fp", fp == null ? "" : fp);
+        i.putExtra("title", title == null ? "" : title); i.putExtra("txt", txt == null ? "" : txt);
+        i.putExtra("pageId", pageId == null ? "" : pageId); i.putExtra("blockId", blockId == null ? "" : blockId);
+        i.putExtra("actionKind", actionKind == null ? "" : actionKind); i.putExtra("actionValue", actionValue == null ? "" : actionValue); i.putExtra("actionLabel", actionLabel == null ? "" : actionLabel);
+        return i;
+    }
+
+    static void scheduleForceAlarms(Context ctx, String timedJson) {
+        try {
+            if (timedJson == null || timedJson.isEmpty()) return;
+            AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
+            if (am == null) return;
+            JSONArray list = new JSONArray(timedJson);
+            int count = 0;
+            long now = System.currentTimeMillis();
+            for (int i = 0; i < list.length() && count < 50; i++) {
+                JSONObject r = list.optJSONObject(i);
+                if (r == null || !r.optBoolean("force", false)) continue;
+                long at = r.optLong("at", 0);
+                if (at <= now) continue;
+                String key = r.optString("key", ""), fp = r.optString("fp", key);
+                if (key.isEmpty()) continue;
+                Intent i2 = new Intent(ctx, AlarmReceiver.class);
+                i2.setAction("tc.wo.limdh.offidia.ALARM." + fp);
+                i2.putExtra("key", key); i2.putExtra("fp", fp);
+                i2.putExtra("title", r.optString("title", "Offidia")); i2.putExtra("txt", r.optString("txt", ""));
+                i2.putExtra("pageId", r.optString("pageId", "")); i2.putExtra("blockId", r.optString("blockId", ""));
+                JSONObject a = r.optJSONObject("action");
+                if (a != null) { i2.putExtra("actionKind", a.optString("kind", "")); i2.putExtra("actionValue", a.optString("value", "")); i2.putExtra("actionLabel", a.optString("label", "")); }
+                int piFlags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_IMMUTABLE : 0);
+                PendingIntent pi = PendingIntent.getBroadcast(ctx, fp.hashCode(), i2, piFlags);
+                Intent show = new Intent(ctx, MainActivity.class);
+                PendingIntent showPi = PendingIntent.getActivity(ctx, fp.hashCode(), show, piFlags);
+                try { am.setAlarmClock(new AlarmManager.AlarmClockInfo(at, showPi), pi); }
+                catch (Exception e) { try { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi); } catch (Exception ignored) { } }
+                count++;
+            }
+        } catch (Exception ignored) { }
     }
 
     private static List<String> wrapChars(String text, int maxChars) {

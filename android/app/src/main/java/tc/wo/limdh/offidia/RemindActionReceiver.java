@@ -42,6 +42,9 @@ public class RemindActionReceiver extends BroadcastReceiver {
                 pending.put(entry);
                 ed.putString("pending_done", pending.toString()).commit(); // Same editor: done_/snooze_ writes above persist with the handoff (they were built on ed but never committed)
             }
+            if ("done".equals(action)) {
+                try { RingService.stopIf(context, fp); RingService.stopIf(context, key == null ? "" : key); } catch (Exception ignored) { }
+            }
             NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm != null) nm.cancel(fp.hashCode());
         } catch (Exception ignored) {

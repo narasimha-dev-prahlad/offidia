@@ -181,7 +181,7 @@ const aiIcon = (v) => { const s = str(v).trim(); return s && s.length <= 16 && /
 const AI_BLOCKS_DOC = 'Blocks as JSON, for what Markdown cannot express. A page is a flat list: nesting is "indent" (0–8; children follow their parent with a deeper indent). '
   + 'Text blocks p, h1, h2, h3, bullet, number, todo ("checked"), toggle ("open"), quote, callout ("icon": emoji) hold "html": inline HTML with <b> <i> <u> <s> <code> <mark> <br>, <a href="…">, '
   + 'colored text <span data-color="red"> or background <span data-color="red_bg"> (gray, brown, orange, yellow, green, blue, purple, pink, red), a page mention <a href="#p/PAGE_ID" data-page="PAGE_ID">title</a>, '
-  + 'inline math <span data-tex="x^2">x^2</span>, a date <time data-date="2026-12-20">. Any block takes "color" (the same names, or NAME_bg for a background), and any block may carry a reminder "remind": {"date": "YYYY-MM-DD" or "YYYY-MM-DDTHH:MM" or a relative phrase like "in 5 minutes" (counted from the local time in the system message and resolved by the app), "rm": "0"|"5m"|"10m"|"15m"|"30m"|"1h"|"2h"|"1d"|"2d", "txt"?: "what the reminder says", "speak"?: false, "loud"?: false (quiet: no repeating heads-up notification)}. Headings take "toggle": true to fold their children. '
+  + 'inline math <span data-tex="x^2">x^2</span>, a date <time data-date="2026-12-20">. Any block takes "color" (the same names, or NAME_bg for a background), and any block may carry a reminder "remind": {"date": "YYYY-MM-DD" or "YYYY-MM-DDTHH:MM" or a relative phrase like "in 5 minutes" (counted from the local time in the system message and resolved by the app), "rm": "0"|"5m"|"10m"|"15m"|"30m"|"1h"|"2h"|"1d"|"2d", "txt"?: "what the reminder says", "speak"?: false, "loud"?: false (quiet: no repeating heads-up notification), "force"?: true (forceful alarm until Done), "action"?: {"kind": "call"|"email"|"app", "value": "+880…|name@example.com|com.example.app", "label"?: "button label"}}. Headings take "toggle": true to fold their children. '
   + 'Others: code {text, lang, caption?, wrap?}; divider; equation {tex}; table {rows: [[cell html…]…], hrow?: header row, hcol?: header column, bg?: cell colors}; image {src, caption, width?, align?: center|right}; '
   + 'bookmark|embed {url, caption}; video|audio|file|pdf {src, name, caption}; page {page: PAGE_ID} (link to a page); database {db: DATABASE_ID} (shows a database; add "views": [...] for its own linked views); '
   + 'columns (a row of 2–5 columns): a columns block, then for each column a column block (indent +1, optional "w" width ratio) followed by its content (indent +2); '
@@ -284,7 +284,7 @@ const AI_TOOLS = [
       title: { type: 'string' },
       ...AI_CONTENT_REF,
       parent_id: { type: 'string', description: 'Create it as a sub-note of this note.' },
-      remind: { type: 'object', description: 'Optional whole-note reminder {"date": "YYYY-MM-DD" or "YYYY-MM-DDTHH:MM", "rm": "0"|"5m"|"10m"|"15m"|"30m"|"1h"|"2h"|"1d"|"2d", "txt"?, "speak"?: false, "loud"?: false}.', properties: { date: { type: 'string' }, rm: { type: 'string' }, txt: { type: 'string' }, speak: { type: 'boolean' }, loud: { type: 'boolean' } } },
+      remind: { type: 'object', description: 'Optional whole-note reminder {"date": "YYYY-MM-DD" or "YYYY-MM-DDTHH:MM", "rm": "0"|"5m"|"10m"|"15m"|"30m"|"1h"|"2h"|"1d"|"2d", "txt"?, "speak"?: false, "loud"?: false, "force"?: true, "action"?: {"kind": "call"|"email"|"app", "value", "label"?}}.', properties: { date: { type: 'string' }, rm: { type: 'string' }, txt: { type: 'string' }, speak: { type: 'boolean' }, loud: { type: 'boolean' }, force: { type: 'boolean' }, action: { type: 'object', properties: { kind: { type: 'string' }, value: { type: 'string' }, label: { type: 'string' } } } } },
       icon: { type: 'string', description: 'Optional single emoji.' } } },
     prep(a, ctx) {
       const title = str(a.title).trim().slice(0, 300)
@@ -441,6 +441,10 @@ const AI_TOOLS = [
       trigger_pkg: { type: 'string', description: 'Android package for an app-open reminder, e.g. com.zomato.android. Omit for a timed reminder. Never invent one the user did not name.' },
       speak: { type: 'boolean', description: 'Speak aloud when due. Omit for the app setting; false = never speak.' },
       loud: { type: 'boolean', description: 'Loud heads-up notification repeating until Done/Snooze. Omit for loud (default); false = quiet.' },
+      force: { type: 'boolean', description: 'Forceful alarm: rings and repeats until the user ticks Done; no snooze. Omit for a normal reminder.' },
+      action_kind: { type: 'string', description: 'Optional tap action: call, email or app. Omit for no action.' },
+      action_value: { type: 'string', description: 'Phone number (call), email address (email) or Android package (app) for the tap action.' },
+      action_label: { type: 'string', description: 'Optional button label for the action.' },
       repeat: { type: 'string', description: 'Optional recurrence for a timed reminder: daily, weekly or monthly. Omit for one-time.' },
       repeat_until: { type: 'string', description: 'Optional inclusive end date (YYYY-MM-DD) for a repeating reminder.' } } },
     prep(a) {
@@ -453,11 +457,18 @@ const AI_TOOLS = [
       if (a.repeat != null && !['daily', 'weekly', 'monthly'].includes(str(a.repeat))) throw aiErr('repeat must be daily, weekly or monthly.')
       const tPkg = a.trigger_pkg == null ? '' : str(a.trigger_pkg).trim()
       if (a.trigger_pkg != null && a.trigger_pkg !== '' && !(tPkg.length >= 1 && tPkg.length <= 128 && /^[A-Za-z0-9_.-]+$/.test(tPkg))) throw aiErr('trigger_pkg must be an Android package name like com.example.app (letters, digits, _ . -, 1-128 chars).')
+      const aKind = a.action_kind == null ? '' : str(a.action_kind).trim()
+      const aVal = a.action_value == null ? '' : str(a.action_value).trim()
+      if (aKind && !['call', 'email', 'app'].includes(aKind)) throw aiErr('action_kind must be call, email or app.')
+      if (aKind && !aVal) throw aiErr('action_value is required with action_kind.')
+      const action = aKind ? cleanRemindAction({ kind: aKind, value: aVal, label: a.action_label }) : null
+      if (aKind && !action) throw aiErr('action_value is not a valid phone number, email address or Android package for that action_kind.')
       const trig = tPkg ? { pkg: tPkg, when: 'open' } : undefined
-      const v = a.date === null ? (trig ? cleanRemind({ trigger: trig, rm: a.rm || '0', txt: a.txt, speak: a.speak === false ? false : undefined, loud: a.loud === false ? false : undefined }) : null) : cleanRemind({ date: a.date, rm: a.rm || '0', txt: a.txt, speak: a.speak === false ? false : undefined, loud: a.loud === false ? false : undefined, repeat: a.repeat || undefined, repeatUntil: a.repeat_until || undefined, ...(trig ? { trigger: trig } : {}) })
+      const fx = { force: a.force === true ? true : undefined, action: action || undefined }
+      const v = a.date === null ? (trig ? cleanRemind({ trigger: trig, rm: a.rm || '0', txt: a.txt, speak: a.speak === false ? false : undefined, loud: a.loud === false ? false : undefined, ...fx }) : null) : cleanRemind({ date: a.date, rm: a.rm || '0', txt: a.txt, speak: a.speak === false ? false : undefined, loud: a.loud === false ? false : undefined, repeat: a.repeat || undefined, repeatUntil: a.repeat_until || undefined, ...fx, ...(trig ? { trigger: trig } : {}) })
       if ((a.date !== null || trig) && !v) throw aiErr('date must be YYYY-MM-DD or YYYY-MM-DDTHH:MM, or a relative phrase like "in 5 minutes".')
       const target = bid ? `${aiQuote(p)} · “${aiClip(blockPlain(b).trim() || b.type, 32)}”` : aiQuote(p)
-      const note = v ? `🔔 ${v.date ? v.date + ' (' + v.rm + ')' : 'on app open'}${v.trigger ? ' · ' + v.trigger.pkg : ''}${v.repeat ? ' · ' + v.repeat + (v.repeatUntil ? ' until ' + v.repeatUntil : '') : ''}${v.txt ? ' · ' + v.txt : ''}` : tt('Clear reminder')
+      const note = v ? `🔔 ${v.date ? v.date + ' (' + v.rm + ')' : 'on app open'}${v.trigger ? ' · ' + v.trigger.pkg : ''}${v.repeat ? ' · ' + v.repeat + (v.repeatUntil ? ' until ' + v.repeatUntil : '') : ''}${v.force ? ' · forceful' : ''}${v.action ? ' · ' + v.action.kind + ':' + v.action.value : ''}${v.txt ? ' · ' + v.txt : ''}` : tt('Clear reminder')
       return {
         title: tt('Set reminder'), target, note,
         apply() {

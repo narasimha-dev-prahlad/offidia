@@ -129,8 +129,68 @@ aiAddTools([
       limit: { type: 'integer', description: 'Maximum reminders to return (default 20, max 50).' } } },
     run(a) {
       const all = collectReminders(), limit = Math.max(1, Math.min(50, Math.floor(Number(a.limit)) || 20))
-      return { total: all.length, reminders: all.slice(0, limit).map((r) => ({ text: r.text, iso: r.iso, page_id: r.pageId, block_id: r.blockId || undefined, page_title: (pageById(r.pageId) || {}).title || undefined })) }
+      return { total: all.length, reminders: all.slice(0, limit).map((r) => ({ text: r.text, iso: r.iso, page_id: r.pageId, block_id: r.blockId || undefined, page_title: (pageById(r.pageId) || {}).title || undefined, force: r.force || undefined, action: r.action || undefined })) }
     },
     done: (r) => tt('Listed reminders · {n}', { n: r.total }),
+  },
+])
+/** Native bridge for AI tools: contacts/call log (read) and dialer/email/app launchers (write, always approved). */
+function aiNativePlugin() { try { return window.Capacitor?.Plugins?.OffidiaNative || null } catch { return null } }
+aiAddTools([
+  {
+    name: 'list_contacts', label: tt('List contacts'), icon: 'users',
+    description: 'Read the phone contacts (name, phone numbers, emails). Android app only; asks for the contacts permission when needed. Read-only.',
+    parameters: { type: 'object', properties: { query: { type: 'string', description: 'Optional name/number/email filter.' }, limit: { type: 'integer', description: 'Max contacts (default 20, max 50).' } } },
+    run: async (a) => {
+      const np = aiNativePlugin(); if (!np || typeof np.listContacts !== 'function') throw aiErr('Contacts are only available in the Offidia Android app.')
+      const r = await np.listContacts({ limit: 500 }); const q = str(a.query).trim().toLowerCase(); const lim = Math.max(1, Math.min(50, Math.floor(Number(a.limit)) || 20))
+      const all = ((r && r.contacts) || []).filter((c) => !q || String(c.name || '').toLowerCase().includes(q) || (c.phones || []).concat(c.emails || []).some((v) => String(v).toLowerCase().includes(q)))
+      return { total: all.length, contacts: all.slice(0, lim).map((c) => ({ name: c.name || '', phones: (c.phones || []).slice(0, 5), emails: (c.emails || []).slice(0, 5) })) }
+    },
+    done: (r) => tt('Listed contacts · {n}', { n: r.total }),
+  },
+  {
+    name: 'list_call_log', label: tt('List call log'), icon: 'phone',
+    description: 'Read recent calls (number, cached name, type, date, duration). Android app only; asks for the call log permission when needed. Read-only.',
+    parameters: { type: 'object', properties: { limit: { type: 'integer', description: 'Max calls (default 20, max 50).' } } },
+    run: async (a) => {
+      const np = aiNativePlugin(); if (!np || typeof np.listCallLog !== 'function') throw aiErr('Call log is only available in the Offidia Android app.')
+      const lim = Math.max(1, Math.min(50, Math.floor(Number(a.limit)) || 20)); const r = await np.listCallLog({ limit: lim }); const calls = (r && r.calls) || []
+      return { total: calls.length, calls: calls.slice(0, lim) }
+    },
+    done: (r) => tt('Listed calls · {n}', { n: r.total }),
+  },
+  {
+    name: 'open_dialer', label: tt('Open dialer'), icon: 'phone', write: true,
+    description: 'Open the phone dialer with a number filled in (the user still confirms the call). Always asks the user first. Android app only.',
+    parameters: { type: 'object', required: ['number'], properties: { number: { type: 'string', description: 'Phone number to prefill.' }, label: { type: 'string', description: 'Optional name shown in the approval card.' } } },
+    prep(a) {
+      const act = cleanRemindAction({ kind: 'call', value: a.number, label: a.label }); if (!act) throw aiErr('number must be a valid phone number.')
+      const np = aiNativePlugin(); if (!np || typeof np.openDialer !== 'function') throw aiErr('The dialer is only available in the Offidia Android app.')
+      return { title: tt('Open dialer'), target: act.label ? `${act.label} · ${act.value}` : act.value, note: tt('The call is placed by you in the phone app.'), ask: true,
+        apply() { np.openDialer({ number: act.value }).catch(() => {}); return { ok: true, number: act.value } }, done: () => tt('Opened dialer') }
+    },
+  },
+  {
+    name: 'open_email', label: tt('Open email'), icon: 'at-sign', write: true,
+    description: 'Open the email app composer with recipient (and optional subject/body). Always asks the user first. Android app only.',
+    parameters: { type: 'object', required: ['to'], properties: { to: { type: 'string' }, subject: { type: 'string' }, body: { type: 'string' } } },
+    prep(a) {
+      const act = cleanRemindAction({ kind: 'email', value: a.to }); if (!act) throw aiErr('to must be a valid email address.')
+      const np = aiNativePlugin(); if (!np || typeof np.openEmail !== 'function') throw aiErr('Email is only available in the Offidia Android app.')
+      return { title: tt('Open email'), target: act.value, note: str(a.subject).slice(0, 120), ask: true,
+        apply() { np.openEmail({ to: act.value, subject: str(a.subject).slice(0, 200), body: str(a.body).slice(0, 2000) }).catch(() => {}); return { ok: true, to: act.value } }, done: () => tt('Opened email') }
+    },
+  },
+  {
+    name: 'open_app', label: tt('Open app'), icon: 'arrow-up-right', write: true,
+    description: 'Open an installed Android app by package name. Always asks the user first. Android app only.',
+    parameters: { type: 'object', required: ['pkg'], properties: { pkg: { type: 'string' }, label: { type: 'string' } } },
+    prep(a) {
+      const pkg = validPkg(a.pkg); if (!pkg) throw aiErr('pkg must be an Android package like com.example.app.')
+      const np = aiNativePlugin(); if (!np || typeof np.openApp !== 'function') throw aiErr('Opening apps is only available in the Offidia Android app.')
+      return { title: tt('Open app'), target: str(a.label).trim() || pkg, note: pkg, ask: true,
+        apply() { np.openApp({ pkg }).catch(() => {}); return { ok: true, pkg } }, done: () => tt('Opened app') }
+    },
   },
 ])

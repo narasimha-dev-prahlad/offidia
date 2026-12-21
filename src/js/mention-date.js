@@ -28,6 +28,9 @@ function cleanDateChip(src) {
   const txt = str(src.getAttribute('data-txt')).trim().slice(0, 200); if (txt) el.setAttribute('data-txt', txt)
   if (src.getAttribute('data-speak') === '0') el.setAttribute('data-speak', '0')
   if (src.getAttribute('data-loud') === '0') el.setAttribute('data-loud', '0')
+  if (src.getAttribute('data-force') === '1') el.setAttribute('data-force', '1')
+  const act = typeof cleanRemindAction === 'function' ? cleanRemindAction({ kind: src.getAttribute('data-act-kind'), value: src.getAttribute('data-act-val'), label: src.getAttribute('data-act-label') }) : null
+  if (act) { el.setAttribute('data-act-kind', act.kind); el.setAttribute('data-act-val', act.value); if (act.label) el.setAttribute('data-act-label', act.label) }
   const tpkg = validPkg(src.getAttribute('data-trigger')); if (tpkg) el.setAttribute('data-trigger', tpkg)
   const rep = src.getAttribute('data-repeat'); if (['daily', 'weekly', 'monthly'].includes(rep)) el.setAttribute('data-repeat', rep) // Roundtrip only: chips collect one-off (structured remind carries repeat)
   const ru = validDateAttr(src.getAttribute('data-repeat-until')); if (ru) el.setAttribute('data-repeat-until', ru.slice(0, 10))
@@ -195,6 +198,9 @@ function openDateChipPop(chip) {
   let chipTxt = chip.getAttribute('data-txt') || ''
   let chipSpeak = chip.getAttribute('data-speak') !== '0'
   let chipLoud = chip.getAttribute('data-loud') !== '0'
+  let chipForce = chip.getAttribute('data-force') === '1'
+  let chipActKind = chip.getAttribute('data-act-kind') || '', chipActValue = chip.getAttribute('data-act-val') || '', chipActLabel = chip.getAttribute('data-act-label') || ''
+  let chipActInp = null, chipActLabelInp = null
   let chipRec = null
   const stopChipRec = () => { if (chipRec) { const r = chipRec; chipRec = null; try { r.stop() } catch { /* already stopped */ } } }
   const curDate = (iso) => h('div', { class: 'cur-date' }, fmtDate(iso.slice(0, 10)) + (iso.includes('T') ? ' ' + timeLabel(iso.slice(11)) : ''), h('small', null, ' · ' + dateLabel(iso)))
@@ -208,6 +214,10 @@ function openDateChipPop(chip) {
       const tx = chipTxt.trim().slice(0, 200); if (tx) chip.setAttribute('data-txt', tx); else chip.removeAttribute('data-txt')
       if (chipSpeak) chip.removeAttribute('data-speak'); else chip.setAttribute('data-speak', '0')
       if (chipLoud) chip.removeAttribute('data-loud'); else chip.setAttribute('data-loud', '0')
+      if (chipForce) chip.setAttribute('data-force', '1'); else chip.removeAttribute('data-force')
+      const cact = typeof cleanRemindAction === 'function' ? cleanRemindAction({ kind: chipActKind, value: chipActValue, label: chipActLabel }) : null
+      if (cact) { chip.setAttribute('data-act-kind', cact.kind); chip.setAttribute('data-act-val', cact.value); if (cact.label) chip.setAttribute('data-act-label', cact.label); else chip.removeAttribute('data-act-label') }
+      else { chip.removeAttribute('data-act-kind'); chip.removeAttribute('data-act-val'); chip.removeAttribute('data-act-label') }
     })
     decorateDates(el)
     const hd = typed && pop && pop.el.querySelector('.cur-date')
@@ -248,6 +258,45 @@ function openDateChipPop(chip) {
     const ldCk = h('input', { type: 'checkbox' })
     ldCk.checked = chipLoud
     ldCk.addEventListener('change', () => { chipLoud = ldCk.checked; applyNow() })
+    const frCk = h('input', { type: 'checkbox' })
+    frCk.checked = chipForce
+    frCk.addEventListener('change', () => { chipForce = frCk.checked; applyNow() })
+    const chipSync = () => { if (chipActInp) chipActValue = chipActInp.value; if (chipActLabelInp) chipActLabel = chipActLabelInp.value }
+    const chipActRow = () => {
+      const kindSel = popSel([['', tt('No action')], ['call', tt('Call')], ['email', tt('Email')], ['app', tt('Open app')]], chipActKind, (v) => { chipSync(); if (v !== chipActKind) { chipActValue = ''; chipActLabel = '' } chipActKind = v; rebuildPop() })
+      const parts = [h('label', { class: 'row' }, h('span', { class: 'lb' }, tt('Action')), kindSel)]
+      if (chipActKind === 'call' || chipActKind === 'email') {
+        chipActInp = h('input', { class: 'dc-txt remind-act-val', value: chipActValue, placeholder: chipActKind === 'call' ? '+8801712345678' : 'name@example.com', spellcheck: 'false', 'aria-label': chipActKind === 'call' ? tt('Phone number') : tt('Email address') })
+        chipActInp.addEventListener('input', () => { chipActValue = chipActInp.value })
+        chipActInp.addEventListener('change', () => { chipActValue = chipActInp.value; applyNow() })
+        parts.push(chipActInp)
+        try {
+          const np = window.Capacitor?.Plugins?.OffidiaNative
+          if (np && typeof np.listContacts === 'function') parts.push(popBtn(tt('Contacts'), () => { chipSync(); openRemindContactPicker(chipActKind, (val, name) => { chipActValue = val; if (name) chipActLabel = name; rebuildPop(); applyNow() }) }, 'wide'))
+        } catch { /* native contacts unavailable */ }
+      } else if (chipActKind === 'app') {
+        let selApp = null
+        try {
+          const np = window.Capacitor?.Plugins?.OffidiaNative
+          if (np && typeof np.listApps === 'function') {
+            selApp = h('select', { class: 'dc-txt remind-act-app', 'aria-label': tt('Open app') })
+            selApp.append(h('option', { value: '' }, tt('Choose app')))
+            listAppsCached(np).then((r) => { for (const a of (r && r.apps) || []) selApp.append(h('option', { value: a.pkg }, a.label ? `${a.label} (${a.pkg})` : a.pkg)); if (validPkg(chipActValue)) selApp.value = chipActValue }).catch(() => {})
+            selApp.addEventListener('change', () => { if (selApp.value) { chipActValue = selApp.value; const op = selApp.options[selApp.selectedIndex]; if (op) { const lb = String(op.textContent || '').split(' (')[0]; if (lb) chipActLabel = lb } applyNow() } })
+          }
+        } catch { /* native app list unavailable */ }
+        chipActInp = selApp || h('input', { class: 'dc-txt remind-act-val', value: chipActValue, placeholder: 'com.example.app', spellcheck: 'false', 'aria-label': tt('App package') })
+        if (!selApp) { chipActInp.addEventListener('input', () => { chipActValue = chipActInp.value }); chipActInp.addEventListener('change', () => { chipActValue = chipActInp.value; applyNow() }) }
+        parts.push(chipActInp)
+      }
+      if (chipActKind) {
+        chipActLabelInp = h('input', { class: 'dc-txt remind-act-label', value: chipActLabel, placeholder: tt('Button label (optional)'), 'aria-label': tt('Button label (optional)') })
+        chipActLabelInp.addEventListener('input', () => { chipActLabel = chipActLabelInp.value })
+        chipActLabelInp.addEventListener('change', () => { chipActLabel = chipActLabelInp.value; applyNow() })
+        parts.push(chipActLabelInp)
+      }
+      return parts
+    }
     let micBtn = null
     if (speechRecSupported()) micBtn = popBtn('🎤', () => {
       if (chipRec) { stopChipRec(); micBtn.classList.remove('recording'); return }
@@ -266,6 +315,8 @@ function openDateChipPop(chip) {
       micBtn,
       h('label', { class: 'row' }, spkCk, ' ' + tt('Speak when due')),
       h('label', { class: 'row' }, ldCk, ' ' + tt('Loud notification')),
+      h('label', { class: 'row' }, frCk, ' ' + tt('Forceful alarm until done')),
+      ...chipActRow(),
       rm && canNotify ? popBtn(tt('Also get browser notifications…'), () => { Promise.resolve(Notification.requestPermission()).then((p) => { rebuildPop(); checkReminders(); if (p === 'granted') fcmInit() }, () => {}) }, 'wide') : null,
       h('div', { class: 'acts' },
         popBtn(tt('Set to today'), () => { view = null; apply(withTime(today), rm) }),
@@ -397,12 +448,12 @@ function collectReminders() {
   const tplEd = tplEditIds(), arch = archivedIds()
   for (const p of S.doc.pages) if (!p.tpl && !tplEd.has(p.id) && !arch.has(p.id)) { // Archived pages stay quiet until unarchived
     const pr = typeof cleanRemind === 'function' ? cleanRemind(p.remind) : null // Page reminder: whole note·todo page
-    if (pr && !pr.trigger) for (const occ of remindOccurrences(pr)) out.push({ key: `page:${p.id}|${occ.iso}|${pr.rm}`, pageId: p.id, blockId: null, iso: occ.iso, rm: pr.rm, at: occ.at, txt: pr.txt || '', speak: pr.speak !== false, loud: pr.loud !== false, text: '', repeat: pr.repeat || null }) // Trigger reminders belong to the native app-open path (FR-20)
+    if (pr && !pr.trigger) for (const occ of remindOccurrences(pr)) out.push({ key: `page:${p.id}|${occ.iso}|${pr.rm}`, pageId: p.id, blockId: null, iso: occ.iso, rm: pr.rm, at: occ.at, txt: pr.txt || '', speak: pr.speak !== false, loud: pr.loud !== false, force: pr.force === true, action: pr.action || null, text: '', repeat: pr.repeat || null }) // Trigger reminders belong to the native app-open path (FR-20)
     for (const b of p.blocks || []) {
       if (b.type === 'calendar' && typeof calRemindersForBlock === 'function') { out.push(...calRemindersForBlock(p, b)); continue }
       if (b.type === 'todo' && b.checked) continue // Finished todos disable both chip and structured reminders
       const tr = typeof cleanRemind === 'function' ? cleanRemind(b.remind) : null // Any block type (checked todos already skipped above)
-      if (tr && !tr.trigger) { const bt = htmlToText(b.html || '').replace(/\s+/g, ' ').trim(); const dt2 = tr.txt || bt; for (const occ of remindOccurrences(tr)) { if (dup.has(`${occ.iso}|${tr.rm}|${bt}`)) continue; dup.add(`${occ.iso}|${tr.rm}|${bt}`); out.push({ key: `${b.id}|${occ.iso}|${tr.rm}|todo`, pageId: p.id, blockId: b.id, iso: occ.iso, rm: tr.rm, at: occ.at, txt: tr.txt || '', speak: tr.speak !== false, loud: tr.loud !== false, text: dt2.length > 60 ? dt2.slice(0, 60) + '…' : dt2, repeat: tr.repeat || null }) } }
+      if (tr && !tr.trigger) { const bt = htmlToText(b.html || '').replace(/\s+/g, ' ').trim(); const dt2 = tr.txt || bt; for (const occ of remindOccurrences(tr)) { if (dup.has(`${occ.iso}|${tr.rm}|${bt}`)) continue; dup.add(`${occ.iso}|${tr.rm}|${bt}`); out.push({ key: `${b.id}|${occ.iso}|${tr.rm}|todo`, pageId: p.id, blockId: b.id, iso: occ.iso, rm: tr.rm, at: occ.at, txt: tr.txt || '', speak: tr.speak !== false, loud: tr.loud !== false, force: tr.force === true, action: tr.action || null, text: dt2.length > 60 ? dt2.slice(0, 60) + '…' : dt2, repeat: tr.repeat || null }) } }
       for (const html of blockHtmls(b)) { // Text · caption · table cell
     if (typeof html !== 'string' || !html.includes('data-remind')) continue
     const d = INERT.createElement('div')
@@ -416,7 +467,8 @@ function collectReminders() {
       if (dup.has(`${iso}|${rm}|${text}`)) continue
       dup.add(`${iso}|${rm}|${text}`)
       const ctxt = (t.getAttribute('data-txt') || '').trim(), disp = ctxt || text
-      out.push({ key: `${b.id}|${iso}|${rm}`, pageId: p.id, blockId: b.id, iso, rm, at: remindAt(iso, rm).getTime(), txt: ctxt, speak: t.getAttribute('data-speak') !== '0', loud: t.getAttribute('data-loud') !== '0', text: disp.length > 60 ? disp.slice(0, 60) + '…' : disp })
+      const cact = typeof cleanRemindAction === 'function' ? cleanRemindAction({ kind: t.getAttribute('data-act-kind'), value: t.getAttribute('data-act-val'), label: t.getAttribute('data-act-label') }) : null
+      out.push({ key: `${b.id}|${iso}|${rm}`, pageId: p.id, blockId: b.id, iso, rm, at: remindAt(iso, rm).getTime(), txt: ctxt, speak: t.getAttribute('data-speak') !== '0', loud: t.getAttribute('data-loud') !== '0', force: t.getAttribute('data-force') === '1', action: cact, text: disp.length > 60 ? disp.slice(0, 60) + '…' : disp })
       }
     }
   }
@@ -430,11 +482,11 @@ function collectAppTriggers() {
   const clip60 = (s) => { const t = str(s).replace(/\s+/g, ' ').trim(); return t.length > 60 ? t.slice(0, 60) + '…' : t }
   for (const p of S.doc.pages) if (!p.tpl && !tplEd.has(p.id) && !arch.has(p.id)) {
     const pr = typeof cleanRemind === 'function' ? cleanRemind(p.remind) : null
-    if (pr && pr.trigger) { const sig = `${pr.trigger.pkg}|${pr.date || ''}|${clip60(pr.txt || '').toLowerCase()}`; if (!dup.has(sig)) { dup.add(sig); out.push({ key: `page:${p.id}|trig:${pr.trigger.pkg}`, pageId: p.id, blockId: null, pkg: pr.trigger.pkg, txt: pr.txt || '', speak: pr.speak !== false, loud: pr.loud !== false, text: pr.txt || '', notBefore: pr.date ? remindAt(pr.date, pr.rm).getTime() : 0 }) } }
+    if (pr && pr.trigger) { const sig = `${pr.trigger.pkg}|${pr.date || ''}|${clip60(pr.txt || '').toLowerCase()}`; if (!dup.has(sig)) { dup.add(sig); out.push({ key: `page:${p.id}|trig:${pr.trigger.pkg}`, pageId: p.id, blockId: null, pkg: pr.trigger.pkg, txt: pr.txt || '', speak: pr.speak !== false, loud: pr.loud !== false, force: pr.force === true, action: pr.action || null, text: pr.txt || '', notBefore: pr.date ? remindAt(pr.date, pr.rm).getTime() : 0 }) } }
     for (const b of p.blocks || []) {
       if (b.type === 'todo' && b.checked) continue
       const tr = typeof cleanRemind === 'function' ? cleanRemind(b.remind) : null
-      if (tr && tr.trigger) { const bt = htmlToText(b.html || ''); const dt2 = tr.txt || bt; const sig = `${tr.trigger.pkg}|${tr.date || ''}|${clip60(dt2).toLowerCase()}`; if (!dup.has(sig)) { dup.add(sig); out.push({ key: `block:${b.id}|trig:${tr.trigger.pkg}`, pageId: p.id, blockId: b.id, pkg: tr.trigger.pkg, txt: tr.txt || '', speak: tr.speak !== false, loud: tr.loud !== false, text: clip60(dt2), notBefore: tr.date ? remindAt(tr.date, tr.rm).getTime() : 0 }) } }
+      if (tr && tr.trigger) { const bt = htmlToText(b.html || ''); const dt2 = tr.txt || bt; const sig = `${tr.trigger.pkg}|${tr.date || ''}|${clip60(dt2).toLowerCase()}`; if (!dup.has(sig)) { dup.add(sig); out.push({ key: `block:${b.id}|trig:${tr.trigger.pkg}`, pageId: p.id, blockId: b.id, pkg: tr.trigger.pkg, txt: tr.txt || '', speak: tr.speak !== false, loud: tr.loud !== false, force: tr.force === true, action: tr.action || null, text: clip60(dt2), notBefore: tr.date ? remindAt(tr.date, tr.rm).getTime() : 0 }) } }
       for (const html of blockHtmls(b)) {
         if (typeof html !== 'string' || !html.includes('data-trigger')) continue
         const d = INERT.createElement('div')
@@ -447,7 +499,8 @@ function collectAppTriggers() {
           const ctxt = (t.getAttribute('data-txt') || '').trim()
           const sig = `${tpkg}|${iso}|${clip60(ctxt || (d.textContent || '')).toLowerCase()}`; if (dup.has(sig)) continue; dup.add(sig)
           if (remindSnoozedUntil(`chip:${p.id}|${iso}|trig:${tpkg}`) === -1) continue // Legacy page-scoped key done forever before block-scoped keys
-          out.push({ key: `chip:${b.id}|${iso}|trig:${tpkg}`, pageId: p.id, blockId: b.id, pkg: tpkg, txt: ctxt, speak: t.getAttribute('data-speak') !== '0', loud: t.getAttribute('data-loud') !== '0', text: clip60(ctxt || (d.textContent || '')), notBefore: remindAt(iso, rm).getTime() })
+          const cact = typeof cleanRemindAction === 'function' ? cleanRemindAction({ kind: t.getAttribute('data-act-kind'), value: t.getAttribute('data-act-val'), label: t.getAttribute('data-act-label') }) : null
+          out.push({ key: `chip:${b.id}|${iso}|trig:${tpkg}`, pageId: p.id, blockId: b.id, pkg: tpkg, txt: ctxt, speak: t.getAttribute('data-speak') !== '0', loud: t.getAttribute('data-loud') !== '0', force: t.getAttribute('data-force') === '1', action: cact, text: clip60(ctxt || (d.textContent || '')), notBefore: remindAt(iso, rm).getTime() })
         }
       }
     }
@@ -463,6 +516,7 @@ function checkReminders() {
   RM.all = collectReminders()
   RM.trig = collectAppTriggers()
   RM.due = RM.all.filter((r) => r.at <= now && now - r.at < 30 * 864e5 && seen[r.key] !== 'a' && !remindSnoozed(r.key, now))
+  renderForceAlarm()
   // Browser notification only once per reminder
   let changed = false
   for (const r of RM.due) {
@@ -471,15 +525,16 @@ function checkReminders() {
     changed = true
     if (r.loud !== false && 'Notification' in window && Notification.permission === 'granted') {
       const p = pageById(r.pageId)
-      try { new Notification(`🔔 ${dateLabel(r.iso)} · ` + ((p && p.title) || tt('Untitled')), { body: r.text, tag: r.key }) } catch { /* unsupported environment */ }
+      try { new Notification(`🔔 ${dateLabel(r.iso)} · ` + ((p && p.title) || tt('Untitled')), { body: r.text, tag: r.key, requireInteraction: r.force === true }) } catch { /* unsupported environment */ }
     }
   }
-  // Loud repeat: due and unconfirmed reminders alert again every 10 minutes (in-app; closed-app repeat is the Android local notification schedule in viewer.js). Hidden tabs stay quiet and do not advance the clock
+  // Loud repeat: due and unconfirmed reminders alert again every 10 minutes; forceful ones every minute until Done (in-app; closed-app repeat is native Android ring/alarm). Hidden tabs stay quiet for loud-only reminders
   for (const r of RM.due) {
-    if (document.hidden || r.loud === false || !RM.alertAt[r.key] || now - RM.alertAt[r.key] < 600000) continue
+    const iv = r.force ? 60000 : 600000
+    if ((document.hidden && !r.force) || (r.loud === false && !r.force) || !RM.alertAt[r.key] || now - RM.alertAt[r.key] < iv) continue
     RM.alertAt[r.key] = now; alertChanged = true
-    if ('Notification' in window && Notification.permission === 'granted') { const p = pageById(r.pageId); try { new Notification(`🔔 ${dateLabel(r.iso)} · ` + ((p && p.title) || tt('Untitled')), { body: r.text, tag: r.key }) } catch { /* unsupported environment */ } }
-    if (r.speak !== false && remindSpeakOn() && typeof speakReminderText === 'function' && remindSpeechSupported()) speakReminderText(remindSpeakText(r))
+    if ('Notification' in window && Notification.permission === 'granted') { const p = pageById(r.pageId); try { new Notification(`🔔 ${dateLabel(r.iso)} · ` + ((p && p.title) || tt('Untitled')), { body: r.text, tag: r.key, requireInteraction: r.force === true }) } catch { /* unsupported environment */ } }
+    if (r.speak !== false && remindSpeakOn() && typeof speakReminderText === 'function' && remindSpeechSupported() && (!document.hidden || r.force)) speakReminderText(remindSpeakText(r))
   }
   // Speak newly due reminders once (remind-speech.js). Marked spoken even with the pref off, so turning it on later does not replay old due reminders; not marked when speech is unsupported.
   if (typeof speakDueReminders === 'function' && remindSpeechSupported()) {
@@ -542,6 +597,45 @@ function markReminderTree() {
     if (node) { node.classList.add('has-remind'); node.title = tt('Has reminders due') }
   }
 }
+let forceAlarmKey = '' // Key of the forceful reminder currently shown in the blocking alarm sheet
+/** Stop the in-app forceful alarm sheet and its beep loop. */
+function stopForceAlarm() { forceAlarmKey = ''; const el = document.getElementById('forceAlarm'); if (el) el.remove(); if (typeof forceBeepStop === 'function') forceBeepStop() }
+/** Run a reminder tap action: native dialer/mail/app when available, tel:/mailto: link fallback on web. */
+function runRemindAction(a) {
+  const act = typeof cleanRemindAction === 'function' ? cleanRemindAction(a) : null
+  if (!act) return false
+  try {
+    const np = window.Capacitor?.Plugins?.OffidiaNative
+    if (np && act.kind === 'call' && typeof np.openDialer === 'function') { np.openDialer({ number: act.value }).catch(() => {}); return true }
+    if (np && act.kind === 'email' && typeof np.openEmail === 'function') { np.openEmail({ to: act.value }).catch(() => {}); return true }
+    if (np && act.kind === 'app' && typeof np.openApp === 'function') { np.openApp({ pkg: act.value }).catch(() => {}); return true }
+  } catch { /* native bridge unavailable */ }
+  if (act.kind === 'call') { location.href = 'tel:' + encodeURIComponent(act.value); return true }
+  if (act.kind === 'email') { location.href = 'mailto:' + encodeURIComponent(act.value); return true }
+  toast(tt('Open app works only in the Android app')); return false
+}
+/** Blocking in-app alarm sheet for due forceful reminders: only Done (or its action) dismisses it. */
+function renderForceAlarm() {
+  const r = RM.due.find((x) => x.force)
+  if (!r) { if (forceAlarmKey) stopForceAlarm(); return }
+  if (forceAlarmKey === r.key && document.getElementById('forceAlarm')) return
+  forceAlarmKey = r.key
+  const p = pageById(r.pageId), title = (p && p.title) || tt('Untitled')
+  const body = r.txt || r.text || title
+  const act = r.action || null
+  const done = h('button', { type: 'button', class: 'primary force-alarm-done', onclick: () => { stopForceAlarm(); doneRemindItem(r); checkReminders(); renderTree() } }, tt('Done'))
+  const actBtn = act ? h('button', { type: 'button', class: 'force-alarm-act', onclick: () => { runRemindAction(act) } }, act.label || (act.kind === 'call' ? tt('Call') : act.kind === 'email' ? tt('Email') : tt('Open app'))) : null
+  const el = h('div', { class: 'force-alarm', id: 'forceAlarm', role: 'alertdialog', 'aria-modal': 'true', 'aria-label': tt('Forceful reminder') },
+    h('div', { class: 'force-alarm-card' },
+      h('div', { class: 'force-alarm-k' }, '⏰ ' + tt('Forceful reminder')),
+      h('b', { class: 'force-alarm-title' }, title),
+      h('div', { class: 'force-alarm-txt' }, body),
+      h('div', { class: 'force-alarm-acts' }, actBtn, done)))
+  const old = document.getElementById('forceAlarm'); if (old) old.remove()
+  document.body.append(el)
+  if (typeof forceBeepStart === 'function') forceBeepStart()
+  try { done.focus({ preventScroll: true }) } catch { /* focus unavailable */ }
+}
 function ackReminders(keys) {
   if (typeof stopSpeaking === 'function') stopSpeaking()
   nativeMarkRemindDone(keys)
@@ -566,17 +660,19 @@ function openReminderList(anchor) {
   const txtInp = h('input', { class: 'xp-in grow remind-add-txt', placeholder: tt('Add a reminder or to-do…'), spellcheck: 'false', 'aria-label': tt('Add a reminder or to-do') })
   const pkgInp = h('input', { class: 'xp-in remind-add-pkg', placeholder: tt('App package (optional)'), spellcheck: 'false', 'aria-label': tt('App package (optional)') })
   const list = h('div', { class: 'xp-list remind-list', 'aria-label': tt('Reminders') })
+  const forceCk = h('input', { type: 'checkbox', class: 'remind-add-force', 'aria-label': tt('Forceful alarm until done') })
   const applyRemindTo = (r, v) => commit(() => { const q = pageById(r.pageId); if (!q) return; if (r.blockId) { const b = blockById(r.blockId, q); if (!b) return; if (v) b.remind = v; else delete b.remind } else if (v) q.remind = v; else delete q.remind })
   const openItem = (r) => { P.close(); gotoReminder(r) }
   const editItem = (r, btn) => { const rect = btn.getBoundingClientRect(); const cur = r.pkg ? (r.blockId ? (blockById(r.blockId, pageById(r.pageId) || {}) || {}).remind : (pageById(r.pageId) || {}).remind) : (r.blockId ? (blockById(r.blockId, pageById(r.pageId) || {}) || {}).remind : (pageById(r.pageId) || {}).remind); P.close(); openRemindPop({ getBoundingClientRect: () => rect }, cur, (v) => { applyRemindTo(r, v); checkReminders(); renderTree() }) }
   const rowFor = (r, kind) => {
     const p = pageById(r.pageId), title = (p && p.title) || tt('Untitled')
     const when = kind === 'trig' ? r.pkg + (r.notBefore ? ' · ' + tt('After {when}', { when: dateLabel(new Date(r.notBefore).toISOString().slice(0, 16)) }) : '') : `${dateLabel(r.iso)} · ` + tt('Reminder: {when}', { when: remindText(r.iso, r.rm) })
+    const extras = (r.force ? ' · ⚡ ' + tt('Forceful') : '') + (r.action ? ' · ' + (r.action.label || (r.action.kind === 'call' ? tt('Call') : r.action.kind === 'email' ? tt('Email') : tt('Open app'))) : '')
     const snoozed = r.snoozeUntil && r.snoozeUntil > 0 ? ' · ' + tt('Snoozed until {when}', { when: new Date(r.snoozeUntil).toLocaleTimeString(UI_LOCALE, { hour: '2-digit', minute: '2-digit' }) }) : ''
     const btn = (label, fn, primary) => h('button', { type: 'button', class: 'xb' + (primary ? ' primary' : ''), onclick: (e) => { e.stopPropagation(); fn(e.currentTarget) } }, label)
     return h('div', { class: 'xp-row remind-row' },
       h('span', { class: 'ic' }, kind === 'trig' ? '📱' : r.at <= Date.now() ? '🔔' : '🕒'),
-      h('span', { class: 'main' }, h('b', null, title), h('small', null, [r.text || r.txt || '', when + snoozed].filter(Boolean).join(' · '))),
+      h('span', { class: 'main' }, h('b', null, title), h('small', null, [r.text || r.txt || '', when + extras + snoozed].filter(Boolean).join(' · '))),
       btn(tt('Open'), () => openItem(r)),
       btn(tt('Hear'), () => speakReminder(r)),
       !r.snoozeUntil && btn(tt('Snooze'), () => { snoozeReminders([r.key]); paint() }),
@@ -606,7 +702,7 @@ function openReminderList(anchor) {
     }
     const p = text ? parseRemindText(text) : null
     if (!p && !tpkg) { toast(tt('Could not read that date')); return }
-    const v = cleanRemind({ ...(p ? { date: p.date, rm: p.rm || '0' } : {}), txt: (p && p.txt) || text || undefined, ...(tpkg ? { trigger: { pkg: tpkg, when: 'open' } } : {}) })
+    const v = cleanRemind({ ...(p ? { date: p.date, rm: p.rm || '0' } : {}), txt: (p && p.txt) || text || undefined, ...(tpkg ? { trigger: { pkg: tpkg, when: 'open' } } : {}), ...(forceCk.checked ? { force: true } : {}) })
     if (!v) { toast(tt('Could not read that date')); return }
     if (!needEdit()) return
     let page = curPage()
@@ -614,7 +710,7 @@ function openReminderList(anchor) {
     if (!page) return
     const labelText = (p && p.txt) || text || tpkg
     commit(() => { const q = pageById(page.id); if (!q) return; const b = newBlock('todo'); b.html = escapeHtml(labelText); b.remind = v; q.blocks.push(b) })
-    txtInp.value = ''; pkgInp.value = ''
+    txtInp.value = ''; pkgInp.value = ''; forceCk.checked = false
     checkReminders(); paint(); toast(tt('Reminder added'))
   }
   const addBtn = h('button', { type: 'button', class: 'xb primary', onclick: () => { void addFromPanel() } }, tt('Add'))
@@ -626,7 +722,7 @@ function openReminderList(anchor) {
       if (s && !s.usageAccess && collectAppTriggers().length) warn.replaceChildren(h('span', null, tt('Allow Usage access or app-open reminders will not fire.') + ' '), h('button', { type: 'button', class: 'xb', onclick: () => { try { np.openUsageAccessSettings?.().catch?.(() => {}) } catch {} } }, tt('Usage access'))), warn.hidden = false
     }).catch(() => {})
   } catch { /* native status unavailable */ }
-  P.body.append(h('div', { class: 'xp-bar remind-add' }, txtInp, pkgInp, addBtn), warn, list)
+  P.body.append(h('div', { class: 'xp-bar remind-add' }, txtInp, pkgInp, h('label', { class: 'remind-add-force-lb' }, forceCk, ' ' + tt('Forceful')), addBtn), warn, list)
   paint()
   const timer = setInterval(() => { if (!document.contains(list)) { clearInterval(timer); return } paint() }, 30000)
   txtInp.focus()
@@ -637,6 +733,7 @@ function initInputExtras() {
   emojiShortNames()
   changeHooks.push(() => { clearTimeout(RM.timer); RM.timer = setTimeout(checkReminders, 600) })
   document.addEventListener('visibilitychange', () => { if (!document.hidden) checkReminders() })
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.getElementById('forceAlarm')) { e.preventDefault(); e.stopPropagation() } }, true) // Forceful alarm cannot be dismissed with Escape
   RM.tick = setInterval(checkReminders, 20000)
   checkReminders()
 }

@@ -19,3 +19,18 @@
 .remind-row .xb{flex:none}
 .remind-add-pkg{width:170px;flex:none}
 @media (max-width:560px){.remind-add-pkg{width:120px}.remind-row{flex-wrap:wrap}}
+.remind-add-force-lb{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--muted);white-space:nowrap}
+.remindpop .remind-act-val,.remindpop .remind-act-app,.remindpop .remind-act-label{width:100%;margin:0 0 4px}
+.remind-contacts{display:flex;flex-direction:column;gap:6px;max-height:52vh;overflow:auto;min-width:260px}
+.remind-contact-rows{display:flex;flex-direction:column;gap:2px}
+.remind-contact-row{display:flex;flex-direction:column;align-items:flex-start;gap:1px;text-align:left;background:none;border:0;border-radius:6px;padding:6px 8px;color:var(--fg);font:inherit;cursor:pointer;min-height:44px}
+.remind-contact-row:hover{background:var(--hover)}
+.remind-contact-row small{color:var(--muted);font-size:12px}
+.force-alarm{position:fixed;inset:0;z-index:1200;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.72)}
+.force-alarm-card{width:min(420px,100%);background:var(--bg);color:var(--fg);border:2px solid var(--danger);border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:10px;box-shadow:0 18px 60px rgba(0,0,0,.5)}
+.force-alarm-k{color:var(--danger);font-weight:700;font-size:13px;letter-spacing:.02em}
+.force-alarm-title{font-size:19px;line-height:1.25}
+.force-alarm-txt{font-size:16px;line-height:1.4;white-space:pre-wrap}
+.force-alarm-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.force-alarm-acts button{flex:1 1 auto;min-height:44px;padding:10px 16px;border-radius:8px;border:1px solid var(--line);background:var(--side);color:var(--fg);font:inherit;font-weight:600;cursor:pointer}
+.force-alarm-acts button.primary{background:var(--danger);border-color:var(--danger);color:#fff}

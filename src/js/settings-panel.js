@@ -106,12 +106,17 @@ function openSettingsPop(anchor) {
     finally { testBtn.disabled = false }
   } }, tt('Send test notification')); return testBtn }
   const testBtn = makeTestBtn()
+  const permChip = (alias, label) => h('button', { class: 'set-chip', type: 'button', onclick: () => { const fn = nativePlug && nativePlug.requestPerms; if (typeof fn !== 'function') { toast(tt('Permission prompt unavailable')); return } Promise.resolve().then(() => fn.call(nativePlug, { alias })).then(() => refreshNativeStatus()).catch(() => toast(tt('Permission prompt failed'))) } }, label)
   const nativeRows = nativePlug ? [sec('zap', tt('Background monitoring'),
     h('div', { class: 'set-status' }, nativeStatus),
     h('div', { class: 'set-chips' },
       h('button', { class: 'set-chip', type: 'button', onclick: () => nativeOpen('openUsageAccessSettings', tt('Could not open usage access settings')) }, tt('Usage access')),
       h('button', { class: 'set-chip', type: 'button', onclick: () => nativeOpen('openBatterySettings', tt('Could not open battery settings')) }, tt('Battery')),
       h('button', { class: 'set-chip', type: 'button', onclick: () => { const ln = window.Capacitor?.Plugins?.LocalNotifications; if (!ln || typeof ln.changeExactNotificationSetting !== 'function') { toast(tt('Could not open exact alarm settings')); return } Promise.resolve().then(() => ln.changeExactNotificationSetting()).catch(() => toast(tt('Could not open exact alarm settings'))) } }, tt('Exact alarms')),
+      h('button', { class: 'set-chip', type: 'button', onclick: () => { const fn = nativePlug && nativePlug.openSpecialSettings; if (typeof fn !== 'function') { toast(tt('Could not open full-screen intent settings')); return } Promise.resolve().then(() => fn.call(nativePlug, { kind: 'fullScreen' })).catch(() => toast(tt('Could not open full-screen intent settings'))) } }, tt('Full screen')),
+      permChip('notifications', tt('Notifications')),
+      permChip('contacts', tt('Contacts')),
+      permChip('calllog', tt('Call log')),
       testBtn))] : []
   // Web notifications: permission + FCM token. Without this row a web reminder had no path to grant permission, so closed-app push never registered.
   const pushStatus = h('div', { class: 'set-status' })
@@ -132,7 +137,7 @@ function openSettingsPop(anchor) {
   function refreshNativeStatus() {
     if (!nativePlug || typeof nativePlug.status !== 'function') return
     nativePlug.status().then((s) => {
-      nativeStatus.textContent = [tt('Usage access') + ': ' + (s.usageAccess ? '✓' : '—'), tt('Exact alarms') + ': ' + (s.exactAlarm ? '✓' : '—'), tt('Battery') + ': ' + (s.batteryIgnored ? '✓' : '—'), tt('Monitor') + ': ' + (s.serviceRunning ? '✓' : '—')].join(' · ')
+      nativeStatus.textContent = [tt('Usage access') + ': ' + (s.usageAccess ? '✓' : '—'), tt('Exact alarms') + ': ' + (s.exactAlarm ? '✓' : '—'), tt('Battery') + ': ' + (s.batteryIgnored ? '✓' : '—'), tt('Monitor') + ': ' + (s.serviceRunning ? '✓' : '—'), tt('Contacts') + ': ' + (s.contacts ? '✓' : '—'), tt('Call log') + ': ' + (s.callLog ? '✓' : '—'), tt('Full screen') + ': ' + (s.fullScreenIntent ? '✓' : '—')].join(' · ')
     }).catch(() => { nativeStatus.textContent = tt('Status unavailable') })
   }
   refreshNativeStatus()

@@ -28,13 +28,24 @@ window.offidiaMobile = (() => {
       })
       await PushNotifications.addListener('registrationError', () => {})
       await PushNotifications.addListener('pushNotificationActionPerformed', (action) => {
-        const pageId = action?.notification?.data?.pageId
+        const d = (action?.notification?.data) || {}
+        if (d.actionKind && runReminderAction({ kind: d.actionKind, value: d.actionValue })) return
+        const pageId = d.pageId
         if (pageId) { if (renderer?.openPage) renderer.openPage(pageId); else location.hash = '#p/' + encodeURIComponent(pageId) }
       })
       await PushNotifications.register()
     } catch {}
   }
   const native = () => { try { return window.Capacitor?.Plugins?.OffidiaNative || null } catch { return null } }
+  async function runReminderAction(a) {
+    const n = native(); if (!n || !a) return false
+    try {
+      if (a.kind === 'call' && typeof n.openDialer === 'function') { await n.openDialer({ number: a.value }); return true }
+      if (a.kind === 'email' && typeof n.openEmail === 'function') { await n.openEmail({ to: a.value }); return true }
+      if (a.kind === 'app' && typeof n.openApp === 'function') { await n.openApp({ pkg: a.value }); return true }
+    } catch { /* native action unavailable */ }
+    return false
+  }
   async function syncTriggers() {
     const n = native()
     if (!n) return
@@ -42,7 +53,7 @@ window.offidiaMobile = (() => {
     try { const cd = await n.consumeDone?.(); const acts = (cd && (cd.actions || cd.done)) || []; if (acts.length && renderer?.onNativeDone) renderer.onNativeDone(acts) } catch {}
     if (!renderer?.appTriggers) return
     try {
-      const rules = (renderer.appTriggers() || []).map((r) => ({ pkg: r.pkg, txt: r.txt || r.text || '', pageId: r.pageId, blockId: r.blockId || null, key: r.key || '', fp: r.fp || ((r.key || '') + '|' + (r.txt || r.text || '') + '|' + (r.notBefore || 0)), title: r.pageTitle || '', notBefore: r.notBefore || 0 }))
+      const rules = (renderer.appTriggers() || []).map((r) => ({ pkg: r.pkg, txt: r.txt || r.text || '', pageId: r.pageId, blockId: r.blockId || null, key: r.key || '', fp: r.fp || ((r.key || '') + '|' + (r.txt || r.text || '') + '|' + (r.notBefore || 0)), title: r.pageTitle || '', notBefore: r.notBefore || 0, force: !!r.force, action: r.action || null }))
       const sr = await n.setRules({ rules, enabled: rules.length > 0 }).catch(() => null)
       const rej = (sr && sr.rejected) || []
       if (rej.length && renderer?.onTriggerRejected) renderer.onTriggerRejected(rej)
@@ -61,12 +72,14 @@ window.offidiaMobile = (() => {
         localListening = true
         try { await LocalNotifications.registerActionTypes({ types: [{ id: 'remind-actions', actions: [{ id: 'done', title: 'Done' }, { id: 'snooze', title: 'Snooze' }] }] }) } catch {}
         await LocalNotifications.addListener('localNotificationActionPerformed', async (e) => {
-          const key = e?.notification?.extra?.key, actionId = e?.actionId, pageId = e?.notification?.extra?.pageId
+          const ex = e?.notification?.extra || {}
+          const key = ex.key, actionId = e?.actionId, pageId = ex.pageId
           if (key && (actionId === 'done' || actionId === 'snooze')) {
             try { renderer?.onReminderAction?.(key, actionId) } catch {}
             try { const pend = await LocalNotifications.getPending(); const mine = (pend?.notifications || []).filter((n) => n.extra?.key === key); if (mine.length) await LocalNotifications.cancel({ notifications: mine.map((n) => ({ id: n.id })) }) } catch {}
             void rescheduleLocal(); return
           }
+          if (ex.action) { try { if (runReminderAction(JSON.parse(ex.action))) return } catch { /* bad action json */ } }
           if (pageId) { if (renderer?.openPage) renderer.openPage(pageId); else location.hash = '#p/' + encodeURIComponent(pageId) }
         })
       }
@@ -78,7 +91,7 @@ window.offidiaMobile = (() => {
       const pending = await LocalNotifications.getPending()
       if (pending?.notifications?.length) await LocalNotifications.cancel({ notifications: pending.notifications.map((n) => ({ id: n.id })) })
       const now = Date.now()
-      const list = (renderer.reminders() || []).filter((r) => r && Number.isFinite(r.at) && r.at > now - 60000 && r.loud !== false)
+      const list = (renderer.reminders() || []).filter((r) => r && Number.isFinite(r.at) && r.at > now - 60000 && r.loud !== false && !r.force) // Forceful reminders are handled by the native ring/alarm path
       if (!list.length) return
       // Loud repeat while unconfirmed: fixed anchors at due, +10m, +20m (never re-anchored to now, so a reschedule cannot turn into a per-minute loop). Missed anchors stay missed; the in-app banner and the native background fetch cover those.
       const expanded = []
@@ -91,7 +104,7 @@ window.offidiaMobile = (() => {
         body: r.text || '',
         channelId: 'reminders',
         actionTypeId: 'remind-actions',
-        extra: { key: r.key, pageId: r.pageId || null, blockId: r.blockId || null },
+        extra: { key: r.key, pageId: r.pageId || null, blockId: r.blockId || null, action: r.action ? JSON.stringify(r.action) : '' },
         schedule: { at: new Date(r.schedAt), allowWhileIdle: true },
       })) })
     } catch {}

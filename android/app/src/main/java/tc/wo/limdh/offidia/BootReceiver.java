@@ -9,9 +9,14 @@ import androidx.core.content.ContextCompat;
 public class BootReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
-        if (intent == null || !Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) return;
+        if (intent == null) return;
+        String act = intent.getAction();
+        if (!Intent.ACTION_BOOT_COMPLETED.equals(act) && !Intent.ACTION_MY_PACKAGE_REPLACED.equals(act)) return;
         SharedPreferences prefs = context.getSharedPreferences(OffidiaNative.PREFS, Context.MODE_PRIVATE);
-        if (!prefs.getBoolean("enabled", false)) return;
+        String timed = prefs.getString("timed_json", "");
+        UsagePollService.scheduleForceAlarms(context, timed);
+        boolean hasTimed = timed != null && !timed.isEmpty() && !timed.equals("[]");
+        if (!prefs.getBoolean("enabled", false) && !hasTimed) return;
         try {
             ContextCompat.startForegroundService(context, new Intent(context, UsagePollService.class));
         } catch (Exception ignored) {

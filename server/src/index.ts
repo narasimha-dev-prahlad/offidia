@@ -284,7 +284,7 @@ async function sendPush(token: string, msg: { title: string; body: string; data?
 
 // ---- Reminder scheduler (extract from live pages; claim before send) ----
 const RM_MIN: Record<string, number> = { '0': 0, '5m': 5, '10m': 10, '15m': 15, '30m': 30, '1h': 60, '2h': 120, '1d': 1440, '2d': 2880, '1w': 10080 };
-type PushRem = { key: string; date: string; rm: string; txt: string; title: string; pageId: string; blockId: string };
+type PushRem = { key: string; date: string; rm: string; txt: string; title: string; pageId: string; blockId: string; force?: boolean; action?: { kind: string; value: string; label?: string } | null };
 function parseRemindDate(date: unknown): { y: number; mo: number; d: number; h?: number; mi?: number } | null {
   if (typeof date !== 'string') return null;
   const m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?$/.exec(date);
@@ -295,14 +295,20 @@ function parseRemindDate(date: unknown): { y: number; mo: number; d: number; h?:
   if (m[4] !== undefined && (Number(m[4]) > 23 || Number(m[5]) > 59)) return null;
   return { y, mo, d, ...(m[4] !== undefined ? { h: Number(m[4]), mi: Number(m[5]) } : {}) };
 }
-function cleanRemindServer(v: unknown): { date: string; rm: string; txt: string; repeat?: string; repeatUntil?: string } | null {
+function cleanRemindServer(v: unknown): { date: string; rm: string; txt: string; repeat?: string; repeatUntil?: string; force?: boolean; action?: { kind: string; value: string; label?: string } } | null {
   if (!isObj(v)) return null;
   if ((v as any).trigger) return null; // app-open triggers fire natively on device, never as timed push
   const p = parseRemindDate(v.date);
   if (!p) return null;
   const rm = typeof v.rm === 'string' && v.rm in RM_MIN ? v.rm : '0';
-  const out: { date: string; rm: string; txt: string; repeat?: string; repeatUntil?: string } = { date: v.date as string, rm, txt: typeof v.txt === 'string' ? v.txt.trim().slice(0, 200) : '' };
+  const out: { date: string; rm: string; txt: string; repeat?: string; repeatUntil?: string; force?: boolean; action?: { kind: string; value: string; label?: string } } = { date: v.date as string, rm, txt: typeof v.txt === 'string' ? v.txt.trim().slice(0, 200) : '' };
   if (typeof (v as any).repeat === 'string' && ['daily', 'weekly', 'monthly'].includes((v as any).repeat)) { out.repeat = (v as any).repeat; if (parseRemindDate((v as any).repeatUntil) && String((v as any).repeatUntil).slice(0, 10) >= String(out.date).slice(0, 10)) out.repeatUntil = String((v as any).repeatUntil).slice(0, 10); }
+  if ((v as any).force === true) out.force = true;
+  const a = isObj((v as any).action) ? (v as any).action : null;
+  if (a && typeof a.kind === 'string' && ['call', 'email', 'app'].includes(a.kind) && typeof a.value === 'string' && a.value.trim() && a.value.length <= 200) {
+    const label = typeof a.label === 'string' ? a.label.trim().slice(0, 60) : '';
+    out.action = { kind: a.kind, value: a.value.trim(), ...(label ? { label } : {}) };
+  }
   return out;
 }
 // Latest occurrence at/before now plus the next one (mirrors client remindOccurrences; claim ids dedupe sends per occurrence)
@@ -343,7 +349,7 @@ function extractRemindersFromPageData(data: any, docId: string): PushRem[] {
   const seen = new Set<string>();
   const push = (r: PushRem) => { if (!seen.has(r.key)) { seen.add(r.key); out.push(r); } };
   const pr = cleanRemindServer(data.remind);
-  if (pr) for (const occ of serverOccurrences(pr, Date.now())) push({ key: `page:${pageId}|${occ.date}|${pr.rm}`, date: occ.date, rm: pr.rm, txt: pr.txt || title, title, pageId, blockId: '' });
+  if (pr) for (const occ of serverOccurrences(pr, Date.now())) push({ key: `page:${pageId}|${occ.date}|${pr.rm}`, date: occ.date, rm: pr.rm, txt: pr.txt || title, title, pageId, blockId: '', force: pr.force === true, action: pr.action || null });
   const walkStrings = (v: unknown, cb: (s: string) => void, seenObj: Set<unknown>) => {
     if (typeof v === 'string') { cb(v); return; }
     if (!v || typeof v !== 'object' || seenObj.has(v)) return;
@@ -398,7 +404,7 @@ function extractRemindersFromPageData(data: any, docId: string): PushRem[] {
       }
     } else if (!(b.checked === true && b.type === 'todo')) {
       const br = cleanRemindServer(b.remind);
-      if (br) for (const occ of serverOccurrences(br, Date.now())) push({ key: `block:${blockId}|${occ.date}|${br.rm}`, date: occ.date, rm: br.rm, txt: br.txt || title, title, pageId, blockId });
+      if (br) for (const occ of serverOccurrences(br, Date.now())) push({ key: `block:${blockId}|${occ.date}|${br.rm}`, date: occ.date, rm: br.rm, txt: br.txt || title, title, pageId, blockId, force: br.force === true, action: br.action || null });
       walkStrings(b, (s) => {
         if (!s.includes('<time')) return;
         const re = /<time[^>]*data-date="([^"]+)"[^>]*>/g;
@@ -412,7 +418,11 @@ function extractRemindersFromPageData(data: any, docId: string): PushRem[] {
           const rm = rmAttr[1] || '0';
           const txt = (/data-txt="([^"]*)"/.exec(m[0])?.[1] || '').slice(0, 200);
           const date = m[1];
-          push({ key: `chip:${pageId}:${date}:${rm}:${txt}`, date, rm, txt: txt || title, title, pageId, blockId });
+          const force = /data-force="1"/.test(m[0]);
+          const ak = /data-act-kind="([^"]*)"/.exec(m[0])?.[1] || '', av = /data-act-val="([^"]*)"/.exec(m[0])?.[1] || '', al = /data-act-label="([^"]*)"/.exec(m[0])?.[1] || '';
+          const dec = (s: string) => s.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+          const action = ['call', 'email', 'app'].includes(ak) && av ? { kind: ak, value: dec(av).slice(0, 200), ...(al ? { label: dec(al).slice(0, 60) } : {}) } : null;
+          push({ key: `chip:${pageId}:${date}:${rm}:${txt}`, date, rm, txt: txt || title, title, pageId, blockId, force, action });
         }
       }, new Set());
     }
@@ -467,7 +477,7 @@ async function tickPushReminders() {
         const claimId = sha256Str(`${owner}|${r.docId}|${r.key}|${sha256Str(String(tok.token))}`); // Key carries the occurrence date: stable across text edits and offset/DST re-registration inside the send window
         try { await PushSent.create({ _id: claimId, createdAt: new Date() }); } catch { continue; }
         sends++;
-        const res = await sendPush(String(tok.token), { title: r.title || 'Offidia', body: r.txt || r.title || 'Reminder', data: { pageId: r.pageId, blockId: r.blockId, docId: r.docId, key: r.key } });
+        const res = await sendPush(String(tok.token), { title: r.title || 'Offidia', body: r.txt || r.title || 'Reminder', data: { pageId: r.pageId, blockId: r.blockId, docId: r.docId, key: r.key, ...(r.force ? { force: '1' } : {}), ...(r.action ? { actionKind: r.action.kind, actionValue: r.action.value, ...(r.action.label ? { actionLabel: r.action.label } : {}) } : {}) } });
         if (!res.ok) await PushSent.deleteOne({ _id: claimId }).catch(() => {});
       }
     }

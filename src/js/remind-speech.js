@@ -97,3 +97,27 @@ function startRemindDictation({ lang, onText, onError, onEnd } = {}) {
   try { rec.start() } catch { if (onError) onError('start-failed'); return null }
   return rec
 }
+let forceBeepCtx = null, forceBeepTimer = 0
+/** Start the in-app alarm beep loop for forceful reminders (WebAudio; silently off where audio is blocked). */
+function forceBeepStart() {
+  forceBeepStop()
+  const Ctx = window.AudioContext || window.webkitAudioContext
+  if (!Ctx) return
+  try { if (!forceBeepCtx) forceBeepCtx = new Ctx(); if (forceBeepCtx.state === 'suspended') forceBeepCtx.resume().catch(() => {}) } catch { forceBeepCtx = null; return }
+  const beep = () => {
+    try {
+      const ctx = forceBeepCtx; if (!ctx) return
+      const t0 = ctx.currentTime
+      for (let i = 0; i < 2; i++) {
+        const o = ctx.createOscillator(), g = ctx.createGain()
+        o.type = 'square'; o.frequency.value = 880
+        g.gain.setValueAtTime(0.0001, t0 + i * 0.28)
+        g.gain.exponentialRampToValueAtTime(0.18, t0 + i * 0.28 + 0.02)
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + i * 0.28 + 0.22)
+        o.connect(g); g.connect(ctx.destination); o.start(t0 + i * 0.28); o.stop(t0 + i * 0.28 + 0.24)
+      }
+    } catch { /* audio blocked */ }
+  }
+  beep(); forceBeepTimer = setInterval(beep, 2000)
+}
+function forceBeepStop() { if (forceBeepTimer) { clearInterval(forceBeepTimer); forceBeepTimer = 0 } try { if (forceBeepCtx && forceBeepCtx.state !== 'closed') forceBeepCtx.suspend().catch?.(() => {}) } catch { /* ignore */ } }

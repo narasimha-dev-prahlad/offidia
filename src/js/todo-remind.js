@@ -8,7 +8,22 @@ function validPkg(s) {
   const v = str(s).trim()
   return v.length >= 3 && v.length <= 128 && /^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/.test(v) ? v : null
 }
-/** Validate: keep {date, rm} plus optional txt (≤200 chars), speak:false, loud:false and trigger {pkg, when:'open'} (app-open reminder, FR-20; date then optional = not-before gate). A bad date gives null unless a valid trigger is present; a bad interval becomes '0'; an invalid trigger is dropped silently. Absent speak = follow the app setting (remind-speech.js); absent loud = loud heads-up repeat (mention-date.js). */
+/** Validate a reminder tap action {kind:'call'|'email'|'app', value, label?}: phone (digits, optional +), email address, or Android package. Returns null when invalid. */
+function cleanRemindAction(v) {
+  if (!isObj(v)) return null
+  const kind = str(v.kind)
+  const raw = str(v.value).trim()
+  if (!raw || raw.length > 200) return null
+  let value = ''
+  if (kind === 'call') { const p = raw.replace(/[\s()-]/g, ''); if (/^\+?\d{3,20}$/.test(p)) value = p }
+  else if (kind === 'email') { if (raw.length <= 200 && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]{2,}$/.test(raw)) value = raw }
+  else if (kind === 'app') value = validPkg(raw) || ''
+  if (!value) return null
+  const out = { kind, value }
+  const label = str(v.label).trim().slice(0, 60); if (label) out.label = label
+  return out
+}
+/** Validate: keep {date, rm} plus optional txt (≤200 chars), speak:false, loud:false, force:true (forceful alarm until confirmed), action {kind,value,label?} (tap opens dialer/email/app) and trigger {pkg, when:'open'} (app-open reminder, FR-20; date then optional = not-before gate). A bad date gives null unless a valid trigger is present; a bad interval becomes '0'; an invalid trigger or action is dropped silently. Absent speak = follow the app setting (remind-speech.js); absent loud = loud heads-up repeat (mention-date.js). */
 function cleanRemind(v) {
   if (!isObj(v)) return null
   const pkg = isObj(v.trigger) ? (validPkg(v.trigger.pkg) || '') : ''
@@ -30,13 +45,15 @@ function cleanRemind(v) {
   const txt = (str(v.txt).trim() || relTxt).slice(0, 200); if (txt) out.txt = txt
   if (v.speak === false) out.speak = false
   if (v.loud === false) out.loud = false
+  if (v.force === true) out.force = true
+  const act = cleanRemindAction(v.action); if (act) out.action = act
   if (trigger) out.trigger = trigger
   else if (date && ['daily', 'weekly', 'monthly'].includes(v.repeat)) { out.repeat = v.repeat; const ru = validDateAttr(v.repeatUntil); if (ru && ru.slice(0, 10) >= date.slice(0, 10)) out.repeatUntil = ru.slice(0, 10) } // Timed recurrence (structured reminders; chips stay one-off). An end before the start drops the end, not the reminder
   return out
 }
 let trigAppsPromise = null
 function listAppsCached(np) { if (!trigAppsPromise) trigAppsPromise = Promise.resolve().then(() => np.listApps()).catch(() => ({ apps: [] })); return trigAppsPromise }
-/** Reminder picker popover: a typed or dictated sentence ("tomorrow 9am call John", also Bengali/Gujarati) or a plain date · includes time · interval · label · speak. apply({date, rm, txt?, speak?}|null) */
+/** Reminder picker popover: a typed or dictated sentence ("tomorrow 9am call John", also Bengali/Gujarati) or a plain date · includes time · interval · label · speak · forceful · action (call/email/app). apply({date, rm, txt?, speak?, force?, action?}|null) */
 function openRemindPop(anchor, cur, apply) {
   cur = cleanRemind(cur)
   let dayText = cur && cur.date ? fmtDate(cur.date.slice(0, 10)) : ''
@@ -48,8 +65,10 @@ function openRemindPop(anchor, cur, apply) {
   let repeat = (cur && cur.repeat) || '', repeatUntil = (cur && cur.repeatUntil) || ''
   let speak = !cur || cur.speak !== false
   let loud = !cur || cur.loud !== false
+  let force = !!(cur && cur.force)
+  let actKind = (cur && cur.action && cur.action.kind) || '', actValue = (cur && cur.action && cur.action.value) || '', actLabel = (cur && cur.action && cur.action.label) || ''
   let sttLang = lsGet(RM_STT_LANG_KEY, 'bn-IN') || 'bn-IN'
-  let previewEl = null, labelInp = null, trigInp = null, rec = null
+  let previewEl = null, labelInp = null, trigInp = null, rec = null, actInp = null, actLabelInp = null
   const stopRec = () => { if (rec) { const r = rec; rec = null; try { r.stop() } catch { /* already stopped */ } } }
   const withTime = (d) => { const m = /^(\d{1,2}):(\d{2})$/.exec(timeText.trim()); return d.slice(0, 10) + 'T' + (m && +m[1] <= 23 && +m[2] <= 59 ? pad2(m[1]) + ':' + m[2] : '09:00') }
   const resolveDate = (p) => (hasTime && timeTouched) || !p.date.includes('T') ? (hasTime ? withTime(p.date) : p.date) : p.date // Sentence time wins unless the time field was edited
@@ -66,16 +85,19 @@ function openRemindPop(anchor, cur, apply) {
     const tpv = validPkg(((trigInp && trigInp.value) || '').trim())
     const trig = tpv ? { pkg: tpv, when: 'open' } : null
     const txt = ((labelInp && labelInp.value) || label || '').trim() || (p && p.txt) || ''
+    const act = actKind ? cleanRemindAction({ kind: actKind, value: actValue, label: actLabel }) : null
+    if (actKind && !act) { toast(actKind === 'app' ? tt('App package must look like com.example.app') : actKind === 'call' ? tt('Enter a valid phone number') : tt('Enter a valid email address')); return }
+    const extra = { speak: speak ? undefined : false, loud: loud ? undefined : false, force: force ? true : undefined, action: act || undefined }
     const finish = () => {
       if (!p) {
         if (!trig) { toast(tt('Could not read that date')); return }
-        const v0 = cleanRemind({ trigger: trig, txt: txt || undefined, speak: speak ? undefined : false, loud: loud ? undefined : false, repeat: !trig && repeat ? repeat : undefined, repeatUntil: repeatUntil || undefined })
+        const v0 = cleanRemind({ trigger: trig, txt: txt || undefined, repeat: !trig && repeat ? repeat : undefined, repeatUntil: repeatUntil || undefined, ...extra })
         if (!v0) { toast(tt('Could not read that date')); return }
         stopRec(); closePop(); apply(v0); return
       }
       const date = resolveDate(p)
       if (p.rm && !rmTouched) rm = p.rm
-      const v = cleanRemind({ date, rm, txt: txt || undefined, speak: speak ? undefined : false, loud: loud ? undefined : false, repeat: !trig && repeat ? repeat : undefined, repeatUntil: repeatUntil || undefined, ...(trig ? { trigger: trig } : {}) })
+      const v = cleanRemind({ date, rm, txt: txt || undefined, repeat: !trig && repeat ? repeat : undefined, repeatUntil: repeatUntil || undefined, ...extra, ...(trig ? { trigger: trig } : {}) })
       if (!v) { toast(tt('Could not read that date')); return }
       stopRec(); closePop(); apply(v)
     }
@@ -103,11 +125,45 @@ function openRemindPop(anchor, cur, apply) {
         trigSel.addEventListener('change', () => { if (trigSel.value && trigInp) { trigInp.value = trigSel.value; trigPkg = trigSel.value } })
       }
     } catch { /* native app list unavailable */ }
+    const sync = () => { if (trigInp) trigPkg = trigInp.value; if (actInp) actValue = actInp.value; if (actLabelInp) actLabel = actLabelInp.value }
+    const actRow = () => {
+      const kindSel = popSel([['', tt('No action')], ['call', tt('Call')], ['email', tt('Email')], ['app', tt('Open app')]], actKind, (v) => { sync(); if (v !== actKind) { actValue = ''; actLabel = '' } actKind = v; rebuildPop() })
+      const parts = [h('label', { class: 'row' }, h('span', { class: 'lb' }, tt('Action')), kindSel)]
+      if (actKind === 'call' || actKind === 'email') {
+        actInp = h('input', { class: 'remind-date remind-act-val', value: actValue, placeholder: actKind === 'call' ? '+8801712345678' : 'name@example.com', spellcheck: 'false', 'aria-label': actKind === 'call' ? tt('Phone number') : tt('Email address') })
+        actInp.addEventListener('input', () => { actValue = actInp.value })
+        parts.push(actInp)
+        try {
+          const np = window.Capacitor?.Plugins?.OffidiaNative
+          if (np && typeof np.listContacts === 'function') parts.push(popBtn(tt('Contacts'), () => { sync(); openRemindContactPicker(actKind, (val, name) => { actValue = val; if (name) actLabel = name; rebuildPop() }) }, 'wide'))
+        } catch { /* native contacts unavailable */ }
+      } else if (actKind === 'app') {
+        let selApp = null
+        try {
+          const np = window.Capacitor?.Plugins?.OffidiaNative
+          if (np && typeof np.listApps === 'function') {
+            selApp = h('select', { class: 'remind-date remind-act-app', 'aria-label': tt('Open app') })
+            selApp.append(h('option', { value: '' }, tt('Choose app')))
+            listAppsCached(np).then((r) => { for (const a of (r && r.apps) || []) selApp.append(h('option', { value: a.pkg }, a.label ? `${a.label} (${a.pkg})` : a.pkg)); if (validPkg(actValue)) selApp.value = actValue }).catch(() => {})
+            selApp.addEventListener('change', () => { if (selApp.value) { actValue = selApp.value; const op = selApp.options[selApp.selectedIndex]; if (op) { const lb = String(op.textContent || '').split(' (')[0]; if (lb) actLabel = lb; if (actLabelInp) actLabelInp.value = actLabel } } })
+          }
+        } catch { /* native app list unavailable */ }
+        actInp = selApp || h('input', { class: 'remind-date remind-act-val', value: actValue, placeholder: 'com.example.app', spellcheck: 'false', 'aria-label': tt('App package') })
+        if (!selApp) actInp.addEventListener('input', () => { actValue = actInp.value })
+        parts.push(actInp)
+      }
+      if (actKind) {
+        actLabelInp = h('input', { class: 'remind-date remind-act-label', value: actLabel, placeholder: tt('Button label (optional)'), 'aria-label': tt('Button label (optional)') })
+        actLabelInp.addEventListener('input', () => { actLabel = actLabelInp.value })
+        parts.push(actLabelInp)
+      }
+      return parts
+    }
     previewEl = h('div', { class: 'remind-preview' })
     const ck = h('input', { type: 'checkbox' })
     ck.checked = hasTime
     ck.addEventListener('change', () => {
-      if (trigInp) trigPkg = trigInp.value // Sync before rebuild recreates the inputs from variables
+      sync() // Sync before rebuild recreates the inputs from variables
       hasTime = ck.checked
       if (!(hasTime ? REMIND_TIME : REMIND_DAY).some(([k]) => k === rm)) rm = '0'
       rebuildPop()
@@ -120,6 +176,9 @@ function openRemindPop(anchor, cur, apply) {
     const ld = h('input', { type: 'checkbox' })
     ld.checked = loud
     ld.addEventListener('change', () => { loud = ld.checked })
+    const frc = h('input', { type: 'checkbox' })
+    frc.checked = force
+    frc.addEventListener('change', () => { force = frc.checked })
     const gspk = h('input', { type: 'checkbox' })
     gspk.checked = remindSpeakOn()
     gspk.addEventListener('change', () => { lsSet(RM_SPEAK_KEY, gspk.checked ? null : false) })
@@ -150,11 +209,41 @@ function openRemindPop(anchor, cur, apply) {
         h('input', { class: 'remind-date remind-repeat-until', type: 'date', value: repeatUntil, 'aria-label': tt('Repeat until (optional)'), title: tt('Repeat until (optional)'), onchange: (e) => { repeatUntil = e.target.value } })),
       h('label', { class: 'row' }, spk, ' ' + tt('Speak when due')),
       h('label', { class: 'row' }, ld, ' ' + tt('Loud notification')),
+      h('label', { class: 'row' }, frc, ' ' + tt('Forceful alarm until done')),
+      ...actRow(),
       h('label', { class: 'row' }, gspk, ' ' + tt('Always speak reminders')),
       h('div', { class: 'acts' },
         popBtn(tt('Apply'), save, 'primary'),
         cur && popBtn(tt('Clear reminder'), () => { stopRec(); closePop(); apply(null) }, 'danger')))
   }, { cls: 'remindpop', focus: '.remind-date', onClose: () => stopRec() })
+}
+/** Contact picker for reminder actions: reads native contacts (permission prompt) and returns the chosen phone/email. */
+function openRemindContactPicker(kind, onPick) {
+  const np = window.Capacitor?.Plugins?.OffidiaNative
+  if (!np || typeof np.listContacts !== 'function') { toast(tt('Contacts are only available in the Android app')); return }
+  const list = h('div', { class: 'remind-contacts' }, h('div', { class: 'x-note' }, tt('Loading…')))
+  let closeModal = null
+  modal({ title: tt('Pick a contact'), body: list, actions: [{ label: tt('Cancel') }], onOpen: ({ close }) => {
+    closeModal = close
+    Promise.resolve().then(() => np.listContacts({ limit: 500 })).then((r) => {
+      const contacts = ((r && r.contacts) || []).filter((c) => (kind === 'call' ? (c.phones && c.phones.length) : (c.emails && c.emails.length)))
+      if (!contacts.length) { list.replaceChildren(h('div', { class: 'x-note' }, tt('No contacts with a phone or email'))); return }
+      const search = h('input', { class: 'xp-in remind-contact-search', placeholder: tt('Search contacts'), 'aria-label': tt('Search contacts') })
+      const rows = h('div', { class: 'remind-contact-rows' })
+      const paint = () => {
+        const q = search.value.trim().toLowerCase()
+        const shown = contacts.filter((c) => !q || String(c.name || '').toLowerCase().includes(q) || (c.phones || []).concat(c.emails || []).some((v) => String(v).toLowerCase().includes(q))).slice(0, 80)
+        rows.replaceChildren(...shown.map((c) => {
+          const vals = kind === 'call' ? c.phones : c.emails
+          return h('button', { type: 'button', class: 'remind-contact-row', onclick: () => { const fn = closeModal; closeModal = null; if (fn) fn(null); onPick(vals[0], c.name || '') } },
+            h('b', null, c.name || vals[0]), h('small', null, vals.slice(0, 2).join(' · ')))
+        }))
+      }
+      search.addEventListener('input', paint)
+      list.replaceChildren(search, rows)
+      paint()
+    }).catch(() => { list.replaceChildren(h('div', { class: 'x-note' }, tt('Could not read contacts'))) })
+  } })
 }
 /** Page reminder item in the ⋯ menu (view-page.js pageToolItems): "Add" if absent, otherwise the date. In view mode only the date is shown. */
 function pageRemindItem(p, edit, anchor) {

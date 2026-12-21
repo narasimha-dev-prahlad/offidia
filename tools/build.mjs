@@ -287,7 +287,7 @@ if (!opt.noOta) {
   const mPath = path.join(mobileDir, 'ota.html')
   fs.writeFileSync(mPath, ota)
   writeCompressed(mPath, ota)
-  fs.writeFileSync(path.join(mobileDir, 'ota.json'), JSON.stringify(otaManifest(version, build, ota, { minNative: process.env.OFFIDIA_MIN_NATIVE || '' })) + '\n')
+  fs.writeFileSync(path.join(mobileDir, 'ota.json'), JSON.stringify(otaManifest(version, build, ota, { minNative: process.env.OFFIDIA_MIN_NATIVE || '1.4.208' })) + '\n')
   console.log(`OTA bundle: www/mobile/ota.html (${Buffer.byteLength(ota)} bytes, build ${build})`)
 
   const dp = path.join(root, 'desktop.js')

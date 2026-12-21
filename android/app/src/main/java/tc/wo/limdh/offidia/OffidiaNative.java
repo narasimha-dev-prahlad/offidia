@@ -2,12 +2,16 @@ package tc.wo.limdh.offidia;
 
 import android.app.AlarmManager;
 import android.app.AppOpsManager;
+import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.database.Cursor;
 import android.net.Uri;
+import android.provider.CallLog;
+import android.provider.ContactsContract;
 import android.os.Build;
 import android.os.PowerManager;
 import android.os.Process;
@@ -37,6 +41,7 @@ import org.json.JSONObject;
     @Permission(strings = {android.Manifest.permission.CAMERA}, alias = "camera"),
     @Permission(strings = {android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION}, alias = "location"),
     @Permission(strings = {android.Manifest.permission.READ_CONTACTS}, alias = "contacts"),
+    @Permission(strings = {android.Manifest.permission.READ_CALL_LOG}, alias = "calllog"),
     @Permission(strings = {android.Manifest.permission.READ_CALENDAR}, alias = "calendar")
 })
 public class OffidiaNative extends Plugin {
@@ -218,6 +223,11 @@ public class OffidiaNative extends Plugin {
         try { PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE); battIgnored = pm != null && pm.isIgnoringBatteryOptimizations(ctx.getPackageName()); } catch (Exception ignored) { }
         out.put("batteryIgnored", battIgnored);
         out.put("serviceRunning", UsagePollService.running);
+        out.put("contacts", ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED);
+        out.put("callLog", ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED);
+        boolean fsi = true;
+        try { if (Build.VERSION.SDK_INT >= 34) { NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE); fsi = nm != null && nm.canUseFullScreenIntent(); } } catch (Exception e) { fsi = false; }
+        out.put("fullScreenIntent", fsi);
         call.resolve(out);
     }
 
@@ -238,6 +248,7 @@ public class OffidiaNative extends Plugin {
                 }
                 ed.commit();
             }
+            if (keys != null) for (int i = 0; i < keys.length(); i++) { String k = keys.optString(i); if (k != null && !k.isEmpty()) RingService.stopIf(getContext(), k); }
             call.resolve();
         } catch (Exception e) { call.reject(shortMsg(e)); }
     }
@@ -408,6 +419,165 @@ public class OffidiaNative extends Plugin {
         }
     }
 
+    private static String cleanPhone(String s) {
+        if (s == null) return "";
+        return s.replaceAll("[\\s()-]", "").trim();
+    }
+
+    @PluginMethod
+    public void listContacts(PluginCall call) {
+        try {
+            if (ContextCompat.checkSelfPermission(getContext(), android.Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissionForAlias("contacts", call, "contactsPermCallback");
+                return;
+            }
+            listContactsNow(call);
+        } catch (Exception e) { call.reject(shortMsg(e)); }
+    }
+
+    @PermissionCallback
+    public void contactsPermCallback(PluginCall call) {
+        if (getPermissionState("contacts") == PermissionState.GRANTED) listContactsNow(call);
+        else call.reject("Contacts permission not granted");
+    }
+
+    private void listContactsNow(PluginCall call) {
+        try {
+            Integer li = call.getInt("limit", 200);
+            int limit = Math.max(1, Math.min(500, li == null ? 200 : li));
+            String q = call.getString("query", "");
+            if (q == null) q = "";
+            q = q.trim().toLowerCase();
+            java.util.LinkedHashMap<String, JSONObject> byId = new java.util.LinkedHashMap<>();
+            Cursor c = null;
+            try {
+                c = getContext().getContentResolver().query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                    new String[]{ContactsContract.CommonDataKinds.Phone.CONTACT_ID, ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER}, null, null, null);
+                if (c != null) while (c.moveToNext() && byId.size() < 5000) {
+                    String id = c.getString(0); String name = c.getString(1); String num = cleanPhone(c.getString(2));
+                    if (id == null || id.isEmpty()) continue;
+                    JSONObject o = byId.get(id);
+                    if (o == null) { o = new JSONObject(); o.put("id", id); o.put("name", name == null ? "" : name); o.put("phones", new JSONArray()); o.put("emails", new JSONArray()); byId.put(id, o); }
+                    JSONArray ph = o.optJSONArray("phones");
+                    if (!num.isEmpty() && ph != null && ph.length() < 5) { boolean dup = false; for (int i = 0; i < ph.length(); i++) if (num.equals(ph.optString(i))) { dup = true; break; } if (!dup) ph.put(num); }
+                }
+            } catch (Exception ignored) { } finally { if (c != null) try { c.close(); } catch (Exception ignored) { } }
+            Cursor ce = null;
+            try {
+                ce = getContext().getContentResolver().query(ContactsContract.CommonDataKinds.Email.CONTENT_URI,
+                    new String[]{ContactsContract.CommonDataKinds.Email.CONTACT_ID, ContactsContract.CommonDataKinds.Email.ADDRESS}, null, null, null);
+                if (ce != null) while (ce.moveToNext() && byId.size() < 5000) {
+                    String id = ce.getString(0); String em = ce.getString(1);
+                    if (id == null || em == null || em.trim().isEmpty()) continue;
+                    em = em.trim();
+                    JSONObject o = byId.get(id);
+                    if (o == null) { o = new JSONObject(); o.put("id", id); o.put("name", ""); o.put("phones", new JSONArray()); o.put("emails", new JSONArray()); byId.put(id, o); }
+                    JSONArray ea = o.optJSONArray("emails");
+                    if (ea != null && ea.length() < 5) { boolean dup = false; for (int i = 0; i < ea.length(); i++) if (em.equalsIgnoreCase(ea.optString(i))) { dup = true; break; } if (!dup) ea.put(em); }
+                }
+            } catch (Exception ignored) { } finally { if (ce != null) try { ce.close(); } catch (Exception ignored) { } }
+            List<JSONObject> list = new ArrayList<>();
+            for (JSONObject o : byId.values()) {
+                JSONArray ph = o.optJSONArray("phones"), ea = o.optJSONArray("emails");
+                String name = o.optString("name", "");
+                if (name.isEmpty() && ph != null && ph.length() > 0) { name = ph.optString(0); o.put("name", name); }
+                if (!q.isEmpty()) {
+                    boolean hit = name.toLowerCase().contains(q);
+                    if (!hit && ph != null) for (int i = 0; i < ph.length(); i++) if (ph.optString(i).toLowerCase().contains(q)) { hit = true; break; }
+                    if (!hit && ea != null) for (int i = 0; i < ea.length(); i++) if (ea.optString(i).toLowerCase().contains(q)) { hit = true; break; }
+                    if (!hit) continue;
+                }
+                list.add(o);
+            }
+            Collections.sort(list, (a, b) -> a.optString("name").compareToIgnoreCase(b.optString("name")));
+            JSONArray arr = new JSONArray();
+            for (int i = 0; i < list.size() && i < limit; i++) arr.put(list.get(i));
+            JSObject res = new JSObject(); res.put("contacts", arr); call.resolve(res);
+        } catch (Exception e) { call.reject(shortMsg(e)); }
+    }
+
+    @PluginMethod
+    public void listCallLog(PluginCall call) {
+        try {
+            if (ContextCompat.checkSelfPermission(getContext(), android.Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissionForAlias("calllog", call, "callLogPermCallback");
+                return;
+            }
+            listCallLogNow(call);
+        } catch (Exception e) { call.reject(shortMsg(e)); }
+    }
+
+    @PermissionCallback
+    public void callLogPermCallback(PluginCall call) {
+        if (getPermissionState("calllog") == PermissionState.GRANTED) listCallLogNow(call);
+        else call.reject("Call log permission not granted");
+    }
+
+    private void listCallLogNow(PluginCall call) {
+        try {
+            Integer li = call.getInt("limit", 100);
+            int limit = Math.max(1, Math.min(200, li == null ? 100 : li));
+            JSONArray arr = new JSONArray();
+            Cursor c = null;
+            try {
+                c = getContext().getContentResolver().query(CallLog.Calls.CONTENT_URI,
+                    new String[]{CallLog.Calls.NUMBER, CallLog.Calls.CACHED_NAME, CallLog.Calls.TYPE, CallLog.Calls.DATE, CallLog.Calls.DURATION}, null, null, CallLog.Calls.DATE + " DESC");
+                if (c != null) while (c.moveToNext() && arr.length() < limit) {
+                    JSONObject o = new JSONObject();
+                    o.put("number", c.getString(0) == null ? "" : c.getString(0));
+                    o.put("name", c.getString(1) == null ? "" : c.getString(1));
+                    o.put("type", c.getInt(2));
+                    o.put("date", c.getLong(3));
+                    o.put("duration", c.getLong(4));
+                    arr.put(o);
+                }
+            } finally { if (c != null) try { c.close(); } catch (Exception ignored) { } }
+            JSObject res = new JSObject(); res.put("calls", arr); call.resolve(res);
+        } catch (Exception e) { call.reject(shortMsg(e)); }
+    }
+
+    @PluginMethod
+    public void openDialer(PluginCall call) {
+        try {
+            String num = cleanPhone(call.getString("number", ""));
+            if (!num.matches("\\+?\\d{3,20}")) { call.reject("Invalid phone number"); return; }
+            Intent intent = new Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", num, null));
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(intent);
+            call.resolve();
+        } catch (Exception e) { call.reject("No dialer app available"); }
+    }
+
+    @PluginMethod
+    public void openEmail(PluginCall call) {
+        try {
+            String to = call.getString("to", "");
+            if (to == null) to = "";
+            to = to.trim();
+            if (to.length() > 200 || !to.matches("^[^\\s@<>]+@[^\\s@<>]+\\.[^\\s@<>]{2,}$")) { call.reject("Invalid email address"); return; }
+            Intent intent = new Intent(Intent.ACTION_SENDTO, Uri.fromParts("mailto", to, null));
+            String subject = call.getString("subject", ""); String body = call.getString("body", "");
+            if (subject != null && !subject.isEmpty()) intent.putExtra(Intent.EXTRA_SUBJECT, subject);
+            if (body != null && !body.isEmpty()) intent.putExtra(Intent.EXTRA_TEXT, body);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(intent);
+            call.resolve();
+        } catch (Exception e) { call.reject("No email app available"); }
+    }
+
+    @PluginMethod
+    public void openApp(PluginCall call) {
+        try {
+            String pkg = call.getString("pkg", "");
+            if (pkg == null || !pkg.matches("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")) { call.reject("Invalid package name"); return; }
+            Intent intent = getContext().getPackageManager().getLaunchIntentForPackage(pkg);
+            if (intent == null) { call.reject("App not installed"); return; }
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(intent);
+            call.resolve();
+        } catch (Exception e) { call.reject(shortMsg(e)); }
+    }
+
     private void openIntent(PluginCall call, Intent intent) {
         try {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -443,7 +613,7 @@ public class OffidiaNative extends Plugin {
         try {
             String alias = call.getString("alias", "");
             if (alias == null || alias.isEmpty()) { call.reject("alias required"); return; }
-            if (!alias.equals("notifications") && !alias.equals("microphone") && !alias.equals("camera") && !alias.equals("location") && !alias.equals("contacts") && !alias.equals("calendar")) { call.reject("unknown alias"); return; }
+            if (!alias.equals("notifications") && !alias.equals("microphone") && !alias.equals("camera") && !alias.equals("location") && !alias.equals("contacts") && !alias.equals("calllog") && !alias.equals("calendar")) { call.reject("unknown alias"); return; }
             if ("notifications".equals(alias) && Build.VERSION.SDK_INT < 33) { JSObject r = new JSObject(); r.put("notifications", "granted"); call.resolve(r); return; }
             requestPermissionForAlias(alias, call, "permsCallback");
         } catch (Exception e) {
@@ -468,6 +638,9 @@ public class OffidiaNative extends Plugin {
             intent.setData(Uri.parse("package:" + getContext().getPackageName()));
         } else if ("exactAlarm".equals(kind) && Build.VERSION.SDK_INT >= 31) {
             intent = new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM);
+            intent.setData(Uri.parse("package:" + getContext().getPackageName()));
+        } else if ("fullScreen".equals(kind) && Build.VERSION.SDK_INT >= 34) {
+            intent = new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT);
             intent.setData(Uri.parse("package:" + getContext().getPackageName()));
         } else if ("notifications".equals(kind)) {
             intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);

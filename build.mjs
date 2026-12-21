@@ -19,7 +19,7 @@ writeFileSync(new URL('index.html', output), mobileHtml(html, viewerSource, vers
 mkdirSync(new URL('mobile/', output), { recursive: true })
 const ota = mobileHtml(html, viewerSource, version, build, true)
 writeFileSync(new URL('mobile/ota.html', output), ota)
-writeFileSync(new URL('mobile/ota.json', output), JSON.stringify(otaManifest(version, build, ota, { minNative: process.env.OFFIDIA_MIN_NATIVE || '' })) + '\n')
+writeFileSync(new URL('mobile/ota.json', output), JSON.stringify(otaManifest(version, build, ota, { minNative: process.env.OFFIDIA_MIN_NATIVE || '1.4.208' })) + '\n')
 const dBuild = createHash('sha256').update(html).update(desktopSource).digest('hex').slice(0, 12) // Distinct from mobile build: hash includes desktop.js
 mkdirSync(new URL('desktop/', output), { recursive: true })
 const dOta = desktopHtml(html, desktopSource, version, dBuild, true)
