@@ -33,4 +33,4 @@
 .force-alarm-txt{font-size:16px;line-height:1.4;white-space:pre-wrap}
 .force-alarm-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
 .force-alarm-acts button{flex:1 1 auto;min-height:44px;padding:10px 16px;border-radius:8px;border:1px solid var(--line);background:var(--side);color:var(--fg);font:inherit;font-weight:600;cursor:pointer}
-.force-alarm-acts button.primary{background:var(--danger);border-color:var(--danger);color:#fff}
+.force-alarm-acts button.primary{background:var(--danger);border-color:var(--danger);color:#fff}\nhtml.dark .force-alarm-acts button.primary{color:#191919}
