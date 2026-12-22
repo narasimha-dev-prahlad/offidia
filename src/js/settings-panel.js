@@ -172,12 +172,32 @@ function openSettingsPop(anchor) {
   if (typeof mongoApi === 'function' && /^https?:$/.test(location.protocol)) mongoApi('/api/storage').then((r) => {
     if (r && r.enabled) paintStorage(Number(r.bytes || 0), false)
   }).catch(() => { /* Offline: keep the approximate line */ })
+  const versionVal = h('div', { class: 'set-status', dataset: { setting: 'versions' } })
+  const versionSec = sec('download', tt('Version'), versionVal)
+  const paintVersions = async () => {
+    const lines = [tt('App version') + ': v' + APP_VERSION + (window.__OFFIDIA_BUILD ? ' · ' + tt('Build') + ' ' + String(window.__OFFIDIA_BUILD).slice(0, 12) : '')]
+    const host = typeof otaHost === 'function' ? otaHost() : null
+    if (host) {
+      let info = null
+      try { info = await host.plugin?.init?.() } catch { /* version info unavailable */ }
+      const otaVer = info && info.version ? 'v' + info.version : tt('Bundled with the app')
+      lines.push(tt('OTA version') + ': ' + otaVer + (info && info.build ? ' · ' + tt('Build') + ' ' + String(info.build).slice(0, 12) : ''))
+      const shell = info && (info.nativeVersion || info.shellVersion)
+      if (shell) lines.push(tt('App shell version') + ': v' + shell)
+    } else lines.push(tt('OTA version') + ': ' + tt('Not available on web'))
+    const last = typeof OTA_LAST_KEY === 'string' ? lsGet(OTA_LAST_KEY, null) : null
+    if (isObj(last) && last.version) lines.push(tt('Last OTA update') + ': v' + last.version + (last.at ? ' · ' + new Date(last.at).toLocaleString(UI_LOCALE) : ''))
+    if (typeof UPD !== 'undefined' && UPD.ota) lines.push(tt('Update {version} is ready — tap to update', { version: UPD.ota.version }))
+    versionVal.replaceChildren(...lines.map((line) => h('div', null, line)))
+  }
+  void paintVersions()
   const body = h('div', { class: 'x-form set-form' },
     sec('palette', tt('Appearance'), h('div', { class: 'set-seg' }, themeBtns)),
     sec('sparkles', tt('Features'), h('label', { class: 'x-row set-row' }, tt('Double-click to edit'), dbl), h('label', { class: 'x-row set-row' }, tt('Single text'), st), h('label', { class: 'x-row set-row' }, tt('Disable single text everywhere'), stLock), h('label', { class: 'x-row set-row' }, tt('Speak reminders aloud (TTS)'), remSpeak)),
     sec('mic', tt('Voice'), voiceKey, voiceNote),
     sec('file-text', tt('Transcription (Gemini)'), transcribeModel, h('div', { class: 'set-seg' }, geminiModeBtns), transcribeHint, geminiRows[0], geminiRows[1], geminiState),
     sec('download', tt('App'), h('div', { class: 'x-row set-install-row' }, installBtn, installState)),
+    versionSec,
     sec('download', tt('Import'), h('p', { class: 'x-note' }, tt('Markdown · Notion (zip · API) · Word · Evernote · offidia document')), importBtn),
     ...pushSec,
     appsSec,

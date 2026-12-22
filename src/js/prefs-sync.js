@@ -15,6 +15,7 @@ const PREFS_EXCLUDE = [
   (k) => k === 'offidia:region', // Date format is decided per browser at boot (UI_LOCALE frozen); a synced value would only apply next load
   (k) => k === 'offidia:device-id', // Per-device identity for the app inventory upload
   (k) => k === 'offidia:apps-hash', // Per-device upload hash
+  (k) => k === 'offidia:ota-last', // Last OTA update applied on this device
 ]
 const prefsSyncable = (k) => !PREFS_EXCLUDE.some((f) => f(k))
 function prefsStrip(key, v) {

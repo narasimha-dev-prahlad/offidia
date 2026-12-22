@@ -221,7 +221,7 @@ async function applyMobileOta() {
     }
     if (!settled) { toast(tt('Couldn’t save your draft, so the update was not applied'), 4000); return false }
     st = otaCaptureState()
-    try { sessionStorage.setItem('offidia:ota-session', JSON.stringify({ ...st, targetBuild: UPD.ota.build || '' })) } catch { /* Ignore */ }
+    try { sessionStorage.setItem('offidia:ota-session', JSON.stringify({ ...st, targetBuild: UPD.ota.build || '', targetVersion: UPD.ota.version || '' })) } catch { /* Ignore */ }
     const r = await host.apply(UPD.ota)
     if (r === false) { try { sessionStorage.removeItem('offidia:ota-session') } catch { /* Ignore */ } return false }
     return true

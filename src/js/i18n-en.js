@@ -166,6 +166,15 @@ I18N.en = {
   'Storage': 'Storage',
   'Storage: approx. {size} GB used of 10 GB': 'Storage: approx. {size} GB used of 10 GB',
   'Storage: {size} GB used of 10 GB': 'Storage: {size} GB used of 10 GB',
+  'Version': 'Version',
+  'App version': 'App version',
+  'Build': 'Build',
+  'Bundled with the app': 'Bundled with the app',
+  'OTA version': 'OTA version',
+  'App shell version': 'App shell version',
+  'Not available on web': 'Not available on web',
+  'Last OTA update': 'Last OTA update',
+  'Update {version} is ready — tap to update': 'Update {version} is ready — tap to update',
   'Appearance': 'Appearance',
   'Features': 'Features',
   'Double-click to edit': 'Double-click to edit',
@@ -1648,7 +1657,6 @@ I18N.en = {
   'Use a property as a question': 'Use a property as a question',
   'New question with a new property': 'New question with a new property',
   'New question': 'New question',
-  'Build': 'Build',
   'Fill out': 'Fill out',
   '{n} responses': { one: '{n} response', other: '{n} responses' },
   'Fill out the form in full screen': 'Fill out the form in full screen',
@@ -2565,7 +2573,6 @@ I18N.en = {
   'Hit GitHub’s request limit. Try again in about an hour.': 'Hit GitHub’s request limit. Try again in about an hour.',
   'GitHub returned an error ({status})': 'GitHub returned an error ({status})',
   'Checking for a new version…': 'Checking for a new version…',
-  'Update {version} is ready — tap to update': 'Update {version} is ready — tap to update',
   'You’re on the latest version.': 'You’re on the latest version.',
   'Update {version}': 'Update {version}',
   'Update ready': 'Update ready',
@@ -2619,7 +2626,9 @@ I18N.en = {
 
   // ota-client.js
   'This update needs a newer app version': 'This update needs a newer app version',
+  'Updating to OTA version {version}…': 'Updating to OTA version {version}…',
   'Couldn’t download the update': 'Couldn’t download the update',
+  'Updated to OTA version {version}': 'Updated to OTA version {version}',
 
   // ui-dialog.js
   "Couldn't copy.": "Couldn't copy.",
