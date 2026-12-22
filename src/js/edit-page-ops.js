@@ -33,7 +33,7 @@ async function deletePage(id) {
   }
   trashPage(id) // To the trash (restore via the notification's "Undo" or the trash)
 }
-/** Archive or unarchive one page. Archiving hides the page and its subtree from tree·search·favorites·recent·reminders; the note stays in the document, listed under Archived. */
+/** Archive or unarchive one page. Archiving hides the page and its subtree from tree·search·favorites·recent·reminders; the note stays in the document, listed in the Library Archived tab. */
 function setArchived(id, on) {
   const p = pageById(id)
   if (!p) return

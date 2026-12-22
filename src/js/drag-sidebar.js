@@ -3,7 +3,7 @@
 // Dropping into the current page body puts a subpage block there and the page under the current page (dropPageInBody), like Notion.
 let treeDragEnd = 0
 function onTreePointerDown(e) {
-  if (S.mode !== 'edit' || e.button !== 0) return
+  if (e.button !== 0 || (S.mode !== 'edit' && e.pointerType !== 'mouse')) return
   const node = e.target.closest('.tnode[data-id]') // View lines (.tview) are not dragged: they are not pages
   if (!node || e.target.closest('.ta, .tw')) return
   if (e.pointerType === 'mouse') node.classList.remove('tree-arm') // Mouse never arms: clear any stuck touch arm
@@ -56,8 +56,16 @@ function onTreePointerDown(e) {
     setTreeDrop(null)
     document.body.classList.remove('block-dragging')
     if (ok || !keepArm) node.classList.remove('tree-arm') // Dropped or cancelled on purpose: disarm. Only a browser-cancelled armed gesture keeps it
-    if (ok && st.target && st.target.body) dropPageInBody(st.id, st.target.body)
-    else if (ok && st.target) movePageTo(st.id, st.target.id, st.target.zone)
+    if (ok && st.target) {
+      const target = st.target, page = curPage()
+      const applyDrop = async () => {
+        if (S.mode !== 'edit') await enterEdit()
+        if (curPage() !== page || !pageById(st.id)) return
+        if (target.body) dropPageInBody(st.id, target.body)
+        else if (pageById(target.id)) movePageTo(st.id, target.id, target.zone)
+      }
+      void applyDrop().catch(() => {})
+    }
   }
   const up = (ev) => { if (ev.pointerId === pid) done(true) }
   const cancel = (ev) => { if (ev.pointerId === pid) done(false, true) }
@@ -91,7 +99,7 @@ const heldPage = (b) => pageById(b.type === 'page' ? b.page : b.type === 'databa
 const holdsPage = (id) => (b) => (b.type === 'page' && b.page === id) || (b.type === 'database' && b.db === id && !Array.isArray(b.views))
 /** Can page p be dropped into page's body: not itself or a page under it, a database . template editing . locked page, nor while a row pane is open. */
 function treeCanDropInBody(p, page) {
-  return !!p && !!page && S.mode === 'edit' && !PEEK && !!ui.blocks && p.id !== page.id && !page.db && !page.folder && !page.tplEdit && !pageLocked(page)
+  return !!p && !!page && !PEEK && !!ui.blocks && p.id !== page.id && !page.db && !page.folder && !page.tplEdit && !pageLocked(page)
     && !pageDescendants(p.id).some((q) => q.id === page.id)
 }
 /** When a sidebar page is dragged over the body: show the drop spot with the same line as block dragging (between blocks . new column beside a block).

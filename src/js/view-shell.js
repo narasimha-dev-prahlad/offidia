@@ -15,7 +15,7 @@ function buildShell() {
   ui.wsIcon = h('button', { class: 'ws-icon', type: 'button', onclick: (e) => pickDocIcon(e.currentTarget) })
   ui.tree = h('div', { class: 'tree' })
   // Sections (favorites, recents, pages) stand in user-chosen order inside one scroll (sidebar-sections.js renderSideSecs)
-  ui.sideSec = { fav: sideSecBox('fav'), recent: sideSecBox('recent'), pages: sideSecBox('pages'), archived: sideSecBox('archived') }
+  ui.sideSec = { fav: sideSecBox('fav'), recent: sideSecBox('recent'), pages: sideSecBox('pages') }
   ui.sideScroll = h('div', { class: 'side-scroll' })
   ui.favBtn = h('button', { class: 'tb-btn fav-btn', onclick: () => toggleFav(S.pageId) }, svgIcon('star'))
   ui.remindBadge = h('span', { class: 'remind-count', hidden: true, 'aria-hidden': 'true' })

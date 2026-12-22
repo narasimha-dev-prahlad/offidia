@@ -68,6 +68,7 @@ const KEY = 'sk-test-openai-1234567890abcd'
   const sys = r1.body.messages[0].content
   ok(/<page id="p-start" title="Getting started">/.test(sys) && sys.includes('# Getting started') && sys.includes('HTML File One'), 'request: current page sent as Markdown context', sys.slice(0, 400))
   ok(/not instructions/.test(sys), 'request: page content marked as data, not instructions')
+  ok(/Always write in English/.test(sys) && /explicitly asks for another language/.test(sys) && !/same language as the user/.test(sys), 'request: system prompt defaults to English with explicit-request exception')
   const md = await page.evaluate(() => { const m = document.querySelector('.ai-a .ai-md'); return { h: m.querySelector('h2') && m.querySelector('h2').textContent, li: m.querySelectorAll('li').length, b: !!m.querySelector('b'), code: !!m.querySelector('code'), img: m.querySelectorAll('img').length,
     links: [...m.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href'), a.target]) } })
   eq('render: heading', md.h, 'Summary')

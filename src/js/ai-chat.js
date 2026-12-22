@@ -95,7 +95,7 @@ function aiSystemPrompt(pages, tools = null) {
   const nowText = `${pad2(clock.getHours())}:${pad2(clock.getMinutes())} (${tzText})`
   const out = [
     'You are the AI assistant built into offidia, a note-taking app similar to Notion.',
-    "Reply in the same language as the user's latest message. Be concise and use Markdown (headings, lists, tables, code blocks) when it helps.",
+    "Always write in English, whatever language the user writes in, unless the user explicitly asks for another language for a specific output (for example, 'translate this note into Bengali' or 'reply in Bengali'); that exception applies only to that output. This applies to every reply, tool call argument, note title, note content, comment and summary. Do not mirror the user's language by default. Be concise and use Markdown (headings, lists, tables, code blocks) when it helps.",
     `Today is ${today} and the local time is ${nowText}. The workspace is titled ${JSON.stringify(S.doc.title || '')}.`,
   ]
   const cur = pageById(S.pageId)

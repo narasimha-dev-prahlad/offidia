@@ -17,7 +17,7 @@ function treeKids() {
   const kids = new Map()
   for (const p of S.doc.pages) {
     if (dbIds.has(p.parent)) continue // Database rows appear inside the database
-    if (p.archived) continue // Archived pages are not put in the tree (their subpages go too; they list under Archived instead)
+    if (p.archived) continue // Archived pages are not put in the tree (their subpages go too; they list in the Library Archived tab instead)
     if (p.tplEdit && tplById(p.tplEdit)) continue // Template-editing pages are not put in the tree (their subpages go too)
     const k = p.parent || ''
     if (!kids.has(k)) kids.set(k, [])

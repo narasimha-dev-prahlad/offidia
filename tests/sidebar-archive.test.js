@@ -52,7 +52,15 @@ const H = require('./lib/harness'), { ok } = H
   d = await doc()
   ok(d.pages.find((p) => p.id === 'a1')?.archived === true && !d.pages.find((p) => p.id === 'ac')?.archived, 'archived: flag on root only')
   ok(!(await page.$('.tree .tnode[data-id="a1"]')) && !(await page.$('.tree .tnode[data-id="ac"]')), 'archived: page+child hidden from tree')
-  ok(await page.$('.side-sec[data-sec="archived"] .tnode[data-id="a1"]') && !(await page.$('.side-sec[data-sec="archived"] .tnode[data-id="ac"]')), 'archived: root listed in Archived section only')
+  ok(!(await page.$('.side-sec[data-sec="archived"]')) && !(await page.$('.side-scroll .tnode[data-id="a1"]')), 'archived: no Archived section or row in sidebar')
+  await page.click('.side-header .side-lib'); await page.waitForSelector('.modal.lib')
+  await page.click('.lib-tabs [data-sec="archived"]')
+  ok(await page.$('.lib-row[data-id="a1"]') && !(await page.$('.lib-row[data-id="ac"]')), 'archived: root listed in Library Archived tab only')
+  ok(await page.evaluate(() => document.querySelector('.lib-pin').hidden), 'Library Archived: no sidebar pin')
+  await page.keyboard.press('Escape'); await page.waitForSelector('.modal.lib', { state: 'detached' })
+  await page.hover('.side-label[data-sec="pages"]'); await page.click('.side-label[data-sec="pages"] .sl-menu'); await page.waitForTimeout(150)
+  ok(await page.evaluate(() => [...document.querySelectorAll('.menu .item')].find((r) => r.textContent.includes('Move down'))?.classList.contains('off')), 'archived hidden from sidebar: Pages Move down stays off')
+  await page.keyboard.press('Escape'); await page.waitForTimeout(100)
 
   // 6. Search excludes archived subtree (positive control first: a live term does find its note).
   await page.keyboard.press('Control+p'); await page.keyboard.type('CancelTarget'); await page.waitForTimeout(300)
@@ -61,8 +69,10 @@ const H = require('./lib/harness'), { ok } = H
   ok(await page.evaluate(() => [...document.querySelectorAll('.res')].every((e) => !e.textContent.includes('ArchiveChild'))), 'search excludes archived child')
   await page.keyboard.press('Escape'); await page.waitForTimeout(100)
 
-  // 7. Unarchive from the Archived section row menu restores the tree row.
-  await openMenu('a1', '.side-sec[data-sec="archived"]')
+  // 7. Unarchive from the archived note's topbar menu restores the tree row.
+  await page.click('.side-header .side-lib'); await page.waitForSelector('.modal.lib')
+  await page.click('.lib-tabs [data-sec="archived"]'); await page.click('.lib-row[data-id="a1"]'); await page.waitForTimeout(300)
+  await page.locator('.topbar button[title="More"]').click(); await page.waitForTimeout(200)
   await page.locator('.menu .item', { hasText: 'Unarchive' }).click(); await page.waitForTimeout(300)
   d = await doc()
   ok(!d.pages.find((p) => p.id === 'a1')?.archived && (await page.$('.tree .tnode[data-id="a1"]')), 'unarchive: flag cleared, back in tree')

@@ -32,7 +32,7 @@ function normalizePageLook(page) {
 /** Single-text typing for a page: the Settings lock forces it off, then the per-note flag, then the global pref. */
 const singleTextOn = (p = curPage()) => !!p && !p.db && !p.folder && !isRowPage(p) && lsGet('offidia:single-text-lock', false) !== true && (p.singleText !== undefined ? p.singleText : lsGet('offidia:single-text', false) === true)
 const pageLocked = (p = curPage()) => !!(p && (p.locked || trashedPage(p.id) === p))
-/** Ids of archived pages plus everything under them: hidden from tree·search·favorites·recent·reminders, listed in the Archived section instead. The flag itself sits only on the archived root. */
+/** Ids of archived pages plus everything under them: hidden from tree·search·favorites·recent·reminders, listed in the Library Archived tab instead. The flag itself sits only on the archived root. */
 function archivedIds() {
   if (!S.doc.pages.some((p) => p.archived)) return NO_IDS
   const ids = new Set()
