@@ -31,7 +31,7 @@ function cleanDateChip(src) {
   if (src.getAttribute('data-force') === '1') el.setAttribute('data-force', '1')
   const act = typeof cleanRemindAction === 'function' ? cleanRemindAction({ kind: src.getAttribute('data-act-kind'), value: src.getAttribute('data-act-val'), label: src.getAttribute('data-act-label') }) : null
   if (act) { el.setAttribute('data-act-kind', act.kind); el.setAttribute('data-act-val', act.value); if (act.label) el.setAttribute('data-act-label', act.label) }
-  const tpkg = validPkg(src.getAttribute('data-trigger')); if (tpkg) el.setAttribute('data-trigger', tpkg)
+  const tpkg = cleanPkgs(src.getAttribute('data-trigger')).join(','); if (tpkg) el.setAttribute('data-trigger', tpkg)
   const rep = src.getAttribute('data-repeat'); if (['daily', 'weekly', 'monthly'].includes(rep)) el.setAttribute('data-repeat', rep) // Roundtrip only: chips collect one-off (structured remind carries repeat)
   const ru = validDateAttr(src.getAttribute('data-repeat-until')); if (ru) el.setAttribute('data-repeat-until', ru.slice(0, 10))
   el.textContent = fmtDate(iso)
@@ -63,8 +63,8 @@ function decorateDates(root, edit = S.mode === 'edit') {
     t.classList.toggle('remind', !!rm)
     t.classList.toggle('due', !!rm && remindAt(iso, rm) <= now)
     const txt = t.getAttribute('data-txt')
-    const tpkg = str(t.getAttribute('data-trigger')).trim()
-    const title = fmtDate(iso) + (txt ? ' · ' + txt : '') + (rm ? ' · ' + tt('Reminder: {when}', { when: remindText(iso, rm) }) : '') + (tpkg.length >= 1 && tpkg.length <= 128 && /^[A-Za-z0-9_.-]+$/.test(tpkg) ? ' · ' + tpkg : '')
+    const tpkg = cleanPkgs(t.getAttribute('data-trigger')).join(', ')
+    const title = fmtDate(iso) + (txt ? ' · ' + txt : '') + (rm ? ' · ' + tt('Reminder: {when}', { when: remindText(iso, rm) }) : '') + (tpkg ? ' · ' + tpkg : '')
     if (t.title !== title) t.title = title
     if (edit && t.contentEditable !== 'false') t.contentEditable = 'false'
   }
@@ -461,8 +461,7 @@ function collectReminders() {
     for (const t of d.querySelectorAll('time[data-date][data-remind]')) {
       const iso = validDateAttr(t.getAttribute('data-date')), rm = iso && validRemind(t.getAttribute('data-remind'), iso)
       if (!rm) continue
-      const tpkg = validPkg(t.getAttribute('data-trigger'))
-      if (tpkg) continue // Native app-open path owns trigger chips (FR-20)
+      if (cleanPkgs(t.getAttribute('data-trigger')).length) continue // Native app-open path owns trigger chips (FR-20)
       const text = (d.textContent || '').replace(/\s+/g, ' ').trim()
       if (dup.has(`${iso}|${rm}|${text}`)) continue
       dup.add(`${iso}|${rm}|${text}`)
@@ -493,7 +492,7 @@ function collectAppTriggers() {
         d.innerHTML = html
         for (const t of d.querySelectorAll('time[data-date][data-trigger]')) {
           const iso = validDateAttr(t.getAttribute('data-date'))
-          const tpkg = validPkg(t.getAttribute('data-trigger'))
+          const tpkg = cleanPkgs(t.getAttribute('data-trigger')).join(',')
           if (!iso || !tpkg) continue
           const rm = validRemind(t.getAttribute('data-remind'), iso) || '0'
           const ctxt = (t.getAttribute('data-txt') || '').trim()
@@ -692,23 +691,23 @@ function openReminderList(anchor) {
   }
   const addFromPanel = async () => {
     const text = txtInp.value.trim(), pkgRaw = pkgInp.value.trim()
-    const tpkg = pkgRaw ? validPkg(pkgRaw) : ''
-    if (pkgRaw && !tpkg) { toast(tt('App package must look like com.example.app')); return }
-    if (tpkg) {
+    const tp = cleanPkgs(pkgRaw)
+    if (pkgRaw && !tp.length) { toast(tt('App package must look like com.example.app')); return }
+    if (tp.length) {
       try {
         const np = window.Capacitor?.Plugins?.OffidiaNative
-        if (np && typeof np.listApps === 'function') { const r = await np.listApps(); const apps = (r && r.apps) || []; if (apps.length && !apps.some((a) => a.pkg === tpkg)) { toast(tt('App not found on this phone')); return } }
+        if (np && typeof np.listApps === 'function') { const r = await np.listApps(); const apps = (r && r.apps) || []; if (apps.length && tp.some((x) => !apps.some((a) => a.pkg === x))) { toast(tt('App not found on this phone')); return } }
       } catch { /* native app list unavailable */ }
     }
     const p = text ? parseRemindText(text) : null
-    if (!p && !tpkg) { toast(tt('Could not read that date')); return }
-    const v = cleanRemind({ ...(p ? { date: p.date, rm: p.rm || '0' } : {}), txt: (p && p.txt) || text || undefined, ...(tpkg ? { trigger: { pkg: tpkg, when: 'open' } } : {}), ...(forceCk.checked ? { force: true } : {}) })
+    if (!p && !tp.length) { toast(tt('Could not read that date')); return }
+    const v = cleanRemind({ ...(p ? { date: p.date, rm: p.rm || '0' } : {}), txt: (p && p.txt) || text || undefined, ...(tp.length ? { trigger: { pkg: tp.join(','), when: 'open' } } : {}), ...(forceCk.checked ? { force: true } : {}) })
     if (!v) { toast(tt('Could not read that date')); return }
     if (!needEdit()) return
     let page = curPage()
     if (!page || page.db || page.folder) { createTodoPage(); page = curPage() }
     if (!page) return
-    const labelText = (p && p.txt) || text || tpkg
+    const labelText = (p && p.txt) || text || tp.join(', ')
     commit(() => { const q = pageById(page.id); if (!q) return; const b = newBlock('todo'); b.html = escapeHtml(labelText); b.remind = v; q.blocks.push(b) })
     txtInp.value = ''; pkgInp.value = ''; forceCk.checked = false
     checkReminders(); paint(); toast(tt('Reminder added'))

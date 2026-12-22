@@ -38,6 +38,7 @@ import java.util.Calendar;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -161,7 +162,7 @@ public class UsagePollService extends Service {
             java.util.List<JSONObject> matches = new java.util.ArrayList<>();
             for (int i = 0; i < rules.length(); i++) {
                 JSONObject r = rules.optJSONObject(i);
-                if (r != null && latest.equals(r.optString("pkg"))) matches.add(r);
+                if (r != null && pkgMatches(r.optString("pkg", ""), latest)) matches.add(r);
             }
             boolean own = latest.equals(getPackageName());
             if (matches.isEmpty() || own) return;
@@ -692,6 +693,23 @@ public class UsagePollService extends Service {
         return s != null && s.length() >= 3 && s.length() <= 128 && s.matches("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+");
     }
 
+    /** Comma/space separated package list → unique valid packages joined by comma (mirrors JS cleanPkgs). */
+    private static String cleanPkgList(String raw) {
+        if (raw == null) return "";
+        LinkedHashSet<String> out = new LinkedHashSet<>();
+        for (String s : raw.split("[,\\s;]+")) { String p = s.trim(); if (validPkg(p)) out.add(p); if (out.size() >= 20) break; }
+        StringBuilder sb = new StringBuilder();
+        for (String p : out) { if (sb.length() > 0) sb.append(','); sb.append(p); }
+        return sb.toString();
+    }
+
+    /** True when the comma-separated rule package list contains the foreground package. */
+    private static boolean pkgMatches(String list, String pkg) {
+        if (list == null || pkg == null) return false;
+        for (String p : list.split(",")) if (p.trim().equals(pkg)) return true;
+        return false;
+    }
+
     private static String unescapeAttr(String s) {
         if (s == null) return "";
         return s.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'");
@@ -729,8 +747,8 @@ public class UsagePollService extends Service {
         if (rm == null) return;
         JSONObject trig = rm.optJSONObject("trigger");
         if (trig == null || !"open".equals(trig.optString("when", ""))) return;
-        String pkg = trig.optString("pkg", "");
-        if (!validPkg(pkg)) return;
+        String pkg = cleanPkgList(trig.optString("pkg", ""));
+        if (pkg.isEmpty()) return;
         String txt = rm.optString("txt", "");
         String text = clip60(!txt.isEmpty() ? txt : htmlText);
         String date = rm.optString("date", "");
@@ -760,7 +778,7 @@ public class UsagePollService extends Service {
         Pattern pTxt = Pattern.compile("data-txt=\"([^\"]+)\"");
         Pattern pRm = Pattern.compile("data-remind=\"([^\"]+)\"");
         while (m.find()) {
-            String tag = m.group(0), pkg = m.group(1);
+            String tag = m.group(0), pkg = cleanPkgList(m.group(1));
             Matcher md = pDate.matcher(tag);
             if (!md.find()) continue;
             String iso = md.group(1);
@@ -769,7 +787,7 @@ public class UsagePollService extends Service {
             Matcher mr = pRm.matcher(tag);
             String rm = mr.find() ? mr.group(1) : "0";
             long notBefore = remindAtMs(iso, rm);
-            if (!validPkg(pkg)) continue;
+            if (pkg.isEmpty()) continue;
             String text = clip60(!txt.isEmpty() ? stripHtml(txt) : stripHtml(html));
             String strippedTxt = stripHtml(txt);
             String sig = iso + "|" + pkg + "|" + (!strippedTxt.isEmpty() ? strippedTxt : text); // Synced copies repeat the same chip: first copy wins (JS collectAppTriggers mirrors this)

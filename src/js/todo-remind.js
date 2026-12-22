@@ -8,6 +8,13 @@ function validPkg(s) {
   const v = str(s).trim()
   return v.length >= 3 && v.length <= 128 && /^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/.test(v) ? v : null
 }
+/** Validate one or more Android packages (comma/space/semicolon list or array) → unique valid packages, max 20. */
+function cleanPkgs(v) {
+  const raw = Array.isArray(v) ? v : String(v == null ? '' : v).split(/[\s,;]+/)
+  const out = []
+  for (const x of raw) { const p = validPkg(x); if (p && !out.includes(p)) out.push(p); if (out.length >= 20) break }
+  return out
+}
 /** Validate a reminder tap action {kind:'call'|'email'|'app', value, label?}: phone (digits, optional +), email address, or Android package. Returns null when invalid. */
 function cleanRemindAction(v) {
   if (!isObj(v)) return null
@@ -23,11 +30,11 @@ function cleanRemindAction(v) {
   const label = str(v.label).trim().slice(0, 60); if (label) out.label = label
   return out
 }
-/** Validate: keep {date, rm} plus optional txt (≤200 chars), speak:false, loud:false, force:true (forceful alarm until confirmed), action {kind,value,label?} (tap opens dialer/email/app) and trigger {pkg, when:'open'} (app-open reminder, FR-20; date then optional = not-before gate). A bad date gives null unless a valid trigger is present; a bad interval becomes '0'; an invalid trigger or action is dropped silently. Absent speak = follow the app setting (remind-speech.js); absent loud = loud heads-up repeat (mention-date.js). */
+/** Validate: keep {date, rm} plus optional txt (≤200 chars), speak:false, loud:false, force:true (forceful alarm until confirmed), action {kind,value,label?} (tap opens dialer/email/app) and trigger {pkg, when:'open'} (app-open reminder, FR-20; pkg = comma-separated Android packages, opening any fires it; date then optional = not-before gate). A bad date gives null unless a valid trigger is present; a bad interval becomes '0'; an invalid trigger or action is dropped silently. Absent speak = follow the app setting (remind-speech.js); absent loud = loud heads-up repeat (mention-date.js). */
 function cleanRemind(v) {
   if (!isObj(v)) return null
-  const pkg = isObj(v.trigger) ? (validPkg(v.trigger.pkg) || '') : ''
-  const trigger = pkg && v.trigger.when === 'open' ? { pkg, when: 'open' } : null
+  const tp = isObj(v.trigger) ? cleanPkgs(v.trigger.pkgs != null ? v.trigger.pkgs : v.trigger.pkg) : []
+  const trigger = tp.length && v.trigger.when === 'open' ? { pkg: tp.join(','), when: 'open' } : null
   let date = validDateAttr(v.date), relTxt = '', relRm = null
   // Every caller lands here (AI blocks included), so resolve loose dates once: a relative phrase ("in 5 minutes",
   // "৫ মিনিট পর") against the real clock, and an ISO with seconds/zone ("…T22:17:00", "…Z") to local wall clock.
@@ -82,8 +89,8 @@ function openRemindPop(anchor, cur, apply) {
   }
   const save = () => {
     const p = parseRemindText(dayText)
-    const tpv = validPkg(((trigInp && trigInp.value) || '').trim())
-    const trig = tpv ? { pkg: tpv, when: 'open' } : null
+    const tpv = cleanPkgs(((trigInp && trigInp.value) || '').trim())
+    const trig = tpv.length ? { pkg: tpv.join(','), when: 'open' } : null
     const txt = ((labelInp && labelInp.value) || label || '').trim() || (p && p.txt) || ''
     const act = actKind ? cleanRemindAction({ kind: actKind, value: actValue, label: actLabel }) : null
     if (actKind && !act) { toast(actKind === 'app' ? tt('App package must look like com.example.app') : actKind === 'call' ? tt('Enter a valid phone number') : tt('Enter a valid email address')); return }
@@ -104,7 +111,7 @@ function openRemindPop(anchor, cur, apply) {
     if (((trigInp && trigInp.value) || '').trim() && !trig) { toast(tt('App package must look like com.example.app')); return }
     try {
       const np = window.Capacitor?.Plugins?.OffidiaNative
-      if (trig && np && typeof np.listApps === 'function') { listAppsCached(np).then((r) => { const apps = (r && r.apps) || []; if (apps.length && !apps.some((a) => a.pkg === trig.pkg)) { toast(tt('App not found on this phone')); return } finish() }).catch(() => finish()); return }
+      if (trig && np && typeof np.listApps === 'function') { listAppsCached(np).then((r) => { const apps = (r && r.apps) || []; if (apps.length && tpv.some((p) => !apps.some((a) => a.pkg === p))) { toast(tt('App not found on this phone')); return } finish() }).catch(() => finish()); return }
     } catch { /* native app list unavailable */ }
     finish()
   }
@@ -113,7 +120,7 @@ function openRemindPop(anchor, cur, apply) {
     dateInp.addEventListener('input', () => { dayText = dateInp.value; preview() })
     labelInp = h('input', { class: 'remind-date remind-label', value: label, placeholder: tt('What to remind about (optional)'), 'aria-label': tt('Reminder text') })
     labelInp.addEventListener('input', () => { label = labelInp.value; preview() })
-    trigInp = h('input', { class: 'remind-date', value: trigPkg, placeholder: 'com.zomato.android', spellcheck: 'false', 'aria-label': tt('On app open (package)'), dataset: { triggerPkg: '' } })
+    trigInp = h('input', { class: 'remind-date', value: trigPkg, placeholder: 'com.zomato.android, com.blinkit.app', spellcheck: 'false', 'aria-label': tt('On app open (package)'), dataset: { triggerPkg: '' } })
     trigInp.addEventListener('input', () => { trigPkg = trigInp.value }) // Keep the variable in step: rebuilds restore from it, typed choices must survive
     let trigSel = null
     try {
@@ -121,8 +128,8 @@ function openRemindPop(anchor, cur, apply) {
       if (np && typeof np.listApps === 'function') {
         trigSel = h('select', { class: 'remind-date', 'aria-label': tt('On app open (package)') })
         trigSel.append(h('option', { value: '' }, tt('On app open (package)')))
-        listAppsCached(np).then((r) => { for (const a of (r && r.apps) || []) trigSel.append(h('option', { value: a.pkg }, a.label ? `${a.label} (${a.pkg})` : a.pkg)); if (trigPkg) trigSel.value = validPkg(trigPkg) ? trigPkg : '' }).catch(() => {})
-        trigSel.addEventListener('change', () => { if (trigSel.value && trigInp) { trigInp.value = trigSel.value; trigPkg = trigSel.value } })
+        listAppsCached(np).then((r) => { for (const a of (r && r.apps) || []) trigSel.append(h('option', { value: a.pkg }, a.label ? `${a.label} (${a.pkg})` : a.pkg)) }).catch(() => {})
+        trigSel.addEventListener('change', () => { const v = trigSel.value; if (v && trigInp) { const cur = cleanPkgs(trigInp.value); if (!cur.includes(v)) cur.push(v); trigInp.value = cur.join(', '); trigPkg = trigInp.value } trigSel.value = '' })
       }
     } catch { /* native app list unavailable */ }
     const sync = () => { if (trigInp) trigPkg = trigInp.value; if (actInp) actValue = actInp.value; if (actLabelInp) actLabel = actLabelInp.value }

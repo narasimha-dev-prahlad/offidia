@@ -98,8 +98,12 @@ public class OffidiaNative extends Plugin {
                 JSONObject r = rules.optJSONObject(i);
                 if (r == null) continue;
                 String pkg = r.optString("pkg", "");
-                boolean installed;
-                try { getContext().getPackageManager().getPackageInfo(pkg, 0); installed = true; } catch (Exception e) { installed = false; }
+                boolean installed = false;
+                for (String p : pkg.split(",")) {
+                    String one = p.trim();
+                    if (one.isEmpty()) continue;
+                    try { getContext().getPackageManager().getPackageInfo(one, 0); installed = true; break; } catch (Exception e) { }
+                }
                 if (installed) {
                     accepted.put(r);
                     String fp = r.optString("fp", "");
