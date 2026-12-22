@@ -146,6 +146,18 @@ function openSettingsPop(anchor) {
   if (matchMedia('(display-mode: standalone)').matches) { installBtn.disabled = true; installState.textContent = tt('Installed') }
   else if (window.__pwaInstallEvent) installBtn.disabled = false
   else { installBtn.disabled = true; installState.textContent = tt('Install not available in this browser') }
+  const appsStatus = h('div', { class: 'set-status' })
+  const appsRefreshBtn = h('button', { class: 'set-chip', type: 'button', dataset: { setting: 'apps-refresh' }, onclick: async () => { appsRefreshBtn.disabled = true; appsStatus.textContent = tt('Syncing…'); try { if (typeof appsPlugin === 'function' && appsPlugin()) await refreshInstalledApps({ force: true }); else await fetchInstalledApps(); paintApps() } catch { /* ignore */ } appsRefreshBtn.disabled = false } }, tt('Refresh'))
+  const appsClearBtn = h('button', { class: 'set-chip', type: 'button', dataset: { setting: 'apps-clear' }, onclick: async () => { if (typeof clearInstalledApps !== 'function') return; appsStatus.textContent = tt('Syncing…'); try { await clearInstalledApps() } catch { /* ignore */ } paintApps() } }, tt('Clear'))
+  function paintApps() {
+    if (typeof installedAppsSummary !== 'function') { appsStatus.textContent = tt('Phone app list unavailable'); return }
+    const s = installedAppsSummary()
+    appsStatus.textContent = s.devices ? tt('{n} apps on {devices} phone(s)', { n: s.total, devices: s.devices }) + ' · ' + s.names.join(', ') : tt('No phone apps synced yet — open the Offidia Android app once')
+    appsClearBtn.hidden = !s.devices
+  }
+  paintApps()
+  if (typeof fetchInstalledApps === 'function' && typeof mongoApi === 'function' && /^https?:$/.test(location.protocol)) void fetchInstalledApps().then(paintApps).catch(() => {})
+  const appsSec = sec('phone', tt('Phone apps'), appsStatus, h('div', { class: 'set-chips' }, appsRefreshBtn, appsClearBtn))
   const GB = 1024 ** 3
   const storageVal = h('div', { class: 'set-status' })
   const storageBar = h('span', null)
@@ -168,6 +180,7 @@ function openSettingsPop(anchor) {
     sec('download', tt('App'), h('div', { class: 'x-row set-install-row' }, installBtn, installState)),
     sec('download', tt('Import'), h('p', { class: 'x-note' }, tt('Markdown · Notion (zip · API) · Word · Evernote · offidia document')), importBtn),
     ...pushSec,
+    appsSec,
     storageSec,
     ...nativeRows)
   setTimeout(() => { if (window.__pwaInstallEvent && !matchMedia('(display-mode: standalone)').matches) { installBtn.disabled = false; installState.textContent = '' } }, 800) // prompt may arrive while panel open

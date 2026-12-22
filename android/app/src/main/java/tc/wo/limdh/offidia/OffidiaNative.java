@@ -2,7 +2,10 @@ package tc.wo.limdh.offidia;
 
 import android.app.AlarmManager;
 import android.app.AppOpsManager;
+import android.app.Notification;
+import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -16,6 +19,7 @@ import android.os.Build;
 import android.os.PowerManager;
 import android.os.Process;
 import android.provider.Settings;
+import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -135,11 +139,15 @@ public class OffidiaNative extends Plugin {
             String docId = call.getString("docId", "");
             String token = call.getString("token", "");
             if (base == null || base.isEmpty() || docId == null || docId.isEmpty() || token == null || token.isEmpty()) { call.resolve(); return; }
-            prefs().edit()
+            String deviceId = call.getString("deviceId", "");
+            String deviceName = call.getString("deviceName", "");
+            SharedPreferences.Editor ed = prefs().edit()
                 .putString("sync_base", base)
                 .putString("sync_doc", docId)
-                .putString("sync_token", token)
-                .apply();
+                .putString("sync_token", token);
+            if (deviceId != null && !deviceId.isEmpty()) ed.putString("sync_device_id", deviceId);
+            if (deviceName != null && !deviceName.isEmpty()) ed.putString("sync_device_name", deviceName);
+            ed.apply();
             call.resolve();
         } catch (Exception e) {
             call.reject(shortMsg(e));
@@ -228,6 +236,8 @@ public class OffidiaNative extends Plugin {
         boolean fsi = true;
         try { if (Build.VERSION.SDK_INT >= 34) { NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE); fsi = nm != null && nm.canUseFullScreenIntent(); } } catch (Exception e) { fsi = false; }
         out.put("fullScreenIntent", fsi);
+        String dn = ((Build.MANUFACTURER == null ? "" : Build.MANUFACTURER) + " " + (Build.MODEL == null ? "" : Build.MODEL)).trim();
+        out.put("deviceName", dn);
         call.resolve(out);
     }
 
@@ -390,6 +400,50 @@ public class OffidiaNative extends Plugin {
         }
     }
 
+    /** Heads-up notification + spoken text for the open briefing (works without a WebView gesture). */
+    @PluginMethod
+    public void announce(PluginCall call) {
+        try {
+            String title = call.getString("title", "Offidia");
+            String body = call.getString("body", "");
+            boolean speak = !Boolean.FALSE.equals(call.getBoolean("speak", true));
+            String id = call.getString("id", "");
+            String pageId = call.getString("pageId", "");
+            Context ctx = getContext();
+            if (title == null || title.isEmpty()) title = "Offidia";
+            if (body == null) body = "";
+            if (speak) Tts.speak(ctx, body.isEmpty() ? title : body);
+            NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null || !nm.areNotificationsEnabled()) { call.resolve(); return; }
+            if (Build.VERSION.SDK_INT >= 26) {
+                NotificationChannel high = new NotificationChannel("offidia_triggers_loud", "App reminders (loud)", NotificationManager.IMPORTANCE_HIGH);
+                high.setSound(Settings.System.DEFAULT_NOTIFICATION_URI, null);
+                high.enableVibration(true);
+                nm.createNotificationChannel(high);
+            }
+            Intent intent = new Intent(ctx, MainActivity.class);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            if (pageId != null && !pageId.isEmpty()) intent.putExtra("pageId", pageId);
+            int piFlags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_IMMUTABLE : 0);
+            String nid = (id == null || id.isEmpty()) ? "brief" : id;
+            PendingIntent pi = PendingIntent.getActivity(ctx, nid.hashCode(), intent, piFlags);
+            NotificationCompat.Builder nb = new NotificationCompat.Builder(ctx, "offidia_triggers_loud")
+                .setSmallIcon(R.drawable.ic_launcher_notification)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(Notification.CATEGORY_REMINDER)
+                .setDefaults(Notification.DEFAULT_SOUND | Notification.DEFAULT_VIBRATE)
+                .setContentIntent(pi)
+                .setAutoCancel(true);
+            nm.notify(nid.hashCode(), nb.build());
+            call.resolve();
+        } catch (Exception e) {
+            call.reject(shortMsg(e));
+        }
+    }
+
     @PluginMethod
     public void listApps(PluginCall call) {
         try {
@@ -410,7 +464,7 @@ public class OffidiaNative extends Plugin {
             List<JSObject> apps = new ArrayList<>(byPkg.values());
             Collections.sort(apps, (a, b) -> String.valueOf(a.optString("label")).compareToIgnoreCase(String.valueOf(b.optString("label"))));
             JSArray out = new JSArray();
-            for (int i = 0; i < apps.size() && i < 300; i++) out.put(apps.get(i));
+            for (int i = 0; i < apps.size() && i < 500; i++) out.put(apps.get(i));
             JSObject res = new JSObject();
             res.put("apps", out);
             call.resolve(res);

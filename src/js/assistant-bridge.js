@@ -133,6 +133,14 @@ aiAddTools([
     },
     done: (r) => tt('Listed reminders · {n}', { n: r.total }),
   },
+  {
+    name: 'list_installed_apps', label: tt('List phone apps'), icon: 'phone',
+    description: 'List apps installed on the user\'s phone (Android, synced to the server) or the last synced phone list on web. Filter by app name (e.g. Blinkit, Bigbasket, Amazon). Use before opening an app or creating an app-open reminder; never guess package names. Read-only.',
+    parameters: { type: 'object', properties: {
+      query: { type: 'string', description: 'Optional app name or package filter.' } } },
+    run: async (a) => await installedAppsLookup(a.query),
+    done: (r) => tt('Listed phone apps · {n}', { n: (r && r.matches && r.matches.length) || 0 }),
+  },
 ])
 /** Native bridge for AI tools: contacts/call log (read) and dialer/email/app launchers (write, always approved). */
 function aiNativePlugin() { try { return window.Capacitor?.Plugins?.OffidiaNative || null } catch { return null } }

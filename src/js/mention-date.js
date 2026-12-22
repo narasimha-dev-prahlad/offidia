@@ -728,11 +728,46 @@ function openReminderList(anchor) {
   txtInp.focus()
   return P
 }
+// ---- Open briefing: due reminders + pending app-open triggers announced natively on foreground ----
+const OB = { done: new Set(), lastAt: 0 }
+function openBriefingItems() {
+  const now = Date.now(), out = []
+  for (const r of RM.due || []) out.push({ key: r.key, pageId: r.pageId, text: r.txt || r.text || '' })
+  for (const r of RM.trig || []) {
+    if (remindSnoozedUntil(r.key) === -1 || remindSnoozed(r.key, now)) continue
+    if (r.notBefore && now < r.notBefore) continue
+    out.push({ key: r.key, pageId: r.pageId, text: r.txt || r.text || '' })
+  }
+  return out
+}
+/** Native heads-up + TTS for due reminders and pending app-open triggers when the app opens. */
+function runOpenBriefing() {
+  if (typeof S === 'undefined' || !S.doc) return
+  const np = window.Capacitor?.Plugins?.OffidiaNative
+  if (!np || typeof np.announce !== 'function') return
+  const now = Date.now()
+  if (now - OB.lastAt < 5000) return
+  OB.lastAt = now
+  checkReminders()
+  const items = openBriefingItems().filter((x) => !OB.done.has(x.key))
+  if (!items.length) return
+  for (const it of items) OB.done.add(it.key)
+  const first = items[0]
+  const p = pageById(first.pageId)
+  const lines = items.map((x) => x.text || ((pageById(x.pageId) || {}).title) || 'Reminder')
+  const title = '🔔 ' + ((p && p.title) || 'Offidia')
+  const body = lines.join(' · ').slice(0, 500)
+  try { Promise.resolve(np.announce({ title, body, speak: true, id: 'brief' + now, pageId: first.pageId || '' })).catch(() => {}) } catch { /* native announce unavailable */ }
+}
 /** Once at boot: add emoji short names to the dictionary, start reminder checking. */
 function initInputExtras() {
   emojiShortNames()
   changeHooks.push(() => { clearTimeout(RM.timer); RM.timer = setTimeout(checkReminders, 600) })
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkReminders() })
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { OB.done.clear(); return }
+    checkReminders(); runOpenBriefing()
+  })
+  setTimeout(() => runOpenBriefing(), 1500)
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.getElementById('forceAlarm')) { e.preventDefault(); e.stopPropagation() } }, true) // Forceful alarm cannot be dismissed with Escape
   RM.tick = setInterval(checkReminders, 20000)
   checkReminders()

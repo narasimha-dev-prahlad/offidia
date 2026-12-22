@@ -65,15 +65,22 @@ window.offidiaMobile = (() => {
     try { const cd = await n.consumeDone?.(); const acts = (cd && (cd.actions || cd.done)) || []; if (acts.length && renderer?.onNativeDone) renderer.onNativeDone(acts) } catch {}
     if (!renderer?.appTriggers) return
     try {
-      const rules = (renderer.appTriggers() || []).map((r) => ({ pkg: r.pkg, txt: r.txt || r.text || '', pageId: r.pageId, blockId: r.blockId || null, key: r.key || '', fp: r.fp || ((r.key || '') + '|' + (r.txt || r.text || '') + '|' + (r.notBefore || 0)), title: r.pageTitle || '', notBefore: r.notBefore || 0, force: !!r.force, action: r.action || null }))
+      const rules = (renderer.appTriggers() || []).map((r) => ({ pkg: r.pkg, txt: r.txt || r.text || '', pageId: r.pageId, blockId: r.blockId || null, key: r.key || '', fp: r.fp || ((r.key || '') + '|' + (r.txt || r.text || '') + '|' + (r.notBefore || 0)), title: r.pageTitle || '', notBefore: r.notBefore || 0, force: !!r.force, speak: r.speak !== false, action: r.action || null }))
       const sr = await n.setRules({ rules, enabled: rules.length > 0 }).catch(() => null)
       const rej = (sr && sr.rejected) || []
       if (rej.length && renderer?.onTriggerRejected) renderer.onTriggerRejected(rej)
-      try { const token = renderer?.authToken ? await renderer.authToken() : null; if (token && renderer?.syncDocId?.()) await n.setSyncInfo({ base: renderer.syncBase?.() || '', docId: renderer.syncDocId(), token }).catch(() => {}) } catch {}
-      // Timed reminders also need the monitor: maybeFetch (which fires due timed ones) only runs inside it, so stopping it for "no app-open rules" killed all background timed delivery
-      const timed = (renderer.reminders?.() || []).some((r) => r && Number.isFinite(r.at) && r.at > Date.now() - 2400000)
-      if (rules.length || timed) await n.startMonitor().catch(() => {})
-      else await n.stopMonitor?.().catch(() => {})
+      try {
+        const token = renderer?.authToken ? await renderer.authToken() : null
+        if (token && renderer?.syncDocId?.()) {
+          let deviceName = ''
+          try { const st = await n.status?.(); deviceName = (st && st.deviceName) || '' } catch { /* status optional */ }
+          const deviceId = typeof appsDeviceId === 'function' ? appsDeviceId() : ''
+          await n.setSyncInfo({ base: renderer.syncBase?.() || '', docId: renderer.syncDocId(), token, deviceId, deviceName }).catch(() => {})
+        }
+      } catch {}
+      // Keep the monitor running: it also syncs the installed-app inventory and fetches doc changes for timed reminders
+      await n.startMonitor().catch(() => {})
+      if (typeof refreshInstalledApps === 'function') void refreshInstalledApps()
     } catch {}
   }
   let localListening = false
@@ -133,7 +140,7 @@ window.offidiaMobile = (() => {
     async start(api) {
       renderer = api
       try { await api.boot({}) } catch (e) { try { window.__bootError?.(e) } catch { /* Ignore */ } }
-      await App.addListener('appStateChange', ({ isActive }) => { if (isActive) { void rescheduleLocal(); void syncTriggers() } })
+      await App.addListener('appStateChange', ({ isActive }) => { if (isActive) { void rescheduleLocal(); void syncTriggers(); try { window.runOpenBriefing?.() } catch { /* briefing unavailable */ } } })
       await App.addListener('backButton', async ({ canGoBack }) => {
         let consumed = false
         try { consumed = await renderer?.onBack?.() } catch { consumed = true } // A throwing layer must not fall through to exit

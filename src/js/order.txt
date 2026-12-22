@@ -123,6 +123,7 @@ sync-connect.js
 sync-dav.js
 sync-mongo.js
 prefs-sync.js
+apps-inventory.js
 app-mode-save.js
 app-update.js
 ota-client.js

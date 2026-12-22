@@ -139,6 +139,16 @@ const pushTokenSchema = new Schema({
   platform: String,
   updatedAt: { type: Date, default: Date.now },
 });
+// Installed launcher apps per device (package + label only), owner-scoped. Web AI reads this list.
+const deviceAppsSchema = new Schema({
+  _id: { type: String, required: true },
+  owner: { type: String, index: true },
+  deviceId: { type: String, required: true },
+  name: String,
+  platform: String,
+  apps: { type: Schema.Types.Mixed, default: [] },
+  updatedAt: { type: Date, default: Date.now },
+});
 const pushSentSchema = new Schema({
   _id: { type: String, required: true },
   createdAt: { type: Date, default: Date.now },
@@ -167,6 +177,7 @@ const ChatModel = mongoose.models.Chat || mongoose.model('Chat', chatSchema);
 const DraftModel = mongoose.models.Draft || mongoose.model('Draft', draftSchema);
 const AssetMeta = mongoose.models.AssetMeta || mongoose.model('AssetMeta', assetMetaSchema);
 const PushToken = mongoose.models.PushToken || mongoose.model('PushToken', pushTokenSchema);
+const DeviceApps = mongoose.models.DeviceApps || mongoose.model('DeviceApps', deviceAppsSchema);
 const PushSent = mongoose.models.PushSent || mongoose.model('PushSent', pushSentSchema);
 const StorageUsage = mongoose.models.StorageUsage || mongoose.model('StorageUsage', storageUsageSchema);
 const UserSecret = mongoose.models.UserSecret || mongoose.model('UserSecret', userSecretSchema);
@@ -1391,6 +1402,37 @@ const app = new Elysia()
     if (!secretKeyBuf()) fail(503, 'SECRET_NOT_CONFIGURED', 'Download links not configured on server');
     const exp = Math.floor(Date.now() / 1000) + 7 * 24 * 3600;
     return { url: `/api/assets/${params.hash}?exp=${exp}&sig=${assetDownloadSig(params.hash, exp)}`, expires: exp * 1000 };
+  })
+  .get('/api/device/apps', async ({ request }: any) => {
+    const owner = pushOwner(request);
+    const docs: any[] = await DeviceApps.find({ owner }).lean();
+    return { devices: docs.map((d) => ({ deviceId: d.deviceId, name: d.name || '', platform: d.platform || '', apps: Array.isArray(d.apps) ? d.apps : [], updatedAt: d.updatedAt })) };
+  })
+  .put('/api/device/apps', async ({ request, body }: any) => {
+    const owner = pushOwner(request);
+    const deviceId = String((body && body.deviceId) || '').trim().slice(0, 100);
+    if (!/^[A-Za-z0-9_.-]{1,100}$/.test(deviceId)) fail(400, 'BAD_DEVICE', 'deviceId is required');
+    const name = String((body && body.name) || '').slice(0, 80);
+    const platform = String((body && body.platform) || 'android').slice(0, 20);
+    const seen = new Set<string>();
+    const apps: Array<{ pkg: string; label: string }> = [];
+    for (const a of Array.isArray(body && body.apps) ? body.apps : []) {
+      if (!isObj(a)) continue;
+      const pkg = String(a.pkg || '').trim();
+      const label = String(a.label || '').trim().slice(0, 80);
+      if (!/^[A-Za-z0-9_.-]{1,128}$/.test(pkg) || seen.has(pkg)) continue;
+      seen.add(pkg);
+      apps.push({ pkg, label: label || pkg });
+      if (apps.length >= 500) break;
+    }
+    const _id = sha256Str(owner + '|apps|' + deviceId);
+    await DeviceApps.findByIdAndUpdate(_id, { $set: { owner, deviceId, name, platform, apps, updatedAt: new Date() } }, { upsert: true }).lean();
+    return { ok: true, count: apps.length };
+  })
+  .delete('/api/device/apps/:deviceId', async ({ request, params }: any) => {
+    const owner = pushOwner(request);
+    await DeviceApps.deleteOne({ _id: sha256Str(owner + '|apps|' + String(params.deviceId || '')), owner }).lean();
+    return { ok: true };
   })
   .put('/api/push/register', async ({ request, body }: any) => {
     const owner = pushOwner(request);

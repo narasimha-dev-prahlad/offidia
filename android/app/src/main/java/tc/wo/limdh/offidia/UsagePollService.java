@@ -12,6 +12,8 @@ import android.app.usage.UsageStatsManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.content.pm.ServiceInfo;
 import android.net.Uri;
 import android.graphics.Bitmap;
@@ -138,6 +140,7 @@ public class UsagePollService extends Service {
             SharedPreferences prefs = getSharedPreferences(OffidiaNative.PREFS, Context.MODE_PRIVATE);
             maybeFetch(prefs);
             maybeFetchPrefs(prefs);
+            maybeSyncApps(prefs);
             evaluateTimed(prefs); // Timed reminders fire from the locally stored list between fetches, even with app-open triggers disabled
             if (!prefs.getBoolean("enabled", false)) return;
             if (!usageGranted()) return;
@@ -176,6 +179,69 @@ public class UsagePollService extends Service {
         } catch (Exception ignored) {
             // Poll loop must survive bad prefs/rules/events.
         }
+    }
+
+    private volatile long lastAppsSyncAt = 0;
+
+    /** Upload the installed launcher-app list to /api/device/apps when packages changed or every 6h. */
+    private void maybeSyncApps(SharedPreferences prefs) {
+        long now = System.currentTimeMillis();
+        boolean dirty = prefs.getBoolean("apps_dirty", true);
+        if (!dirty && now - prefs.getLong("last_apps_sync", 0) < 6 * 3600000L) return;
+        String base = prefs.getString("sync_base", "");
+        String deviceId = prefs.getString("sync_device_id", "");
+        if (base.isEmpty() || deviceId.isEmpty()) return;
+        String token = prefs.getString("sync_token", "");
+        if (token.isEmpty()) { token = freshToken(prefs); if (token == null || token.isEmpty()) return; }
+        HttpURLConnection con = null;
+        try {
+            JSONArray apps = new JSONArray();
+            PackageManager pm = getPackageManager();
+            Intent intent = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+            List<ResolveInfo> found = pm.queryIntentActivities(intent, 0);
+            java.util.LinkedHashMap<String, String> byPkg = new java.util.LinkedHashMap<>();
+            for (ResolveInfo ri : found) {
+                if (ri.activityInfo == null) continue;
+                String pkg = ri.activityInfo.packageName;
+                if (byPkg.containsKey(pkg)) continue;
+                CharSequence label = ri.loadLabel(pm);
+                byPkg.put(pkg, label == null ? pkg : label.toString());
+            }
+            List<String> pkgs = new ArrayList<>(byPkg.keySet());
+            java.util.Collections.sort(pkgs, (a, b) -> String.valueOf(byPkg.get(a)).compareToIgnoreCase(String.valueOf(byPkg.get(b))));
+            for (int i = 0; i < pkgs.size() && i < 500; i++) {
+                JSONObject o = new JSONObject();
+                o.put("pkg", pkgs.get(i));
+                o.put("label", byPkg.get(pkgs.get(i)));
+                apps.put(o);
+            }
+            if (apps.length() == 0) return;
+            JSONObject body = new JSONObject();
+            body.put("deviceId", deviceId);
+            body.put("name", prefs.getString("sync_device_name", "Android phone"));
+            body.put("platform", "android");
+            body.put("apps", apps);
+            byte[] bytes = body.toString().getBytes("UTF-8");
+            for (int attempt = 0; attempt < 2; attempt++) {
+                con = (HttpURLConnection) new URL(base + "/api/device/apps").openConnection();
+                con.setConnectTimeout(8000); con.setReadTimeout(8000);
+                con.setRequestMethod("PUT"); con.setDoOutput(true);
+                con.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                con.setRequestProperty("Authorization", "Bearer " + token);
+                try (java.io.OutputStream os = con.getOutputStream()) { os.write(bytes); }
+                int code = con.getResponseCode();
+                if ((code == 401 || code == 403) && attempt == 0) {
+                    String nt = freshToken(prefs);
+                    if (nt == null || nt.isEmpty()) return;
+                    token = nt; con.disconnect(); continue;
+                }
+                if (code == 200) {
+                    prefs.edit().putBoolean("apps_dirty", false).putLong("last_apps_sync", now).commit();
+                    lastAppsSyncAt = now;
+                }
+                return;
+            }
+        } catch (Exception ignored) { } finally { if (con != null) con.disconnect(); }
     }
 
     private volatile long fetchIntervalMs = 60000;
@@ -404,6 +470,7 @@ public class UsagePollService extends Service {
             r.put("txt", clip60(!txt.isEmpty() ? txt : html));
             r.put("pageId", pid); r.put("blockId", bid);
             if (force) r.put("force", true);
+            r.put("speak", rm.optBoolean("speak", true));
             if (action != null) r.put("action", action);
             out.put(r);
         }
@@ -507,6 +574,7 @@ public class UsagePollService extends Service {
             JSONObject rm = new JSONObject();
             rm.put("date", iso); rm.put("rm", rmStr); rm.put("txt", mt.find() ? mt.group(1) : "");
             if (tag.contains("data-force=\"1\"")) rm.put("force", true);
+            if (tag.contains("data-speak=\"0\"")) rm.put("speak", false);
             JSONObject cact = chipAction(tag);
             if (cact != null) rm.put("action", cact);
             addTimedOccurrences(out, rm, pid, bid, title, stripHtml(html), now, seenKeys);
@@ -582,6 +650,7 @@ public class UsagePollService extends Service {
             NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm == null || !nm.areNotificationsEnabled()) return false; // Denied permission: do not mark as announced
             nm.notify(r.optString("fp", "").hashCode(), n);
+            if (r.optBoolean("speak", true)) Tts.speak(this, r.optString("txt", "").isEmpty() ? r.optString("title", "Offidia") : r.optString("txt", ""));
             return true;
         } catch (Exception ignored) { return false; }
     }
@@ -678,6 +747,7 @@ public class UsagePollService extends Service {
         r.put("notBefore", notBefore);
         r.put("fp", key + "|" + (!txt.isEmpty() ? txt : text) + "|" + notBefore);
         r.put("force", rm.optBoolean("force", false));
+        r.put("speak", rm.optBoolean("speak", true));
         JSONObject action = validAction(rm.optJSONObject("action"));
         if (action != null) r.put("action", action);
         out.put(r);
@@ -716,6 +786,7 @@ public class UsagePollService extends Service {
             r.put("notBefore", notBefore);
             r.put("fp", key + "|" + (!strippedTxt.isEmpty() ? strippedTxt : text) + "|" + notBefore);
             if (tag.contains("data-force=\"1\"")) r.put("force", true);
+            r.put("speak", !tag.contains("data-speak=\"0\""));
             JSONObject cact = chipAction(tag);
             if (cact != null) r.put("action", cact);
             out.put(r);
@@ -795,6 +866,7 @@ public class UsagePollService extends Service {
             NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm == null || !nm.areNotificationsEnabled()) return false; // Denied permission: do not record a fire
             nm.notify(fp.hashCode(), n);
+            if (rule.optBoolean("speak", true)) Tts.speak(this, txt.isEmpty() ? title : txt);
             return true;
         } catch (Exception ignored) { return false; }
     }
