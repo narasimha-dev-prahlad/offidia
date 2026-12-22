@@ -72,6 +72,33 @@ function normalizeBlock(b, id) {
   return out
 }
 
+/** Fold empty trigger-only reminder blocks into the previous block's trigger list: one compact reminder row instead of stacked sub-lines. */
+function mergeTriggerReminders(blocks) {
+  if (!Array.isArray(blocks) || blocks.length < 2 || typeof cleanRemind !== 'function') return
+  for (let i = 1; i < blocks.length; i++) {
+    const b = blocks[i], rm = b && b.remind
+    if (!rm || !rm.trigger || rm.date) continue
+    const txt = (typeof htmlToText === 'function' ? htmlToText(b.html || '') : str(b.html || '')).trim()
+    const cap = (typeof htmlToText === 'function' ? htmlToText(b.caption || '') : str(b.caption || '')).trim()
+    if (txt || cap || (b.text && str(b.text).trim())) continue
+    const ind = b.indent || 0
+    const next = blocks[i + 1]
+    if (next && (next.indent || 0) > ind) continue // has child blocks: not a bare reminder line
+    let j = i - 1
+    while (j >= 0 && (blocks[j].indent || 0) > ind) j--
+    if (j < 0) continue
+    const prev = blocks[j]
+    if (!(typeof isRich === 'function' ? isRich(prev.type) : true)) continue
+    if (prev.remind && prev.remind.date) continue // previous has its own timed reminder
+    const prevPkgs = prev.remind && prev.remind.trigger ? String(prev.remind.trigger.pkgs != null ? prev.remind.trigger.pkgs : prev.remind.trigger.pkg || '').split(/[,\s;]+/) : []
+    const pkgs = [...prevPkgs, ...String(rm.trigger.pkg || '').split(/[,\s;]+/)].map((x) => x.trim()).filter(Boolean)
+    const merged = cleanRemind({ ...(prev.remind || {}), trigger: { pkg: pkgs.join(','), when: 'open' }, ...(rm.txt && !(prev.remind && prev.remind.txt) ? { txt: rm.txt } : {}), ...(rm.action && !(prev.remind && prev.remind.action) ? { action: rm.action } : {}), ...(rm.force && !(prev.remind && prev.remind.force) ? { force: true } : {}) })
+    if (!merged) continue
+    prev.remind = merged
+    blocks.splice(i, 1)
+    i--
+  }
+}
 /** Inline html fragments of a block: text, captions, table cells. (Used to find comment marks · mentions · links) */
 function blockHtmls(b) {
   const out = []
@@ -112,6 +139,7 @@ function normalizeDoc(raw) {
     const page = { ...p, id: fixId(p.id, `p${i}`), title: str(p.title), icon: str(p.icon), parent: str(p.parent) || null }
     page.blocks = (Array.isArray(p.blocks) ? p.blocks : []).filter(isObj).map((b, j) => normalizeBlock(b, fixId(b.id, `${page.id}-b${j}`)))
     tidyColumns(page.blocks)
+    mergeTriggerReminders(page.blocks)
     if ('db' in p) { const db = normalizeDb(p.db); if (db) page.db = db; else delete page.db }
     if ('props' in p) { if (isObj(p.props)) page.props = { ...p.props }; else delete page.props }
     if ('comments' in p) { const cm = normalizeComments(p.comments); if (cm) page.comments = cm; else delete page.comments }

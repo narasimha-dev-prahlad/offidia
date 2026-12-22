@@ -62,9 +62,14 @@ function otaCheck({ manual = false } = {}) {
       if (UPD.ota && m.build && UPD.ota.build === m.build) { await applyMobileOta(); if (UPD.ota && OTA.readyBuild !== UPD.ota.build) { OTA.readyBuild = UPD.ota.build; toast(tt('Update {version} is ready — tap to update', { version: UPD.ota.version }), 5000) } return UPD.ota } // Already staged: retry the apply (a previous draft abort may have cleared)
       const plugin = host.plugin
       const mGate = m[host.gate]
+      const info = plugin && typeof plugin.init === 'function' ? await plugin.init().catch(() => null) : null
       if (plugin && mGate) {
-        const info = await plugin.init?.().catch(() => null)
         if (!host.ver(info) || verCmp(mGate, host.ver(info)) > 0) { if (OTA.gateNoticed !== m.build) { OTA.gateNoticed = m.build; toast(tt('This update needs a newer app version'), 4000) } return null } // Fail closed when the manifest gates on native version
+      }
+      if (plugin && info && info.pendingBuild && m.build && info.pendingBuild === m.build) { // Background service already staged this build: apply without re-downloading
+        if (!otaPending(m)) return null
+        await applyMobileOta()
+        return UPD.ota
       }
       if (!UPD.ota || UPD.ota.build !== m.build) toast(tt('Updating to OTA version {version}…', { version: m.version || '' }), 20000)
       const text = await otaFetchText((typeof m.url === 'string' && m.url.startsWith('/')) ? m.url : host.bundle)

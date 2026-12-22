@@ -59,7 +59,8 @@ const uiState = (page) => page.evaluate(() => {
   // ---- Mobile OTA: manifest -> hash verify -> native install -> live apply (draft clean) ----
   const BUNDLE = '<!DOCTYPE html><title>ota-shell-test</title>offidiaMobile'
   const SHA = crypto.createHash('sha256').update(BUNDLE).digest('hex')
-  async function otaSetup({ sha = SHA, manifestStatus = 200 } = {}) {
+  async function otaSetup({ sha = SHA, manifestStatus = 200, pendingBuild = '' } = {}) {
+    const srv = { bundleHits: 0 }
     const file = H.copy('offidia.html', 'full+hook')
     const browser = await H.chromium.launch()
     const ctx = await browser.newContext({ viewport: { width: 1300, height: 900 } })
@@ -71,24 +72,34 @@ const uiState = (page) => page.evaluate(() => {
       if (u.pathname === '/api/app/manifest') return manifestStatus === 200
         ? r.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify({ version: '9.9.9', build: 'testbuild1', sha256: sha, bytes: Buffer.byteLength(BUNDLE), url: '/api/app/bundle', minNative: '', notes: '', force: false }) })
         : r.fulfill({ status: manifestStatus, headers: cors, body: '{}' })
-      if (u.pathname === '/api/app/bundle') return r.fulfill({ status: 200, headers: { ...cors, 'content-type': 'text/html' }, body: BUNDLE })
+      if (u.pathname === '/api/app/bundle') { srv.bundleHits++; return r.fulfill({ status: 200, headers: { ...cors, 'content-type': 'text/html' }, body: BUNDLE }) }
       return r.abort()
     })
-    await ctx.addInitScript(() => {
+    await ctx.addInitScript((pendingBuild) => {
       window.__otaApplied = false; window.__otaInstall = null
       window.Capacitor = { Plugins: { OffidiaOta: {
-        init: async () => ({ version: '', build: '', nativeVersion: '9.9.9' }),
+        init: async () => ({ version: '', build: '', pendingBuild, nativeVersion: '9.9.9' }),
         install: async (a) => { window.__otaInstall = a; return { ok: true } },
         activate: async () => ({ applied: true }),
         confirm: async () => ({ ok: true }),
       } } }
       window.offidiaMobile = { onUpdate(cb) { window.__otaCb = cb }, applyUpdate(meta) { window.__otaApplied = meta || true } }
-    })
+    }, pendingBuild)
     const page = await ctx.newPage(); page.setDefaultTimeout(10000)
     const errs = H.watchErrors(page)
     await page.goto(H.url(file))
     await page.waitForFunction(() => !!window.offidia && typeof window.__otaCb === 'function')
-    return { browser, page, errs }
+    return { browser, page, errs, srv }
+  }
+  // ---- Background-staged build (native pendingBuild matches manifest): apply without re-download ----
+  {
+    const T = await otaSetup({ pendingBuild: 'testbuild1' })
+    const meta = await T.page.evaluate(() => window.__ev(`otaCheck({ manual: true })`))
+    eq('pendingBuild reuse: meta returned', meta && meta.version, '9.9.9')
+    eq('pendingBuild reuse: bundle not downloaded again', T.srv.bundleHits, 0)
+    eq('pendingBuild reuse: native install not called', await T.page.evaluate(() => window.__otaInstall), null)
+    ok(await T.page.evaluate(() => window.__otaApplied), 'pendingBuild reuse: live apply runs')
+    await T.browser.close()
   }
   {
     const T = await otaSetup()

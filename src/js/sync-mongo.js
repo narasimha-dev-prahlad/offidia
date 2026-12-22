@@ -107,8 +107,8 @@ async function mongoProbe(attempt = 0) {
     AUTH.mode = h.mode || (h.auth ? 'firebase' : 'loopback')
     return true
   } catch {
-    if (attempt < 2) { await new Promise((r) => setTimeout(r, 1500 * (attempt + 1))); return mongoProbe(attempt + 1) } // Cold tunnel / waking radio / Render spin-down can eat early probes; retry before giving up
-    MONGO.down = true; MONGO.auth = true; mongoArmRetry(); mongoDownBanner(); return false
+    if (attempt < 2) { await new Promise((r) => setTimeout(r, 800 * (attempt + 1))); return mongoProbe(attempt + 1) } // Cold tunnel / waking radio / Render spin-down can eat early probes; retry before giving up
+    MONGO.down = true; MONGO.auth = true; mongoArmRetry(); if (!MONGO.quietRetry) mongoDownBanner(); return false
   }
 }
 let mongoRetryArmed = false
@@ -543,7 +543,7 @@ async function mongoBootDoc(embedded, retried403 = false) {
       MONGO.failMsg = tt('Sign in with Google to continue'); MONGO.down = false; MONGO.auth = true; mongoDownBanner(); return null
     }
     MONGO.failMsg = err && err.status === 403 ? tt('This Google account is not allowed') : ''
-    MONGO.down = true; MONGO.on = false; MONGO.auth = true; mongoArmRetry(); mongoDownBanner() // Probe succeeded but the load failed: keep retrying so a transient error never sticks on the splash
+    MONGO.down = true; MONGO.on = false; MONGO.auth = true; mongoArmRetry(); if (!MONGO.quietRetry) mongoDownBanner() // Probe succeeded but the load failed: keep retrying so a transient error never sticks on the splash
     return null
   }
 }

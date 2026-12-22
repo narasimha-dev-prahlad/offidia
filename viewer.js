@@ -75,7 +75,7 @@ window.offidiaMobile = (() => {
           let deviceName = ''
           try { const st = await n.status?.(); deviceName = (st && st.deviceName) || '' } catch { /* status optional */ }
           const deviceId = typeof appsDeviceId === 'function' ? appsDeviceId() : ''
-          await n.setSyncInfo({ base: renderer.syncBase?.() || '', docId: renderer.syncDocId(), token, deviceId, deviceName }).catch(() => {})
+          await n.setSyncInfo({ base: renderer.syncBase?.() || '', docId: renderer.syncDocId(), token, deviceId, deviceName, appVersion: typeof window.__OFFIDIA_VERSION === 'string' ? window.__OFFIDIA_VERSION : '', appBuild: typeof window.__OFFIDIA_BUILD === 'string' ? window.__OFFIDIA_BUILD : '' }).catch(() => {})
         }
       } catch {}
       // Keep the monitor running: it also syncs the installed-app inventory and fetches doc changes for timed reminders

@@ -53,6 +53,7 @@ async function boot(mobile) {
   const broken = !mobile?.doc && !!BOOT_BLOCK && !(doc = bootDoc())
   const embedded = mobile?.doc || doc || starterDoc(broken ? uuid() : 'new-' + cyrb53(location.origin + location.pathname).toString(36))
   const served = !!MONGO_BASE || /^https?:$/.test(location.protocol) || !!window.offidiaDesktop // Served origin (web/app/desktop shell): Google sign-in first, nothing renders before it. file:// keeps the standalone embedded document.
+  let fastCached = null // Native shell with a signed-in cached notebook: paint it at once and reconnect quietly in the background (Render cold start never blocks the app)
   if (!broken && served) {
     if (!MONGO_BASE && /\/login\/?$/.test(location.pathname)) { // /login page: sign-in first (gate over the splash, no shell), then on to the app
       await mongoProbe().catch(() => false)
@@ -63,14 +64,22 @@ async function boot(mobile) {
       await mongoProbe().catch(() => false)
       if (AUTH.mode === 'firebase' && !(await authReadyUser().catch(() => null))) { location.replace('/login' + location.hash); return }
     }
-    const serverDoc = MONGO.on ? await mongoBootDoc(embedded).catch(() => null) : null // Probe already failed: skip the second probe round and open the cached copy; mongoArmRetry reconnects in the background. Otherwise awaits the sign-in gate; the splash (src/index.html) stays until a document is ready
+    if (MONGO_BASE && !MONGO.on) {
+      const cd = mongoOfflineDoc()
+      if (cd && (await authReadyUser().catch(() => null))) { const em = (AUTH.email || '').toLowerCase(); if (!AUTH.notAllowed && !(em && blockedEmail() && em === blockedEmail().toLowerCase())) fastCached = cd }
+      if (!fastCached) await mongoProbe().catch(() => false)
+    }
+    const serverDoc = !fastCached && MONGO.on ? await mongoBootDoc(embedded).catch(() => null) : null // Probe failed: open the cached copy; mongoArmRetry reconnects in the background. Otherwise awaits the sign-in gate; the splash (src/index.html) stays until a document is ready
     if (serverDoc) { S.doc = serverDoc; sessionStorage.removeItem('offidia:boot-gate-reload') }
-    else if (AUTH.mode === 'loopback') S.doc = embedded // Local test/dev server without auth env: embedded document is the fixture
+    else if (AUTH.mode === 'loopback' && !fastCached) S.doc = embedded // Local test/dev server without auth env: embedded document is the fixture
     else {
-      let cached = null
-      const cachedDoc = mongoOfflineDoc() // Checked first: no Firebase import on plain static/WebDAV origins that never had a cache
-      if (cachedDoc && (await authReadyUser().catch(() => null))) { const em = (AUTH.email || '').toLowerCase(); if (!AUTH.notAllowed && !(em && blockedEmail() && em === blockedEmail().toLowerCase())) cached = cachedDoc } // Blocked accounts never open the cache, even when sign-out failed
-      if (cached) { S.doc = cached.doc; MONGO.docId = cached.docId; mongoDownBanner() } // Offline with a signed-in session: last cached notebook, edits queue as drafts and sync when the server returns
+      let cached = fastCached
+      if (!cached) {
+        const cachedDoc = mongoOfflineDoc() // Checked first: no Firebase import on plain static/WebDAV origins that never had a cache
+        if (cachedDoc && (await authReadyUser().catch(() => null))) { const em = (AUTH.email || '').toLowerCase(); if (!AUTH.notAllowed && !(em && blockedEmail() && em === blockedEmail().toLowerCase())) cached = cachedDoc } // Blocked accounts never open the cache, even when sign-out failed
+      }
+      if (fastCached) MONGO.quietRetry = true // Fast cached paint: reconnect in background without the offline error banner
+      if (cached) { S.doc = cached.doc; MONGO.docId = cached.docId; if (!fastCached) mongoDownBanner() } // Offline with a signed-in session: last cached notebook, edits queue as drafts and sync when the server returns
       else if (MONGO_BASE || AUTH.mode === 'firebase') {
         if (AUTH.mode === 'firebase' && !document.querySelector('.auth-gate') && !sessionStorage.getItem('offidia:boot-gate-reload')) void authGateIfNeeded().then(() => { sessionStorage.setItem('offidia:boot-gate-reload', '1'); location.reload() }).catch(() => {})
         return // Signed out or offline without cache: keep the splash/gate only. mongoArmRetry reloads into this boot once the server answers.
@@ -90,7 +99,8 @@ async function boot(mobile) {
   expandAncestors(S.pageId)
   setHash(S.pageId, true)
   renderAll()
-  mongoDownBanner() // Probe may have failed before the shell existed: show the offline banner now
+  if (!MONGO.quietRetry) mongoDownBanner() // Probe may have failed before the shell existed: show the offline banner now
+  if (fastCached) { mongoArmRetry(); setTimeout(() => { void mongoRetryBoot() }, 600) } // Background reconnect after the fast cached paint
   document.getElementById('splash')?.remove() // First paint done: drop the splash screen (src/index.html)
   initServiceWorkerAndPush()
   flushBlockJump()

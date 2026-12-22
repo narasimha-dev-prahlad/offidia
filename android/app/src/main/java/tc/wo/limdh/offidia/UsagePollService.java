@@ -28,9 +28,12 @@ import android.os.Process;
 import android.provider.Settings;
 import androidx.core.app.NotificationCompat;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.security.MessageDigest;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -142,6 +145,7 @@ public class UsagePollService extends Service {
             maybeFetch(prefs);
             maybeFetchPrefs(prefs);
             maybeSyncApps(prefs);
+            maybeFetchOta(prefs);
             evaluateTimed(prefs); // Timed reminders fire from the locally stored list between fetches, even with app-open triggers disabled
             if (!prefs.getBoolean("enabled", false)) return;
             if (!usageGranted()) return;
@@ -241,6 +245,117 @@ public class UsagePollService extends Service {
                     lastAppsSyncAt = now;
                 }
                 return;
+            }
+        } catch (Exception ignored) { } finally { if (con != null) con.disconnect(); }
+    }
+
+    private volatile long lastOtaCheckAt = 0;
+
+    private static String nativeVersionName(Context ctx) {
+        try {
+            android.content.pm.PackageInfo pi = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0);
+            return pi.versionName == null ? "" : pi.versionName;
+        } catch (Exception e) { return ""; }
+    }
+
+    private static boolean validOtaBuild(String build) {
+        return build != null && build.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,63}");
+    }
+
+    private static int compareVer(String a, String b) {
+        try {
+            String[] x = a.replaceFirst("^v", "").split("-")[0].split("\\.");
+            String[] y = b.replaceFirst("^v", "").split("-")[0].split("\\.");
+            for (int i = 0; i < 3; i++) {
+                int xi = i < x.length ? Integer.parseInt(x[i].replaceAll("[^0-9]", "")) : 0;
+                int yi = i < y.length ? Integer.parseInt(y[i].replaceAll("[^0-9]", "")) : 0;
+                if (xi != yi) return xi > yi ? 1 : -1;
+            }
+            return 0;
+        } catch (Exception e) { return 0; }
+    }
+
+    private static byte[] readBytes(HttpURLConnection con) throws Exception {
+        InputStream in = con.getInputStream();
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n, total = 0;
+        while ((n = in.read(buf)) > 0) { total += n; if (total > 20 * 1024 * 1024) throw new Exception("too large"); bos.write(buf, 0, n); }
+        return bos.toByteArray();
+    }
+
+    private static String sha256Hex(byte[] data) throws Exception {
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        StringBuilder sb = new StringBuilder();
+        for (byte b : md.digest(data)) sb.append(String.format(Locale.US, "%02x", b));
+        return sb.toString();
+    }
+
+    private static void deleteRecursive(File f) {
+        if (f == null || !f.exists()) return;
+        File[] kids = f.listFiles();
+        if (kids != null) for (File k : kids) deleteRecursive(k);
+        f.delete();
+    }
+
+    /** Background OTA staging: fetch manifest + bundle with the signed-in token, verify, stage files/ota/<build>/index.html so the next app open applies it immediately. */
+    private void maybeFetchOta(SharedPreferences prefs) {
+        long now = System.currentTimeMillis();
+        if (now - prefs.getLong("ota_check_at", 0) < 600000L) return;
+        String base = prefs.getString("sync_base", "");
+        if (base.isEmpty()) return;
+        String token = prefs.getString("sync_token", "");
+        if (token.isEmpty()) { token = freshToken(prefs); if (token == null || token.isEmpty()) return; }
+        prefs.edit().putLong("ota_check_at", now).apply();
+        HttpURLConnection con = null;
+        try {
+            con = (HttpURLConnection) new URL(base + "/api/app/manifest").openConnection();
+            con.setConnectTimeout(8000); con.setReadTimeout(8000); con.setRequestMethod("GET");
+            con.setRequestProperty("Authorization", "Bearer " + token);
+            int code = con.getResponseCode();
+            if (code == 401 || code == 403) { String nt = freshToken(prefs); if (nt != null && !nt.isEmpty()) prefs.edit().putString("sync_token", nt).apply(); return; }
+            if (code != 200) return;
+            JSONObject m = new JSONObject(readBody(con));
+            String build = m.optString("build", ""), version = m.optString("version", ""), sha = m.optString("sha256", ""), url = m.optString("url", "");
+            long bytes = m.optLong("bytes", 0);
+            if (!validOtaBuild(build) || sha.isEmpty()) return;
+            String minNative = m.optString("minNative", "");
+            if (!minNative.isEmpty() && compareVer(minNative, nativeVersionName(this)) > 0) return;
+            SharedPreferences otaP = getSharedPreferences(OffidiaOta.PREFS, Context.MODE_PRIVATE);
+            String active = otaP.getString("active_build", otaP.getString("trial_build", ""));
+            String pending = otaP.getString("pending_build", "");
+            if (build.equals(active) || build.equals(pending)) return;
+            String curVer = prefs.getString("sync_app_version", "");
+            String curBuild = prefs.getString("sync_app_build", "");
+            if (!curVer.isEmpty() && compareVer(version, curVer) < 0) return;
+            if (!curVer.isEmpty() && compareVer(version, curVer) == 0 && build.equals(curBuild)) return;
+            File root = new File(getFilesDir(), "ota");
+            File dir = new File(root, build);
+            File target = new File(dir, "index.html");
+            if (!(target.isFile() && target.length() > 0)) {
+                String bundleUrl = url.startsWith("/") ? base + url : base + "/api/app/bundle";
+                con.disconnect();
+                con = (HttpURLConnection) new URL(bundleUrl).openConnection();
+                con.setConnectTimeout(15000); con.setReadTimeout(30000); con.setRequestMethod("GET");
+                con.setRequestProperty("Authorization", "Bearer " + token);
+                code = con.getResponseCode();
+                if (code != 200) return;
+                byte[] data = readBytes(con);
+                if (bytes > 0 && data.length != bytes) return;
+                if (!sha.equalsIgnoreCase(sha256Hex(data))) return;
+                dir.mkdirs();
+                File tmp = new File(dir, "index.html.tmp");
+                try (FileOutputStream out = new FileOutputStream(tmp)) { out.write(data); out.flush(); }
+                if (target.exists() && !target.delete()) return;
+                if (!tmp.renameTo(target)) return;
+            }
+            otaP.edit().putString("pending_build", build).putString("pending_version", version).putString("pending_path", dir.getAbsolutePath()).putString("pending_sha256", sha.toLowerCase(Locale.US)).commit();
+            String lastGood = otaP.getString("last_good_path", "");
+            File[] dirs = root.listFiles();
+            if (dirs != null) for (File d : dirs) {
+                if (!d.isDirectory() || d.getName().equals(build) || d.getName().equals(active)) continue;
+                if (!lastGood.isEmpty() && lastGood.equals(d.getAbsolutePath())) continue;
+                deleteRecursive(d);
             }
         } catch (Exception ignored) { } finally { if (con != null) con.disconnect(); }
     }

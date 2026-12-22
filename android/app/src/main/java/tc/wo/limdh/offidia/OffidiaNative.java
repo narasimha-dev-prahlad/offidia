@@ -145,12 +145,16 @@ public class OffidiaNative extends Plugin {
             if (base == null || base.isEmpty() || docId == null || docId.isEmpty() || token == null || token.isEmpty()) { call.resolve(); return; }
             String deviceId = call.getString("deviceId", "");
             String deviceName = call.getString("deviceName", "");
+            String appVersion = call.getString("appVersion", "");
+            String appBuild = call.getString("appBuild", "");
             SharedPreferences.Editor ed = prefs().edit()
                 .putString("sync_base", base)
                 .putString("sync_doc", docId)
                 .putString("sync_token", token);
             if (deviceId != null && !deviceId.isEmpty()) ed.putString("sync_device_id", deviceId);
             if (deviceName != null && !deviceName.isEmpty()) ed.putString("sync_device_name", deviceName);
+            if (appVersion != null && !appVersion.isEmpty()) ed.putString("sync_app_version", appVersion);
+            if (appBuild != null && !appBuild.isEmpty()) ed.putString("sync_app_build", appBuild);
             ed.apply();
             call.resolve();
         } catch (Exception e) {
