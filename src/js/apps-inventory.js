@@ -3,7 +3,22 @@
 // (PUT /api/device/apps). Web/desktop read the server list. AI tool list_installed_apps uses this.
 const APPS_DEVICE_KEY = 'offidia:device-id'
 const APPS_HASH_KEY = 'offidia:apps-hash'
+const APP_LABELS_KEY = 'offidia:app-labels'
 const APPS = { devices: [], syncing: false, lastAt: 0 }
+const APP_LABELS = (() => { try { const m = lsGet(APP_LABELS_KEY, null); return isObj(m) ? m : {} } catch { return {} } })()
+/** Display label for an Android package (falls back to '' when unknown). */
+function appsLabelFor(pkg) { return APP_LABELS[String(pkg || '')] || '' }
+/** Remember package → app name from listApps / synced device lists; repaint reminder badges when new names arrive. */
+function appsLabelIngest(items) {
+  let changed = false
+  const put = (a) => { if (a && a.pkg && a.label && APP_LABELS[a.pkg] !== a.label) { APP_LABELS[a.pkg] = String(a.label).slice(0, 80); changed = true } }
+  for (const x of Array.isArray(items) ? items : []) { if (x && Array.isArray(x.apps)) for (const a of x.apps) put(a); else put(x) }
+  if (changed) {
+    try { lsSet(APP_LABELS_KEY, APP_LABELS) } catch { /* quota */ }
+    if (typeof renderPage === 'function' && typeof S !== 'undefined' && S.doc) { try { renderPage() } catch { /* not built yet */ } }
+  }
+  return changed
+}
 
 function appsPlugin() { try { return window.Capacitor?.Plugins?.OffidiaNative || null } catch { return null } }
 function appsDeviceId() {
@@ -37,6 +52,7 @@ async function refreshInstalledApps(opt = {}) {
     const r = await np.listApps()
     const apps = appsCleanList(r && r.apps)
     if (!apps.length) return APPS
+    appsLabelIngest(apps)
     const h = appsHash(apps)
     let name = ''
     try { const st = typeof np.status === 'function' ? await np.status() : null; name = (st && st.deviceName) || '' } catch { /* status optional */ }
@@ -66,6 +82,7 @@ async function fetchInstalledApps() {
       const remote = r.devices.map((d) => ({ deviceId: d.deviceId, name: d.name || '', platform: d.platform || '', apps: appsCleanList(d.apps), updatedAt: d.updatedAt }))
       APPS.devices = mine ? remote.map((d) => d.deviceId === mine && APPS.devices.some((x) => x.deviceId === mine) ? { ...d, apps: APPS.devices.find((x) => x.deviceId === mine).apps } : d) : remote
       APPS.lastAt = Date.now()
+      appsLabelIngest(APPS.devices)
     }
   } catch { /* offline: keep cached list */ }
   return APPS

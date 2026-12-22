@@ -116,10 +116,10 @@ let mongoRetryArmed = false
 function mongoArmRetry() {
   if (mongoRetryArmed) return
   mongoRetryArmed = true
-  const retry = () => { if (!MONGO.on && !MONGO.switching && !dirty()) void mongoRetryBoot() }
+  const retry = () => { if (!MONGO.switching && !mongoRetrying && (!MONGO.on || dirty())) void mongoRetryBoot() }
   addEventListener('online', retry)
   document.addEventListener('visibilitychange', () => { if (!document.hidden) retry() })
-  setInterval(retry, 20000) // Render free spin-up outlasts a single boot probe; keep retrying while down until the instance wakes
+  setInterval(retry, 6000) // Render free spin-up outlasts a single boot probe; keep retrying while down until the instance wakes
 }
 
 const mongoPageHash = (c) => JSON.stringify([c.page, c.state, c.trashId]) // State included: trash/restore/template moves change no page data, so a page-only hash would skip the PUT and the server would resurrect the page
@@ -549,11 +549,18 @@ async function mongoBootDoc(embedded, retried403 = false) {
 }
 let mongoRetrying = false // One boot load at a time: online + foreground can fire together (mongoArmRetry), and a parallel loser would flip MONGO.on back off
 async function mongoRetryBoot() {
-  if ((!MONGO_BASE && !/^https?:$/.test(location.protocol)) || MONGO.on || MONGO.switching || mongoRetrying) return false
-  if (dirty()) { toast(tt('You have unsaved changes. Press Ctrl+S to save.'), 4000); return false }
+  if ((!MONGO_BASE && !/^https?:$/.test(location.protocol)) || MONGO.switching || mongoRetrying) return false
+  if (MONGO.on && !dirty()) return false
   mongoRetrying = true
   try {
     AUTH.notAllowed = false
+    if (!MONGO.on && !(await mongoProbe())) { renderStatus(); return false }
+    if (dirty()) { // Offline edits: push them as the server draft, then reload so boot merges the draft over the server doc (never lose typing)
+      const rev = S.rev
+      const ok = await mongoDraftPutAck(10000)
+      if (!ok || S.rev !== rev) { renderStatus(); return false }
+      location.reload(); return true
+    }
     const sd = await mongoBootDoc(S.doc)
     if (!sd || !MONGO.on) { renderStatus(); return false }
     if (document.getElementById('splash')) { location.reload(); return true } // Boot stopped at the sign-in gate (below) and never built the shell: reload into the normal boot path

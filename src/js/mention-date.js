@@ -665,7 +665,7 @@ function openReminderList(anchor) {
   const editItem = (r, btn) => { const rect = btn.getBoundingClientRect(); const cur = r.pkg ? (r.blockId ? (blockById(r.blockId, pageById(r.pageId) || {}) || {}).remind : (pageById(r.pageId) || {}).remind) : (r.blockId ? (blockById(r.blockId, pageById(r.pageId) || {}) || {}).remind : (pageById(r.pageId) || {}).remind); P.close(); openRemindPop({ getBoundingClientRect: () => rect }, cur, (v) => { applyRemindTo(r, v); checkReminders(); renderTree() }) }
   const rowFor = (r, kind) => {
     const p = pageById(r.pageId), title = (p && p.title) || tt('Untitled')
-    const when = kind === 'trig' ? r.pkg + (r.notBefore ? ' · ' + tt('After {when}', { when: dateLabel(new Date(r.notBefore).toISOString().slice(0, 16)) }) : '') : `${dateLabel(r.iso)} · ` + tt('Reminder: {when}', { when: remindText(r.iso, r.rm) })
+    const when = kind === 'trig' ? (typeof remindTriggerLabel === 'function' ? remindTriggerLabel(r.pkg) : r.pkg) + (r.notBefore ? ' · ' + tt('After {when}', { when: dateLabel(new Date(r.notBefore).toISOString().slice(0, 16)) }) : '') : `${dateLabel(r.iso)} · ` + tt('Reminder: {when}', { when: remindText(r.iso, r.rm) })
     const extras = (r.force ? ' · ⚡ ' + tt('Forceful') : '') + (r.action ? ' · ' + (r.action.label || (r.action.kind === 'call' ? tt('Call') : r.action.kind === 'email' ? tt('Email') : tt('Open app'))) : '')
     const snoozed = r.snoozeUntil && r.snoozeUntil > 0 ? ' · ' + tt('Snoozed until {when}', { when: new Date(r.snoozeUntil).toLocaleTimeString(UI_LOCALE, { hour: '2-digit', minute: '2-digit' }) }) : ''
     const btn = (label, fn, primary) => h('button', { type: 'button', class: 'xb' + (primary ? ' primary' : ''), onclick: (e) => { e.stopPropagation(); fn(e.currentTarget) } }, label)

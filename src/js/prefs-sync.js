@@ -16,6 +16,7 @@ const PREFS_EXCLUDE = [
   (k) => k === 'offidia:device-id', // Per-device identity for the app inventory upload
   (k) => k === 'offidia:apps-hash', // Per-device upload hash
   (k) => k === 'offidia:ota-last', // Last OTA update applied on this device
+  (k) => k === 'offidia:app-labels', // Per-device package → app name cache
 ]
 const prefsSyncable = (k) => !PREFS_EXCLUDE.some((f) => f(k))
 function prefsStrip(key, v) {

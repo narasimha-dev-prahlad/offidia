@@ -1,5 +1,5 @@
 /* Page · to-do reminders (todo-remind.js): to-do badge, reminder popover (page reminder is a ⋯ menu item) */
-.todo-remind-badge{align-self:center;margin-left:8px;border:1px solid var(--line);background:none;color:var(--muted);border-radius:999px;padding:1px 8px;font:inherit;font-size:12px;white-space:nowrap;cursor:pointer;min-height:24px}
+.todo-remind-badge{align-self:center;margin-left:8px;border:1px solid var(--line);background:none;color:var(--muted);border-radius:999px;padding:1px 8px;font:inherit;font-size:11.5px;line-height:1.3;white-space:nowrap;cursor:pointer;min-height:22px;max-width:min(210px,68vw);overflow:hidden;text-overflow:ellipsis}
 .todo-remind-badge:hover{color:var(--fg);background:var(--hover)}
 .todo-remind-badge.due{color:var(--danger);border-color:var(--danger)}
 .remindpop .remind-date{background:var(--side);border:1px solid var(--line);border-radius:6px;padding:5px 8px}

@@ -59,7 +59,14 @@ function cleanRemind(v) {
   return out
 }
 let trigAppsPromise = null
-function listAppsCached(np) { if (!trigAppsPromise) trigAppsPromise = Promise.resolve().then(() => np.listApps()).catch(() => ({ apps: [] })); return trigAppsPromise }
+function listAppsCached(np) { if (!trigAppsPromise) trigAppsPromise = Promise.resolve().then(() => np.listApps()).then((r) => { if (typeof appsLabelIngest === 'function') appsLabelIngest(r && r.apps); return r }).catch(() => ({ apps: [] })); return trigAppsPromise }
+/** Compact app names for a trigger package list: installed app labels, fallback to the last package segment (never the full package). */
+function remindTriggerLabel(pkgStr) {
+  const pkgs = cleanPkgs(pkgStr)
+  if (!pkgs.length) return ''
+  const names = pkgs.map((p) => (typeof appsLabelFor === 'function' && appsLabelFor(p)) || (p.split('.').filter(Boolean).pop() || p))
+  return [...new Set(names)].join(' · ')
+}
 /** Reminder picker popover: a typed or dictated sentence ("tomorrow 9am call John", also Bengali/Gujarati) or a plain date · includes time · interval · label · speak · forceful · action (call/email/app). apply({date, rm, txt?, speak?, force?, action?}|null) */
 function openRemindPop(anchor, cur, apply) {
   cur = cleanRemind(cur)
@@ -256,9 +263,9 @@ function openRemindContactPicker(kind, onPick) {
 function pageRemindItem(p, edit, anchor) {
   const rm = cleanRemind(p.remind)
   if (!rm && !edit) return null
-  const label = rm ? tt('Reminder: {when}', { when: rm.date ? dateLabel(rm.date) : rm.trigger.pkg }) : tt('Add note reminder')
+  const label = rm ? tt('Reminder: {when}', { when: rm.date ? dateLabel(rm.date) : remindTriggerLabel(rm.trigger.pkg) }) : tt('Add note reminder')
   const due = !!(rm && rm.date && remindAt(rm.date, rm.rm) <= new Date())
-  const hint = rm ? (rm.date ? remindText(rm.date, rm.rm) : rm.trigger.pkg) : ''
+  const hint = rm ? (rm.date ? remindText(rm.date, rm.rm) : remindTriggerLabel(rm.trigger.pkg)) : ''
   if (!edit) return { label, icon: 'bell', hint, off: true, danger: due }
   return { label, icon: 'bell', hint, danger: due, action: () => openRemindPop(anchor, rm, (v) => { commit(() => { const q = pageById(p.id); if (!q) return; if (v) q.remind = v; else delete q.remind }); checkReminders() }) }
 }
@@ -268,10 +275,11 @@ function todoRemindBadge(b, edit) {
   if (!rm || b.checked) return null
   const due = !!(rm.date && remindAt(rm.date, rm.rm) <= new Date())
   const pid = curPage() && curPage().id, bid = b.id
-  const when = rm.date ? remindText(rm.date, rm.rm) : rm.trigger.pkg
+  const trigText = rm.date ? '' : remindTriggerLabel(rm.trigger.pkg)
+  const when = rm.date ? remindText(rm.date, rm.rm) : trigText
   return h('button', { class: 'todo-remind-badge' + (due ? ' due' : ''), type: 'button', tabindex: '-1',
-    title: (rm.date ? fmtDate(rm.date) : rm.trigger.pkg) + (rm.txt ? ' · ' + rm.txt : '') + ' · ' + tt('Reminder: {when}', { when }),
-    onclick: edit ? (e) => { e.stopPropagation(); openRemindPop(e.currentTarget, rm, (v) => commit(() => { const q = pageById(pid), blk = q && blockById(bid, q); if (!blk) return; if (v) blk.remind = v; else delete blk.remind })) } : null }, '🔔 ' + (rm.date ? dateLabel(rm.date) : rm.trigger.pkg))
+    title: (rm.date ? fmtDate(rm.date) : (trigText || rm.trigger.pkg)) + (rm.txt ? ' · ' + rm.txt : '') + ' · ' + tt('Reminder: {when}', { when }),
+    onclick: edit ? (e) => { e.stopPropagation(); openRemindPop(e.currentTarget, rm, (v) => commit(() => { const q = pageById(pid), blk = q && blockById(bid, q); if (!blk) return; if (v) blk.remind = v; else delete blk.remind })) } : null }, '🔔 ' + (rm.date ? dateLabel(rm.date) : trigText))
 }
 /** New to-do page: a normal page containing only checkbox to-do blocks, not database rows. */
 function createTodoPage() {

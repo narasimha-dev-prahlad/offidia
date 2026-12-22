@@ -15,7 +15,7 @@ function openBlockMenu(anchor) {
     { label: tt('Move down'), icon: '↓', hint: 'Ctrl+Shift+↓', action: () => moveSelection(1) },
     { label: tt('Color'), icon: '🎨', hint: tt('Text color · Background color'), action: () => openMenu(rect, colorItems((c) => setBlockColor(selHeads(), c)), { keyboard: true }) },
     { label: tt('Comment'), icon: '💬', hint: 'Ctrl+Shift+M', action: () => cmOpenForBlock(selHeads()[0]) },
-    one && { label: tt('Set reminder'), icon: '🔔', hint: cleanRemind(one.remind)?.date ? dateLabel(one.remind.date) : (cleanRemind(one.remind)?.trigger ? cleanRemind(one.remind).trigger.pkg : ''), action: () => { const pid = S.pageId, bid = one.id; openRemindPop({ getBoundingClientRect: () => rect }, one.remind, (v) => commit(() => { const q = pageById(pid), blk = q && blockById(bid, q); if (!blk) return; if (v) blk.remind = v; else delete blk.remind })) } },
+    one && { label: tt('Set reminder'), icon: '🔔', hint: cleanRemind(one.remind)?.date ? dateLabel(one.remind.date) : (cleanRemind(one.remind)?.trigger ? (typeof remindTriggerLabel === 'function' ? remindTriggerLabel(cleanRemind(one.remind).trigger.pkg) : cleanRemind(one.remind).trigger.pkg) : ''), action: () => { const pid = S.pageId, bid = one.id; openRemindPop({ getBoundingClientRect: () => rect }, one.remind, (v) => commit(() => { const q = pageById(pid), blk = q && blockById(bid, q); if (!blk) return; if (v) blk.remind = v; else delete blk.remind })) } },
     { label: tt('Copy link to block'), icon: '🔗', action: copyBlockLink },
     { label: tt('Move to'), icon: '↪', hint: tt('To another note'), action: () => openMoveTo(rect) },
     { label: tt('Turn into note'), icon: '📄', hint: tt("Nested blocks become the note's content"), action: () => blocksToPage(selHeads()) },

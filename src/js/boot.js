@@ -63,7 +63,7 @@ async function boot(mobile) {
       await mongoProbe().catch(() => false)
       if (AUTH.mode === 'firebase' && !(await authReadyUser().catch(() => null))) { location.replace('/login' + location.hash); return }
     }
-    const serverDoc = (MONGO_BASE || AUTH.mode || MONGO.on) ? await mongoBootDoc(embedded).catch(() => null) : null // Probe already failed at this origin (no Mongo server here): skip the second probe round. Otherwise awaits the sign-in gate; the splash (src/index.html) stays until a document is ready
+    const serverDoc = MONGO.on ? await mongoBootDoc(embedded).catch(() => null) : null // Probe already failed: skip the second probe round and open the cached copy; mongoArmRetry reconnects in the background. Otherwise awaits the sign-in gate; the splash (src/index.html) stays until a document is ready
     if (serverDoc) { S.doc = serverDoc; sessionStorage.removeItem('offidia:boot-gate-reload') }
     else if (AUTH.mode === 'loopback') S.doc = embedded // Local test/dev server without auth env: embedded document is the fixture
     else {
