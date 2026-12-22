@@ -27,6 +27,18 @@ window.offidiaMobile = (() => {
         try { window.dispatchEvent(new CustomEvent('offidia:push-token', { detail: { token: value, platform: 'android' } })) } catch {}
       })
       await PushNotifications.addListener('registrationError', () => {})
+      // Foreground FCM messages are not shown by Android or the plugin (no presentationOptions): schedule a local notification so the user sees it
+      await PushNotifications.addListener('pushNotificationReceived', (n) => {
+        try {
+          const d = n?.data || {}
+          const extra = {}
+          for (const [k, v] of Object.entries(d)) extra[k] = typeof v === 'string' ? v : JSON.stringify(v)
+          if (extra.actionKind && extra.actionValue) extra.action = JSON.stringify({ kind: extra.actionKind, value: extra.actionValue, ...(extra.actionLabel ? { label: extra.actionLabel } : {}) })
+          const title = n?.title || 'Offidia'
+          const body = n?.body || ''
+          LocalNotifications?.schedule({ notifications: [{ id: hashId('fcm' + Date.now()), title, body, channelId: 'reminders', extra }] }).catch(() => {})
+        } catch { /* ignore malformed push */ }
+      })
       await PushNotifications.addListener('pushNotificationActionPerformed', (action) => {
         const d = (action?.notification?.data) || {}
         if (d.actionKind && runReminderAction({ kind: d.actionKind, value: d.actionValue })) return

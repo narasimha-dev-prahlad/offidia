@@ -1428,6 +1428,7 @@ const app = new Elysia()
       const res = await sendPush(tokenStr, { title, body: text, data: { test: '1' } });
       results.push({ tokenSuffix: tokenStr.slice(-6), ok: res.ok, ...(res.ok ? {} : { error: res.error || 'send failed' }) });
     }
+    console.log('push test tokens=' + tokens.length + ' results=' + JSON.stringify(results.map((r) => ({ ok: r.ok, error: r.error || '' }))));
     return { enabled: true, results };
   }, { body: t.Object({ title: t.Optional(t.String()), body: t.Optional(t.String()), token: t.Optional(t.String()) }) })
   .get('/api/chats/:docId', async ({ params }: any) => {

@@ -101,7 +101,8 @@ Order inside `src/js/order.txt` is execution order — when in doubt, grep the s
 - Native methods: `listContacts` (READ_CONTACTS, cap 500), `listCallLog` (READ_CALL_LOG, cap 200), `openDialer` (ACTION_DIAL), `openEmail` (mailto), `openApp` (launch intent) — read-only contacts/call log, no CALL_PHONE, no SMS. Permission aliases: `contacts`, `calllog` (added to `requestPerms` allowlist).
 - App-open triggers fire per new foreground open (`latestTs > last_` instead of the 10-min `REPEAT_MS` throttle) until ticked; forceful triggers ring. `viewer.js` passes `force`/`action` in rules, executes action on notification tap, skips local notifications for forceful reminders. Native poller fetches `/api/prefs/:docId` every 60 s (`maybeFetchPrefs`) so Done/snooze confirmed on another device stops alerts (`jsAcked`).
 - AI: `set_reminder` takes `force`, `action_kind`, `action_value`, `action_label`; `assistant-bridge.js` registers `list_contacts`, `list_call_log` (read) and `open_dialer`, `open_email`, `open_app` (write, `ask: true` always). Settings native card adds Notifications/Contacts/Call log/Full screen chips.
-- OTA gate: `tools/build.mjs` and root `build.mjs` default `minNative` to `1.4.208`; bump this floor when the shell needs newer native methods. APK version 1.4.208 (versionCode 208).
+- OTA gate: `tools/build.mjs` and root `build.mjs` default `minNative` to `1.4.208`; bump this floor when the shell needs newer native methods. APK version 1.4.211 (versionCode 211).
+- Push foreground: Android/Capacitor do not display FCM notification payloads while the app is open (no `presentationOptions`); `viewer.js` listens to `pushNotificationReceived` and schedules a local notification on the `reminders` channel (extra carries `pageId`/action data).
 - PRD/plan: `docs/plans/forceful-reminders-actions-prd.md` + `docs/plans/forceful-reminders-actions.md`. Tests: `tests/remind-force-action.test.js`.
 
 ## Voice, settings, PWA, background push (2026-12-17)
