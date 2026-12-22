@@ -62,15 +62,23 @@ const H = require('./lib/harness'), { ok, eq } = H
     const prompt = await iev(`aiSystemPrompt([], 'auto')`)
     ok(prompt.includes('list_installed_apps') && /check their phone/i.test(prompt) && /never guess a package/i.test(prompt), 'system prompt has app-aware buy flow')
 
-    // Open briefing: pending app-open trigger announces via native bridge
+    // Open briefing: app-open triggers never announce on opening Offidia; due timed reminders still do
     await ev(() => {
       window.offidia.loadDoc(JSON.stringify({ format: 'offidia/notes', version: 1, docId: 'appstest1', title: 'T', home: 'p1', pages: [
         { id: 'p1', title: 'Shop', parent: null, blocks: [], remind: { trigger: { pkg: 'com.blinkit.app', when: 'open' }, txt: 'Buy milk' } }
       ] }))
     })
-    await iev(`checkReminders(); runOpenBriefing()`)
+    await iev(`window.__announced.length = 0; checkReminders(); runOpenBriefing()`)
+    eq('open briefing: app-open trigger does not announce when Offidia opens', (await ev(() => window.__announced.length)), 0)
+    await ev(() => {
+      const y = new Date(Date.now() - 3600000); const iso = y.getFullYear() + '-' + String(y.getMonth() + 1).padStart(2, '0') + '-' + String(y.getDate()).padStart(2, '0') + 'T' + String(y.getHours()).padStart(2, '0') + ':' + String(y.getMinutes()).padStart(2, '0')
+      window.offidia.loadDoc(JSON.stringify({ format: 'offidia/notes', version: 1, docId: 'appstest2', title: 'T', home: 'p1', pages: [
+        { id: 'p1', title: 'Timed', parent: null, blocks: [], remind: { date: iso, rm: '0', txt: 'Due timed thing' } }
+      ] }))
+    })
+    await iev(`OB.lastAt = 0; checkReminders(); runOpenBriefing()`)
     const ann = await ev(() => window.__announced)
-    ok(ann.length === 1 && String(ann[0].body).includes('Buy milk') && ann[0].speak === true && ann[0].pageId === 'p1', 'open briefing announces pending trigger', ann[0])
+    ok(ann.length === 1 && String(ann[0].body).includes('Due timed thing') && ann[0].speak === true && ann[0].pageId === 'p1', 'open briefing announces due timed reminder', ann[0])
     await iev(`runOpenBriefing()`)
     eq('open briefing: no duplicate within debounce', (await ev(() => window.__announced.length)), 1)
 

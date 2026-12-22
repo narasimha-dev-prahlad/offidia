@@ -623,7 +623,7 @@ public class UsagePollService extends Service {
         if (RingService.running && (fp.equals(RingService.activeFp) || key.equals(RingService.activeKey))) return true;
         JSONObject a = r.optJSONObject("action");
         String ak = a == null ? "" : a.optString("kind", ""), av = a == null ? "" : a.optString("value", ""), al = a == null ? "" : a.optString("label", "");
-        RingService.start(this, key, fp, r.optString("title", "Offidia"), r.optString("txt", ""), r.optString("pageId", ""), r.optString("blockId", ""), ak, av, al);
+        RingService.start(this, key, fp, "Reminder", "", r.optString("pageId", ""), r.optString("blockId", ""), ak, av, al);
         return true;
     }
 
@@ -855,9 +855,8 @@ public class UsagePollService extends Service {
 
     private boolean fire(JSONObject rule, String fp) {
         try {
-            String title = rule.optString("title", "");
-            if (title.isEmpty()) title = "Offidia";
-            String txt = rule.optString("txt", "");
+            String title = "Reminder"; // App-open triggers show a fixed word only: no app name, no reminder text
+            String txt = "";
             JSONObject a = rule.optJSONObject("action");
             String ak = a == null ? "" : a.optString("kind", ""), av = a == null ? "" : a.optString("value", ""), al = a == null ? "" : a.optString("label", "");
             Intent intent = actionIntent(this, ak, av, al, rule.optString("pageId", ""), rule.optString("blockId", ""));

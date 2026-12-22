@@ -727,19 +727,14 @@ function openReminderList(anchor) {
   txtInp.focus()
   return P
 }
-// ---- Open briefing: due reminders + pending app-open triggers announced natively on foreground ----
+// ---- Open briefing: due timed reminders announced natively on foreground (app-open triggers never announce here) ----
 const OB = { done: new Set(), lastAt: 0 }
 function openBriefingItems() {
-  const now = Date.now(), out = []
+  const out = []
   for (const r of RM.due || []) out.push({ key: r.key, pageId: r.pageId, text: r.txt || r.text || '' })
-  for (const r of RM.trig || []) {
-    if (remindSnoozedUntil(r.key) === -1 || remindSnoozed(r.key, now)) continue
-    if (r.notBefore && now < r.notBefore) continue
-    out.push({ key: r.key, pageId: r.pageId, text: r.txt || r.text || '' })
-  }
-  return out
+  return out // App-open triggers belong to the native poller only: opening Offidia itself must never announce them
 }
-/** Native heads-up + TTS for due reminders and pending app-open triggers when the app opens. */
+/** Native heads-up + TTS for due timed reminders when the app opens. */
 function runOpenBriefing() {
   if (typeof S === 'undefined' || !S.doc) return
   const np = window.Capacitor?.Plugins?.OffidiaNative
