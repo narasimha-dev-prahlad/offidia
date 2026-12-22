@@ -934,27 +934,19 @@ const COOP = { 'cross-origin-opener-policy': 'same-origin-allow-popups' }; // er
 
 const app = new Elysia()
   // COOP allow-popups on every response: Firebase sign-in popup polls window.closed; default COOP severs opener (same fix as serve.mjs proxy).
-  .mapResponse(({ response, set }) => {
+  .mapResponse(({ request, response, set }) => {
     const coop = { 'cross-origin-opener-policy': 'same-origin-allow-popups' };
+    const cors = request && new URL(request.url).pathname.startsWith('/api/') ? corsFor(request) : {};
     if (response instanceof Response) {
       const headers = new Headers(response.headers);
       for (const [k, v] of Object.entries(coop)) headers.set(k, v);
-      return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
-    }
-    Object.assign(set.headers, coop);
-    return response;
-  })
-  .onAfterResponse(({ request, set, response }) => {
-    const cors = corsFor(request);
-    if (!Object.keys(cors).length || !new URL(request.url).pathname.startsWith('/api/')) return;
-    if (response instanceof Response) {
-      const headers = new Headers(response.headers);
       for (const [k, v] of Object.entries(cors)) headers.set(k, v);
       return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
     }
-    Object.assign(set.headers, cors);
+    Object.assign(set.headers, coop, cors);
+    return response;
   })
-  // Object returns are serialized after onAfterResponse, so their CORS headers are set here instead (onAfterResponse above misses them — cross-origin health/list responses came back headerless and the browser blocked the app's boot probe)
+  // Object returns are serialized after onAfterHandle, so their CORS headers are set here too (cross-origin health/list responses came back headerless and the browser blocked the app's boot probe)
   .onAfterHandle(({ request, set, response }) => {
     if (response instanceof Response) return response;
     const cors = corsFor(request);
