@@ -105,9 +105,31 @@ public class OffidiaOta extends Plugin {
      */
     private static volatile String countedTrialBuild = "";
 
+    private static String apkStamp(Context ctx) {
+        try {
+            PackageInfo pi = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0);
+            long vc = android.os.Build.VERSION.SDK_INT >= 28 ? pi.getLongVersionCode() : pi.versionCode;
+            return vc + ":" + pi.lastUpdateTime;
+        } catch (Exception ignored) {
+            return "";
+        }
+    }
+
     static void bootGuard(Context ctx) {
         try {
             SharedPreferences p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            // A newly installed/updated APK must boot its own bundled web assets instead of a stale OTA shell from an earlier release.
+            String stamp = apkStamp(ctx);
+            if (!stamp.isEmpty() && !stamp.equals(p.getString("apk_stamp", ""))) {
+                writePointer(ctx, null);
+                deleteRecursive(otaRoot(ctx));
+                p.edit()
+                    .remove("trial_build").remove("trial_path").remove("trial_version")
+                    .remove("pending_build").remove("pending_path").remove("pending_version").remove("pending_sha256")
+                    .remove("confirmed_version").remove("confirmed_build").remove("active_build").remove("last_good_path")
+                    .putInt("boot_count", 0).putString("apk_stamp", stamp).commit();
+                return;
+            }
             String ptr = readPointer(ctx), good = p.getString("last_good_path", "");
             if (!ptr.isEmpty() && !hasShell(ptr)) { writePointer(ctx, null); p.edit().remove("last_good_path").commit(); } // Stale or partial OTA dir: load the APK bundle instead of a WebView error page
             else if (!good.isEmpty() && !hasShell(good)) p.edit().remove("last_good_path").commit();
