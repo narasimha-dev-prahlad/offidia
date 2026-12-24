@@ -265,7 +265,9 @@ function renderBlock(b, num, edit, vis, live = false) {
       const src = resolveSrc(b.src)
       if (!src) {
         if (edit) el.append(h('div', { class: 'body add-hint', style: 'background:var(--callout);border-radius:6px;padding:14px;cursor:pointer',
-          onclick: () => pickImages((files) => files[0] && setImage(b.id, files[0])) }, ico(tt('🖼 Add an image — click to choose a file'))))
+          onclick: (e) => { if (!(e.target.closest && e.target.closest('.scan-hint-btn'))) pickImages((files) => files[0] && setImage(b.id, files[0])) } },
+          ico(tt('🖼 Add an image — click to choose a file')),
+          h('button', { type: 'button', class: 'scan-hint-btn', onclick: () => { void scanPhoto(b.id) } }, tt('Take photo'))))
         break
       }
       const img = h('img', { src, alt: htmlToText(b.caption), loading: 'lazy', referrerpolicy: 'no-referrer' })

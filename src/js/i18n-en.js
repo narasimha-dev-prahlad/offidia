@@ -276,6 +276,7 @@ I18N.en = {
   'Untick to-do': 'Untick to-do',
   'Expand/collapse': 'Expand/collapse',
   '🖼 Add an image — click to choose a file': '🖼 Add an image — click to choose a file',
+  'Take photo': 'Take photo',
   "🖼 Couldn't load image": "🖼 Couldn't load image",
   '⏳ Temporary image URL — it will expire soon and stop showing. Copy and paste the original image, or choose a file': '⏳ Temporary image URL — it will expire soon and stop showing. Copy and paste the original image, or choose a file',
   '🔗 Linked image — not stored in this file': '🔗 Linked image — not stored in this file',
@@ -687,6 +688,8 @@ I18N.en = {
   'Shortcut: ---': 'Shortcut: ---',
   'Image': 'Image',
   'Upload from a file (paste or drag and drop also work)': 'Upload from a file (paste or drag and drop also work)',
+  'Photo scan': 'Photo scan',
+  'Take a photo and extract its text with AI': 'Take a photo and extract its text with AI',
   'Web bookmark': 'Web bookmark',
   'Turn a URL into a card with title, description, and thumbnail': 'Turn a URL into a card with title, description, and thumbnail',
   'File or URL (YouTube links are embedded)': 'File or URL (YouTube links are embedded)',
@@ -778,6 +781,7 @@ I18N.en = {
   'Turn into note': 'Turn into note',
   "Nested blocks become the note's content": "Nested blocks become the note's content",
   'Replace image': 'Replace image',
+  'Extract text': 'Extract text',
   'Store the external image in this file': 'Store the external image in this file',
   'Name · Icon · Actions': 'Name · Icon · Actions',
   "Couldn't find the linked block.": "Couldn't find the linked block.",
@@ -941,6 +945,10 @@ I18N.en = {
   'This note is locked': 'This note is locked',
   '(omitted: context is too long)': '(omitted: context is too long)',
 
+  // ai-ocr.js
+  'Set up an AI provider key first': 'Set up an AI provider key first',
+  'No text found in the image': 'No text found in the image',
+
   // ai-agent.js
   'inside {block}': 'inside {block}',
   'after {block}': 'after {block}',
@@ -1082,7 +1090,6 @@ I18N.en = {
   'Could not start the microphone': 'Could not start the microphone',
   'Edit permission': 'Edit permission',
   'Add the response to the note as blocks (can be undone)': 'Add the response to the note as blocks (can be undone)',
-  'Set up an AI provider key first': 'Set up an AI provider key first',
   'Transcribing…': 'Transcribing…',
   'Up to {n} images per message': 'Up to {n} images per message',
   "Couldn't read ‘{name}’": "Couldn't read ‘{name}’",
@@ -1128,6 +1135,16 @@ I18N.en = {
   'Full-screen image view': 'Full-screen image view',
   'Zoom out (-)': 'Zoom out (-)',
   'Zoom in (+)': 'Zoom in (+)',
+
+  // scan.js
+  'This note is in the trash': 'This note is in the trash',
+  'Starting camera…': 'Starting camera…',
+  "Couldn't take the photo": "Couldn't take the photo",
+  'Could not start the camera': 'Could not start the camera',
+  'Reading text…': 'Reading text…',
+  "Couldn't read this image": "Couldn't read this image",
+  "Couldn't read text from the image": "Couldn't read text from the image",
+  'No image to read': 'No image to read',
 
   // block-media.js
   'Add a web bookmark — click to enter a URL': 'Add a web bookmark — click to enter a URL',
@@ -2542,7 +2559,6 @@ I18N.en = {
   'Connect to server to use voice dictation': 'Connect to server to use voice dictation',
   'Voice connection failed': 'Voice connection failed',
   'Sign in with Google to continue': 'Sign in with Google to continue',
-  'You have unsaved changes. Press Ctrl+S to save.': 'You have unsaved changes. Press Ctrl+S to save.',
   'The draft is kept on the server': 'The draft is kept on the server',
   'Could not open the notebook': 'Could not open the notebook',
 
@@ -2550,6 +2566,7 @@ I18N.en = {
   'Restore or discard the draft above to reconnect to the cloud': 'Restore or discard the draft above to reconnect to the cloud',
   "Couldn't connect to the cloud, so edits are kept in this browser for now. Click the status indicator to reconnect.": "Couldn't connect to the cloud, so edits are kept in this browser for now. Click the status indicator to reconnect.",
   "This browser can't write to files directly. Connect to cloud from the document menu, or press Ctrl+S after editing to download a new file.": "This browser can't write to files directly. Connect to cloud from the document menu, or press Ctrl+S after editing to download a new file.",
+  'You have unsaved changes. Press Ctrl+S to save.': 'You have unsaved changes. Press Ctrl+S to save.',
   'Discard carried-over document': 'Discard carried-over document',
   'The document on screen was carried over from {from}; it isn’t the document in this HTML file. Disconnect and go back to this file’s document? What’s saved in {from} won’t be deleted.': 'The document on screen was carried over from {from}; it isn’t the document in this HTML file. Disconnect and go back to this file’s document? What’s saved in {from} won’t be deleted.',
   'Discard and use this file’s document': 'Discard and use this file’s document',

@@ -10,6 +10,7 @@ blocks.css
 gutter-select.css
 block-media.css
 audio-record.css
+scan.css
 block-button-synced-mermaid.css
 block-toggle-heading.css
 block-table.css

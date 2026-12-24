@@ -13,6 +13,7 @@ const SLASH_ITEMS = [
   { t: 'code', label: tt('Code'), hint: tt('Shortcut: ```'), icon: '{ }', kw: 'code snippet Code' },
   { t: 'divider', label: tt('Divider'), hint: tt('Shortcut: ---'), icon: '—', kw: 'divider hr line separator Divider line' },
   { t: 'image', label: tt('Image'), hint: tt('Upload from a file (paste or drag and drop also work)'), icon: '🖼', kw: 'image picture photo img Image Photo Picture' },
+  { t: 'photo', label: tt('Photo scan'), hint: tt('Take a photo and extract its text with AI'), icon: '📷', kw: 'photo scan camera picture image ocr text' },
   { t: 'bookmark', label: tt('Web bookmark'), hint: tt('Turn a URL into a card with title, description, and thumbnail'), icon: '🔖', kw: 'bookmark web link url Bookmark Link Address Web' },
   { t: 'video', label: tt('Video'), hint: tt('File or URL (YouTube links are embedded)'), icon: '🎬', kw: 'video movie mp4 youtube Video Video Video' },
   { t: 'audio', label: tt('Audio'), hint: tt('File or URL'), icon: '🎵', kw: 'audio sound music mp3 Audio Sound Music Recording' },
@@ -38,7 +39,7 @@ const DB_SLASH = [
   { t: 'db-csv', label: tt('Import CSV'), hint: tt('Create a table from a CSV file'), icon: '⤒', kw: 'csv import Import Database Table' },
   { t: 'db-linked', label: tt('Linked view of database'), hint: tt('Show an existing database here with its own filters and sorts'), icon: '↗', kw: 'linked database view db Linked database View Connection Link DB' },
 ]
-const SLASH_MEDIA = new Set(['image', 'bookmark', 'video', 'audio', 'file', 'pdf', 'embed'])
+const SLASH_MEDIA = new Set(['image', 'photo', 'bookmark', 'video', 'audio', 'file', 'pdf', 'embed'])
 const SLASH_ADV = new Set(['button', 'synced', 'template'])
 let slash = null // { el, id, start, miss }
 function openSlash(el, id, start, fromPlus = false) {
@@ -89,6 +90,7 @@ function applySlash(t, ctx) {
   if (XTYPE_INIT[t]) { slashExtra(t, b, el, empty); return }
   if (t === 'link') { syncEditable(el); touched(); openLinkMenu(el, b.id, caretOffset(el), '', true); return }
   if (t === 'template') { commit(() => syncEditable(el), { render: false }); openTemplates({ mode: 'insert', blockId: b.id }); return }
+  if (t === 'photo') { syncEditable(el); touched(); void scanPhoto(b.id); return }
   const more = MORE_SLASH.find((it) => it.t === t)
   if (more) { runSlashItem(more, b, el, empty); return }
   if (t === 'page') {

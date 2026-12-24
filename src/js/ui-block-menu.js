@@ -20,6 +20,7 @@ function openBlockMenu(anchor) {
     { label: tt('Move to'), icon: '↪', hint: tt('To another note'), action: () => openMoveTo(rect) },
     { label: tt('Turn into note'), icon: '📄', hint: tt("Nested blocks become the note's content"), action: () => blocksToPage(selHeads()) },
     one && one.type === 'image' && { label: tt('Replace image'), icon: '🖼', action: () => pickImages((f) => f[0] && setImage(one.id, f[0])) },
+    one && one.type === 'image' && !isRemote(one.src) && resolveSrc(one.src) && { label: tt('Extract text'), icon: '📝', action: () => { void scanExtractText(one.id) } },
     one && one.type === 'image' && isRemote(one.src) && { label: tt('Embed in file'), icon: '⬇', hint: tt('Store the external image in this file'), action: () => embedRemoteImages([one.src]) },
     ...imageMenuItems(one), ...codeMenuItems(one),
     ...mediaMenuItems(one),
