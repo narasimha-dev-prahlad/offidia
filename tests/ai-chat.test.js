@@ -63,6 +63,7 @@ const KEY = 'sk-test-openai-1234567890abcd'
   await waitDone(1)
   const r1 = last()
   eq('request: model, stream, bearer key', [r1.body.model, r1.body.stream, r1.auth], ['deepseek/deepseek-v4.1-flash', true, 'Bearer ' + KEY])
+  ok(typeof r1.body.session_id === 'string' && r1.body.session_id.length > 0, 'request: CommandCode session id present', r1.body.session_id)
   eq('request: system + user', r1.body.messages.map((m) => m.role), ['system', 'user'])
   eq('request: user text', r1.body.messages[1].content, 'Summarize this note.')
   const sys = r1.body.messages[0].content
@@ -93,6 +94,7 @@ const KEY = 'sk-test-openai-1234567890abcd'
   await page.click('.ai-send')
   await waitDone(2)
   eq('follow-up: history sent', last().body.messages.map((m) => m.role), ['system', 'user', 'assistant', 'user'])
+  eq('follow-up: same CommandCode session id', last().body.session_id, r1.body.session_id)
   eq('follow-up: Enter kept a newline', last().body.messages[3].content, 'First line\nSecond line')
 
   // ---- Ctrl+Z in the input box is not document undo ----

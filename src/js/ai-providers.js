@@ -259,11 +259,12 @@ async function aiProbeTools(id, key, model) {
   const body = (stream) => JSON.stringify(api === 'responses'
     ? { model, stream, store: false, input: 'Call the ping tool.', tools: [{ type: 'function', ...fn }] }
     : { model, stream, messages: [{ role: 'user', content: 'Call the ping tool.' }], tools: [{ type: 'function', function: fn }] })
+  const sid = uuid()
   for (let stream = true, tries = 0; tries < 3; tries++) {
     const ctl = typeof AbortController === 'function' ? new AbortController() : null
     const timer = ctl && setTimeout(() => ctl.abort(), stream ? AI_TIMEOUT : 4 * AI_TIMEOUT)
     try {
-      const payload = JSON.parse(body(stream)); if (key) payload.key = key // transient only: server tries it, never stores
+      const payload = JSON.parse(body(stream)); payload.session_id = sid; if (key) payload.key = key // transient only: server tries it, never stores
       const r = await fetch((typeof MONGO_BASE === 'string' ? MONGO_BASE : '') + '/api/ai/cc/chat/completions', { method: 'POST', headers: await aiProxyHeaders(), credentials: (typeof MONGO_BASE === 'string' && MONGO_BASE) ? 'omit' : 'same-origin',
         signal: ctl ? ctl.signal : undefined, body: JSON.stringify(payload) })
       if (r.ok) { if (ctl) ctl.abort(); return learn('yes', tt('{model} uses tools', { model })) }

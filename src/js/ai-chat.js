@@ -157,9 +157,10 @@ async function aiChatStream(p, model, messages, opts) {
   return aiCompletionsStream(p, model, messages.map(({ _items, ...m }) => m), opts)
 }
 /** Chat Completions once (OpenRouter; OpenAI w/o Responses API)         */
-async function aiCompletionsStream(p, model, messages, { signal, onDelta, tools = null }) {
+async function aiCompletionsStream(p, model, messages, { signal, onDelta, tools = null, sessionId = '' }) {
   let stream = true, useTools = !!(tools && tools.length), noTools = false, par = !AI_NOPARALLEL.has(p.id + ':' + model)
-  const send = async () => { const headers = await aiProxyHeaders(); return fetch((typeof MONGO_BASE === 'string' ? MONGO_BASE : '') + '/api/ai/cc/chat/completions', { method: 'POST', headers, body: JSON.stringify({ model, messages, stream, ...(useTools ? { tools } : null), ...(useTools && par ? { parallel_tool_calls: true } : null) }),
+  sessionId = sessionId || uuid() // CommandCode requires one stable ID per conversation
+  const send = async () => { const headers = await aiProxyHeaders(); return fetch((typeof MONGO_BASE === 'string' ? MONGO_BASE : '') + '/api/ai/cc/chat/completions', { method: 'POST', headers, body: JSON.stringify({ model, messages, stream, session_id: sessionId, ...(useTools ? { tools } : null), ...(useTools && par ? { parallel_tool_calls: true } : null) }),
     signal, credentials: (typeof MONGO_BASE === 'string' && MONGO_BASE) ? 'omit' : 'same-origin' }) } // own-server proxy: provider key never in page
   let r
   try {

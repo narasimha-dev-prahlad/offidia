@@ -1532,12 +1532,13 @@ const app = new Elysia()
   .post('/api/ai/cc/chat/completions', async ({ request, body }: any) => {
     const key = await resolveCcKey(pushOwner(request), body.key);
     if (!key) return new Response(JSON.stringify({ error: { message: 'CommandCode key not configured on server' } }), { status: 400, headers: { 'content-type': 'application/json' } });
-    const payload: any = { ...body }; delete payload.key; // transient verify/probe key used here only, never stored or logged
+    const payload: any = { ...body }; delete payload.key; delete payload.session_id; // transient verify/probe key used here only, never stored or logged
+    const sid = String(body.session_id || '').replace(/[^\x20-\x7e]/g, '').trim().slice(0, 256) || randomBytes(16).toString('hex');
     try {
-      const up = await fetch(CC_BASE + '/chat/completions', { method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal: request.signal });
+      const up = await fetch(CC_BASE + '/chat/completions', { method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', 'CommandCode-Session-Id': sid }, body: JSON.stringify(payload), signal: request.signal });
       return new Response(up.body, { status: up.status, headers: { 'content-type': up.headers.get('content-type') || 'application/json' } });
     } catch { return new Response(JSON.stringify({ error: { message: "Couldn't connect to AI provider" } }), { status: 502, headers: { 'content-type': 'application/json' } }); }
-  }, { body: t.Object({ model: t.String({ maxLength: 200 }), messages: t.Array(t.Any()), stream: t.Optional(t.Boolean()), tools: t.Optional(t.Array(t.Any())), parallel_tool_calls: t.Optional(t.Boolean()), key: t.Optional(t.String({ maxLength: 512 })) }, { additionalProperties: true }) })
+  }, { body: t.Object({ model: t.String({ maxLength: 200 }), messages: t.Array(t.Any()), stream: t.Optional(t.Boolean()), tools: t.Optional(t.Array(t.Any())), parallel_tool_calls: t.Optional(t.Boolean()), session_id: t.Optional(t.String({ maxLength: 256 })), key: t.Optional(t.String({ maxLength: 512 })) }, { additionalProperties: true }) })
   .post('/api/import/notion', async ({ request, body }: any) => {
     const p = String(body.path || '');
     if (!p.startsWith('/') || p.includes('..') || p.includes('://') || p.includes('\\')) fail(400, 'VALIDATION_ERROR', 'Invalid Notion path');

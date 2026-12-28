@@ -524,7 +524,7 @@ async function aiRun(p, pages) {
       let r
       try {
         r = await aiChatStream(p, model, [{ role: 'system', content: aiSystemPrompt(pages, tools ? perm : null) }, ...history],
-          { signal: ctl ? ctl.signal : undefined, tools, onDelta: (t) => { msg.content += t; if (AC.chat === chat) aiPaintLive() } })
+          { signal: ctl ? ctl.signal : undefined, tools, sessionId: chat.id, onDelta: (t) => { msg.content += t; if (AC.chat === chat) aiPaintLive() } })
       } catch (e) {
         if (ctl && ctl.signal.aborted) msg.stopped = true
         else msg.error = (e && e.message) || tt("Didn't receive a response")
