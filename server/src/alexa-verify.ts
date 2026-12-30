@@ -154,7 +154,9 @@ export async function verifyAlexaRequest(
   const sesApp = body?.session?.application?.applicationId;
   if (typeof sysApp === 'string' && sysApp) appIds.push(sysApp);
   if (typeof sesApp === 'string' && sesApp) appIds.push(sesApp);
-  if (!appIds.length) return { ok: false, status: 400, reason: 'missing applicationId' };
+  // The official Skill Messaging delivery example has no System.application block; signature + timestamp still gate it.
+  const reqType = String(body?.request?.type || '');
+  if (!appIds.length && reqType !== 'Messaging.MessageReceived') return { ok: false, status: 400, reason: 'missing applicationId' };
   if (appIds.some((id) => id !== expectedSkillId)) return { ok: false, status: 401, reason: 'applicationId mismatch' };
 
   return { ok: true, body };

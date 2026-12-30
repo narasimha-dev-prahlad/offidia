@@ -8,6 +8,8 @@ import { existsSync, readFileSync, statSync, watch } from 'node:fs';
 import { homedir } from 'node:os';
 import { r2Enabled, r2Bucket, r2Has, r2Put, r2Get, r2ListUsage } from './r2.ts';
 import { mintAsrTicket, peekAsrTicket, consumeAsrTicket, asrProxySession, transcribeWithGemini, AsrHttpError, GEMINI_LIVE_MODELS } from './asr.ts';
+import { initAlexaStore, createPairCode, getLinkStatus, unlinkByOwner } from './alexa-store.ts';
+import { initAlexa, handleAlexaWebhook } from './alexa.ts';
 
 const PORT = Number(process.env.PORT || 8787);
 const HOST = process.env.HOST || '127.0.0.1';
@@ -976,6 +978,7 @@ const app = new Elysia()
     const url = new URL(request.url);
     if (!url.pathname.startsWith('/api/')) return;
     if (url.pathname === '/api/health') return;
+    if (request.method === 'POST' && url.pathname === '/api/alexa') return; // Alexa Custom Skill webhook: verified by Alexa request signature in handler
     if (request.method === 'OPTIONS' && ALLOWED_ORIGINS.has(request.headers.get('origin') || '')) {
       return new Response(null, { status: 204, headers: { ...corsFor(request), ...COOP, 'access-control-allow-methods': 'GET,PUT,POST,DELETE,OPTIONS', 'access-control-allow-headers': 'Authorization, Content-Type, If-None-Match', 'access-control-max-age': '86400' } });
     }
@@ -1021,6 +1024,13 @@ const app = new Elysia()
         } catch { /* malformed origin: ignore */ }
       }
     }
+  })
+  // Alexa webhook needs the exact raw body for Signature-256 verification before Elysia parses JSON.
+  .onParse((request) => {
+    try {
+      const url = new URL(request.url);
+      if (request.method === 'POST' && url.pathname === '/api/alexa') return request.text();
+    } catch { /* ignore */ }
   })
   .get('/favicon.ico', () => new Response(null, { status: 204 }))
   .get('/health', () => ({ ok: true }))
@@ -1521,6 +1531,14 @@ const app = new Elysia()
     if (!keys.length) fail(400, 'VALIDATION_ERROR', 'Gemini API key not set. Add it in Settings.');
     return { key: keys[0] };
   })
+  .post('/api/alexa', ({ body, request }: any) => handleAlexaWebhook(typeof body === 'string' ? body : JSON.stringify(body ?? ''), request.headers))
+  .post('/api/alexa/pair-code', async ({ request, body }: any) => {
+    const out = await createPairCode(pushOwner(request), body && typeof body.docId === 'string' ? body.docId : undefined);
+    if (!out) fail(404, 'NOT_FOUND', 'No notebook found for linking');
+    return out;
+  }, { body: t.Object({ docId: t.Optional(t.String({ maxLength: 200 })) }) })
+  .get('/api/alexa/link', async ({ request }: any) => getLinkStatus(pushOwner(request)))
+  .delete('/api/alexa/link', async ({ request }: any) => ({ ok: true, removed: await unlinkByOwner(pushOwner(request)) }))
   .post('/api/ai/cc/models', async ({ request, body }: any) => {
     const key = await resolveCcKey(pushOwner(request), body.key);
     if (!key) return new Response(JSON.stringify({ error: { message: 'CommandCode key not configured on server' } }), { status: 400, headers: { 'content-type': 'application/json' } });
@@ -1587,6 +1605,9 @@ const app = new Elysia()
     message: (ws: any, msg: any) => asrSessions.get(ws)?.clientMessage(msg),
     close: (ws: any) => { asrSessions.get(ws)?.clientClose(); asrSessions.delete(ws); },
   });
+
+initAlexaStore({ DocumentModel, PageModel, PrefModel, bumpDocRev, emitDocRev });
+initAlexa({ resolveCcKey });
 
 app.listen({ hostname: HOST, port: PORT }, () => {
   const port = (app.server as any)?.port ?? PORT;

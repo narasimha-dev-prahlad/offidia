@@ -1,0 +1,128 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "offidia notes",
+      "intents": [
+        { "name": "AMAZON.CancelIntent", "samples": [] },
+        { "name": "AMAZON.HelpIntent", "samples": [] },
+        { "name": "AMAZON.StopIntent", "samples": [] },
+        { "name": "AMAZON.FallbackIntent", "samples": [] },
+        { "name": "AMAZON.YesIntent", "samples": [] },
+        { "name": "AMAZON.NoIntent", "samples": [] },
+        {
+          "name": "AskOffidiaIntent",
+          "slots": [
+            { "name": "query", "type": "AMAZON.SearchQuery" }
+          ],
+          "samples": [
+            "ask {query}",
+            "tell {query}",
+            "to ask {query}",
+            "to tell {query}",
+            "search {query}"
+          ]
+        },
+        {
+          "name": "CaptureNoteIntent",
+          "slots": [
+            { "name": "text", "type": "AMAZON.SearchQuery" }
+          ],
+          "samples": [
+            "add a note {text}",
+            "add note {text}",
+            "create a note {text}",
+            "write down {text}",
+            "note {text}",
+            "to add a note {text}",
+            "to add note {text}",
+            "to create a note {text}",
+            "to write down {text}"
+          ]
+        },
+        {
+          "name": "AddReminderIntent",
+          "slots": [
+            { "name": "query", "type": "AMAZON.SearchQuery" }
+          ],
+          "samples": [
+            "remind me to {query}",
+            "remind me {query}",
+            "set a reminder to {query}",
+            "set a reminder {query}",
+            "remind me about {query}",
+            "to remind me to {query}",
+            "to remind me {query}",
+            "to set a reminder {query}",
+            "to set a reminder to {query}"
+          ]
+        },
+        {
+          "name": "ConfirmReminderIntent",
+          "samples": [
+            "done",
+            "mark it done",
+            "i took it",
+            "i took my medicine",
+            "completed",
+            "confirm reminder",
+            "mark my reminder done"
+          ]
+        },
+        {
+          "name": "SnoozeReminderIntent",
+          "slots": [
+            { "name": "minutes", "type": "AMAZON.NUMBER" }
+          ],
+          "samples": [
+            "snooze",
+            "snooze for {minutes} minutes",
+            "snooze {minutes} minutes",
+            "remind me again in {minutes} minutes",
+            "remind me in {minutes} minutes"
+          ]
+        },
+        {
+          "name": "ListRemindersIntent",
+          "samples": [
+            "what reminders do i have",
+            "what is due",
+            "what's due",
+            "list my reminders",
+            "what are my reminders"
+          ]
+        },
+        {
+          "name": "SyncRemindersIntent",
+          "samples": [
+            "sync my reminders",
+            "sync reminders to alexa",
+            "sync my reminders to alexa",
+            "to sync my reminders"
+          ]
+        },
+        {
+          "name": "LinkAccountIntent",
+          "slots": [
+            { "name": "code", "type": "AMAZON.SearchQuery" }
+          ],
+          "samples": [
+            "link account {code}",
+            "link my account {code}",
+            "link with code {code}",
+            "to link account {code}",
+            "to link my account {code}",
+            "link account"
+          ]
+        },
+        {
+          "name": "UnlinkIntent",
+          "samples": [
+            "unlink my account",
+            "unlink account",
+            "to unlink my account"
+          ]
+        }
+      ]
+    }
+  }
+}

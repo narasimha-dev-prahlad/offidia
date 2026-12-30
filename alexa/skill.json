@@ -1,0 +1,90 @@
+{
+  "manifest": {
+    "manifestVersion": "1.0",
+    "publishingInformation": {
+      "locales": {
+        "en-US": {
+          "name": "Offidia Notes",
+          "summary": "Talk to your Offidia notebook: add notes, set reminders, and confirm them by voice.",
+          "description": "Offidia Notes connects Alexa to your Offidia notebook through your own Offidia server. Add notes, set reminders, list what is due, confirm completed reminders, and sync reminders to Alexa.",
+          "examplePhrases": [
+            "Alexa, open offidia notes",
+            "Alexa, ask offidia notes to add a note buy milk",
+            "Alexa, ask offidia notes to remind me to take my medicine at 8 PM"
+          ],
+          "keywords": [
+            "notes",
+            "reminders",
+            "offidia",
+            "todo"
+          ]
+        },
+        "en-IN": {
+          "name": "Offidia Notes",
+          "summary": "Talk to your Offidia notebook: add notes, set reminders, and confirm them by voice.",
+          "description": "Offidia Notes connects Alexa to your Offidia notebook through your own Offidia server. Add notes, set reminders, list what is due, confirm completed reminders, and sync reminders to Alexa.",
+          "examplePhrases": [
+            "Alexa, open offidia notes",
+            "Alexa, ask offidia notes to add a note buy milk",
+            "Alexa, ask offidia notes to remind me to take my medicine at 8 PM"
+          ],
+          "keywords": [
+            "notes",
+            "reminders",
+            "offidia",
+            "todo"
+          ]
+        }
+      },
+      "isAvailableWorldwide": false,
+      "testingInstructions": "Private development skill for Offidia. Link via Offidia Settings > Alexa > Generate link code, then say: Alexa, ask Offidia notes to link account <6 digits spoken one by one>.",
+      "category": "PRODUCTIVITY",
+      "distributionCountries": [
+        "IN",
+        "US"
+      ]
+    },
+    "apis": {
+      "custom": {
+        "endpoint": {
+          "uri": "https://offidia.onrender.com/api/alexa"
+        },
+        "regions": {
+          "NA": {
+            "endpoint": {
+              "uri": "https://offidia.onrender.com/api/alexa"
+            }
+          },
+          "EU": {
+            "endpoint": {
+              "uri": "https://offidia.onrender.com/api/alexa"
+            }
+          },
+          "FE": {
+            "endpoint": {
+              "uri": "https://offidia.onrender.com/api/alexa"
+            }
+          }
+        },
+        "interfaces": []
+      }
+    },
+    "permissions": [
+      {
+        "name": "alexa::alerts:reminders:skill:readwrite"
+      }
+    ],
+    "events": {
+      "endpoint": {
+        "uri": "https://offidia.onrender.com/api/alexa"
+      },
+      "subscriptions": [
+        { "eventName": "REMINDER_STARTED" },
+        { "eventName": "REMINDER_CREATED" },
+        { "eventName": "REMINDER_UPDATED" },
+        { "eventName": "REMINDER_DELETED" },
+        { "eventName": "REMINDER_STATUS_CHANGED" }
+      ]
+    }
+  }
+}

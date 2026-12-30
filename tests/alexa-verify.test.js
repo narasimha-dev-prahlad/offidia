@@ -129,6 +129,18 @@ function headersFor(body, sig, url = 'https://s3.amazonaws.com/echo.api/test-cha
   eq('missing expected skill id rejected', r.ok, false)
   eq('missing expected skill id status 503', r.status, 503)
 
+  // Messaging.MessageReceived may omit System.application (official delivery example); other types still require it
+  clearAlexaCertCache()
+  const msgEnv = { version: '1.0', context: { System: { user: { userId: 'amzn1.ask.account.test' }, apiEndpoint: 'https://api.amazonalexa.com', apiAccessToken: 'tok' } }, request: { type: 'Messaging.MessageReceived', requestId: 'm1', timestamp: new Date().toISOString(), message: { kind: 'delete' } } }
+  const msgBody = JSON.stringify(msgEnv)
+  r = await verifyAlexaRequest(headersFor(msgBody, sign(msgBody)), msgBody, SKILL_ID, baseDeps)
+  eq('messaging request without applicationId passes', r.ok, true)
+  clearAlexaCertCache()
+  const noAppIntent = envelope(); delete noAppIntent.context.System.application
+  const noAppBody = JSON.stringify(noAppIntent)
+  r = await verifyAlexaRequest(headersFor(noAppBody, sign(noAppBody)), noAppBody, SKILL_ID, baseDeps)
+  eq('intent without applicationId still rejected', r.ok, false)
+
   console.log(`\n${pass} passed, ${fail} failed`)
   process.exit(fail ? 1 : 0)
 })().catch((e) => { console.error('FAIL exception: ' + (e && e.stack || e)); process.exit(1) })
