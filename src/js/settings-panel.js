@@ -158,6 +158,42 @@ function openSettingsPop(anchor) {
   paintApps()
   if (typeof fetchInstalledApps === 'function' && typeof mongoApi === 'function' && /^https?:$/.test(location.protocol)) void fetchInstalledApps().then(paintApps).catch(() => {})
   const appsSec = sec('phone', tt('Phone apps'), appsStatus, h('div', { class: 'set-chips' }, appsRefreshBtn, appsClearBtn))
+  // Alexa Custom Skill pairing: server-backed link code, linked status, unlink (GET/POST/DELETE /api/alexa/*)
+  const alexaServerOk = typeof mongoApi === 'function' && typeof MONGO !== 'undefined' && MONGO.on
+  const alexaStatus = h('div', { class: 'set-status' })
+  const alexaCode = h('div', { class: 'set-code', hidden: true })
+  const alexaNote = h('p', { class: 'x-note set-note' })
+  const alexaGenBtn = h('button', { class: 'set-chip', type: 'button', dataset: { setting: 'alexa-link' }, onclick: async () => {
+    if (!alexaServerOk) return
+    alexaGenBtn.disabled = true
+    try {
+      const docId = (typeof MONGO !== 'undefined' && MONGO.docId) || (typeof S !== 'undefined' && S.doc && S.doc.docId) || ''
+      const r = await mongoApi('/api/alexa/pair-code', { method: 'POST', json: { docId } })
+      if (r && r.code) {
+        alexaCode.textContent = r.code
+        alexaCode.hidden = false
+        alexaNote.textContent = tt('Say to Alexa: "Alexa, ask Offidia notes to link account {code}" — expires in 10 minutes.', { code: r.code })
+      }
+    } catch { toast(tt('Could not create Alexa link code')) }
+    alexaGenBtn.disabled = false
+  } }, tt('Generate link code'))
+  const alexaUnlinkBtn = h('button', { class: 'set-chip', type: 'button', dataset: { setting: 'alexa-unlink' }, onclick: async () => {
+    if (!alexaServerOk) return
+    alexaUnlinkBtn.disabled = true
+    try { await mongoApi('/api/alexa/link', { method: 'DELETE' }); alexaCode.hidden = true; alexaNote.textContent = ''; paintAlexa({ linked: false }); toast(tt('Alexa unlinked')) }
+    catch { toast(tt('Could not unlink Alexa')) }
+    alexaUnlinkBtn.disabled = false
+  } }, tt('Unlink'))
+  function paintAlexa(status) {
+    if (!alexaServerOk) { alexaStatus.textContent = tt('Sign in to the server to link Alexa'); alexaGenBtn.disabled = true; alexaUnlinkBtn.hidden = true; return }
+    const linked = !!(status && status.linked)
+    alexaStatus.textContent = linked ? tt('Linked to {notebook}', { notebook: status.docTitle || status.docId || '' }) : tt('Not linked yet')
+    alexaGenBtn.textContent = linked ? tt('Generate new code') : tt('Generate link code')
+    alexaUnlinkBtn.hidden = !linked
+  }
+  paintAlexa(null)
+  if (alexaServerOk) void mongoApi('/api/alexa/link').then(paintAlexa).catch(() => { /* offline: not linked text stands */ })
+  const alexaSec = sec('link', tt('Alexa'), alexaStatus, alexaCode, alexaNote, h('div', { class: 'set-chips' }, alexaGenBtn, alexaUnlinkBtn))
   const GB = 1024 ** 3
   const storageVal = h('div', { class: 'set-status' })
   const storageBar = h('span', null)
@@ -201,6 +237,7 @@ function openSettingsPop(anchor) {
     sec('download', tt('Import'), h('p', { class: 'x-note' }, tt('Markdown · Notion (zip · API) · Word · Evernote · offidia document')), importBtn),
     ...pushSec,
     appsSec,
+    alexaSec,
     storageSec,
     ...nativeRows)
   setTimeout(() => { if (window.__pwaInstallEvent && !matchMedia('(display-mode: standalone)').matches) { installBtn.disabled = false; installState.textContent = '' } }, 800) // prompt may arrive while panel open

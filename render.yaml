@@ -41,3 +41,9 @@ services:
         sync: false
       - key: OFFIDIA_READ_TOKEN
         sync: false
+      - key: ALEXA_SKILL_ID
+        sync: false
+      - key: ALEXA_CLIENT_ID
+        sync: false
+      - key: ALEXA_CLIENT_SECRET
+        sync: false

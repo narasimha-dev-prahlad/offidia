@@ -134,3 +134,10 @@ node -e "for (const f of ['alexa/skill.json','alexa/interaction-model.en-US.json
 - Live Alexa voice verification needs user's Amazon Developer account + Echo device; automated tests cover signature verification with injected cert fetcher, webhook logic, Mongo writes, stubbed Reminders API; live device steps remain manual.
 - Voice permissions directive JSON must be copied from official page during T5 (no invented directive name).
 - Do not log raw body, tokens, or `ALEXA_CLIENT_SECRET`.
+
+## Deep Research Addendum (2026-12-30) — full report in the PRD section 12
+
+- **No official API exists** for third-party arbitrary unprompted Echo live speech or name-free skill mic launch. Alexa code/firmware cannot be modified to connect Echo to Offidia; AVS hobby tools are closed. Keep the official planned route (Reminders API + confirm phrase / open-skill pending Q&A + fixed-time Routine recipe).
+- **In-session only explained:** `POST /v1/alerts/reminders` requires an active skill session (`apiAccessToken`) and explicit per-reminder consent; out-of-session create returns `NOT_IN_SESSION`. Out-of-session edit/delete of existing reminders works via Skill Messaging -> `Messaging.MessageReceived` -> fresh `apiAccessToken`. Offidia-originated reminders reach Echo through in-session `SyncRemindersIntent` / Routine custom action.
+- **Alternatives evaluated (not part of v1 unless user asks):** fixed-time Alexa Routine Custom action (works now, fixed times, opens mic); Routines Custom Triggers (developer preview, en-US/en-CA, published skill + Amazon approval, immediate only); Timers API ANNOUNCE/LAUNCH_TASK (<=2 h, in-session); Proactive Events/Alexa-for-Apps push (notifications only, fixed schemas); unofficial `alexapy`/`alexa-remote2`/HA `alexa_devices` Speak/Announce (arbitrary TTS but ToS/account risk, no skill mic); rooted old Echo hardware (Firebreak/EchoMuse, brick+ToS risk, old models only); custom Home Assistant Voice PE/ESPHome or Offidia Android wake-word assistant (full duplex, non-Alexa).
+- **Reminders guidelines:** avoid sensitive medical detail in reminder labels when possible; consent guidance applies. Record in `alexa/README.md`.

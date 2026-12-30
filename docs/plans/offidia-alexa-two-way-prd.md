@@ -224,3 +224,50 @@ No changes to existing `Document`/`Page`/`Pref` schemas.
 2. **Hosting — external keep-alive ping (free):** an external monitor/cron pings `GET https://offidia.onrender.com/api/health` every 10 minutes (single free service fits Render's 750 h/month allowance; keep single instance per `render.yaml:10`). Documented as a manual setup step in `alexa/README.md`; service stays on Render `plan: free`.
 3. **Voice data target — "Alexa Inbox" page:** link pairs to the Settings-current/default notebook (explicit `docId`, falling back to `offidia:default-doc`); `add_note` creates a standalone page; `add_reminder` appends the todo block with `remind` to one `Alexa Inbox` page unless the user names a target note.
 4. **Invocation name & locales:** `offidia notes`, English locales `en-IN` and `en-US` (`alexa/interaction-model.en-IN.json`, `alexa/interaction-model.en-US.json`).
+
+---
+
+## 12. Deep Research: Can Alexa Become a Full Proactive Agent? (2026-12-30)
+
+Question raised by the user: can Alexa itself be modified or extended so a backend can make an Echo speak arbitrary live text unprompted and hold a real conversation ("Have you taken your medicine?" -> user says yes/no), and can Offidia-originated reminders be silently pushed into Alexa Reminders?
+
+### Direct answers
+
+- **Modify Alexa's own code or talk to Echo locally:** not possible. Alexa cloud and Echo firmware are closed; there is no local speech ingress API and no public key/API grants arbitrary Echo TTS. Echo rooting exists only for old models (see below) and violates Amazon ToS / reverse-engineering clauses.
+- **Arbitrary unprompted live speech from a third-party backend:** no official public API as of 2026-12-30. Every documented channel is one of: (1) Alexa Reminders (speaks custom text at a chosen time, but must be created in-session with per-reminder consent), (2) Alexa Timers `ANNOUNCE` / `LAUNCH_TASK` (in-session only, max 2 h, max 25), (3) customer-configured Routines, (4) fixed-schema notifications (Proactive Events / Alexa app push / smart-home fixed-state announcements), or (5) Alexa+ add-ons / MCP (request-driven only, Preview/select partners).
+- **Name-free yes/no mic at reminder fire time:** no API opens a skill microphone from a Reminders/Timer/Notification. Closest official mechanisms: reminder speech includes a confirm hint + user says one phrase ("Alexa, ask Offidia notes yes"), opening the skill where Offidia asks the pending question with mic open (`shouldEndSession:false` + `reprompt`), or a fixed-time Alexa Routine whose Custom action launches Offidia's skill so Alexa speaks live server text and the mic opens for yes/no.
+- **"In-session only / NOT_IN_SESSION" in plain words:** Amazon allows a skill to create an Alexa Reminder only while a voice conversation (session) with that skill is active, because the customer must explicitly consent to that reminder at that moment. Outside a session - even with a valid LWA token - `POST /v1/alerts/reminders` returns `NOT_IN_SESSION` ("Reminders can only be created in session"). Existing Alexa reminders **can** be updated/deleted out-of-session through the official Skill Messaging -> `Messaging.MessageReceived` -> fresh `apiAccessToken` flow. Offidia-originated reminders reach Echo via in-session "sync my reminders" (optionally triggered by a fixed-time Alexa Routine Custom action).
+- **Proactive Events:** fixed `AMAZON.*` schemas (WeatherAlert, SportsEvent, MessageAlert, OrderStatus, Occasion, TrashCollectionAlert, MediaContent, SocialGameInvite) merged into Alexa Notifications templates; never live/arbitrary speech and requires the customer to open notifications. Not used in v1.
+- **Reminders guidelines caveat:** Amazon Reminders usage guidelines ask skills not to put sensitive/medical details in reminder labels and require consent guidance; a personal development skill is not subject to store certification, but keep reminder labels neutral when possible and store full medical detail in Offidia.
+
+### Routes evaluated (ranked by practicality)
+
+| Route | Live arbitrary speech at chosen time | Opens mic for yes/no | Status / constraints | Risks |
+|---|---|---|---|---|
+| **1. Official Alexa Reminders API + confirm phrase / open-skill Q&A (this plan)** | Speaks developer-supplied reminder text at scheduled time | No (one phrase confirms, or skill launch asks question with mic open) | Live official API, in-session creation + consent, out-of-session edit/delete via Skill Messaging; events `ReminderStarted` / `ReminderStatusChanged` | Consent flow; medical text guideline; Render keep-alive |
+| **2. Alexa Routine (fixed schedule) with Custom action** "ask offidia notes to read due reminders" | Yes - skill responds with live AI/server speech at scheduled times | Yes - routine launches skill session with mic open | Official consumer feature; user creates routine once in Alexa app (fixed times); works with dev skill; no approval | Fixed schedule only; user must set it up |
+| **3. Routines Custom Triggers (developer preview)** | Indirect - backend dispatches trigger -> customer routine runs -> Custom action launches skill | Yes (via routine's Custom action) | Developer preview; en-US/en-CA only; published + certified skill + Amazon approval (`alexa-custom-triggers-support@amazon.com`); immediate only, no future scheduling; scope `alexa::routines:triggerinstances:write` | Gated; not available to unpublished personal skill today |
+| **4. Timers API `ANNOUNCE` / `LAUNCH_TASK`** | Custom static text up to 2 h ahead | Yes/No confirm for launching a skill task | In-session create only; max 2 h; max 25 timers; no SSML; Alexa prepends "from <skill>" | Not for daily long-range reminders |
+| **5. Alexa Smart Home / Alexa+ add-ons** | No (fixed device-state announcements only; Alexa+ add-ons are request-driven, Preview/select partners) | No | `Alexa.ProactiveNotificationSource` limited to Cooking/ModeController/RangeController; MCP Toolkit only during customer conversations | Partner gating; no arbitrary TTS |
+| **6. Unofficial Alexa cloud APIs (`alexapy`, `alexa-remote2`, Home Assistant `alexa_devices` Speak/Announce)** | Yes - TTS/announcement to Echo via Amazon account login | No - announcement does not open custom skill mic | Active in 2026 (alexapy 1.42.0, alexa-remote2 9.0.0, HA `alexa_devices`); unofficial private endpoints; MFA/rate limits frequent breakage | ToS/account action risk; not sanctioned; needs Amazon password/MFA |
+| **7. Root/mod old Echo hardware (Firebreak, EchoMuse, echo-dot-assist)** | Yes - local always-on custom voice assistant on Echo hardware | Yes - full local mic pipeline | Only old models (Echo Dot 2, Echo 2, Dot 3 early hw, Spot 1, Show 5 1st gen, etc.); newer Vega OS Echoes locked; EchoMuse = ESPHome/HA voice satellite | High risk: brick, no warranty, ToS violation; replaces Alexa entirely |
+| **8. AVS / Alexa Built-in** | - | - | AVS Device SDK archived Jan 2024; developer tools no longer generally available | Closed; not viable |
+| **9. Custom non-Alexa always-on assistant (Home Assistant Voice PE $69 / ESPHome + Wyoming + openWakeWord + Whisper + Piper, or extend Offidia Android app foreground wake-word service)** | Yes - fully live TTS | Yes - full duplex conversation | Mature open stack; controllable; integrates to Offidia HTTP backend | New hardware or Android wake-word engineering; battery/permissions |
+
+### What can be done if the user wants "maximum possible" with Alexa
+
+- Keep the planned official integration (Option A) - it is the only sanctioned way to create reminders by voice and get custom spoken reminders + two-way done/snooze from Alexa.
+- Add the documented **fixed-time Alexa Routine recipe** (`alexa/README.md`): schedule -> Custom action "ask offidia notes to sync my reminders and read due reminders" -> live server speech + mic open for yes/no at those times. For arbitrary times, the reminder's confirm sentence plus one-phrase confirmation or opening the skill is the platform ceiling.
+- If truly unprompted live speech + instant yes/no at any scheduled time is required, the honest engineering choice is either (a) unofficial Alexa cloud API (ToS risk, fragile), (b) rooted old Echo hardware running EchoMuse/Home Assistant Assist (risk/hardware-limited), or (c) a dedicated open voice assistant (Home Assistant Voice PE / ESP32 satellite / Offidia Android wake-word service) - not a modification of Alexa.
+
+### Key official URLs
+
+- Reminders overview/API/guidelines/out-of-session tutorial: `developer.amazon.com/en-US/docs/alexa/smapi/alexa-reminders-*.html`, `tutorial-update-reminder-from-outside-of-session.html`
+- Proactive Events: `developer.amazon.com/en-US/docs/alexa/smapi/proactive-events-api.html`, `schemas-for-proactive-events.html`
+- Asynchronous/Events: `developer.amazon.com/en-US/docs/alexa/smapi/add-events-to-your-skill-with-smapi.html`
+- Routines custom triggers/tasks: `developer.amazon.com/en-US/docs/alexa/routines/get-started-custom-triggers-for-routines.html`, `integrate-custom-task-with-alexa-routines.html`
+- Timers: `developer.amazon.com/en-US/docs/alexa/smapi/alexa-timers-api-reference.html`
+- Alexa+ add-ons: `developer.amazon.com/docs/alexaplus/add-ons/mcp-toolkit-overview`
+- HA `alexa_devices`: `www.home-assistant.io/integrations/alexa_devices/`
+- Unofficial clients: `gitlab.com/keatontaylor/alexapy`, `github.com/Apollon77/alexa-remote`, `github.com/alandtse/alexa_media_player`
+- Echo rooting: `github.com/bboe/firebreak`, `github.com/wilbowes/EchoMuse`, `github.com/Gamer92000/echo-dot-assist`
