@@ -5,6 +5,7 @@ import { runVoiceTool, VOICE_TOOL_SPECS, type VoiceToolCtx } from './alexa-tools
 
 const CC_BASE = (process.env.ALEXA_CC_BASE || 'https://api.wireseal.dev/v1').replace(/\/+$/, '');
 const DEFAULT_MODEL = 'deepseek/deepseek-v4.1-flash-1214';
+const FALLBACK_MODEL = 'deepseek/deepseek-v4.1-flash-1017'; // chain: primary first, fallback on failure
 const DEFAULT_BUDGET_MS = 4500;
 
 export type BrainDeps = {
@@ -86,28 +87,31 @@ export async function runAlexaBrain(input: { query: string; ctx: VoiceToolCtx; d
   }
 
   const fetchImpl = deps.fetchImpl || fetch;
-  const model = deps.model || process.env.ALEXA_AI_MODEL || DEFAULT_MODEL;
+  let model = deps.model || process.env.ALEXA_AI_MODEL || DEFAULT_MODEL;
   const messages: any[] = [
     { role: 'system', content: systemPrompt(ctx.timeZone) },
     { role: 'user', content: cleanQuery },
   ];
+  const callModel = (m: string, ms: number) => fetchImpl(CC_BASE + '/chat/completions', {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer ' + key,
+      'Content-Type': 'application/json',
+      'CommandCode-Session-Id': 'alexa-' + ctx.alexaUserId.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 48),
+      'User-Agent': 'offidia-server/1.0',
+    },
+    body: JSON.stringify({ model: m, messages, tools: VOICE_TOOL_SPECS, tool_choice: 'auto', stream: false }),
+    signal: AbortSignal.timeout(Math.max(350, Math.min(ms, budget))),
+  });
 
   for (let round = 0; round < 3; round++) {
     const remaining = budget - (Date.now() - started);
     if (remaining < 350) break;
     let data: any = null;
     try {
-      const res = await fetchImpl(CC_BASE + '/chat/completions', {
-        method: 'POST',
-        headers: {
-          Authorization: 'Bearer ' + key,
-          'Content-Type': 'application/json',
-          'CommandCode-Session-Id': 'alexa-' + ctx.alexaUserId.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 48),
-          'User-Agent': 'offidia-server/1.0',
-        },
-        body: JSON.stringify({ model, messages, tools: VOICE_TOOL_SPECS, tool_choice: 'auto', stream: false }),
-        signal: AbortSignal.timeout(Math.max(350, Math.min(remaining, budget))),
-      });
+      let res: Response;
+      try { res = await callModel(model, remaining); } catch { if (model !== DEFAULT_MODEL) break; try { res = await callModel(FALLBACK_MODEL, remaining); model = FALLBACK_MODEL; } catch { break; } }
+      if (!res.ok && model === DEFAULT_MODEL) { try { res = await callModel(FALLBACK_MODEL, remaining); if (res.ok) model = FALLBACK_MODEL; } catch { break; } }
       if (!res.ok) break;
       data = await res.json();
     } catch {

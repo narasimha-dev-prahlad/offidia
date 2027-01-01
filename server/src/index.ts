@@ -221,6 +221,8 @@ const resolveCcKey = async (owner: string, given?: string): Promise<string> => {
 const notionDocId = (owner: string) => sha256Str(owner + '|notion-token');
 const storedNotionToken = async (owner: string): Promise<string> => { if (!secretKeyBuf()) return ''; const doc: any = await UserSecret.findById(notionDocId(owner)).lean(); return doc?.cipher ? secretDecrypt(owner, doc.cipher) : ''; };
 const CC_BASE = 'https://api.wireseal.dev/v1';
+const CC_PRIMARY_MODEL = 'deepseek/deepseek-v4.1-flash-1214';
+const CC_FALLBACK_MODEL = 'deepseek/deepseek-v4.1-flash-1017'; // chain: primary first, fallback on failure
 const NOTION_API_BASE = 'https://api.notion.com/v1';
 const NOTION_VERSION_HDR = '2026-03-11';
 // Download links for Markdown export: HMAC-signed expiry, verified on GET only (single asset, 7 days).
@@ -1553,7 +1555,10 @@ const app = new Elysia()
     const payload: any = { ...body }; delete payload.key; delete payload.session_id; // transient verify/probe key used here only, never stored or logged
     const sid = String(body.session_id || '').replace(/[^\x20-\x7e]/g, '').trim().slice(0, 256) || randomBytes(16).toString('hex');
     try {
-      const up = await fetch(CC_BASE + '/chat/completions', { method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', 'CommandCode-Session-Id': sid }, body: JSON.stringify(payload), signal: request.signal });
+      const call = (model: string) => fetch(CC_BASE + '/chat/completions', { method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', 'CommandCode-Session-Id': sid }, body: JSON.stringify({ ...payload, model }), signal: request.signal });
+      let up: Response;
+      try { up = await call(String(payload.model || '')); } catch (e) { if (payload.model !== CC_PRIMARY_MODEL) throw e; up = await call(CC_FALLBACK_MODEL); }
+      if (!up.ok && payload.model === CC_PRIMARY_MODEL) { await up.body?.cancel().catch(() => {}); up = await call(CC_FALLBACK_MODEL); }
       return new Response(up.body, { status: up.status, headers: { 'content-type': up.headers.get('content-type') || 'application/json' } });
     } catch { return new Response(JSON.stringify({ error: { message: "Couldn't connect to AI provider" } }), { status: 502, headers: { 'content-type': 'application/json' } }); }
   }, { body: t.Object({ model: t.String({ maxLength: 200 }), messages: t.Array(t.Any()), stream: t.Optional(t.Boolean()), tools: t.Optional(t.Array(t.Any())), parallel_tool_calls: t.Optional(t.Boolean()), session_id: t.Optional(t.String({ maxLength: 256 })), key: t.Optional(t.String({ maxLength: 512 })) }, { additionalProperties: true }) })
