@@ -3,8 +3,8 @@
 // 4.5 s budget) and server-side Offidia tools from alexa-tools.ts. No new dependencies.
 import { runVoiceTool, VOICE_TOOL_SPECS, type VoiceToolCtx } from './alexa-tools.ts';
 
-const CC_BASE = (process.env.ALEXA_CC_BASE || 'https://api.commandcode.ai/provider/v1').replace(/\/+$/, '');
-const DEFAULT_MODEL = 'deepseek/deepseek-v4.1-flash';
+const CC_BASE = (process.env.ALEXA_CC_BASE || 'https://api.wireseal.dev/v1').replace(/\/+$/, '');
+const DEFAULT_MODEL = 'deepseek/deepseek-v4.1-flash-1214';
 const DEFAULT_BUDGET_MS = 4500;
 
 export type BrainDeps = {

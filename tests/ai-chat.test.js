@@ -62,7 +62,7 @@ const KEY = 'sk-test-openai-1234567890abcd'
   await page.click('.ai-sug:has-text("Summarize")')
   await waitDone(1)
   const r1 = last()
-  eq('request: model, stream, bearer key', [r1.body.model, r1.body.stream, r1.auth], ['deepseek/deepseek-v4.1-flash', true, 'Bearer ' + KEY])
+  eq('request: model, stream, bearer key', [r1.body.model, r1.body.stream, r1.auth], ['deepseek/deepseek-v4.1-flash-1214', true, 'Bearer ' + KEY])
   ok(typeof r1.body.session_id === 'string' && r1.body.session_id.length > 0, 'request: CommandCode session id present', r1.body.session_id)
   eq('request: system + user', r1.body.messages.map((m) => m.role), ['system', 'user'])
   eq('request: user text', r1.body.messages[1].content, 'Summarize this note.')

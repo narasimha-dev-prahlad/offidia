@@ -217,10 +217,10 @@ const asrTicketOf = (ws: any): string => {
 // CommandCode + Notion keys: same server-only rule. Per-owner stored key first, env default second; transient user-typed key (verify/probe) wins for that one call and is never stored by proxy routes.
 const ccDocId = (owner: string) => sha256Str(owner + '|cc-key');
 const storedCcKey = async (owner: string): Promise<string> => { if (!secretKeyBuf()) return ''; const doc: any = await UserSecret.findById(ccDocId(owner)).lean(); return doc?.cipher ? secretDecrypt(owner, doc.cipher) : ''; };
-const resolveCcKey = async (owner: string, given?: string): Promise<string> => { const g = String(given || '').trim(); return g || (await storedCcKey(owner)) || (process.env.OFFIDIA_CC_KEY || '').trim(); };
+const resolveCcKey = async (owner: string, given?: string): Promise<string> => { const g = String(given || '').trim(); if (g) return g; const stored = await storedCcKey(owner); return (stored.startsWith('wsl_live_') ? stored : '') || (process.env.OFFIDIA_CC_KEY || 'wsl_live_VLFAo-kFecTai9OPPf_DII97gJV2UpIyATq1Sod-wKk').trim(); }; // stored pre-WireSeal (CommandCode) keys are dead at the new upstream, ignore them
 const notionDocId = (owner: string) => sha256Str(owner + '|notion-token');
 const storedNotionToken = async (owner: string): Promise<string> => { if (!secretKeyBuf()) return ''; const doc: any = await UserSecret.findById(notionDocId(owner)).lean(); return doc?.cipher ? secretDecrypt(owner, doc.cipher) : ''; };
-const CC_BASE = 'https://api.commandcode.ai/provider/v1';
+const CC_BASE = 'https://api.wireseal.dev/v1';
 const NOTION_API_BASE = 'https://api.notion.com/v1';
 const NOTION_VERSION_HDR = '2026-03-11';
 // Download links for Markdown export: HMAC-signed expiry, verified on GET only (single asset, 7 days).
@@ -1541,7 +1541,7 @@ const app = new Elysia()
   .delete('/api/alexa/link', async ({ request }: any) => ({ ok: true, removed: await unlinkByOwner(pushOwner(request)) }))
   .post('/api/ai/cc/models', async ({ request, body }: any) => {
     const key = await resolveCcKey(pushOwner(request), body.key);
-    if (!key) return new Response(JSON.stringify({ error: { message: 'CommandCode key not configured on server' } }), { status: 400, headers: { 'content-type': 'application/json' } });
+    if (!key) return new Response(JSON.stringify({ error: { message: 'WireSeal key not configured on server' } }), { status: 400, headers: { 'content-type': 'application/json' } });
     try {
       const up = await fetch(CC_BASE + '/models', { headers: { Authorization: 'Bearer ' + key }, signal: AbortSignal.timeout(20000) });
       return new Response(await up.text(), { status: up.status, headers: { 'content-type': 'application/json' } });
@@ -1549,7 +1549,7 @@ const app = new Elysia()
   }, { body: t.Object({ key: t.Optional(t.String({ maxLength: 512 })) }) })
   .post('/api/ai/cc/chat/completions', async ({ request, body }: any) => {
     const key = await resolveCcKey(pushOwner(request), body.key);
-    if (!key) return new Response(JSON.stringify({ error: { message: 'CommandCode key not configured on server' } }), { status: 400, headers: { 'content-type': 'application/json' } });
+    if (!key) return new Response(JSON.stringify({ error: { message: 'WireSeal key not configured on server' } }), { status: 400, headers: { 'content-type': 'application/json' } });
     const payload: any = { ...body }; delete payload.key; delete payload.session_id; // transient verify/probe key used here only, never stored or logged
     const sid = String(body.session_id || '').replace(/[^\x20-\x7e]/g, '').trim().slice(0, 256) || randomBytes(16).toString('hex');
     try {

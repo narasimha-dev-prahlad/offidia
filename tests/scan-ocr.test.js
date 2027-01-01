@@ -76,7 +76,7 @@ const fs = require('fs'), path = require('path')
   }), bs[0].src)
   ok(assetInfo && assetInfo.w <= 1800 && assetInfo.h <= 1800, 'Compressed image long side <= 1800', assetInfo)
   const req = reqs[0]
-  ok(req && req.model === 'deepseek/deepseek-v4.1-flash', 'OCR uses default model', req && req.model)
+  ok(req && req.model === 'deepseek/deepseek-v4.1-flash-1214', 'OCR uses default model', req && req.model)
   const content = req && req.messages && req.messages[0] && req.messages[0].content
   ok(Array.isArray(content) && content.some((c) => c.type === 'image_url' && /^data:image\/jpeg/.test(c.image_url.url)), 'OCR sends a JPEG image', content && content.map((c) => c.type))
   ok(!req.tools, 'OCR request has no tools')

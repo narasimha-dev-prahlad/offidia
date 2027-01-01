@@ -7,9 +7,9 @@
 // Other features get current settings via aiProvider(), request headers via aiHeaders().
 const AI_KEY = 'offidia:ai-providers'
 const AI_PROVIDERS = {
-  commandcode: { name: 'CommandCode', base: 'https://api.commandcode.ai/provider/v1', keyUrl: 'https://commandcode.ai', keyHint: 'user_…' },
+  commandcode: { name: 'WireSeal', base: 'https://api.wireseal.dev/v1', keyUrl: 'https://wireseal.dev/keys', keyHint: 'wsl_live_…' },
 }
-const AI_CC_MODEL = 'deepseek/deepseek-v4.1-flash'
+const AI_CC_MODEL = 'deepseek/deepseek-v4.1-flash-1214'
 const AI_IDS = Object.keys(AI_PROVIDERS)
 const AI_TIMEOUT = 15000
 
@@ -20,6 +20,7 @@ function aiSettings() {
     const v = isObj(raw) && isObj(raw[id]) ? raw[id] : {}
     s[id] = { key: str(v.key).trim(), model: str(v.model).trim() }
   }
+  if (s.commandcode.model === 'deepseek/deepseek-v4.1-flash') s.commandcode.model = AI_CC_MODEL // pre-WireSeal saved default model
   if (isObj(raw) && AI_IDS.includes(raw.active)) s.active = raw.active
   return s
 }

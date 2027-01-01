@@ -213,7 +213,7 @@ function aiHelloEl() {
     h('div', { class: 'ai-avatar' }, svgIcon('sparkles')),
     h('h3', null, tt('How can I help?')),
     p ? null : h('div', { class: 'ai-nokey' },
-      h('p', null, tt('To use AI, you need an OpenAI, OpenRouter or CommandCode API key. The default is CommandCode {model}. Keys are stored only in this browser.', { model: AI_DEFAULT_MODEL.commandcode })),
+      h('p', null, tt('To use AI, you need an OpenAI, OpenRouter or WireSeal API key. The default is WireSeal {model}. Keys are stored only in this browser.', { model: AI_DEFAULT_MODEL.commandcode })),
       h('button', { type: 'button', class: 'ai-pill', onclick: aiOpenSettings }, svgIcon('key-round'), tt('AI provider settings'))),
     // Warn early if model cannot use tools (answers questions only)
     p && aiNoToolsNow(p) ? h('div', { class: 'ai-nokey ai-notools' },

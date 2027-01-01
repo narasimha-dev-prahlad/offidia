@@ -1062,7 +1062,7 @@ I18N.en = {
   'Create sub-notes': 'Create sub-notes',
   'Create these sub-notes under this note: ': 'Create these sub-notes under this note: ',
   'How can I help?': 'How can I help?',
-  'To use AI, you need an OpenAI, OpenRouter or CommandCode API key. The default is CommandCode {model}. Keys are stored only in this browser.': 'To use AI, you need an OpenAI, OpenRouter or CommandCode API key. The default is CommandCode {model}. Keys are stored only in this browser.',
+  'To use AI, you need an OpenAI, OpenRouter or WireSeal API key. The default is WireSeal {model}. Keys are stored only in this browser.': 'To use AI, you need an OpenAI, OpenRouter or WireSeal API key. The default is WireSeal {model}. Keys are stored only in this browser.',
   'AI provider settings': 'AI provider settings',
   "The current model ({model}) isn't a chat model. Choose another model in settings.": "The current model ({model}) isn't a chat model. Choose another model in settings.",
   "The current model ({model}) can't use tools, so it only answers questions and can't read or change notes. To hand it tasks, switch to a model that uses tools.": "The current model ({model}) can't use tools, so it only answers questions and can't read or change notes. To hand it tasks, switch to a model that uses tools.",
